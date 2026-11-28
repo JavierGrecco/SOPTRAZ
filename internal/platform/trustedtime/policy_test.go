@@ -322,7 +322,6 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	}
 }
 
-
 func TestPolicyValidateExcludesSystemOperatorsFromAuthenticatedQuorum(t *testing.T) {
 	source := SourcePolicy{
 		ID:         "system-time",
