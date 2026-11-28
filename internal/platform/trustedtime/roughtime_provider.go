@@ -74,9 +74,9 @@ type roughtimeRetryState struct {
 }
 
 type roughtimeObservation struct {
-	receivedAt time.Time
-	rtt        time.Duration
-	digest     string
+	receivedAtNanos int64
+	rtt             time.Duration
+	digest          string
 }
 
 // NewRoughtimeProvider accepts only locally pinned Ed25519 roots and strict
@@ -283,8 +283,9 @@ func (provider *RoughtimeProvider) recordVerifiedRoughtimeResponse(sourceID stri
 
 // ObserveBatch runs two sequential passes in one causal chain and the same
 // random witness order. It returns no partial batch on any protocol failure.
-// Only monotonic elapsed time after receipt and the measured RTT project the
-// signed server interval to measurement completion; local wall time is not a
+// Suspend-aware monotonic elapsed time after receipt and the measured RTT
+// project the signed server interval to measurement completion. The measured
+// RTT includes suspend time during the exchange; local wall time is not a
 // trusted reference.
 func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
 	if p == nil {
@@ -343,6 +344,10 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 					return nil, ErrRoughtimeVerification
 				}
 				seenNonces[string(link.Nonce)] = true
+				requestStartedNanos, err := suspendAwareMonotonicNanos()
+				if err != nil {
+					return nil, fmt.Errorf("%w: leer reloj antes del intercambio: %w", ErrRoughtimeMeasurement, err)
+				}
 				reply, rtt, received, err := roughtimeRoundTrip(measureCtx, endpoint, link.Request, p.exchangeTimeout)
 				if err != nil {
 					if measureCtx.Err() != nil {
@@ -371,9 +376,20 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 				if rtt < 0 || received.IsZero() {
 					return nil, ErrRoughtimeMeasurement
 				}
+				receivedAtNanos, err := suspendAwareMonotonicNanos()
+				if err != nil {
+					return nil, fmt.Errorf("%w: leer reloj al recibir respuesta: %w", ErrRoughtimeMeasurement, err)
+				}
+				if receivedAtNanos < requestStartedNanos {
+					return nil, ErrRoughtimeMeasurement
+				}
+				measuredRTT := time.Duration(receivedAtNanos - requestStartedNanos)
+				if rtt > measuredRTT {
+					measuredRTT = rtt
+				}
 				link.Response = append([]byte(nil), reply...)
 				completed = link
-				sample = roughtimeObservation{receivedAt: received, rtt: rtt, digest: digestSHA256(reply)}
+				sample = roughtimeObservation{receivedAtNanos: receivedAtNanos, rtt: measuredRTT, digest: digestSHA256(reply)}
 				ok = true
 				break
 			}
@@ -397,14 +413,17 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 		return nil, err
 	}
 
-	finished := time.Now()
+	finishedNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return nil, fmt.Errorf("%w: leer reloj al cerrar la tanda: %w", ErrRoughtimeMeasurement, err)
+	}
 	evidence := make([]Evidence, 0, len(order))
 	for i, witnessIndex := range order {
 		index := len(order) + i
-		elapsed := finished.Sub(samples[index].receivedAt)
-		if elapsed < 0 {
+		if finishedNanos < samples[index].receivedAtNanos {
 			return nil, ErrRoughtimeMeasurement
 		}
+		elapsed := time.Duration(finishedNanos - samples[index].receivedAtNanos)
 		bound, sample := bounds[index], samples[index]
 		item, err := (Evidence{
 			Interval: Interval{
