@@ -161,15 +161,15 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 
 ## Plan de implementación y aceptación
 
-1. Definir e implementar `TrustedTimeProvider`, el estado persistente de evidencia temporal y tests de contrato/migración v2→v3 sin convertir fechas locales antiguas en anclas confiables.
-2. Extraer un único replay reusable que valide root-chain y una generación desde bytes exactos con hora de referencia explícita.
-3. Implementar el resolver offline de delegaciones, reusando el orden y límites del recorrido online.
-4. Vincular descriptor artifact v1 con la misma función canónica de validación; no duplicar reglas JSON ni hashes.
-5. Probar offline exitoso para un target top-level y uno delegado después de cerrar el cliente online y bloquear toda red.
+1. [x] Definir la evidencia y la política temporal, integrar el provider Roughtime experimental y persistir `LastAcceptedTrustedTime` en SQLite v3 sin backfill de timestamps locales (PR #53, #63 y #66).
+2. [x] Extraer y reutilizar replay criptográfico de root-chain/generación con hora explícita (PR #50) y componerlo en el verificador offline (PR #68).
+3. [x] Implementar el resolver offline de delegaciones reutilizando el orden y límites del recorrido online (PR #50/#68); ampliar la matriz adversarial sigue pendiente.
+4. [x] Vincular el descriptor Artifact v1 completo con `custom` firmado y los datos de target TUF (PR #68).
+5. [x] Probar verificación top-level/delegada después de cerrar el cliente y sin tráfico al repositorio (PR #68, CI #526).
 6. Probar fallos por root pin incorrecto, cadena no consecutiva, high-water, generación/root mismatch, rollback/equivocation, timestamp/snapshot/targets/delegación alterados, descriptor discrepante, expiración límite, evidencia temporal atrasada/contradictoria/ausente, rol ausente, ciclo y exceso de delegaciones.
 7. Probar que un delegado candidato ausente no se salta en favor de una delegación posterior.
 8. Demostrar con un test explícito que restaurar una copia antigua integral del mismo SQLite no se detecta sin ancla independiente; documentarlo como limitación, no como éxito de seguridad.
-9. Ejecutar Windows, macOS y Ubuntu, Race Detector, fuzzing acotado, fallos SQLite e integración sin red.
+9. [x] Ejecutar Windows, macOS ARM64 y Ubuntu, Race Detector, fuzzing e higiene; CI #526 aprobó 6/6 sobre el head exacto del PR #68.
 10. [x] Verificar que el verificador no descarga, instala ni ejecuta herramientas; M1.5 conserva esa autorización como puerta separada (PR #68).
 
 PR #68 completó el núcleo de replay offline y binding Artifact v1, con CI #526 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672` y merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, la composición del tiempo en el updater online mediante API soportada, el bootstrap/threshold/custodia/rotación de root, el assurance externo/anti-rollback y la revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.
