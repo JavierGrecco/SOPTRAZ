@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain (PR #22/#23), generaciones SQLite v2 (PR #25), captura/revalidación online (PR #27), staging privado (PR #29), coordinación interproceso/recuperación de stages (PR #57), fallos VFS de journal probados (PR #65) y persistencia SQLite v3 de `LastAcceptedTrustedTime` (PR #66) están integrados. El high-water temporal conserva procedencia y revisión; no convierte timestamps locales históricos en evidencia. Siguen pendientes fallos físicos reales, verificación offline, composition root temporal, bootstrap productivo y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain, generaciones SQLite v2, captura/revalidación online, staging, locks interproceso, fallos VFS de journal (PR #65), high-water temporal SQLite v3 (PR #66) y primera verificación offline de metadata TUF/descriptor (PR #68) están integrados. El verificador aún no valida bytes locales ni habilita instalación; siguen pendientes la adquisición temporal productiva, pruebas físicas, bootstrap/custodia y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -139,9 +139,9 @@ Esta ADR no habilita el modo offline. El almacén hace posible implementar un ve
 7. [x] Implementar staging privado antes del refresh, rehidratación validada desde SQLite y cleanup seguro de stages huérfanos bajo lock interproceso (PR #29/#57).
 8. [x] Añadir inyección VFS de fallos de escritura/sync del rollback journal y demostrar rollback transaccional, incluyendo `SQLITE_FULL` (PR #65). [ ] Mantener como trabajo pendiente la prueba de ENOSPC físico, pérdida de energía y crash/restart real en instalaciones representativas.
 9. [x] Persistir el último tiempo confiable aceptado en SQLite v3, migrar v2 sin usar fechas locales como evidencia, validar procedencia/digest/JSON estricto y transportarlo en `OfflineSnapshot` (PR #66).
-10. [ ] Implementar el validador offline explícito y su reporte de assurance.
+10. [x] Implementar la primera verificación offline de metadata TUF y binding de descriptor Artifact v1 con `FreshBatch` explícito (PR #68). [ ] Ampliar matriz adversarial, conectar la comprobación de bytes locales con `artifact.Resolver` y completar el reporte de assurance.
 11. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
-La implementación no se considera production-ready hasta completar el verificador offline, la composición autenticada del tiempo, las pruebas físicas de recuperación y el procedimiento de bootstrap/custodia de root.
+La implementación no se considera production-ready hasta completar orquestación/adquisición autenticada de tiempo, testigos productivos, integración del resultado con `artifact.Resolver`, pruebas físicas de recuperación, bootstrap/custodia de root y revisión final de assurance.
 
 ## Implementación integrada y evidencia
 
@@ -201,14 +201,22 @@ La implementación no se considera production-ready hasta completar el verificad
 - Migra v2→v3 con la tabla inicialmente vacía: `created_at`, `committed_at` y `activated_at` nunca se convierten en tiempo confiable.
 - `LoadOfflineSnapshot` devuelve el estado temporal junto con root-chain y generación en una sola lectura SQLite. No autentica de nuevo las respuestas históricas ni demuestra frescura tras reinicio.
 - CI #488 aprobó 6/6 en el head `141fc12038fafc685cae63d9a517283bdf03e9f0`; squash merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`.
+### PR #68 — Primera verificación offline de metadata
+
+- `OfflineCatalogVerifier.VerifyDescriptor(ctx, descriptor, freshBatch)` combina el lock de repositorio, `LoadOfflineSnapshot`, `trustedtime.Policy`, commit CAS del high-water, reload coherente y replay de root-chain/generación/delegaciones desde el pin bootstrap.
+- El `FreshBatch` opaco se obtiene fuera del verificador, se consume una vez y se envejece con un reloj monotónico que cuenta suspensión en Linux/macOS/Windows; falla cerrado si el reloj de plataforma no está disponible o la incertidumbre supera la política.
+- Verifica el binding exacto del descriptor Artifact v1 con la metadata TUF autenticada y devuelve `OfflineVerifiedTarget`; no lee los bytes del artefacto instalado ni autoriza ejecución.
+- La operación de metadata no tiene transporte ni proveedor. La adquisición temporal puede usar red; todavía faltan testigos productivos, orquestación, persistencia de backoff e integración con el resolver local.
+- CI #526 aprobó 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46201548214).
+
 ## Límites y siguientes hitos
 
 - El updater online usa un stage privado reconstruido desde SQLite en vez de escribir en la carpeta base de caché. El stage no es el registro autoritativo y no se conserva automáticamente tras un cierre abrupto.
-- No existe todavía un verificador offline explícito que consuma una generación revalidada sin red. La reconstrucción del stage se usa únicamente como caché del updater online. `UnsafeLocalMode` permanece deshabilitado.
+- PR #68 integra `OfflineCatalogVerifier` para metadata/descriptor: la operación consume un `FreshBatch` opaco de un solo uso, no tiene proveedor ni transporte, usa el high-water SQLite v3 solo como piso anti-retroceso y hace replay desde bootstrap/root-chain. La obtención de evidencia se hace antes y fuera del verificador, y puede requerir red; el verificador no comprueba los bytes instalados.
 - La generación contiene metadata top-level y roles delegados recorridos por los descriptores resueltos; los roles nunca consultados no se presentan como verificados ni como parte de un grafo completo.
 - La re-apertura de SQLite y reconstrucción de un nuevo stage están cubiertas. Faltan pruebas de terminación abrupta entre etapas, limpieza segura de stages huérfanos, disco lleno, errores de fsync/sidecar y escritores concurrentes en procesos distintos.
 - El estado SQLite local no protege frente a restaurar una imagen completa antigua del mismo disco. Sigue pendiente un TPM/contador monotónico o witness externo para elevar el assurance anti-rollback.
-- El bootstrap de confianza y la custodia/rotación de claves de producción siguen abiertos. No se declara M1.4 cerrado hasta completar recuperación, bootstrap y verificación offline.
+- El bootstrap de confianza y la custodia/rotación de claves de producción siguen abiertos. No se declara M1.4 cerrado hasta completar adquisición de tiempo productiva, integración de bytes locales, recuperación, bootstrap y pruebas de aceptación offline.
 
 
 ### 5.2 Coordinación interproceso y recuperación de stages — PR #57 integrado
