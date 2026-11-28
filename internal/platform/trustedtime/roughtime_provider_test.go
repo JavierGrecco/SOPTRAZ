@@ -349,21 +349,42 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	batch, err := p.ObserveTimedBatch(context.Background())
+	freshBatch, err := ObserveFreshBatch(context.Background(), p)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ObserveFreshBatch(RoughtimeProvider) = %v", err)
 	}
 	completedAt, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if batch.completedAtNanos < batchStartedAt || batch.completedAtNanos > completedAt {
-		t.Fatalf("provider completion marker %d is outside [%d,%d]",
-			batch.completedAtNanos, batchStartedAt, completedAt)
+	if freshBatch.state == nil ||
+		freshBatch.state.completedAtNanos < batchStartedAt ||
+		freshBatch.state.completedAtNanos > completedAt {
+		t.Fatalf("FreshBatch completion marker is outside [%d,%d]", batchStartedAt, completedAt)
 	}
-	got := batch.Evidence()
+	got := append([]Evidence(nil), freshBatch.state.observations...)
 	if len(got) != 3 {
 		t.Fatalf("evidence count %d, want 3", len(got))
+	}
+	allowed := make([]SourcePolicy, 0, len(witnesses))
+	for _, witness := range witnesses {
+		allowed = append(allowed, SourcePolicy{
+			ID: witness.Source.ID, OperatorID: witness.Source.OperatorID,
+			Kind: witness.Source.Kind, Assurance: witness.Source.Assurance,
+			TrustAnchorID: witness.Source.TrustAnchorID,
+			AllowedKeyIDs: []string{witness.Source.KeyID},
+		})
+	}
+	policy := Policy{
+		AllowedSources: allowed, MinimumAssurance: AssuranceAttested,
+		MinimumIndependentOperators: 3, MaximumUncertainty: 2 * time.Second,
+	}
+	accepted, err := freshBatch.Evaluate(policy, nil)
+	if err != nil {
+		t.Fatalf("FreshBatch.Evaluate(Roughtime evidence) = %v", err)
+	}
+	if len(accepted.Observations) != len(witnesses) {
+		t.Fatalf("accepted evidence count %d, want %d", len(accepted.Observations), len(witnesses))
 	}
 	for _, ev := range got {
 		if err := ev.Validate(); err != nil {
