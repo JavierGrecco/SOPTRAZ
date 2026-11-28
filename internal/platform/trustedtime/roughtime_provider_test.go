@@ -48,7 +48,7 @@ func newRTPFake(t *testing.T, id string, root, online ed25519.PrivateKey, record
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := time.Now()
+	base := time.Now().Truncate(time.Second)
 	server := &rtpFake{id: id, conn: conn, recorder: recorder, radius: 100 * time.Millisecond, done: make(chan struct{})}
 	for _, opt := range opts {
 		opt(server)
@@ -192,7 +192,7 @@ func newRTPTCPWitness(t *testing.T, id, operator string, recorder *rtpRecorder) 
 	if err != nil {
 		t.Fatalf("listen TCP Roughtime server: %v", err)
 	}
-	base := time.Now()
+	base := time.Now().Truncate(time.Second)
 	cert, err := protocol.NewCertificate(base.Add(-time.Hour), base.Add(time.Hour), online, root)
 	if err != nil {
 		_ = listener.Close()
