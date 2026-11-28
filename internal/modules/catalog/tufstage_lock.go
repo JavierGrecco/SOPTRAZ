@@ -98,7 +98,10 @@ func acquireTUFFileLock(lockPath string) (tufRepositoryLock, error) {
 // cleanupOrphanedTUFStages removes only application-owned stages for the
 // repository whose exclusive lock is currently held. It never follows a
 // symlink and fails closed on unexpected objects.
-func cleanupOrphanedTUFStages(metadataCacheRoot string, lock tufRepositoryLock, repositoryID string) (int, error) {
+func cleanupOrphanedTUFStages(metadataCacheRoot string, store *sqlitetuf.Store, lock tufRepositoryLock, repositoryID string) (int, error) {
+	if store == nil || store.DatabasePath() == "" {
+		return 0, fmt.Errorf("%w: se requiere el trust store que posee el lock", ErrTUFClientUnavailable)
+	}
 	if lock == nil || !lock.Locked() {
 		return 0, fmt.Errorf("%w: se requiere el lock exclusivo antes de limpiar stages", ErrTUFClientUnavailable)
 	}
@@ -110,8 +113,9 @@ func cleanupOrphanedTUFStages(metadataCacheRoot string, lock tufRepositoryLock, 
 	}
 	digest := sha256.Sum256([]byte(repositoryID))
 	expectedName := hex.EncodeToString(digest[:]) + ".lock"
-	if filepath.Base(lock.Path()) != expectedName || filepath.Base(filepath.Dir(lock.Path())) != tufRepositoryLockDir {
-		return 0, fmt.Errorf("%w: el lock no corresponde al repositoryID solicitado", ErrTUFClientUnavailable)
+	expectedLockPath := filepath.Join(filepath.Dir(store.DatabasePath()), tufRepositoryLockDir, expectedName)
+	if filepath.Clean(lock.Path()) != filepath.Clean(expectedLockPath) {
+		return 0, fmt.Errorf("%w: el lock no corresponde al repositoryID y trust store solicitados", ErrTUFClientUnavailable)
 	}
 
 	cacheRoot, err := filepath.Abs(metadataCacheRoot)
