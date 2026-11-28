@@ -135,13 +135,13 @@ func (verifier *OfflineCatalogVerifier) VerifyDescriptor(
 		expectedRevision = state.Revision
 	}
 
-	observations, err := verifier.timeProvider.ObserveBatch(ctx)
+	freshBatch, err := trustedtime.ObserveFreshBatch(ctx, verifier.timeProvider)
 	if err != nil {
 		return OfflineVerifiedTarget{}, fmt.Errorf("%w: obtener observaciones nuevas: %w", ErrOfflineTrustedTimeUnavailable, err)
 	}
-	accepted, err := verifier.timePolicy.Evaluate(observations, previous)
+	accepted, err := freshBatch.Evaluate(verifier.timePolicy, previous)
 	if err != nil {
-		return OfflineVerifiedTarget{}, fmt.Errorf("%w: aplicar política de aceptación: %w", ErrOfflineTrustedTimeUnavailable, err)
+		return OfflineVerifiedTarget{}, fmt.Errorf("%w: aplicar política de aceptación al lote fresco: %w", ErrOfflineTrustedTimeUnavailable, err)
 	}
 	referenceTime, err := accepted.ReferenceTime()
 	if err != nil {
