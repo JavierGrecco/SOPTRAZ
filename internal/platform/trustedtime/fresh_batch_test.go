@@ -3,6 +3,7 @@ package trustedtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,14 +46,8 @@ func freshBatchTestFixture(start time.Time) (Policy, []Evidence) {
 				ID: id, OperatorID: operator, Kind: SourceRoughtime,
 				Assurance: AssuranceAttested, TrustAnchorID: anchor, KeyID: key,
 			},
-			EvidenceSHA256: string([]byte{
-				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"[0],
-			}) + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			EvidenceSHA256: strings.Repeat(string(rune('a'+index)), 64),
 		})
-		// Use distinct response digests to model independent signed responses.
-		observations[index].EvidenceSHA256 = string([]byte{
-			'a' + byte(index),
-		}) + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	}
 	return Policy{
 		AllowedSources: allowed, MinimumAssurance: AssuranceAttested,
