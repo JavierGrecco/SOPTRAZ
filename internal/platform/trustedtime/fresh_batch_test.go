@@ -189,6 +189,65 @@ func TestFreshBatchAdvancesOnlyUpperBoundUsingMonotonicElapsed(t *testing.T) {
 	}
 }
 
+type legacyFreshBatchTestProvider struct {
+	observations []Evidence
+	delay        time.Duration
+	calls        int
+}
+
+func (provider *legacyFreshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
+	provider.calls++
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	startedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return nil, err
+	}
+	if provider.delay > 0 {
+		time.Sleep(provider.delay)
+	}
+	completedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return nil, err
+	}
+	observations := append([]Evidence(nil), provider.observations...)
+	projection := time.Duration(completedAt - startedAt)
+	for index := range observations {
+		observations[index].Interval.Earliest = observations[index].Interval.Earliest.Add(projection)
+		observations[index].Interval.Latest = observations[index].Interval.Latest.Add(projection)
+	}
+	return observations, nil
+}
+
+func TestFreshBatchLegacyProviderIsTimestampedOnReturn(t *testing.T) {
+	policy, observations := freshBatchTestFixture(time.Now().UTC())
+	const providerDelay = 100 * time.Millisecond
+	provider := &legacyFreshBatchTestProvider{observations: observations, delay: providerDelay}
+
+	batch, err := ObserveFreshBatch(context.Background(), provider)
+	if err != nil {
+		t.Fatalf("ObserveFreshBatch() error = %v", err)
+	}
+	accepted, err := batch.Evaluate(policy, nil)
+	if err != nil {
+		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
+	}
+	if provider.calls != 1 {
+		t.Fatalf("legacy provider calls = %d, want 1", provider.calls)
+	}
+	intersectionLatest := observations[0].Interval.Latest
+	for _, observation := range observations[1:] {
+		if observation.Interval.Latest.Before(intersectionLatest) {
+			intersectionLatest = observation.Interval.Latest
+		}
+	}
+	age := accepted.Interval.Latest.Sub(intersectionLatest)
+	if age < providerDelay-25*time.Millisecond || age > providerDelay+75*time.Millisecond {
+		t.Fatalf("legacy provider latency was not represented exactly once: age=%s provider delay=%s", age, providerDelay)
+	}
+}
+
 func TestFreshBatchAddsOnlyTimeAfterProviderCompletion(t *testing.T) {
 	policy, observations := freshBatchTestFixture(time.Now().UTC())
 	provider := &freshBatchTestProvider{observations: observations}
@@ -211,9 +270,15 @@ func TestFreshBatchAddsOnlyTimeAfterProviderCompletion(t *testing.T) {
 	if age := accepted.Interval.Latest.Sub(intersectionLatest); age < 15*time.Millisecond {
 		t.Fatalf("post-completion age = %s, want at least 15ms", age)
 	}
-	if !accepted.Interval.Earliest.Equal(observations[0].Interval.Earliest) {
+	expectedEarliest := observations[0].Interval.Earliest
+	for _, observation := range observations[1:] {
+		if observation.Interval.Earliest.After(expectedEarliest) {
+			expectedEarliest = observation.Interval.Earliest
+		}
+	}
+	if !accepted.Interval.Earliest.Equal(expectedEarliest) {
 		t.Fatalf("earliest bound moved after batch completion: got %s, want %s",
-			accepted.Interval.Earliest, observations[0].Interval.Earliest)
+			accepted.Interval.Earliest, expectedEarliest)
 	}
 }
 
