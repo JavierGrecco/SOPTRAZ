@@ -83,7 +83,7 @@ func TestCleanupOrphanedStagesOnlyRemovesStagesForLockedRepository(t *testing.T)
 	}
 	defer lock.Unlock()
 
-	removed, err := cleanupOrphanedTUFStages(cacheRoot, lock, firstRepository)
+	removed, err := cleanupOrphanedTUFStages(cacheRoot, store, lock, firstRepository)
 	if err != nil {
 		t.Fatalf("cleanup orphaned stages: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestCleanupOrphanedStagesRejectsLockForDifferentRepository(t *testing.T) {
 	}
 	defer lock.Unlock()
 
-	if _, err := cleanupOrphanedTUFStages(cacheRoot, lock, "repository-two"); err == nil {
+	if _, err := cleanupOrphanedTUFStages(cacheRoot, store, lock, "repository-two"); err == nil {
 		t.Fatal("cleanup accepted a lock owned by another repository")
 	}
 	if _, err := os.Stat(firstStage); err != nil {
@@ -131,7 +131,7 @@ func TestCleanupOrphanedStagesRequiresExclusiveRepositoryLock(t *testing.T) {
 	if _, err := os.MkdirTemp(cacheRoot, tufMetadataStagePrefixForRepository("repository-one")+"*"); err != nil {
 		t.Fatalf("create orphan stage: %v", err)
 	}
-	if _, err := cleanupOrphanedTUFStages(cacheRoot, nil, "repository-one"); err == nil {
+	if _, err := cleanupOrphanedTUFStages(cacheRoot, nil, nil, "repository-one"); err == nil {
 		t.Fatal("cleanup succeeded without a repository lock")
 	}
 }
@@ -149,7 +149,7 @@ func TestCleanupOrphanedStagesRejectsSymlinkStage(t *testing.T) {
 		t.Fatalf("acquire repository lock: %v", err)
 	}
 	defer lock.Unlock()
-	if _, err := cleanupOrphanedTUFStages(cacheRoot, lock, "repository-one"); err == nil {
+	if _, err := cleanupOrphanedTUFStages(cacheRoot, store, lock, "repository-one"); err == nil {
 		t.Fatal("cleanup accepted a symlink masquerading as an abandoned stage")
 	}
 	if info, err := os.Lstat(target); err != nil || !info.IsDir() {
@@ -250,7 +250,7 @@ func TestTUFRepositoryLockAndOrphanCleanupAfterAbruptProcessExit(t *testing.T) {
 	}
 	defer lock.Unlock()
 
-	removed, err := cleanupOrphanedTUFStages(cacheRoot, lock, "abrupt-exit-repository")
+	removed, err := cleanupOrphanedTUFStages(cacheRoot, store, lock, "abrupt-exit-repository")
 	if err != nil {
 		t.Fatalf("cleanup after abrupt process exit: %v", err)
 	}
