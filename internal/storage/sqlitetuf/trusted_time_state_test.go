@@ -109,6 +109,9 @@ func TestLastAcceptedTrustedTimeStartsEmptyAfterV2ToV3Migration(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 	_, _ = registerTestRepository(t, store)
+	if _, err := store.db.ExecContext(ctx, "DROP TRIGGER trusted_time_state_initial_revision"); err != nil {
+		t.Fatalf("drop v3 initial-revision trigger for v2 fixture: %v", err)
+	}
 	if _, err := store.db.ExecContext(ctx, "DROP TRIGGER trusted_time_state_no_delete"); err != nil {
 		t.Fatalf("drop v3 no-delete trigger for v2 fixture: %v", err)
 	}
@@ -220,6 +223,43 @@ func TestLoadLastAcceptedTrustedTimeDetectsTamperedProvenance(t *testing.T) {
 	}
 	if _, err := store.LoadLastAcceptedTrustedTime(ctx, "soptraz-tools"); !errors.Is(err, ErrCorruptTrustedTimeState) {
 		t.Fatalf("LoadLastAcceptedTrustedTime() error = %v, want ErrCorruptTrustedTimeState", err)
+	}
+}
+
+func TestLoadLastAcceptedTrustedTimeRejectsUnknownRepository(t *testing.T) {
+	store, _ := openTestStore(t)
+	_, err := store.LoadLastAcceptedTrustedTime(context.Background(), "missing-repository")
+	if !errors.Is(err, ErrRepositoryNotFound) {
+		t.Fatalf("LoadLastAcceptedTrustedTime() error = %v, want ErrRepositoryNotFound", err)
+	}
+}
+
+func TestTrustedTimeStateMustStartAtRevisionOne(t *testing.T) {
+	ctx := context.Background()
+	store, _ := openTestStore(t)
+	config := testRepositoryConfig([]byte("independently-pinned-secondary-root"))
+	config.ID = "soptraz-secondary"
+	if err := store.RegisterRepository(ctx, config); err != nil {
+		t.Fatalf("RegisterRepository() = %v", err)
+	}
+
+	earliest := "2026-11-28T20:00:00.000000000Z"
+	latest := "2026-11-28T20:00:02.000000000Z"
+	if _, err := store.db.ExecContext(ctx,
+		"INSERT INTO trusted_time_state "+
+			"(repository_id, revision, interval_earliest, interval_latest, observations_json, observations_sha256) "+
+			"VALUES (?, 2, ?, ?, ?, ?)",
+		config.ID, earliest, latest, []byte("[]"),
+		"0000000000000000000000000000000000000000000000000000000000000000",
+	); err == nil {
+		t.Fatal("trusted-time state with initial revision 2 unexpectedly inserted")
+	}
+	state, err := store.LoadLastAcceptedTrustedTime(ctx, config.ID)
+	if err != nil {
+		t.Fatalf("LoadLastAcceptedTrustedTime() = %v", err)
+	}
+	if state != nil {
+		t.Fatalf("state after rejected initial revision = %#v, want nil", state)
 	}
 }
 
