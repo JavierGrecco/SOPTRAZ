@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27), staging privado rehidratado desde SQLite (PR #29), replay compartido y resolver de delegaciones (PR #50), diagnósticos locales (PR #54), política pura de tiempo confiable (PR #53) y admisión segura de rutas/ACL SQLite (PR #55) están integrados en `main`. PR #56 propone el lock interproceso por repositorio y limpieza de stages huérfanos; su CI/revisión final están pendientes. Siguen pendientes proveedor temporal ADR-0020, migración SQLite v3, orquestación offline de producción, pruebas físicas de fallos, bootstrap de producción y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. Siguen pendientes cleanup tras crash, concurrencia multi-proceso, fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -9,7 +9,7 @@
 
 La primera capa online TUF ya utiliza el `updater.Updater` oficial de go-tuf v2.5.0 y resuelve roles delegados. PR #20 corrigió la recreación del updater para que un root que ya fue verificado se conserve entre refrescos dentro del mismo proceso, incluso si después falla timestamp/snapshot/targets.
 
-Ese arreglo no era persistencia durable: `TUFClient.config.LocalTrustedRoot` vivía en memoria. PR #23 añade `NewPersistentTUFClient`, que conserva la cadena de roots en SQLite y la reproduce desde el pin bootstrap antes de inicializar el updater. PR #25 añade `CommitGeneration` y `LoadActiveGeneration`. PR #27 conecta la captura al flujo de `TUFClient`: tras resolver un descriptor firmado, compara los bytes originales de la caché de go-tuf con los objetos confiables en memoria, reproduce timestamp/snapshot/targets y las delegaciones recorridas con `trustedmetadata`, y compromete el conjunto mediante una transacción SQLite. PR #29 completa el aislamiento del espacio de trabajo online: restaura los roles de la generación activa compatible en un directorio privado por refresh, deja que go-tuf ejecute su verificación online normal y elimina el stage si el intento falla; el store sigue siendo la autoridad. PR #50 extrae el replay compartido y un resolver de targets contrastado con go-tuf; su replay offline continúa siendo una primitiva interna, no un catálogo offline de producción. PR #55 endurece la ruta del trust store antes de abrir SQLite. PR #56 (en revisión) agrega exclusividad interproceso y limpieza de stages huérfanos bajo un lock del sistema operativo. Estas piezas no sustituyen la evidencia temporal ADR-0020 ni un ancla anti-rollback externa.
+Ese arreglo no era persistencia durable: `TUFClient.config.LocalTrustedRoot` vivía en memoria. PR #23 añade `NewPersistentTUFClient`, que conserva la cadena de roots en SQLite y la reproduce desde el pin bootstrap antes de inicializar el updater. PR #25 añade `CommitGeneration` y `LoadActiveGeneration`. PR #27 conecta la captura al flujo de `TUFClient`: tras resolver un descriptor firmado, compara los bytes originales de la caché de go-tuf con los objetos confiables en memoria, reproduce timestamp/snapshot/targets y las delegaciones recorridas con `trustedmetadata`, y compromete el conjunto mediante una transacción SQLite. PR #29 completa el aislamiento del espacio de trabajo online: restaura los roles de la generación activa compatible en un directorio privado por refresh, deja que go-tuf ejecute su verificación online normal y elimina el stage si el intento falla; el store sigue siendo la autoridad. No habilita consultas offline y un cierre abrupto todavía puede dejar stages huérfanos.
 
 SOPTRAZ ya usa `modernc.org/sqlite` sin CGO en Field. El adaptador de auditoría aporta convenciones que podemos reutilizar: una conexión, transacciones inmediatas, `busy_timeout`, `foreign_keys`, `synchronous=FULL`, migraciones versionadas y tests de recuperación. El estado del catálogo debe permanecer separado de `audit.sqlite`: sus ciclos de vida, políticas de backup y superficies de acceso no son los mismos.
 
@@ -79,27 +79,6 @@ Un cambio de ancla de enrolamiento tras una actualización de SOPTRAZ requiere u
 
 ### 5. Política SQLite
 
-### 5.1 Validación de ruta y permisos del archivo
-
-Antes de entregar el path al driver SQLite, `Open` debe canonicalizar el directorio padre y validar toda la cadena de ancestros. En Linux/macOS se recorren directorios con `openat` y `O_NOFOLLOW`, se rechazan ancestros escribibles por grupo/otros sin sticky bit, y se abre el archivo final con `O_NOFOLLOW`/ `O_NONBLOCK`, exigiendo archivo regular, un solo hard link y permisos `0600`. En Windows se rechazan reparse points y se inspeccionan las DACL de cada ancestro y del archivo para bloquear escritura/eliminación desde principales amplios. Los aliases de directorio se resuelven una sola vez y el driver recibe el path canónico.
-
-La validación no modifica ACLs ni permisos de directorios existentes, no cambia `synchronous=FULL` ni el journal `DELETE`, y no añade columnas ni migraciones. Los sistemas operativos sin un adaptador revisado fallan cerrados. El límite de confianza sigue siendo el usuario/proceso local: esto no protege frente a código malicioso ejecutado con la misma identidad, privilegios administrativos o compromiso del sistema operativo. La aceptación del adaptador Windows requiere revisar instalaciones reales con ACL heredadas además de los tests automatizados.
-
-### 5.2. Coordinación interproceso y recuperación de stages (PR #56 en revisión)
-
-Cada cliente TUF persistente mantiene un único escritor por repositorio local:
-
-- El store expone `Store.DatabasePath()` con la ruta absoluta/canónica usada al abrir SQLite. El archivo de coordinación se coloca en `.soptraz-locks` junto al trust store; no se añade una tabla ni se altera el esquema.
-- El nombre del lock es SHA-256 del `repositoryID`; no incorpora URLs ni credenciales. El directorio es privado y el archivo debe ser regular, con un único hard link y permisos mínimos.
-- Linux/macOS usan `flock(LOCK_EX|LOCK_NB)` sobre un descriptor abierto con `O_NOFOLLOW` y `O_NONBLOCK`; Windows mantiene un handle `CreateFile` con share mode cero y `FILE_FLAG_OPEN_REPARSE_POINT`. El sistema operativo libera el recurso tras una terminación abrupta.
-- El cliente conserva el lock durante su vida persistente. `Close()` descarta el stage activo y libera el lock; un `Refresh()` posterior vuelve a adquirirlo antes de preparar otro workspace. Si el recurso está ocupado, el constructor falla con `ErrTUFRepositoryInUse` antes de registrar o modificar el repositorio.
-- Los nombres de stage incluyen el hash del repositorio: `.soptraz-tuf-stage-<sha256(repositoryID)>-*`. La limpieza requiere el lock exclusivo que está exactamente junto al `catalog-trust.sqlite` usado por la instancia. Solo elimina entradas con el prefijo exacto, tras `Lstat`, y falla cerrada ante symlinks, archivos especiales o directorios inesperados.
-- La exclusividad es local al filesystem y a la ruta del trust store. No es un lock distribuido, no coordina copias distintas de la base en máquinas diferentes y no protege contra procesos maliciosos con la misma identidad del usuario, administradores ni compromiso del sistema operativo.
-
-La coordinación evita escritores simultáneos y permite recuperar stages huérfanos tras un crash; no autentica metadata, no convierte la caché en fuente de confianza y no habilita `UnsafeLocalMode`. La verificación TUF, la integridad de generación y la evidencia temporal siguen siendo obligatorias.
-
-
-
 - Archivo separado bajo el directorio local de datos de SOPTRAZ; directorio con permisos mínimos y control de ACL nativo en Windows.
 - Driver `modernc.org/sqlite`, sin CGO.
 - Una conexión de escritura por store y transacciones `BEGIN IMMEDIATE` para serializar commits.
@@ -109,6 +88,11 @@ La coordinación evita escritores simultáneos y permite recuperar stages huérf
 - La limpieza elimina generaciones antiguas solo cuando no son activas ni necesarias para auditoría; no borra la cadena histórica de roots que conecta el ancla al root actual.
 - Backup no equivale a confianza. Restaurar un backup no puede reducir high-water frente a un ancla hardware/externa cuando exista.
 
+### 5.1 Validación de ruta y permisos del archivo
+
+Antes de entregar el path al driver SQLite, `Open` debe canonicalizar el directorio padre y validar toda la cadena de ancestros. En Linux/macOS se recorren directorios con `openat` y `O_NOFOLLOW`, se rechazan ancestros escribibles por grupo/otros sin sticky bit, y se abre el archivo final con `O_NOFOLLOW`/ `O_NONBLOCK`, exigiendo archivo regular, un solo hard link y permisos `0600`. En Windows se rechazan reparse points y se inspeccionan las DACL de cada ancestro y del archivo para bloquear escritura/eliminación desde principales amplios. Los aliases de directorio se resuelven una sola vez y el driver recibe el path canónico.
+
+La validación no modifica ACLs ni permisos de directorios existentes, no cambia `synchronous=FULL` ni el journal `DELETE`, y no añade columnas ni migraciones. Los sistemas operativos sin un adaptador revisado fallan cerrados. El límite de confianza sigue siendo el usuario/proceso local: esto no protege frente a código malicioso ejecutado con la misma identidad, privilegios administrativos o compromiso del sistema operativo. La aceptación del adaptador Windows requiere revisar instalaciones reales con ACL heredadas además de los tests automatizados.
 
 ### 6. Invariantes de anti-rollback
 
@@ -201,30 +185,6 @@ La implementación no se considera production-ready hasta que todas las pruebas 
 
 - PR #25: matriz pre-merge 5/5 en [run 46095086164](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095086164); CI post-merge 5/5 en [run 46095255858](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095255858).
 - PR #27: matriz pre-merge 5/5 en [run 46097598736](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097598736); CI post-merge 5/5 en [run 46097718344](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097718344). Ambos cubren Windows, macOS, Ubuntu, Race Detector y fuzzing.
-
-### PR #50 — Replay compartido y resolución delegada
-
-- Integra `replayVerifiedGeneration` para que la captura online y la verificación interna offline compartan replay TUF con `trustedmetadata` y una referencia temporal fija.
-- El resolver de targets delegados coincide con el recorrido de go-tuf v2.5.0: orden firmado, DFS pre-order, `terminating`, hash-prefixes/succinct roles y límites.
-- `replayOfflineTargetMetadata` permanece como primitiva interna; no emite `VerifiedTarget` para producción ni habilita `UnsafeLocalMode`.
-- Integrado en `main` mediante squash `7a095c827e6312fa369da7702e8ecea8282b0924`; CI #429 6/6.
-
-### PR #53 — Política pura de tiempo confiable
-
-- Añade allowlist, assurance mínima autenticada/atestada, quorum de operadores elegibles, intersección de intervalos, deduplicación de fuentes/digests y validación de estado reconstruido.
-- No implementa proveedores autenticados, persistencia SQLite v3 ni reloj monotónico.
-- Integrado como `123f98e737437624023c9cc6c944107281b466e4`; CI #417 6/6.
-
-### PR #54 y PR #55 — Diagnósticos y admisión SQLite
-
-- PR #54 integra informes TXT locales, salida fatal del runtime, recuperación de cierres abruptos, redacción, retención y comando `diagnostics-path` (CI #422 6/6).
-- PR #55 valida ruta canónica, ancestros, reparse/symlink/hardlink, permisos Unix y DACL Windows antes de abrir SQLite; conserva esquema v2 y `synchronous=FULL` (CI #427 6/6).
-
-### PR #56 — Lock interproceso y cleanup de stages (en revisión)
-
-- Añade lock por repositoryID junto al trust store, retenido por el cliente persistente y liberado por `Close()` o por el sistema operativo tras terminar el proceso.
-- Limpia stages huérfanos únicamente bajo lock exclusivo y tras verificar que el lock corresponde al store y repositorio exactos.
-- Requiere CI completo y revisión final antes de marcarse como integrado.
 
 ## Límites y siguientes hitos
 
