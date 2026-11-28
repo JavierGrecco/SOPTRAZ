@@ -270,6 +270,43 @@ func TestTUFClientResolvesAndVerifiesDelegatedArtifactTarget(t *testing.T) {
 	}
 }
 
+
+func TestTUFClientRejectsTargetAtExactMetadataExpiryBoundary(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	timestamp, err := metadata.Timestamp().FromBytes(fixture.timestampJSON)
+	if err != nil {
+		t.Fatalf("parse fixture timestamp: %v", err)
+	}
+	root, err := metadata.Root().FromBytes(fixture.rootJSON)
+	if err != nil {
+		t.Fatalf("parse fixture root: %v", err)
+	}
+	// Keep root valid past timestamp expiry. All target roles retain the
+	// original timestamp expiry, isolating the exact timestamp boundary.
+	root.Signed.Expires = timestamp.Signed.Expires.Add(time.Hour)
+	fixture.rootJSON = signedMetadataBytes(t, root, fixture.rootSigner)
+
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	client := newFixtureTUFClient(t, fixture, server.URL+"/metadata", 4)
+	defer client.Close()
+
+	exactExpiry := timestamp.Signed.Expires.UTC().Round(0)
+	// go-tuf v2.5.0's IsExpired uses After(), so exact equality passes its
+	// native check. SOPTRAZ must still reject expires <= referenceTime.
+	client.updater.UnsafeSetRefTime(exactExpiry.Add(-time.Nanosecond))
+	if _, err := client.ResolveDescriptor(fixture.descriptor); err != nil {
+		t.Fatalf("ResolveDescriptor() one nanosecond before expiry: %v", err)
+	}
+
+	client.updater.UnsafeSetRefTime(exactExpiry)
+	if _, err := client.updater.GetTargetInfo(fixture.targetPath); err != nil {
+		t.Fatalf("fixture did not exercise go-tuf equality semantics: %v", err)
+	}
+	if _, err := client.ResolveDescriptor(fixture.descriptor); !errors.Is(err, ErrMetadataExpiredAtOrBefore) {
+		t.Fatalf("ResolveDescriptor() at exact expiry = %v, want ErrMetadataExpiredAtOrBefore", err)
+	}
+}
+
 func TestTUFClientRejectsDescriptorMismatchForDelegatedTarget(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	server, _, _ := startDelegatedMetadataServer(t, fixture)
