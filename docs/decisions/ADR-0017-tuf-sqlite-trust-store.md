@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. Siguen pendientes cleanup tras crash, concurrencia multi-proceso, fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. Siguen pendientes cleanup tras crash, concurrencia multi-proceso, fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -87,6 +87,12 @@ Un cambio de ancla de enrolamiento tras una actualización de SOPTRAZ requiere u
 - Tamaño máximo por metadata, total de blobs por generación, cantidad de roles y número de generaciones retenidas.
 - La limpieza elimina generaciones antiguas solo cuando no son activas ni necesarias para auditoría; no borra la cadena histórica de roots que conecta el ancla al root actual.
 - Backup no equivale a confianza. Restaurar un backup no puede reducir high-water frente a un ancla hardware/externa cuando exista.
+
+### 5.1 Validación de ruta y permisos del archivo
+
+Antes de entregar el path al driver SQLite, `Open` debe canonicalizar el directorio padre y validar toda la cadena de ancestros. En Linux/macOS se recorren directorios con `openat` y `O_NOFOLLOW`, se rechazan ancestros escribibles por grupo/otros sin sticky bit, y se abre el archivo final con `O_NOFOLLOW`/ `O_NONBLOCK`, exigiendo archivo regular, un solo hard link y permisos `0600`. En Windows se rechazan reparse points y se inspeccionan las DACL de cada ancestro y del archivo para bloquear escritura/eliminación desde principales amplios. Los aliases de directorio se resuelven una sola vez y el driver recibe el path canónico.
+
+La validación no modifica ACLs ni permisos de directorios existentes, no cambia `synchronous=FULL` ni el journal `DELETE`, y no añade columnas ni migraciones. Los sistemas operativos sin un adaptador revisado fallan cerrados. El límite de confianza sigue siendo el usuario/proceso local: esto no protege frente a código malicioso ejecutado con la misma identidad, privilegios administrativos o compromiso del sistema operativo. La aceptación del adaptador Windows requiere revisar instalaciones reales con ACL heredadas además de los tests automatizados.
 
 ### 6. Invariantes de anti-rollback
 
