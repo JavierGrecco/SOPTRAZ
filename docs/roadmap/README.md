@@ -50,7 +50,7 @@ M1.4 permanece **abierto**. El estado real, el orden de implementación, los res
 
 **Hitos integrados en main:** cliente online oficial con go-tuf v2.5.0; root-chain persistente desde un pin bootstrap; store SQLite v2 de generaciones, high-water y delegaciones; captura/replay online de metadata; staging aislado por refresh; y snapshot SQLite consistente de lectura offline (PR #49). El snapshot todavía no autentica firmas ni habilita offline.
 
-**Trabajo en revisión:** PR #50 (draft) comparte el replay criptográfico, añade resolución canónica de delegaciones según go-tuf y una primitiva interna para revalidar metadata desde un snapshot SQLite sin red. No debe confundirse con `OfflineCatalogVerifier`: siguen pendientes la integración de la política temporal ADR-0020, la orquestación final, el binding del descriptor artifact v1 y la aceptación de seguridad. El catálogo no descarga, instala ni ejecuta binarios.
+**Trabajo en revisión:** PR #50 (draft) comparte el replay criptográfico, añade resolución canónica de delegaciones y una primitiva offline sin red. La rama aplica la regla estricta `expires <= referenceTime` en rutas online y offline; CI #402 aprobó 6/6 en su head sincronizado con main. No debe confundirse con `OfflineCatalogVerifier`: siguen pendientes la política/proveedores/persistencia temporal ADR-0020, la orquestación final, el binding del descriptor artifact v1 dentro del flujo offline y la aceptación de seguridad. El catálogo no descarga, instala ni ejecuta binarios.
 
 ## M1.5 — Supervisor seguro de procesos y registro de módulos
 
