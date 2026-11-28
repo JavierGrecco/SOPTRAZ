@@ -642,6 +642,61 @@ func TestPersistentTUFGenerationRejectsCacheBytesChangedAfterUpdaterAcceptedThem
 	}
 }
 
+
+func TestNewPersistentTUFClientCleansOnlyItsOrphanedStages(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	if err != nil {
+		t.Fatalf("open persistent TUF store: %v", err)
+	}
+	defer store.Close()
+
+	const repositoryID = "stage-recovery-repository"
+	cacheRoot := t.TempDir()
+	metadataRoot := filepath.Join(cacheRoot, "metadata")
+	if err := os.MkdirAll(metadataRoot, 0o700); err != nil {
+		t.Fatalf("create metadata-cache root: %v", err)
+	}
+	orphanStage, err := os.MkdirTemp(metadataRoot, tufMetadataStagePrefixForRepository(repositoryID)+"*")
+	if err != nil {
+		t.Fatalf("create orphaned stage: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(orphanStage, "marker"), []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("write orphan marker: %v", err)
+	}
+	otherStage, err := os.MkdirTemp(metadataRoot, tufMetadataStagePrefixForRepository("different-repository")+"*")
+	if err != nil {
+		t.Fatalf("create another repository stage: %v", err)
+	}
+
+	anchor, err := NewPinnedTrustAnchor(fixture.rootJSON, rootPin(fixture.rootJSON))
+	if err != nil {
+		t.Fatalf("create bootstrap anchor: %v", err)
+	}
+	client, err := NewPersistentTUFClient(
+		anchor,
+		persistentClientConfig(server.URL+"/metadata", cacheRoot),
+		store,
+		repositoryID,
+	)
+	if err != nil {
+		t.Fatalf("NewPersistentTUFClient() with orphaned stage: %v", err)
+	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close persistent client: %v", err)
+		}
+	}()
+
+	if _, err := os.Stat(orphanStage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("constructor did not remove this repository's orphaned stage: %v", err)
+	}
+	if info, err := os.Stat(otherStage); err != nil || !info.IsDir() {
+		t.Fatalf("constructor changed another repository's stage: info=%v err=%v", info, err)
+	}
+}
+
 func hasGenerationRole(roles []sqlitetuf.VerifiedRoleMetadata, name string) bool {
 	for _, role := range roles {
 		if role.Role == name {
