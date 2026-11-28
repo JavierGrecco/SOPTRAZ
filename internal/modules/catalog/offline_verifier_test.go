@@ -84,7 +84,6 @@ func offlineFixtureRequestCount(fixture persistedDelegatedFixture) int {
 func newOfflineFixtureVerifier(
 	t *testing.T,
 	fixture persistedDelegatedFixture,
-	provider trustedtime.TrustedTimeBatchProvider,
 	policy trustedtime.Policy,
 ) *OfflineCatalogVerifier {
 	t.Helper()
@@ -92,7 +91,6 @@ func newOfflineFixtureVerifier(
 		Anchor:         fixture.anchor,
 		Store:          fixture.store,
 		RepositoryID:   "offline-test-repository",
-		TimeProvider:   provider,
 		TimePolicy:     policy,
 		MaxDelegations: 4,
 	})
@@ -104,9 +102,8 @@ func newOfflineFixtureVerifier(
 
 func TestNewOfflineCatalogVerifierCopiesTrustedTimePolicy(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
-	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
-	provider := &offlineVerifierBatchProvider{observations: observations}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+	policy, _ := offlineVerifierTimeFixture(time.Now().UTC())
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
 	originalSourceID := verifier.timePolicy.AllowedSources[0].ID
 	originalKeyID := verifier.timePolicy.AllowedSources[0].AllowedKeyIDs[0]
@@ -126,9 +123,13 @@ func TestOfflineCatalogVerifierBindsFreshTimeAndArtifactDescriptorWithoutReposit
 
 	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
 	provider := &offlineVerifierBatchProvider{observations: observations}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+	freshBatch, err := trustedtime.ObserveFreshBatch(context.Background(), provider)
+	if err != nil {
+		t.Fatalf("ObserveFreshBatch() = %v", err)
+	}
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
-	result, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor)
+	result, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor, freshBatch)
 	if err != nil {
 		t.Fatalf("VerifyDescriptor() = %v", err)
 	}
@@ -187,10 +188,13 @@ func TestOfflineCatalogVerifierFailsClosedWhenFreshTimeIsUnavailable(t *testing.
 	fixture := createPersistedDelegatedFixture(t)
 	closeOfflineFixtureOnlineClient(t, fixture)
 	policy, _ := offlineVerifierTimeFixture(time.Now().UTC())
-	provider := &offlineVerifierBatchProvider{}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+	provider := &offlineVerifierBatchProvider{err: errors.New("time provider unavailable")}
+	if _, providerErr := trustedtime.ObserveFreshBatch(context.Background(), provider); providerErr == nil {
+		t.Fatal("ObserveFreshBatch() succeeded despite unavailable time provider")
+	}
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
-	_, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor)
+	_, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor, trustedtime.FreshBatch{})
 	if !errors.Is(err, ErrOfflineTrustedTimeUnavailable) {
 		t.Fatalf("VerifyDescriptor() error = %v, want ErrOfflineTrustedTimeUnavailable", err)
 	}
@@ -223,8 +227,12 @@ func TestOfflineCatalogVerifierRejectsTimeRegressionAgainstPersistedFloor(t *tes
 
 	_, regressingObservations := offlineVerifierTimeFixture(time.Now().UTC())
 	provider := &offlineVerifierBatchProvider{observations: regressingObservations}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
-	_, err = verifier.VerifyDescriptor(ctx, fixture.repository.descriptor)
+	freshBatch, batchErr := trustedtime.ObserveFreshBatch(ctx, provider)
+	if batchErr != nil {
+		t.Fatalf("ObserveFreshBatch() = %v", batchErr)
+	}
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
+	_, err = verifier.VerifyDescriptor(ctx, fixture.repository.descriptor, freshBatch)
 	if !errors.Is(err, ErrOfflineTrustedTimeUnavailable) || !errors.Is(err, trustedtime.ErrTimeRegression) {
 		t.Fatalf("VerifyDescriptor() error = %v, want trusted-time regression wrapped as unavailable", err)
 	}
@@ -243,14 +251,18 @@ func TestOfflineCatalogVerifierRefusesToRunBesideOnlineWriter(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
 	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
 	provider := &offlineVerifierBatchProvider{observations: observations}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+	freshBatch, batchErr := trustedtime.ObserveFreshBatch(context.Background(), provider)
+	if batchErr != nil {
+		t.Fatalf("ObserveFreshBatch() = %v", batchErr)
+	}
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
-	_, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor)
+	_, err := verifier.VerifyDescriptor(context.Background(), fixture.repository.descriptor, freshBatch)
 	if !errors.Is(err, ErrTUFRepositoryInUse) {
 		t.Fatalf("VerifyDescriptor() error = %v, want ErrTUFRepositoryInUse while online writer holds lock", err)
 	}
-	if provider.calls != 0 {
-		t.Fatalf("provider calls = %d, want zero while repository lock cannot be acquired", provider.calls)
+	if provider.calls != 1 {
+		t.Fatalf("provider calls = %d, want the caller-side single fresh-time acquisition", provider.calls)
 	}
 }
 
@@ -259,11 +271,15 @@ func TestOfflineCatalogVerifierRejectsDescriptorMismatchAfterMetadataReplay(t *t
 	closeOfflineFixtureOnlineClient(t, fixture)
 	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
 	provider := &offlineVerifierBatchProvider{observations: observations}
-	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+	freshBatch, batchErr := trustedtime.ObserveFreshBatch(context.Background(), provider)
+	if batchErr != nil {
+		t.Fatalf("ObserveFreshBatch() = %v", batchErr)
+	}
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
 	mismatched := fixture.repository.descriptor
 	mismatched.Version = "99.99.99"
-	_, err := verifier.VerifyDescriptor(context.Background(), mismatched)
+	_, err := verifier.VerifyDescriptor(context.Background(), mismatched, freshBatch)
 	if !errors.Is(err, ErrTargetDescriptorMismatch) {
 		t.Fatalf("VerifyDescriptor() error = %v, want ErrTargetDescriptorMismatch", err)
 	}
