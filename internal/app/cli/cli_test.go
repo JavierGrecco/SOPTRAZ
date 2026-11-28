@@ -49,7 +49,6 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	}
 }
 
-
 func TestDiagnosticsPathCommandPrintsLocalReportFolder(t *testing.T) {
 	want, err := diagnostics.DefaultDirectory()
 	if err != nil {
