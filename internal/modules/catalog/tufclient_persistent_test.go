@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/storage/sqlitetuf"
 	tufconfig "github.com/theupdateframework/go-tuf/v2/metadata/config"
 	tufupdater "github.com/theupdateframework/go-tuf/v2/metadata/updater"
@@ -200,7 +201,8 @@ func TestPersistentTUFClientReplaysStoredRootAfterRestartWhenLaterMetadataFails(
 func TestPersistentTUFClientRejectsStoredRootWithoutValidTUFSignatures(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	server, requests, requestsMu := startDelegatedMetadataServer(t, fixture)
-	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	storePath := filepath.Join(t.TempDir(), "catalog-trust.sqlite")
+	store, err := sqlitetuf.Open(context.Background(), storePath)
 	if err != nil {
 		t.Fatalf("open persistent TUF store: %v", err)
 	}
@@ -236,14 +238,48 @@ func TestPersistentTUFClientRejectsStoredRootWithoutValidTUFSignatures(t *testin
 		t.Fatalf("write corrupt-but-well-linked fixture into storage layer: %v", err)
 	}
 
+	reportDirectory := t.TempDir()
+	logger, err := diagnostics.Open(reportDirectory, "tuf-root-replay-test")
+	if err != nil {
+		t.Fatalf("open local diagnostics: %v", err)
+	}
+	defer logger.Close()
+
+	cacheRoot := t.TempDir()
+	config := persistentClientConfig(server.URL+"/metadata", cacheRoot)
+	config.Diagnostics = logger
 	_, err = NewPersistentTUFClient(
 		anchor,
-		persistentClientConfig(server.URL+"/metadata", t.TempDir()),
+		config,
 		store,
 		"test-repository",
 	)
 	if err == nil || !errors.Is(err, ErrInvalidTUFClientConfig) || !strings.Contains(err.Error(), "autenticar la cadena") {
 		t.Fatalf("NewPersistentTUFClient() error = %v, want fail-closed root-chain authentication error", err)
+	}
+	reportBytes, readErr := os.ReadFile(logger.Path())
+	if readErr != nil {
+		t.Fatalf("read local diagnostics report: %v", readErr)
+	}
+	report := string(reportBytes)
+	for _, expected := range []string{
+		"CRITICAL",
+		"Componente: catalog.tuf",
+		"Operación: bootstrap",
+		"Código: tuf.root_chain_replay_rejected",
+		"cadena de confianza persistida inválida",
+	} {
+		if !strings.Contains(report, expected) {
+			t.Errorf("local report missing %q: %s", expected, report)
+		}
+	}
+	for _, sensitive := range []string{server.URL, storePath, reportDirectory, cacheRoot} {
+		if strings.Contains(report, sensitive) {
+			t.Errorf("local report exposed sensitive configuration %q: %s", sensitive, report)
+		}
+	}
+	if err := logger.Close(); err != nil {
+		t.Fatalf("close local diagnostics: %v", err)
 	}
 	requestsMu.Lock()
 	defer requestsMu.Unlock()
