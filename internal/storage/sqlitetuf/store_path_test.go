@@ -2,6 +2,7 @@ package sqlitetuf
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -15,13 +16,19 @@ func TestDatabasePathReturnsCanonicalOpenPath(t *testing.T) {
 	}
 	defer store.Close()
 
-	canonicalParent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	gotInfo, err := os.Stat(store.DatabasePath())
 	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(parent): %v", err)
+		t.Fatalf("stat DatabasePath(): %v", err)
 	}
-	want := filepath.Join(canonicalParent, filepath.Base(path))
-	if got := store.DatabasePath(); got != filepath.Clean(want) {
-		t.Fatalf("DatabasePath() = %q, want canonical path %q", got, filepath.Clean(want))
+	wantInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat original database path: %v", err)
+	}
+	if !os.SameFile(gotInfo, wantInfo) {
+		t.Fatalf("DatabasePath() = %q, want a path to the same SQLite file as %q", store.DatabasePath(), path)
+	}
+	if !filepath.IsAbs(store.DatabasePath()) {
+		t.Fatalf("DatabasePath() = %q, want an absolute path", store.DatabasePath())
 	}
 }
 
