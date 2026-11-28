@@ -220,31 +220,15 @@ func (provider *legacyFreshBatchTestProvider) ObserveBatch(ctx context.Context) 
 	return observations, nil
 }
 
-func TestFreshBatchLegacyProviderIsTimestampedOnReturn(t *testing.T) {
-	policy, observations := freshBatchTestFixture(time.Now().UTC())
-	const providerDelay = 100 * time.Millisecond
-	provider := &legacyFreshBatchTestProvider{observations: observations, delay: providerDelay}
+func TestFreshBatchRejectsProviderWithoutCompletionMarker(t *testing.T) {
+	_, observations := freshBatchTestFixture(time.Now().UTC())
+	provider := &legacyFreshBatchTestProvider{observations: observations, delay: 100 * time.Millisecond}
 
-	batch, err := ObserveFreshBatch(context.Background(), provider)
-	if err != nil {
-		t.Fatalf("ObserveFreshBatch() error = %v", err)
+	if _, err := ObserveFreshBatch(context.Background(), provider); !errors.Is(err, ErrUntimedTrustedTimeBatchSource) {
+		t.Fatalf("ObserveFreshBatch() error = %v, want ErrUntimedTrustedTimeBatchSource", err)
 	}
-	accepted, err := batch.Evaluate(policy, nil)
-	if err != nil {
-		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
-	}
-	if provider.calls != 1 {
-		t.Fatalf("legacy provider calls = %d, want 1", provider.calls)
-	}
-	intersectionLatest := observations[0].Interval.Latest
-	for _, observation := range observations[1:] {
-		if observation.Interval.Latest.Before(intersectionLatest) {
-			intersectionLatest = observation.Interval.Latest
-		}
-	}
-	age := accepted.Interval.Latest.Sub(intersectionLatest)
-	if age < providerDelay-25*time.Millisecond || age > providerDelay+75*time.Millisecond {
-		t.Fatalf("legacy provider latency was not represented exactly once: age=%s provider delay=%s", age, providerDelay)
+	if provider.calls != 0 {
+		t.Fatalf("legacy provider calls = %d, want zero before rejecting an untimed source", provider.calls)
 	}
 }
 
