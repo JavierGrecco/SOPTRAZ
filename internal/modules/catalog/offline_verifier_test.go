@@ -102,6 +102,23 @@ func newOfflineFixtureVerifier(
 	return verifier
 }
 
+func TestNewOfflineCatalogVerifierCopiesTrustedTimePolicy(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
+	provider := &offlineVerifierBatchProvider{observations: observations}
+	verifier := newOfflineFixtureVerifier(t, fixture, provider, policy)
+
+	originalSourceID := verifier.timePolicy.AllowedSources[0].ID
+	originalKeyID := verifier.timePolicy.AllowedSources[0].AllowedKeyIDs[0]
+	policy.AllowedSources[0].ID = "mutated-source"
+	policy.AllowedSources[0].AllowedKeyIDs[0] = "mutated-key"
+
+	if verifier.timePolicy.AllowedSources[0].ID != originalSourceID ||
+		verifier.timePolicy.AllowedSources[0].AllowedKeyIDs[0] != originalKeyID {
+		t.Fatal("verifier policy changed after the caller mutated its configuration")
+	}
+}
+
 func TestOfflineCatalogVerifierBindsFreshTimeAndArtifactDescriptorWithoutRepositoryNetwork(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
 	closeOfflineFixtureOnlineClient(t, fixture)
