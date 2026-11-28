@@ -157,6 +157,50 @@ func TestPolicyRejectsSourceIdentityAndTrustAnchorMismatch(t *testing.T) {
 	}
 }
 
+
+func TestPolicyRejectsObservationWithoutDeclaredUncertainty(t *testing.T) {
+	policy, start, first, second := policyTestFixture()
+	first.Interval = Interval{Earliest: start, Latest: start}
+	_, err := policy.Evaluate([]Evidence{first, second}, nil)
+	if !errors.Is(err, ErrTimeUncertaintyUnspecified) {
+		t.Fatalf("Evaluate() error = %v, want ErrTimeUncertaintyUnspecified", err)
+	}
+}
+
+func TestPolicyRejectsZeroWidthIntersection(t *testing.T) {
+	policy, start, first, second := policyTestFixture()
+	first.Interval = Interval{
+		Earliest: start,
+		Latest:   start.Add(100 * time.Millisecond),
+	}
+	second.Interval = Interval{
+		Earliest: start.Add(100 * time.Millisecond),
+		Latest:   start.Add(200 * time.Millisecond),
+	}
+	_, err := policy.Evaluate([]Evidence{first, second}, nil)
+	if !errors.Is(err, ErrTimeUncertaintyUnspecified) {
+		t.Fatalf("Evaluate() error = %v, want ErrTimeUncertaintyUnspecified", err)
+	}
+}
+
+func TestPolicyRejectsSameAttestationDigestFromDifferentSources(t *testing.T) {
+	policy, _, first, second := policyTestFixture()
+	second.EvidenceSHA256 = first.EvidenceSHA256
+	_, err := policy.Evaluate([]Evidence{first, second}, nil)
+	if !errors.Is(err, ErrDuplicateTimeEvidence) {
+		t.Fatalf("Evaluate() error = %v, want ErrDuplicateTimeEvidence", err)
+	}
+}
+
+func TestPolicyInvalidEvidencePreservesStructuralError(t *testing.T) {
+	policy, _, first, second := policyTestFixture()
+	first.Interval = Interval{}
+	_, err := policy.Evaluate([]Evidence{first, second}, nil)
+	if !errors.Is(err, ErrInvalidEvidence) {
+		t.Fatalf("Evaluate() error = %v, want ErrInvalidEvidence", err)
+	}
+}
+
 func TestPolicyRejectsDuplicateSourceObservation(t *testing.T) {
 	policy, _, first, _ := policyTestFixture()
 	_, err := policy.Evaluate([]Evidence{first, first}, nil)
