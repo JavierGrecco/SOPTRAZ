@@ -28,7 +28,6 @@ func TestRootMetadataCaptureRejectsConflictingBytesForSameVersion(t *testing.T) 
 	}
 }
 
-
 func TestRootMetadataCaptureEquivocationOverridesEarlierCaptureFailure(t *testing.T) {
 	transport, err := newRootMetadataCaptureTransport("https://metadata.example.test/metadata", nil)
 	if err != nil {
