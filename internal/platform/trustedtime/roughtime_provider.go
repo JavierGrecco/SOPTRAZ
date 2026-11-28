@@ -430,7 +430,7 @@ func roughtimeRoundTrip(ctx context.Context, endpoint RoughtimeEndpoint, request
 
 func randomizedWitnessOrder(count int) ([]int, error) {
 	if count < MinRoughtimeWitnesses {
-		return nil, ErrInsufficientTimeEvidence
+		return nil, ErrInsufficientIndependentSources
 	}
 	order := make([]int, count)
 	for i := range order {
