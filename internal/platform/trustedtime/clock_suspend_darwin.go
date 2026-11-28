@@ -35,13 +35,21 @@ func initializeMachContinuousClock() {
 		return
 	}
 	continuousSymbol, err := purego.Dlsym(machClockLib, "mach_continuous_time")
-	if err != nil || continuousSymbol == 0 {
+	if err != nil {
 		machClockErr = fmt.Errorf("resolver mach_continuous_time: %w", err)
 		return
 	}
+	if continuousSymbol == 0 {
+		machClockErr = errors.New("mach_continuous_time no está disponible en libSystem")
+		return
+	}
 	timebaseSymbol, err := purego.Dlsym(machClockLib, "mach_timebase_info")
-	if err != nil || timebaseSymbol == 0 {
+	if err != nil {
 		machClockErr = fmt.Errorf("resolver mach_timebase_info: %w", err)
+		return
+	}
+	if timebaseSymbol == 0 {
+		machClockErr = errors.New("mach_timebase_info no está disponible en libSystem")
 		return
 	}
 
