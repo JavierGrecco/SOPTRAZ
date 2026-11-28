@@ -46,7 +46,7 @@ func policyTestFixture() (Policy, time.Time, Evidence, Evidence) {
 	return policy,
 		start,
 		policyTestEvidence(first, start, start.Add(400*time.Millisecond), "a"),
-		policyTestEvidence(second, start.Add(100*time.Millisecond), start.Add(500*time.Millisecond), "b")
+		policyTestEvidence(second, start.Add(100 * time.Millisecond), start.Add(500*time.Millisecond), "b")
 }
 
 func TestPolicyEvaluateIntersectsIndependentTimeSources(t *testing.T) {
@@ -55,9 +55,9 @@ func TestPolicyEvaluateIntersectsIndependentTimeSources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v", err)
 	}
-	if !accepted.Interval.Earliest.Equal(start.Add(100*time.Millisecond)) {
+	if !accepted.Interval.Earliest.Equal(start.Add(100 * time.Millisecond)) {
 		t.Fatalf("intersection earliest = %s, want %s",
-			accepted.Interval.Earliest, start.Add(100*time.Millisecond))
+			accepted.Interval.Earliest, start.Add(100 * time.Millisecond))
 	}
 	if !accepted.Interval.Latest.Equal(start.Add(400 * time.Millisecond)) {
 		t.Fatalf("intersection latest = %s, want %s",
@@ -87,7 +87,7 @@ func TestPolicyAllowsOneOperatorOnlyWhenExplicitlyConfigured(t *testing.T) {
 		MinimumIndependentOperators: 1,
 		MaximumUncertainty:           time.Second,
 	}
-	observation := policyTestEvidence(source, start, start.Add(100*time.Millisecond), "c")
+	observation := policyTestEvidence(source, start, start.Add(100 * time.Millisecond), "c")
 	accepted, err := policy.Evaluate([]Evidence{observation}, nil)
 	if err != nil {
 		t.Fatalf("single-source policy should be valid when explicitly configured: %v", err)
@@ -158,7 +158,6 @@ func TestPolicyRejectsSourceIdentityAndTrustAnchorMismatch(t *testing.T) {
 		})
 	}
 }
-
 
 func TestPolicyRejectsObservationWithoutDeclaredUncertainty(t *testing.T) {
 	policy, start, first, second := policyTestFixture()
@@ -268,7 +267,7 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	)
 	lastSecond := policyTestEvidence(
 		policy.AllowedSources[1],
-		start.Add(100*time.Millisecond),
+		start.Add(100 * time.Millisecond),
 		start.Add(600*time.Millisecond),
 		"2",
 	)
@@ -318,7 +317,6 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 			forward.Interval.Latest, lastAccepted.Interval.Latest)
 	}
 }
-
 
 func TestPolicyRejectsSystemOnlyTimeForTUF(t *testing.T) {
 	start := time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC)
@@ -443,7 +441,6 @@ func TestAcceptedTimeCanonicalRejectsTamperedIntersection(t *testing.T) {
 		t.Fatalf("Validate() error = %v, want ErrInvalidAcceptedTime", err)
 	}
 }
-
 
 func TestAcceptedTimeCanonicalRejectsZeroWidthIntersection(t *testing.T) {
 	policy, start, first, second := policyTestFixture()
