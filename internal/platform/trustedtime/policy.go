@@ -12,6 +12,7 @@ var (
 	ErrNoTimeEvidence                 = errors.New("no se recibió evidencia temporal")
 	ErrTimeSourceNotAllowed           = errors.New("fuente temporal no autorizada")
 	ErrDuplicateTimeSource            = errors.New("fuente temporal duplicada")
+	ErrDuplicateTimeEvidence          = errors.New("la misma evidencia temporal se presentó más de una vez")
 	ErrTimeUncertaintyExceeded        = errors.New("incertidumbre temporal superior al límite")
 	ErrTimeUncertaintyUnspecified     = errors.New("incertidumbre temporal no declarada")
 	ErrInsufficientIndependentSources = errors.New("fuentes temporales independientes insuficientes")
@@ -167,6 +168,7 @@ func (accepted AcceptedTime) Canonical() (AcceptedTime, error) {
 	}
 	observations := make([]Evidence, 0, len(accepted.Observations))
 	seenSources := make(map[string]struct{}, len(accepted.Observations))
+	seenDigests := make(map[string]string, len(accepted.Observations))
 	var intersection Interval
 	for index, observation := range accepted.Observations {
 		canonical, err := observation.Canonical()
@@ -177,6 +179,13 @@ func (accepted AcceptedTime) Canonical() (AcceptedTime, error) {
 			return AcceptedTime{}, fmt.Errorf("%w: fuente %q repetida", ErrInvalidAcceptedTime, canonical.Source.ID)
 		}
 		seenSources[canonical.Source.ID] = struct{}{}
+		if canonical.EvidenceSHA256 != "" {
+			if previousSource, exists := seenDigests[canonical.EvidenceSHA256]; exists {
+				return AcceptedTime{}, fmt.Errorf("%w: fuentes %q y %q comparten digest %s",
+					ErrDuplicateTimeEvidence, previousSource, canonical.Source.ID, canonical.EvidenceSHA256)
+			}
+			seenDigests[canonical.EvidenceSHA256] = canonical.Source.ID
+		}
 		observations = append(observations, canonical)
 
 		if index == 0 {
@@ -240,6 +249,7 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 		allowedByID[allowed.ID] = allowed
 	}
 	seenSources := make(map[string]struct{}, len(observations))
+	seenDigests := make(map[string]string, len(observations))
 	operators := make(map[string]struct{}, len(observations))
 	accepted := make([]Evidence, 0, len(observations))
 	var intersection Interval
@@ -254,6 +264,13 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 			return AcceptedTime{}, fmt.Errorf("%w: %q", ErrDuplicateTimeSource, sourceID)
 		}
 		seenSources[sourceID] = struct{}{}
+		if canonical.EvidenceSHA256 != "" {
+			if previousSource, exists := seenDigests[canonical.EvidenceSHA256]; exists {
+				return AcceptedTime{}, fmt.Errorf("%w: fuentes %q y %q comparten digest %s",
+					ErrDuplicateTimeEvidence, previousSource, sourceID, canonical.EvidenceSHA256)
+			}
+			seenDigests[canonical.EvidenceSHA256] = sourceID
+		}
 
 		allowed, exists := allowedByID[sourceID]
 		if !exists || !allowed.matches(canonical.Source) {
@@ -305,6 +322,9 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 	combinedUncertainty, err := intersection.Uncertainty()
 	if err != nil {
 		return AcceptedTime{}, fmt.Errorf("%w: calcular intersección: %w", ErrInconsistentTimeEvidence, err)
+	}
+	if combinedUncertainty == 0 {
+		return AcceptedTime{}, ErrTimeUncertaintyUnspecified
 	}
 	if combinedUncertainty > policy.MaximumUncertainty {
 		return AcceptedTime{}, fmt.Errorf(
