@@ -27,7 +27,6 @@ func persistentClientConfig(metadataURL, cacheRoot string) TUFClientConfig {
 	}
 }
 
-
 func TestPersistentTUFClientOwnsRepositoryLockUntilCloseAndReacquiresOnRefresh(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	server, _, _ := startDelegatedMetadataServer(t, fixture)
@@ -641,7 +640,6 @@ func TestPersistentTUFGenerationRejectsCacheBytesChangedAfterUpdaterAcceptedThem
 		t.Fatalf("untrusted cache mutation changed active generation: before=%d after=%d", before.ID, after.ID)
 	}
 }
-
 
 func TestNewPersistentTUFClientCleansOnlyItsOrphanedStages(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
