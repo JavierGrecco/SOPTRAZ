@@ -192,7 +192,7 @@ La implementación no se considera production-ready hasta completar el verificad
 
 - Añade un VFS de prueba para inyectar fallos de escritura y sincronización del rollback journal, además de conservar cobertura `SQLITE_FULL`.
 - Demuestra que los commits afectados de root-chain/generación hacen rollback completo cuando fallan operaciones del journal; la apertura de producción sigue usando el VFS del sistema operativo, `synchronous=FULL` y journal `DELETE`.
-- CI #486/PR #65 cubre la unidad automatizada; no sustituye cortes físicos de energía, ENOSPC real ni pruebas sobre hardware/FS variados.
+- CI #478/PR #65 cubre la unidad automatizada; no sustituye cortes físicos de energía, ENOSPC real ni pruebas sobre hardware/FS variados.
 
 ### PR #66 — High-water temporal SQLite v3
 
