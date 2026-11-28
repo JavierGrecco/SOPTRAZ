@@ -322,6 +322,25 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	}
 }
 
+
+func TestPolicyValidateExcludesSystemOperatorsFromAuthenticatedQuorum(t *testing.T) {
+	source := SourcePolicy{
+		ID:         "system-time",
+		OperatorID: "local-os",
+		Kind:       SourceSystem,
+		Assurance:  AssuranceSystem,
+	}
+	policy := Policy{
+		AllowedSources:               []SourcePolicy{source},
+		MinimumAssurance:             AssuranceAuthenticated,
+		MinimumIndependentOperators: 1,
+		MaximumUncertainty:           time.Second,
+	}
+	if err := policy.Validate(); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("Validate() error = %v, want ErrInvalidPolicy because no source reaches minimum assurance", err)
+	}
+}
+
 func TestPolicyRejectsSystemOnlyTimeForTUF(t *testing.T) {
 	start := time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC)
 	source := SourcePolicy{
