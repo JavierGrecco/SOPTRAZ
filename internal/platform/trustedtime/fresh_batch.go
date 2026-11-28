@@ -9,9 +9,10 @@ import (
 )
 
 var (
-	ErrInvalidFreshBatch       = errors.New("lote temporal fresco inválido")
-	ErrFreshBatchConsumed      = errors.New("el lote temporal fresco ya fue consumido")
-	ErrMonotonicClockRegressed = errors.New("el reloj monotónico suspend-aware retrocedió")
+	ErrInvalidFreshBatch             = errors.New("lote temporal fresco inválido")
+	ErrFreshBatchConsumed            = errors.New("el lote temporal fresco ya fue consumido")
+	ErrMonotonicClockRegressed       = errors.New("el reloj monotónico suspend-aware retrocedió")
+	ErrUntimedTrustedTimeBatchSource = errors.New("el proveedor temporal no declara el instante monotónico de finalización")
 )
 
 type freshBatchState struct {
@@ -39,25 +40,15 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	if provider == nil {
 		return FreshBatch{}, fmt.Errorf("%w: falta proveedor temporal", ErrInvalidFreshBatch)
 	}
+	timedProvider, ok := provider.(TimedTrustedTimeBatchProvider)
+	if !ok {
+		return FreshBatch{}, ErrUntimedTrustedTimeBatchSource
+	}
 	startedAtNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		return FreshBatch{}, fmt.Errorf("%w: no se pudo iniciar el reloj monotónico que incluye suspensión: %w", ErrInvalidFreshBatch, err)
 	}
-
-	var providerBatch TimedEvidenceBatch
-	if timedProvider, ok := provider.(TimedTrustedTimeBatchProvider); ok {
-		providerBatch, err = timedProvider.ObserveTimedBatch(ctx)
-	} else {
-		var observations []Evidence
-		observations, err = provider.ObserveBatch(ctx)
-		if err == nil {
-			returnedAtNanos, clockErr := suspendAwareMonotonicNanos()
-			if clockErr != nil {
-				return FreshBatch{}, fmt.Errorf("%w: no se pudo registrar el retorno del proveedor: %w", ErrInvalidFreshBatch, clockErr)
-			}
-			providerBatch, err = newTimedEvidenceBatchAt(observations, returnedAtNanos)
-		}
-	}
+	providerBatch, err := timedProvider.ObserveTimedBatch(ctx)
 	if err != nil {
 		return FreshBatch{}, err
 	}
