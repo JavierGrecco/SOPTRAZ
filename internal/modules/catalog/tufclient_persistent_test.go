@@ -27,6 +27,59 @@ func persistentClientConfig(metadataURL, cacheRoot string) TUFClientConfig {
 	}
 }
 
+
+func TestPersistentTUFClientOwnsRepositoryLockUntilCloseAndReacquiresOnRefresh(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	if err != nil {
+		t.Fatalf("open persistent TUF store: %v", err)
+	}
+	defer store.Close()
+
+	anchor, err := NewPinnedTrustAnchor(fixture.rootJSON, rootPin(fixture.rootJSON))
+	if err != nil {
+		t.Fatalf("create bootstrap anchor: %v", err)
+	}
+	cacheRoot := t.TempDir()
+	config := persistentClientConfig(server.URL+"/metadata", cacheRoot)
+	first, err := NewPersistentTUFClient(anchor, config, store, "single-writer-repository")
+	if err != nil {
+		t.Fatalf("create first persistent client: %v", err)
+	}
+
+	if _, err := NewPersistentTUFClient(anchor, persistentClientConfig(server.URL+"/metadata", t.TempDir()), store, "single-writer-repository"); !errors.Is(err, ErrTUFRepositoryInUse) {
+		t.Fatalf("second persistent client error = %v, want ErrTUFRepositoryInUse", err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first persistent client: %v", err)
+	}
+	if first.persistence.repositoryLock != nil && first.persistence.repositoryLock.Locked() {
+		t.Fatal("Close() left the persistent repository lock held")
+	}
+
+	// Refresh after Close is supported: it must reacquire the OS lock before
+	// creating another private metadata stage.
+	if err := first.Refresh(); err != nil {
+		t.Fatalf("Refresh() after Close() did not reacquire the repository lock: %v", err)
+	}
+	if first.persistence.repositoryLock == nil || !first.persistence.repositoryLock.Locked() {
+		t.Fatal("Refresh() after Close() did not retain a new repository lock")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close refreshed persistent client: %v", err)
+	}
+
+	second, err := NewPersistentTUFClient(anchor, persistentClientConfig(server.URL+"/metadata", t.TempDir()), store, "single-writer-repository")
+	if err != nil {
+		t.Fatalf("create second client after first Close(): %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatalf("close second persistent client: %v", err)
+	}
+}
+
 func TestPersistentTUFClientReplaysStoredRootAfterRestartWhenLaterMetadataFails(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	rootV2 := makeRotatedRootMetadata(t, fixture, true)
