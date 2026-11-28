@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: contratos puros de evidencia, política de aceptación configurable y diagnóstico del SO implementados; proveedores de tiempo autenticados, persistencia SQLite v3 e integración TUF pendientes.  
+Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental en PR #63 (draft); persistencia SQLite v3, provisión autenticada e integración TUF pendientes.
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -10,11 +10,11 @@ El paquete internal/platform/trustedtime establece un límite pequeño y sin efe
 - Interval representa un intervalo UTC [Earliest, Latest], no una hora puntual con precisión ficticia.
 - Source identifica de forma estable el proveedor, su operador administrativo, el mecanismo y la clase de garantía declarada.
 - Evidence agrupa el intervalo y su procedencia.
-- TrustedTimeProvider define Observe(context.Context), sin acoplar consumidores a NTS, Roughtime ni APIs específicas del sistema operativo.
+- TrustedTimeProvider define Observe(context.Context) para muestras individuales; TrustedTimeBatchProvider define ObserveBatch(context.Context) para mediciones de varios testigos, como Roughtime.
 - Validate comprueba únicamente invariantes estructurales.
 - Canonical devuelve una copia en UTC y elimina lecturas monotónicas locales antes de serializar o persistir.
 
-El paquete no incluye red, criptografía, almacenamiento, lectura del reloj, modificación del reloj del sistema ni selección automática de fuentes. No se agrega ninguna dependencia al binario.
+Los tipos Evidence y Policy permanecen puros. El adaptador experimental Roughtime añade red y verificación criptográfica mediante la biblioteca externa `github.com/tannerryan/roughtime`; no añade almacenamiento, no lee ni modifica el reloj del sistema y no selecciona fuentes automáticamente. La dependencia solo permite construir el adaptador; no se incorporan claves ni servidores predeterminados.
 
 ## Semántica de la evidencia
 
@@ -42,6 +42,16 @@ Una evidencia que pasa Validate sigue siendo una afirmación, no una autorizaci�
 6. para TUF, considerar vencida la metadata cuando expires <= Interval.Latest; nunca usar la incertidumbre para extender su vigencia.
 
 Los errores del proveedor no deben filtrar respuestas crudas, secretos, tokens ni material criptográfico. Toda operación de red futura deberá respetar el context, timeout y límites de tamaño. Ningún proveedor cambiará el reloj del sistema automáticamente.
+
+## Proveedor Roughtime experimental (PR #63)
+
+El draft PR #63 añade `RoughtimeProvider`, que implementa `TrustedTimeBatchProvider` con RFC 10049 versión 1 en modo estricto. El constructor exige entre tres y ocho testigos configurados localmente, claves Ed25519 de 32 bytes, `KeyID` igual a SHA-256 de la clave, `Source.ID`/`OperatorID`/`TrustAnchorID` únicos y endpoints UDP/TCP normalizados. No hay lista pública predeterminada ni clave aprendida de DNS o de la respuesta.
+
+Cada medición usa dos pasadas en el mismo orden aleatorio, nonces nuevos encadenados con `protocol.Chain`, verificación de firma/delegación y orden causal. Cada evidencia conserva el digest SHA-256 de la respuesta firmada. El intervalo se proyecta hasta el final de la medición con tiempo monotónico transcurrido y RTT; la hora de pared no se convierte en una referencia confiable. El consumidor aún debe aplicar `Policy.Evaluate` con una allowlist y un quorum explícitos.
+
+El proveedor intenta UDP primero y hace fallback a TCP cuando no recibe respuesta. Implementa backoff exponencial por testigo conforme a RFC 10049 §5: 1 segundo inicial, factor 1,5 y máximo 24 horas; no borra la espera ante una respuesta inválida y la reinicia solo después de una respuesta correctamente firmada. Si un testigo está en espera, puede omitirse únicamente cuando quedan al menos tres testigos disponibles. **La espera es volátil y vive en la instancia del provider**: el composition root debe conservar una instancia durante la vida del cliente. Aún falta persistir ese estado para escenarios donde se reconstruya el provider tras reiniciar.
+
+RFC 10049 es Experimental y no está en el track de estándares de Internet. Este adaptador sigue siendo opt-in y no constituye por sí solo una fuente de tiempo de producción. Antes de habilitarlo se necesitan claves provisionadas por un canal autenticado, servidores operados por administradores realmente independientes, vectores/interoperabilidad oficiales, revisión de la dependencia, persistencia del high-water temporal y del estado de reintentos, y un punto de composición que entregue `AcceptedTime` al flujo online de TUF. Véase [RFC 10049](https://www.rfc-editor.org/rfc/rfc10049.html).
 
 ## Diagnóstico nativo del sistema operativo (ADR-0021)
 
