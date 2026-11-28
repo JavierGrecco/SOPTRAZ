@@ -331,10 +331,10 @@ func TestPolicyValidateExcludesSystemOperatorsFromAuthenticatedQuorum(t *testing
 		Assurance:  AssuranceSystem,
 	}
 	policy := Policy{
-		AllowedSources:               []SourcePolicy{source},
-		MinimumAssurance:             AssuranceAuthenticated,
+		AllowedSources:              []SourcePolicy{source},
+		MinimumAssurance:            AssuranceAuthenticated,
 		MinimumIndependentOperators: 1,
-		MaximumUncertainty:           time.Second,
+		MaximumUncertainty:          time.Second,
 	}
 	if err := policy.Validate(); !errors.Is(err, ErrInvalidPolicy) {
 		t.Fatalf("Validate() error = %v, want ErrInvalidPolicy because no source reaches minimum assurance", err)
@@ -365,8 +365,8 @@ func TestPolicyRejectsSystemOnlyTimeForTUF(t *testing.T) {
 		},
 	}
 	_, err := policy.Evaluate([]Evidence{observation}, nil)
-	if !errors.Is(err, ErrInsufficientTimeAssurance) {
-		t.Fatalf("Evaluate() error = %v, want ErrInsufficientTimeAssurance", err)
+	if !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("Evaluate() error = %v, want ErrInvalidPolicy because no source reaches minimum assurance", err)
 	}
 }
 
