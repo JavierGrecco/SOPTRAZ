@@ -129,7 +129,8 @@ func (transport *rootMetadataCaptureTransport) recordRoot(version int64, metadat
 	transport.mu.Lock()
 	defer transport.mu.Unlock()
 	if previous, ok := transport.roots[version]; ok {
-		if !bytes.Equal(previous, metadata) && transport.captureErr == nil {
+		if !bytes.Equal(previous, metadata) && !errors.Is(transport.captureErr, ErrConflictingRootCapture) {
+			// A detected equivocation outranks an earlier capture I/O failure.
 			transport.captureErr = fmt.Errorf("%w: versión %d", ErrConflictingRootCapture, version)
 		}
 		return
