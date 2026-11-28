@@ -250,13 +250,13 @@ func TestNormalizeRoughtimeEndpointCanonicalizesDNSAndIPv6(t *testing.T) {
 		expected RoughtimeEndpoint
 	}{
 		{
-			name:  "dns case and trailing dot",
-			input: RoughtimeEndpoint{Transport: " UDP ", Address: "Time.Example.Test.:5319"},
+			name:     "dns case and trailing dot",
+			input:    RoughtimeEndpoint{Transport: " UDP ", Address: "Time.Example.Test.:5319"},
 			expected: RoughtimeEndpoint{Transport: "udp", Address: "time.example.test:5319"},
 		},
 		{
-			name:  "ipv6",
-			input: RoughtimeEndpoint{Transport: "tcp", Address: "[2001:db8::1]:5319"},
+			name:     "ipv6",
+			input:    RoughtimeEndpoint{Transport: "tcp", Address: "[2001:db8::1]:5319"},
 			expected: RoughtimeEndpoint{Transport: "tcp", Address: "[2001:db8::1]:5319"},
 		},
 	}
