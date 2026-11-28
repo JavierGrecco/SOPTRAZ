@@ -283,8 +283,9 @@ func (provider *RoughtimeProvider) recordVerifiedRoughtimeResponse(sourceID stri
 
 // ObserveBatch runs two sequential passes in one causal chain and the same
 // random witness order. It returns no partial batch on any protocol failure.
-// Only monotonic elapsed time after receipt and the measured RTT project the
-// signed server interval to measurement completion; local wall time is not a
+// Suspend-aware monotonic elapsed time after receipt and the measured RTT
+// project the signed server interval to measurement completion. The measured
+// RTT includes suspend time during the exchange; local wall time is not a
 // trusted reference.
 func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
 	if p == nil {
