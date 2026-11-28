@@ -19,10 +19,10 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 
 ## 2. Foto real del repositorio al corte
 
-- Rama principal: `main`, commit `a1536c8fa21b610ce392bd3bebbef8217d7c3221` (28-11-2026).
+- Rama principal: `main`, commit `dd9780ac7f71cf967704865e03af77f012027ced` (28-11-2026).
 - Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
-- PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 46 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas, incluido el verificador offline por PR #68; no hacer merge masivo.
-- Las integraciones recientes PR #63, #64, #65, #66 y #68 aprobaron 6/6 cada una en Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene sobre sus heads exactos. Sus merges están registrados en `docs/roadmap/active-work.md`.
+- PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 47 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas, incluido el verificador offline (#68) y el contrato temporal exacto (#70); no hacer merge masivo.
+- Las integraciones recientes PR #63, #64, #65, #66, #68 y #70 aprobaron 6/6 cada una en Windows, macOS ARM64, Ubuntu, Race Detector, fuzzing e higiene sobre sus heads exactos. Sus merges están registrados en `docs/roadmap/active-work.md`.
 - PR #31 no se integra en bloque. CI verde en una cabeza histórica no valida el diff frente al `main` actual; cada rescate residual requiere un PR acotado y tests propios.
 
 ### 2.1 Qué existe en main
@@ -31,12 +31,12 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 - Auditoría append-only con hash chain y persistencia SQLite.
 - Primitivas de checkpoint Ed25519 y ECDSA P-256; no equivalen todavía a una custodia/enrolamiento de claves de producción.
 - Descriptor de artefactos y resolver local confinado, que verifica plataforma, ruta, tamaño y hash. No descarga ni ejecuta binarios.
-- Cliente TUF oficial para resolver targets/delegaciones online, root-chain y generaciones persistentes, staging aislado, snapshot SQLite consistente, replay offline y high-water temporal SQLite v3. PR #68 integra el `OfflineCatalogVerifier`, `FreshBatch` de un solo uso y binding Artifact v1. Siguen pendientes la habilitación productiva, los testigos reales y la composición temporal del updater online.
+- Cliente TUF oficial para resolver targets/delegaciones online, root-chain y generaciones persistentes, staging aislado, snapshot SQLite consistente, replay offline y high-water temporal SQLite v3. PR #68 integra `OfflineCatalogVerifier`, `FreshBatch` y binding Artifact v1. PR #70 exige un marcador monotónico exacto de finalización del provider y elimina el doble conteo de latencia; siguen pendientes la activación productiva y las fuentes temporales de producción.
 - Perfil inicial de dispositivo Windows de solo lectura, con evidencia y estados `unknown` explícitos.
 
 ### 2.2 Qué no debe darse por terminado
 
-- M1.4: además del high-water SQLite v3, PR #68 ya integra `OfflineCatalogVerifier`: replay root → timestamp → snapshot → targets → delegaciones, binding Artifact v1 y `FreshBatch` externo de un solo uso, sin tráfico al repositorio. El resultado autentica metadata/descriptor, no bytes locales; `artifact.Resolver` debe verificar el archivo antes de cualquier uso. Faltan testigos/operadores de producción provisionados por canal autenticado, backoff durable, vectores/interoperabilidad, rotación/revocación, composición del tiempo con el updater online mediante API soportada, NTS y bootstrap/threshold/custodia de root. Restaurar un backup completo antiguo puede retroceder el high-water local; falta un ancla externa/hardware para una garantía más fuerte.
+- M1.4: además del high-water SQLite v3, PR #68 ya integra `OfflineCatalogVerifier` y PR #70 corrige el contrato temporal: el proveedor proyecta sus intervalos hasta `TimedEvidenceBatch.completedAtNanos`, y `FreshBatch` suma solo el tiempo posterior. El resultado autentica metadata/descriptor, no bytes locales; `artifact.Resolver` debe verificar el archivo antes de cualquier uso. Faltan testigos/operadores de producción provisionados por canal autenticado, backoff durable, vectores/interoperabilidad, rotación/revocación, integración temporal del updater online mediante API soportada, NTS y bootstrap/threshold/custodia de root. Queda por especificar un límite de deriva de frecuencia y un `MaximumAge` independiente de la incertidumbre protocolar, sin fijar valores arbitrarios. Restaurar un backup completo antiguo puede retroceder el high-water local; falta un ancla externa/hardware para una garantía más fuerte.
 - M1.5: supervisor de procesos, ejecución sin shell, argumentos tipados, aislamiento, cancelación, límites y auditoría.
 - La integración del logger en PR #31 no constituye telemetría automática global: se inicializa en la CLI y los módulos reciben el registrador mediante inyección explícita.
 - No hay todavía una aplicación de escritorio Field funcional ni una UI Wails/React en el árbol principal.
@@ -68,7 +68,7 @@ Las fases se cierran por evidencia, no por cantidad de commits.
 
 Trabajo obligatorio antes de cerrar/retrabajar PR #31:
 
-- comparar cada archivo y commit exclusivo con `main`; descartar cualquier bloque ya rescatado por PR #50, #53–#55, #57, #59 y #63–#68;
+- comparar cada archivo y commit exclusivo con `main`; descartar cualquier bloque ya rescatado por PR #50, #53–#55, #57, #59 y #63–#70;
 - inspeccionar solo las capacidades que aún no tengan equivalente en `main`, sin cherry-pick masivo ni merge de la rama;
 - trasladar pruebas o documentación útiles en PRs pequeños, desde `main`, con CI sobre cada head;
 - revisar privacidad/redacción de informes y DACLs de Windows en instalaciones administradas cuando un cambio residual los afecte;
@@ -248,8 +248,8 @@ CI verde no reemplaza pruebas sobre hardware físico, archivosystems reales, pol
 
 ## 9. Próximas tres entregas recomendadas
 
-1. **Provisionar fuentes temporales de producción:** seleccionar operadores/testigos independientes, distribuir sus claves por un canal autenticado, definir rotación/revocación y vectores oficiales/interoperabilidad; persistir backoff y resolver NTS/bootstrapping. El `FreshBatch` y la política local ya están integrados, pero el provider Roughtime sigue experimental.
-2. **Integrar verificación en el composition root y cerrar M1.4:** obtener `FreshBatch` fuera del verificador, configurar policy/anchors confiables, usar una API soportada para pasar una referencia temporal fija al updater online y ejecutar fallback offline→online desde cero sin mezclar sesiones. Añadir matriz adversarial de delegaciones persistidas y validar localmente los bytes con `artifact.Resolver`. El replay offline ya existe y no hace HTTP/DNS/sockets.
+1. **Provisionar fuentes temporales de producción y sus límites:** seleccionar operadores/testigos independientes, distribuir claves por canal autenticado, definir rotación/revocación y vectores oficiales/interoperabilidad; persistir backoff y resolver NTS/bootstrapping. Especificar además deriva máxima de frecuencia (`phi`) y `MaximumAge` por separado de `MaximumUncertainty`, fundamentados en garantías/plataformas/provisionamiento. El `FreshBatch` y la política local ya están integrados, pero Roughtime sigue experimental.
+2. **Integrar verificación en el composition root y el fallback:** obtener `FreshBatch` fuera del verificador, configurar policy/anchors confiables, usar una API soportada para pasar una referencia temporal fija al updater online y ejecutar fallback offline→online desde cero sin mezclar sesiones. Añadir matriz adversarial de delegaciones persistidas y validar localmente los bytes con `artifact.Resolver`. El replay offline ya existe y no hace HTTP/DNS/sockets.
 3. **Cerrar M1.5 y probar la vertical Field:** supervisor restringido y luego un recorrido read-only de diagnóstico con evidencia, hallazgos, informe local y pruebas de aceptación. Mantener el entorno local reproducible como puerta obligatoria.
 
 En paralelo se revisará el residuo único de PR #31, sin fusionar su historial divergente ni detener las entregas funcionales.
