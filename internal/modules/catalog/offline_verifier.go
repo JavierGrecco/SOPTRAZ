@@ -19,28 +19,25 @@ var (
 )
 
 // OfflineCatalogVerifierConfig injects the independently provisioned root,
-// the durable TUF trust store, a fresh authenticated time provider and an
-// explicit acceptance policy. Time evidence is obtained on every call;
-// persisted LastAcceptedTrustedTime is used only as an anti-rollback floor.
+// durable TUF trust store, and explicit acceptance policy. A FreshBatch is
+// supplied separately to each verification; this verifier has no provider.
 type OfflineCatalogVerifierConfig struct {
 	Anchor         *TrustAnchor
 	Store          *sqlitetuf.Store
 	RepositoryID   string
-	TimeProvider   trustedtime.TrustedTimeBatchProvider
 	TimePolicy     trustedtime.Policy
 	MaxDelegations int
 }
 
-// OfflineCatalogVerifier authenticates already-persisted TUF metadata without
-// contacting the repository. It does obtain fresh time evidence from the
-// configured provider, which may itself use a network (for example Roughtime).
-// If that provider cannot produce fresh evidence, verification fails closed;
-// cached time state and the operating-system wall clock are never fallbacks.
+// OfflineCatalogVerifier authenticates persisted TUF metadata using only
+// local storage and a single-use FreshBatch obtained by the caller from a
+// protocol provider. This type has no provider dependency and performs no
+// HTTP, DNS or socket I/O. Cached time state and the OS wall clock are not
+// fallbacks when a FreshBatch is unavailable.
 type OfflineCatalogVerifier struct {
 	anchor         *TrustAnchor
 	store          *sqlitetuf.Store
 	repositoryID   string
-	timeProvider   trustedtime.TrustedTimeBatchProvider
 	timePolicy     trustedtime.Policy
 	maxDelegations int
 }
@@ -75,8 +72,8 @@ func cloneOfflineTimePolicy(policy trustedtime.Policy) trustedtime.Policy {
 // It does not invent a quorum, an uncertainty tolerance, a bootstrap root or a
 // default delegation limit.
 func NewOfflineCatalogVerifier(config OfflineCatalogVerifierConfig) (*OfflineCatalogVerifier, error) {
-	if config.Anchor == nil || config.Store == nil || config.TimeProvider == nil {
-		return nil, fmt.Errorf("%w: se requieren ancla, trust store y proveedor temporal", ErrInvalidOfflineCatalogVerifier)
+	if config.Anchor == nil || config.Store == nil {
+		return nil, fmt.Errorf("%w: se requieren ancla y trust store", ErrInvalidOfflineCatalogVerifier)
 	}
 	if config.Store.DatabasePath() == "" {
 		return nil, fmt.Errorf("%w: se requiere un trust store SQLite persistente con ruta canónica", ErrInvalidOfflineCatalogVerifier)
@@ -98,23 +95,23 @@ func NewOfflineCatalogVerifier(config OfflineCatalogVerifierConfig) (*OfflineCat
 		anchor:         config.Anchor,
 		store:          config.Store,
 		repositoryID:   config.RepositoryID,
-		timeProvider:   config.TimeProvider,
 		timePolicy:     timePolicy,
 		maxDelegations: config.MaxDelegations,
 	}, nil
 }
 
-// VerifyDescriptor obtains a fresh batch of protocol-authenticated time
-// observations, applies the configured Policy against the last accepted floor,
-// atomically advances that floor, then replays the exact persisted generation
-// using the accepted interval's upper bound. Repository metadata is never
-// fetched. A shared OS lock excludes concurrent online refreshes for this
-// repository while the snapshot and temporal decision are bound together.
+// VerifyDescriptor consumes one FreshBatch previously obtained by the caller
+// from a configured time provider. FreshBatch ages its conservative upper
+// bound using process-monotonic elapsed time and is single-use. This method
+// performs no network I/O: it applies Policy, persists the accepted high-water,
+// and replays the local generation under one fixed reference time. A shared
+// OS lock excludes concurrent online refreshes during the local operation.
 func (verifier *OfflineCatalogVerifier) VerifyDescriptor(
 	ctx context.Context,
 	descriptor artifact.Descriptor,
+	freshBatch trustedtime.FreshBatch,
 ) (result OfflineVerifiedTarget, returnErr error) {
-	if verifier == nil || verifier.anchor == nil || verifier.store == nil || verifier.timeProvider == nil {
+	if verifier == nil || verifier.anchor == nil || verifier.store == nil {
 		return OfflineVerifiedTarget{}, ErrInvalidOfflineCatalogVerifier
 	}
 	if ctx == nil {
@@ -148,10 +145,6 @@ func (verifier *OfflineCatalogVerifier) VerifyDescriptor(
 		expectedRevision = state.Revision
 	}
 
-	freshBatch, err := trustedtime.ObserveFreshBatch(ctx, verifier.timeProvider)
-	if err != nil {
-		return OfflineVerifiedTarget{}, fmt.Errorf("%w: obtener observaciones nuevas: %w", ErrOfflineTrustedTimeUnavailable, err)
-	}
 	accepted, err := freshBatch.Evaluate(verifier.timePolicy, previous)
 	if err != nil {
 		return OfflineVerifiedTarget{}, fmt.Errorf("%w: aplicar política de aceptación al lote fresco: %w", ErrOfflineTrustedTimeUnavailable, err)
