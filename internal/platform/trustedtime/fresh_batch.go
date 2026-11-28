@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 )
 
 var (
@@ -15,9 +14,9 @@ var (
 
 type freshBatchState struct {
 	mu           sync.Mutex
-	observations []Evidence
-	completedAt  time.Time
-	consumed     bool
+	observations     []Evidence
+	completedAtNanos int64
+	consumed         bool
 }
 
 // FreshBatch is a single-use, process-local wrapper around one freshly
@@ -47,10 +46,14 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	if len(observations) == 0 {
 		return FreshBatch{}, ErrNoTimeEvidence
 	}
+	completedAtNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return FreshBatch{}, fmt.Errorf("%w: no se pudo leer el reloj monotónico que incluye suspensión: %v", ErrInvalidFreshBatch, err)
+	}
 	copied := append([]Evidence(nil), observations...)
 	return FreshBatch{state: &freshBatchState{
-		observations: copied,
-		completedAt:  time.Now(),
+		observations:     copied,
+		completedAtNanos: completedAtNanos,
 	}}, nil
 }
 
@@ -69,16 +72,20 @@ func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (Acc
 	}
 	batch.state.consumed = true
 	observations := append([]Evidence(nil), batch.state.observations...)
-	completedAt := batch.state.completedAt
+	completedAtNanos := batch.state.completedAtNanos
 	batch.state.mu.Unlock()
 
-	if completedAt.IsZero() {
+	if completedAtNanos < 0 {
 		return AcceptedTime{}, ErrInvalidFreshBatch
 	}
-	elapsed := time.Since(completedAt)
-	if elapsed < 0 {
-		return AcceptedTime{}, ErrInvalidFreshBatch
+	currentNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return AcceptedTime{}, fmt.Errorf("%w: no se pudo medir el tiempo transcurrido: %v", ErrInvalidFreshBatch, err)
 	}
+	if currentNanos < completedAtNanos {
+		return AcceptedTime{}, ErrMonotonicClockRegressed
+	}
+	elapsed := time.Duration(currentNanos - completedAtNanos)
 	for index := range observations {
 		if observations[index].Interval.Latest.IsZero() {
 			return AcceptedTime{}, fmt.Errorf("%w: falta el límite superior de la observación %d", ErrInvalidFreshBatch, index)
