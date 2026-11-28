@@ -162,7 +162,7 @@ Los relojes suspend-aware son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_tim
 
 ### 8. Pruebas y criterios obligatorios
 11. [x] La latencia del provider no se contabiliza dos veces: `TimedEvidenceBatch` registra el fin exacto de proyección y `FreshBatch` solo añade tiempo posterior; un proveedor sin marcador se rechaza (PR #70).
-12. [x] Roughtime→FreshBatch→Policy: probar el marcador monotónico, la proyección causal y el consumo de un solo uso; CI #532 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced` (PR #70).
+12. [x] Roughtime→FreshBatch→Policy: probar el marcador monotónico, la proyección causal y el consumo de un solo uso; CI #532 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad` (PR #70).
 13. [ ] Definir `MaximumAge` separado de `MaximumUncertainty` y un límite de deriva de frecuencia documentado/configurable; no asignar un ppm por defecto sin garantía verificable.
 14. [ ] Probar el envejecimiento después de suspensión real del equipo y contrastarlo con la deriva máxima de plataforma/provisionamiento.
 
