@@ -128,6 +128,18 @@ func (i Interval) Validate() error {
 }
 
 // Uncertainty returns the width of the asserted interval.
+// Canonical returns a validated UTC copy of the interval without any
+// process-local monotonic clock readings.
+func (i Interval) Canonical() (Interval, error) {
+	if err := i.Validate(); err != nil {
+		return Interval{}, err
+	}
+	return Interval{
+		Earliest: i.Earliest.UTC().Round(0),
+		Latest:   i.Latest.UTC().Round(0),
+	}, nil
+}
+
 func (i Interval) Uncertainty() (time.Duration, error) {
 	if err := i.Validate(); err != nil {
 		return 0, err
@@ -201,8 +213,11 @@ func (e Evidence) Canonical() (Evidence, error) {
 	if err := e.Validate(); err != nil {
 		return Evidence{}, err
 	}
-	e.Interval.Earliest = e.Interval.Earliest.UTC().Round(0)
-	e.Interval.Latest = e.Interval.Latest.UTC().Round(0)
+	interval, err := e.Interval.Canonical()
+	if err != nil {
+		return Evidence{}, err
+	}
+	e.Interval = interval
 	return e, nil
 }
 
