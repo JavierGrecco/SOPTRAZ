@@ -13,6 +13,7 @@ type freshBatchTestProvider struct {
 	err          error
 	delay        time.Duration
 	calls        int
+	projected    []Evidence
 }
 
 func (provider *freshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
@@ -52,6 +53,7 @@ func (provider *freshBatchTestProvider) ObserveTimedBatch(ctx context.Context) (
 		observations[index].Interval.Earliest = observations[index].Interval.Earliest.Add(projection)
 		observations[index].Interval.Latest = observations[index].Interval.Latest.Add(projection)
 	}
+	provider.projected = append([]Evidence(nil), observations...)
 	return newTimedEvidenceBatchAt(observations, completedAt)
 }
 
@@ -163,9 +165,9 @@ func TestFreshBatchAdvancesOnlyUpperBoundUsingMonotonicElapsed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
 	}
-	expectedEarliest := observations[0].Interval.Earliest
-	expectedLatest := observations[0].Interval.Latest
-	for _, observation := range observations[1:] {
+	expectedEarliest := provider.projected[0].Interval.Earliest
+	expectedLatest := provider.projected[0].Interval.Latest
+	for _, observation := range provider.projected[1:] {
 		if observation.Interval.Earliest.After(expectedEarliest) {
 			expectedEarliest = observation.Interval.Earliest
 		}
@@ -240,8 +242,8 @@ func TestFreshBatchAddsOnlyTimeAfterProviderCompletion(t *testing.T) {
 		t.Fatalf("ObserveFreshBatch() error = %v", err)
 	}
 
-	intersectionLatest := observations[0].Interval.Latest
-	for _, observation := range observations[1:] {
+	intersectionLatest := provider.projected[0].Interval.Latest
+	for _, observation := range provider.projected[1:] {
 		if observation.Interval.Latest.Before(intersectionLatest) {
 			intersectionLatest = observation.Interval.Latest
 		}
@@ -254,8 +256,8 @@ func TestFreshBatchAddsOnlyTimeAfterProviderCompletion(t *testing.T) {
 	if age := accepted.Interval.Latest.Sub(intersectionLatest); age < 15*time.Millisecond {
 		t.Fatalf("post-completion age = %s, want at least 15ms", age)
 	}
-	expectedEarliest := observations[0].Interval.Earliest
-	for _, observation := range observations[1:] {
+	expectedEarliest := provider.projected[0].Interval.Earliest
+	for _, observation := range provider.projected[1:] {
 		if observation.Interval.Earliest.After(expectedEarliest) {
 			expectedEarliest = observation.Interval.Earliest
 		}
