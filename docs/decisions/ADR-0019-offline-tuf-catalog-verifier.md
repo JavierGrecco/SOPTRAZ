@@ -1,6 +1,6 @@
 # ADR-0019: Verificación offline explícita del catálogo TUF
 
-- Estado: Arquitectura aceptada; núcleo de `OfflineCatalogVerifier` integrado por PR #68 (merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`, CI #526 6/6). La activación productiva y el gobierno de confianza siguen pendientes.
+- Estado: arquitectura aceptada; núcleo de `OfflineCatalogVerifier` integrado por PR #68 y contrato temporal de entrada corregido por PR #70. La activación productiva y el gobierno de confianza siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: validar metadata TUF previamente comprometida y descriptor de un artefacto. No descarga, instala ni ejecuta herramientas.
@@ -151,13 +151,17 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 - Offline no puede validar un target cuyo recorrido delegado no esté incluido en la generación actual.
 - `FreshBatch` envejece su límite superior con contadores monotónicos que incluyen suspensión: Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time`, Windows `_INTERRUPT_TIME` usado por Go 1.27.4. No es UTC, no autentica testigos y no sustituye evidencia fresca tras reiniciar; sin lote válido se falla cerrado.
 
-## Implementación integrada — PR #68
+## Implementación integrada — PR #68/#70
 
 - `OfflineCatalogVerifier` recibe el `TrustAnchor`, store SQLite, repository ID, policy explícita y un `FreshBatch` ya adquirido. La verificación no tiene dependencia del proveedor ni realiza HTTP/DNS/sockets.
-- `FreshBatch` es opaco y de un solo uso. Su envejecimiento utiliza relojes monotónicos que incluyen suspensión en Linux (`CLOCK_BOOTTIME`), macOS (`mach_continuous_time`) y Windows (`_INTERRUPT_TIME` del runtime Go 1.27.4). La obtención del lote puede requerir red; sin evidencia fresca se falla cerrado.
+- `FreshBatch` es opaco y de un solo uso. PR #70 introduce `TimedEvidenceBatch` con un marcador monotónico suspend-aware privado y no serializable; el provider debe proyectar sus intervalos hasta ese instante.
+- `RoughtimeProvider.ObserveTimedBatch` incluye RTT y proyecta ambos límites hasta el marcador de finalización. `FreshBatch.Evaluate` solo avanza el extremo superior por el tiempo posterior al marcador; no vuelve a sumar la latencia del provider.
+- `ObserveFreshBatch` exige `TimedTrustedTimeBatchProvider`; un proveedor que solo devuelva `[]Evidence` se rechaza para esta ruta. `ObserveBatch` se conserva para consumidores directos que no necesitan un token FreshBatch.
+- Los relojes suspend-aware incluyen suspensión en Linux (`CLOCK_BOOTTIME`), macOS (`mach_continuous_time`) y Windows (`_INTERRUPT_TIME` del runtime Go 1.27.4). La obtención del lote puede requerir red; sin lote fresco se falla cerrado.
 - El verificador comparte el lock interproceso con el updater, lee `LoadOfflineSnapshot`, compara el high-water, persiste el nuevo estado por CAS, recarga el snapshot y revalida root-chain y delegaciones con `trustedmetadata`.
 - El target TUF debe contener el descriptor Artifact v1 completo en `custom`; ruta, longitud y SHA-256 se comparan además con el target firmado. El resultado es `OfflineVerifiedTarget`, no una autorización para ejecutar ni una comprobación de bytes locales.
 - CI #526 aprobó 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge squash `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. El merge no cambia el esquema SQLite.
+- CI #532/PR #70 aprobó 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced`; merge squash `dd9780ac7f71cf967704865e03af77f012027ced`. El cambio no altera esquema SQLite ni el replay de metadata.
 
 ## Plan de implementación y aceptación
 
@@ -172,4 +176,4 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 9. [x] Ejecutar Windows, macOS ARM64 y Ubuntu, Race Detector, fuzzing e higiene; CI #526 aprobó 6/6 sobre el head exacto del PR #68.
 10. [x] Verificar que el verificador no descarga, instala ni ejecuta herramientas; M1.5 conserva esa autorización como puerta separada (PR #68).
 
-PR #68 completó el núcleo de replay offline y binding Artifact v1, con CI #526 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672` y merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, la composición del tiempo en el updater online mediante API soportada, el bootstrap/threshold/custodia/rotación de root, el assurance externo/anti-rollback y la revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.
+PR #68 completó el núcleo de replay offline y binding Artifact v1; PR #70 fijó el contrato de finalización temporal exacta, sin doble contabilización de latencia. CI #526 y #532 aprobaron 6/6 sobre sus heads exactos; merges `a1536c8fa21b610ce392bd3bebbef8217d7c3221` y `dd9780ac7f71cf967704865e03af77f012027ced`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, un límite de deriva y edad máxima documentados, la composición temporal del updater online mediante API soportada, bootstrap/threshold/custodia/rotación de root, assurance externo/anti-rollback y revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.
