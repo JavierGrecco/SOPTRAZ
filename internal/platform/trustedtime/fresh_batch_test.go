@@ -87,19 +87,29 @@ func TestFreshBatchAdvancesOnlyUpperBoundUsingMonotonicElapsed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
 	}
-	if !accepted.Interval.Earliest.Equal(observations[0].Interval.Earliest) {
-		t.Fatalf("earliest = %s, want original lower bound %s", accepted.Interval.Earliest, observations[0].Interval.Earliest)
+	expectedEarliest := observations[0].Interval.Earliest
+	expectedLatest := observations[0].Interval.Latest
+	for _, observation := range observations[1:] {
+		if observation.Interval.Earliest.After(expectedEarliest) {
+			expectedEarliest = observation.Interval.Earliest
+		}
+		if observation.Interval.Latest.Before(expectedLatest) {
+			expectedLatest = observation.Interval.Latest
+		}
 	}
-	if !accepted.Interval.Latest.After(observations[0].Interval.Latest) {
-		t.Fatalf("latest = %s, want conservatively advanced upper bound after %s", accepted.Interval.Latest, observations[0].Interval.Latest)
+	if !accepted.Interval.Earliest.Equal(expectedEarliest) {
+		t.Fatalf("earliest = %s, want intersection lower bound %s", accepted.Interval.Earliest, expectedEarliest)
+	}
+	if !accepted.Interval.Latest.After(expectedLatest) {
+		t.Fatalf("latest = %s, want conservatively advanced upper bound after %s", accepted.Interval.Latest, expectedLatest)
 	}
 	width, err := accepted.Interval.Uncertainty()
 	if err != nil {
 		t.Fatal(err)
 	}
-	originalWidth := observations[0].Interval.Latest.Sub(observations[0].Interval.Earliest)
-	if width <= originalWidth {
-		t.Fatalf("uncertainty = %s, want > original %s", width, originalWidth)
+	originalIntersectionWidth := expectedLatest.Sub(expectedEarliest)
+	if width <= originalIntersectionWidth {
+		t.Fatalf("uncertainty = %s, want > original intersection %s", width, originalIntersectionWidth)
 	}
 }
 
