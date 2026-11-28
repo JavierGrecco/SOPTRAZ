@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. Siguen pendientes cleanup tras crash, concurrencia multi-proceso, fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. PR #57 integró cleanup de stages huérfanos después de terminación de proceso y coordinación multi-proceso local. Siguen pendientes pruebas de fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -194,3 +194,14 @@ La implementación no se considera production-ready hasta que todas las pruebas 
 - La re-apertura de SQLite y reconstrucción de un nuevo stage están cubiertas. Faltan pruebas de terminación abrupta entre etapas, limpieza segura de stages huérfanos, disco lleno, errores de fsync/sidecar y escritores concurrentes en procesos distintos.
 - El estado SQLite local no protege frente a restaurar una imagen completa antigua del mismo disco. Sigue pendiente un TPM/contador monotónico o witness externo para elevar el assurance anti-rollback.
 - El bootstrap de confianza y la custodia/rotación de claves de producción siguen abiertos. No se declara M1.4 cerrado hasta completar recuperación, bootstrap y verificación offline.
+
+
+### 5.2 Coordinación interproceso y recuperación de stages — PR #57 integrado
+
+La exclusión por repositorio persistente está vinculada al trust store SQLite y al identificador del repositorio. En Linux/macOS usa `flock`; en Windows mantiene un handle exclusivo del archivo de lock. El kernel libera la exclusión al terminar el proceso, incluso si no ejecutó `TUFClient.Close()`. Plataformas sin un mecanismo nativo revisado fallan cerradas.
+
+Los directorios temporales se identifican con un prefijo derivado del hash del repository ID. Bajo el lock exclusivo, el constructor elimina únicamente stages de ese repositorio; no toca directorios de otros repositorios ni nombres desconocidos. `Close()` elimina el stage del cliente y libera el lock; un refresh posterior vuelve a adquirir exclusividad antes de preparar un nuevo stage.
+
+**Estado:** integrado por PR #57 como merge commit `ef5d47af1f256dca93318aead21fbe2bba1f1fe9`. CI #443 aprobó 6/6 sobre el head `b307ce706e152092b27d06d9689d7067359b43d3`, cubriendo Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene de ramas.
+
+La exclusión interproceso coordina procesos locales que comparten la misma ruta del trust store; no es un lock distribuido ni cubre copias independientes en distintas máquinas. No convierte SQLite en un contador monotónico externo ni resuelve restauraciones de una imagen antigua completa del disco. Las pruebas de terminación abrupta no sustituyen pruebas de ENOSPC, errores de journal/fsync o pérdida física de energía. La protección contra procesos maliciosos bajo la misma identidad local tampoco se promete.
