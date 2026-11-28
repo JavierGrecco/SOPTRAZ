@@ -61,7 +61,6 @@ func TestOpenAllowsStickySharedParentAndProtectsDatabaseFile(t *testing.T) {
 	}
 }
 
-
 func TestOpenTightensExistingDatabaseFilePermissions(t *testing.T) {
 	parent := t.TempDir()
 	path := filepath.Join(parent, "catalog-trust.sqlite")
