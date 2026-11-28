@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. Siguen pendientes cleanup tras crash, concurrencia multi-proceso, fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27), staging privado rehidratado desde SQLite (PR #29), replay compartido y resolver de delegaciones (PR #50), diagnósticos locales (PR #54), política pura de tiempo confiable (PR #53) y admisión segura de rutas/ACL SQLite (PR #55) están integrados en `main`. PR #56 propone el lock interproceso por repositorio y limpieza de stages huérfanos; su CI/revisión final están pendientes. Siguen pendientes proveedor temporal ADR-0020, migración SQLite v3, orquestación offline de producción, pruebas físicas de fallos, bootstrap de producción y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -9,7 +9,7 @@
 
 La primera capa online TUF ya utiliza el `updater.Updater` oficial de go-tuf v2.5.0 y resuelve roles delegados. PR #20 corrigió la recreación del updater para que un root que ya fue verificado se conserve entre refrescos dentro del mismo proceso, incluso si después falla timestamp/snapshot/targets.
 
-Ese arreglo no era persistencia durable: `TUFClient.config.LocalTrustedRoot` vivía en memoria. PR #23 añade `NewPersistentTUFClient`, que conserva la cadena de roots en SQLite y la reproduce desde el pin bootstrap antes de inicializar el updater. PR #25 añade `CommitGeneration` y `LoadActiveGeneration`. PR #27 conecta la captura al flujo de `TUFClient`: tras resolver un descriptor firmado, compara los bytes originales de la caché de go-tuf con los objetos confiables en memoria, reproduce timestamp/snapshot/targets y las delegaciones recorridas con `trustedmetadata`, y compromete el conjunto mediante una transacción SQLite. PR #29 completa el aislamiento del espacio de trabajo online: restaura los roles de la generación activa compatible en un directorio privado por refresh, deja que go-tuf ejecute su verificación online normal y elimina el stage si el intento falla; el store sigue siendo la autoridad. No habilita consultas offline y un cierre abrupto todavía puede dejar stages huérfanos.
+Ese arreglo no era persistencia durable: `TUFClient.config.LocalTrustedRoot` vivía en memoria. PR #23 añade `NewPersistentTUFClient`, que conserva la cadena de roots en SQLite y la reproduce desde el pin bootstrap antes de inicializar el updater. PR #25 añade `CommitGeneration` y `LoadActiveGeneration`. PR #27 conecta la captura al flujo de `TUFClient`: tras resolver un descriptor firmado, compara los bytes originales de la caché de go-tuf con los objetos confiables en memoria, reproduce timestamp/snapshot/targets y las delegaciones recorridas con `trustedmetadata`, y compromete el conjunto mediante una transacción SQLite. PR #29 completa el aislamiento del espacio de trabajo online: restaura los roles de la generación activa compatible en un directorio privado por refresh, deja que go-tuf ejecute su verificación online normal y elimina el stage si el intento falla; el store sigue siendo la autoridad. PR #50 extrae el replay compartido y un resolver de targets contrastado con go-tuf; su replay offline continúa siendo una primitiva interna, no un catálogo offline de producción. PR #55 endurece la ruta del trust store antes de abrir SQLite. PR #56 (en revisión) agrega exclusividad interproceso y limpieza de stages huérfanos bajo un lock del sistema operativo. Estas piezas no sustituyen la evidencia temporal ADR-0020 ni un ancla anti-rollback externa.
 
 SOPTRAZ ya usa `modernc.org/sqlite` sin CGO en Field. El adaptador de auditoría aporta convenciones que podemos reutilizar: una conexión, transacciones inmediatas, `busy_timeout`, `foreign_keys`, `synchronous=FULL`, migraciones versionadas y tests de recuperación. El estado del catálogo debe permanecer separado de `audit.sqlite`: sus ciclos de vida, políticas de backup y superficies de acceso no son los mismos.
 
@@ -78,6 +78,21 @@ Si una raíz avanzó pero el refresh posterior falló, el root chain sí puede q
 Un cambio de ancla de enrolamiento tras una actualización de SOPTRAZ requiere una migración explícita que demuestre continuidad con una raíz ya presente en la cadena verificada. Un pin distinto no se acepta silenciosamente ni se reemplaza por el root cacheado.
 
 ### 5. Política SQLite
+
+### 5.1. Coordinación interproceso y recuperación de stages (PR #56 en revisión)
+
+Cada cliente TUF persistente mantiene un único escritor por repositorio local:
+
+- El store expone `Store.DatabasePath()` con la ruta absoluta/canónica usada al abrir SQLite. El archivo de coordinación se coloca en `.soptraz-locks` junto al trust store; no se añade una tabla ni se altera el esquema.
+- El nombre del lock es SHA-256 del `repositoryID`; no incorpora URLs ni credenciales. El directorio es privado y el archivo debe ser regular, con un único hard link y permisos mínimos.
+- Linux/macOS usan `flock(LOCK_EX|LOCK_NB)` sobre un descriptor abierto con `O_NOFOLLOW` y `O_NONBLOCK`; Windows mantiene un handle `CreateFile` con share mode cero y `FILE_FLAG_OPEN_REPARSE_POINT`. El sistema operativo libera el recurso tras una terminación abrupta.
+- El cliente conserva el lock durante su vida persistente. `Close()` descarta el stage activo y libera el lock; un `Refresh()` posterior vuelve a adquirirlo antes de preparar otro workspace. Si el recurso está ocupado, el constructor falla con `ErrTUFRepositoryInUse` antes de registrar o modificar el repositorio.
+- Los nombres de stage incluyen el hash del repositorio: `.soptraz-tuf-stage-<sha256(repositoryID)>-*`. La limpieza requiere el lock exclusivo que está exactamente junto al `catalog-trust.sqlite` usado por la instancia. Solo elimina entradas con el prefijo exacto, tras `Lstat`, y falla cerrada ante symlinks, archivos especiales o directorios inesperados.
+- La exclusividad es local al filesystem y a la ruta del trust store. No es un lock distribuido, no coordina copias distintas de la base en máquinas diferentes y no protege contra procesos maliciosos con la misma identidad del usuario, administradores ni compromiso del sistema operativo.
+
+La coordinación evita escritores simultáneos y permite recuperar stages huérfanos tras un crash; no autentica metadata, no convierte la caché en fuente de confianza y no habilita `UnsafeLocalMode`. La verificación TUF, la integridad de generación y la evidencia temporal siguen siendo obligatorias.
+
+
 
 - Archivo separado bajo el directorio local de datos de SOPTRAZ; directorio con permisos mínimos y control de ACL nativo en Windows.
 - Driver `modernc.org/sqlite`, sin CGO.
