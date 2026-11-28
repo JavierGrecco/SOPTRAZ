@@ -100,11 +100,11 @@ No instalar Node, pnpm, Wails ni Python como requisitos globales antes de que su
 - definir el bootstrap del root por un canal autenticado e independiente; no aceptar como confiable una root descargada sin pin;
 - definir threshold, custodios, rotación, revocación y respuesta ante compromiso. No guardar claves privadas de producción en el repositorio;
 - preservar la persistencia transaccional ya implementada, y documentar que el store local no resuelve por sí solo la reversión de un backup completo del mismo disco;
-- construir un verificador offline explícito sobre metadata previamente verificada, vigente y monotónica, con delegaciones y expiraciones; sin TOFU ni `UnsafeLocalMode` como bypass;
+- consumir `OfflineCatalogVerifier` ya integrado por PR #68 con `FreshBatch` nuevo, root bootstrap y generación persistida; ampliar pruebas adversariales de delegaciones, roles faltantes/terminating, expiración y cero tráfico al repositorio;
 - cubrir con fixtures deterministas rotación consecutiva, thresholds, firmas inválidas, expiración, rollback/freeze, consistent snapshots, delegaciones, caché corrupta, reinicio, corte de red y recuperación;
 - revisar dependencias transitivas, avisos, licencias y SBOM.
 
-**Aceptación:** ninguna herramienta se considera confiable solo por tener un hash local; el publicador y la metadata deben estar autenticados. Fallos o falta de evidencia producen rechazo seguro.
+**Aceptación:** ninguna herramienta se considera confiable solo por tener un hash local; el publicador y la metadata deben estar autenticados. El replay offline ya está implementado, pero la capa de aplicación debe adquirir evidencia temporal fresca, validar localmente los bytes mediante `artifact.Resolver` y repetir online desde cero cuando corresponda. La falta de evidencia produce rechazo seguro.
 
 ### Puerta 3 — Cerrar M1.5: supervisor de procesos
 
