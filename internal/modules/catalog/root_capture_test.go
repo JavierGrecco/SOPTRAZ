@@ -28,6 +28,22 @@ func TestRootMetadataCaptureRejectsConflictingBytesForSameVersion(t *testing.T) 
 	}
 }
 
+
+func TestRootMetadataCaptureEquivocationOverridesEarlierCaptureFailure(t *testing.T) {
+	transport, err := newRootMetadataCaptureTransport("https://metadata.example.test/metadata", nil)
+	if err != nil {
+		t.Fatalf("create root metadata capture: %v", err)
+	}
+
+	transport.recordError(errors.New("temporary capture I/O failure"))
+	transport.recordRoot(7, []byte("first signed root"))
+	transport.recordRoot(7, []byte("different signed root"))
+
+	if _, err := transport.take(); !errors.Is(err, ErrConflictingRootCapture) {
+		t.Fatalf("take() error = %v, want equivocation to outrank the earlier I/O failure", err)
+	}
+}
+
 func TestRootMetadataCaptureAcceptsIdenticalRepeatedBytes(t *testing.T) {
 	transport, err := newRootMetadataCaptureTransport("https://metadata.example.test/metadata", nil)
 	if err != nil {
