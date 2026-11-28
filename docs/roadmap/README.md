@@ -46,13 +46,11 @@ Runtime Go, registro local, IDs, acciones tipadas, permisos/riesgo, cancelación
 
 ## M1.4 — Catálogo autenticado de artefactos
 
-M1.4 es la prioridad técnica actual y permanece **abierto**. El plan operativo, la secuencia de trabajo, las ramas/PR vigentes, la evidencia CI y los criterios para retirar tareas están centralizados en [Trabajo activo y guía de continuidad](active-work.md). Esa guía es la fuente única de pendientes detallados; no duplicar su cola en este roadmap.
+M1.4 permanece **abierto**. El estado real, el orden de implementación, los resultados CI, las ramas y los criterios para retirar una tarea están centralizados en la [guía de trabajo activo y continuidad](active-work.md). No mantener una segunda checklist técnica aquí.
 
-**Alcance de la etapa:** catálogo TUF sobre go-tuf v2.5.0, trust bootstrap explícito, root rotation, persistencia SQLite de confianza y generaciones, validación online/offline estricta, evidencia temporal con expiración conservadora, delegaciones completas y descriptor artifact v1. El catálogo no descarga, instala ni ejecuta herramientas. El uso por procesos pertenece a M1.5.
+**Hitos integrados en main:** cliente online oficial con go-tuf v2.5.0; root-chain persistente desde un pin bootstrap; store SQLite v2 de generaciones, high-water y delegaciones; captura/replay online de metadata; staging aislado por refresh; y snapshot SQLite consistente de lectura offline (PR #49). El snapshot todavía no autentica firmas ni habilita offline.
 
-**Ya integrado en main:** cliente online oficial y fetcher acotado; root-chain persistente; generaciones inmutables y high-water por rol; captura/replay de metadata aceptada online; staging aislado por refresh; y lectura SQLite consistente de root-chain, high-water y generación activa (PR #49). Estos hitos no equivalen a un verificador offline.
-
-**Trabajo en curso:** PR #50 incorpora el replay criptográfico compartido, el resolver canónico de rutas delegadas y la primera primitiva interna `replayOfflineTargetMetadata`. Esta última revalida el bootstrap/root-chain, metadata top-level y cada pareja rol/padre desde un `OfflineSnapshot`, sin red y sin confiar en `Parents`. CI #381 aprobó 6/6 jobs sobre el head funcional. Sigue en draft: faltan la orquestación `OfflineCatalogVerifier`, la integración real del proveedor de tiempo ADR-0020, los tests finales de delegaciones adversariales y el binding del descriptor artifact v1 en el flujo offline completo. No emite `VerifiedTarget`. PR #31 conserva una línea independiente de recuperación ante fallos, locks, diagnóstico local y POC temporal; por su divergencia frente a main debe descomponerse y revisarse por bloques, nunca integrarse masivamente.
+**Trabajo en revisión:** PR #50 (draft) comparte el replay criptográfico, añade resolución canónica de delegaciones según go-tuf y una primitiva interna para revalidar metadata desde un snapshot SQLite sin red. No debe confundirse con `OfflineCatalogVerifier`: siguen pendientes la integración de la política temporal ADR-0020, la orquestación final, el binding del descriptor artifact v1 y la aceptación de seguridad. El catálogo no descarga, instala ni ejecuta binarios.
 
 ## M1.5 — Supervisor seguro de procesos y registro de módulos
 

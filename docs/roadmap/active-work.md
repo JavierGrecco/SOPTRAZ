@@ -27,7 +27,7 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #50 — replay TUF compartido](https://github.com/JavierGrecco/SOPTRAZ/pull/50) | Abierto, draft; 27 commits y 10 archivos en la revisión actual. Head funcional evaluado: b41e950db999644c37de4bb3a1929900cf5a796d. CI #381 terminó 6/6 (Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene de ramas). El commit siguiente solo sincroniza documentación y requiere su propia corrida CI antes del merge. | Completar revisión de seguridad, cobertura del loader offline y la integración con evidencia temporal; mantener el PR en draft hasta cerrar esos límites. |
+| [PR #50 — replay TUF compartido](https://github.com/JavierGrecco/SOPTRAZ/pull/50) | Abierto, draft; 45 commits y 12 archivos. Head actual: `86e9befe0f61482caa33c624cd9fd6411af77fb6`. El head anterior `7252bb2734e1445f6cf484eca294a72e60f33e88` pasó CI #396 6/6. CI #398 está en cola para validar la comprobación estricta de expiración en la entrega online y su prueba de igualdad exacta. | Revisar el cambio online/offline de expiración, completar cobertura de loader offline y política temporal ADR-0020; mantener el PR en draft hasta revisión de seguridad. |
 | [PR #31 — recuperación de stages y diagnósticos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | Abierto, draft, mergeable=false. Head 90028e81a6a392d8285f3218ce0854cb9370cfbf; comparación con main: 185 commits adelante y 24 atrás, 51 archivos cambiados. CI #343 terminó exitoso en ese head exacto. | No fusionar en bloque. Auditar y rescatar sus capacidades en PRs pequeños, rebasados sobre main, con tests e integración independientes. |
 | **main** | Rama estable de integración. | Es la base de cada nueva rama corta. |
 
@@ -35,11 +35,25 @@ Inventario observado: main, feat/tuf-shared-generation-replay y fix/tuf-crash-st
 
 **Advertencia sobre PR #31:** el CI verde del head no resuelve su divergencia ni reemplaza revisión manual. Su rama contiene cambios relevantes de diagnósticos TXT para fallos importantes, recuperación tras terminación abrupta, locks interproceso TUF, endurecimiento de rutas/permisos SQLite, política/POC de tiempo y cambios de plataforma. Parte de ese contexto se solapa con archivos que ya evolucionaron en main. Cada bloque debe compararse con el estado actual, adaptarse y probarse por separado; no hacer merge masivo ni cherry-pick indiscriminado de los 185 commits.
 
+
+## 2.1. Evidencia CI reciente de la línea M1.4
+
+| CI | SHA evaluado | Resultado | Lectura correcta |
+|---|---|---|---|
+| #387 | `385de982ecbef2b0c3f1f18850249db80c54b03c` | 6/6 aprobado | Loader offline y prueba de firma no autorizada pasaron en esta cabeza. |
+| #388 | `cf73ca3ba3f1d4cb4490fc3645b4c92c764539f1` | Fallo de formato | Una línea en blanco extra en el nuevo test de rotación root; no llegó a vet/tests. Corregido en el head siguiente. |
+| #389 | `7e7ebb7e8f0d8e2fb647025cff7e135d83a237a9` | 6/6 aprobado | Confirma el formato y la prueba de replay root v1→v2, además de la matriz multiplataforma. |
+| #394 | `7fa4107c44f394fac110fbba8a7f06e8b4025097` | Fallo de formato | Dos líneas en blanco extra en los nuevos tests de expiración; corregidas antes del siguiente head. |
+| #396 | `7252bb2734e1445f6cf484eca294a72e60f33e88` | 6/6 aprobado | Valida regla conservadora de igualdad en el replay compartido y el loader offline. |
+| #398 | `86e9befe0f61482caa33c624cd9fd6411af77fb6` | En cola | Valida además que `TUFClient.ResolveDescriptor` rechace la igualdad antes de entregar `VerifiedTarget`. |
+
+El head actual de PR #50 aún no tiene resultado CI: #398 está en cola. No reutilizar los resultados #389/#396 como evidencia de la cobertura añadida después.
+
 ## 3. Objetivo inmediato: terminar M1.4 sin debilitar TUF
 
 M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supervisor de procesos. La implementación debe usar go-tuf v2.5.0 como autoridad criptográfica, mantener el modo estricto y no introducir un verificador de firmas propio.
 
-**Avance en PR #50 (todavía pendiente de aceptación):** además del replay compartido y `resolveTargetPath`, se añadió `replayOfflineTargetMetadata`. Recibe un `OfflineSnapshot`, un bootstrap root y pin independientes y una referencia temporal explícita; revalida root-chain, timestamp, snapshot, targets y cada pareja delegada `(rol, padre)` con go-tuf, sin red y sin tomar `Parents` de SQLite como autoridad. CI #381 terminó 6/6 sobre el head funcional `b41e950db999644c37de4bb3a1929900cf5a796d`. Las pruebas comparan con el updater oficial y cubren servidor cerrado, relación `Parents` adulterada, rol delegado ausente, bytes alterados, pin distinto y expiración. Sigue siendo una primitiva interna: no existe todavía `OfflineCatalogVerifier` público, no integra el proveedor/política de tiempo ADR-0020 y no devuelve `VerifiedTarget` ni valida el descriptor como parte de una operación offline completa.
+**Avance en PR #50 (todavía pendiente de aceptación):** además de `replayVerifiedGeneration` y `resolveTargetPath`, `replayOfflineTargetMetadata` autentica root-chain, metadata top-level y cada pareja delegada `(rol, padre)` desde `OfflineSnapshot`, sin red y sin confiar en `Parents`. El replay compartido aplica la regla conservadora `expires <= referenceTime` para root, timestamp, snapshot, targets y roles delegados; `TUFClient.ResolveDescriptor` aplica la misma comprobación usando el `RefTime` fijo de ese updater antes de emitir `VerifiedTarget`. La igualdad exacta se prueba en el helper, en offline y en la ruta online. El head `7252bb2` pasó CI #396 6/6 (incluye el caso de frontera en replay/offline); el refuerzo online está en `86e9befe...` y espera CI #398. El caso de root rotada v1→v2 desde bootstrap independiente pasó CI #389 6/6. Sigue siendo una primitiva interna: aún no hay `OfflineCatalogVerifier` de producción ni política/persistencia temporal ADR-0020; el helper offline no emite `VerifiedTarget`.
 
 ### Cola activa, en este orden
 
