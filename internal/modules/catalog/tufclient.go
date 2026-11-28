@@ -348,10 +348,16 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 	}
 	trusted := client.updater.GetTrustedMetadataSet()
 	if err := validateTrustedTargetMetadataExpiry(trusted, descriptor.RelativePath, client.config.MaxDelegations); err != nil {
+		recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityError, "tuf.metadata_expiry_rejected", "resolve-target", "La metadata TUF no pudo demostrar vigencia para el target solicitado.", "metadata expirada o fuera de política")
 		return VerifiedTarget{}, fmt.Errorf("validar expiración de metadata TUF para %q: %w", descriptor.RelativePath, err)
 	}
 	verified, err := verifySignedArtifactTarget(descriptor.RelativePath, target, descriptor)
 	if err != nil {
+		if errors.Is(err, ErrTargetDescriptorMismatch) {
+			recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityCritical, "tuf.signed_descriptor_mismatch", "resolve-target", "El descriptor artifact v1 no coincide con los datos firmados del target TUF.", "metadata firmada inconsistente")
+		} else if errors.Is(err, ErrInvalidTargetDescriptor) || errors.Is(err, ErrInvalidTarget) {
+			recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityCritical, "tuf.signed_descriptor_rejected", "resolve-target", "El descriptor artifact v1 publicado en metadata firmada no es válido.", "descriptor firmado inválido")
+		}
 		return VerifiedTarget{}, err
 	}
 	if client.resolvedTargets == nil {
@@ -434,11 +440,13 @@ func (client *TUFClient) refreshLocked() error {
 		if refreshErr != nil {
 			return fmt.Errorf("actualizar metadata TUF: %w", refreshErr)
 		}
+		recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityCritical, "tuf.updater_root_missing", "refresh", "go-tuf no devolvió una raíz confiable después del refresh.", "invariante de confianza incumplida")
 		return fmt.Errorf("%w: updater TUF no devolvió una raíz confiable", ErrTUFClientUnavailable)
 	}
 	rootJSON, rootErr := trusted.Root.ToBytes(false)
 	if rootErr != nil {
 		client.updater = nil
+		recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityError, "tuf.trusted_root_serialize_failed", "refresh", "No se pudo serializar la raíz TUF confiable para conservar el ancla en memoria.", "fallo de serialización")
 		if refreshErr != nil {
 			return fmt.Errorf("actualizar metadata TUF: %v; conservar raíz verificada: %w", refreshErr, rootErr)
 		}
