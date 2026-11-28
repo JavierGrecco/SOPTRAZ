@@ -38,7 +38,8 @@ func policyTestFixture() (Policy, time.Time, Evidence, Evidence) {
 	first := policyTestSource("roughtime-a", "operator-a")
 	second := policyTestSource("roughtime-b", "operator-b")
 	policy := Policy{
-		AllowedSources: []SourcePolicy{first, second},
+		AllowedSources:               []SourcePolicy{first, second},
+		MinimumAssurance:             AssuranceAuthenticated,
 		MinimumIndependentOperators: 2,
 		MaximumUncertainty:           time.Second,
 	}
@@ -82,6 +83,7 @@ func TestPolicyAllowsOneOperatorOnlyWhenExplicitlyConfigured(t *testing.T) {
 	source := policyTestSource("roughtime-single", "operator-single")
 	policy := Policy{
 		AllowedSources:               []SourcePolicy{source},
+		MinimumAssurance:             AssuranceAuthenticated,
 		MinimumIndependentOperators: 1,
 		MaximumUncertainty:           time.Second,
 	}
@@ -317,6 +319,82 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	}
 }
 
+
+func TestPolicyRejectsSystemOnlyTimeForTUF(t *testing.T) {
+	start := time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC)
+	source := SourcePolicy{
+		ID:         "system-time",
+		OperatorID: "local-os",
+		Kind:       SourceSystem,
+		Assurance:  AssuranceSystem,
+	}
+	policy := Policy{
+		AllowedSources:               []SourcePolicy{source},
+		MinimumAssurance:             AssuranceAuthenticated,
+		MinimumIndependentOperators: 1,
+		MaximumUncertainty:          time.Second,
+	}
+	observation := Evidence{
+		Interval: Interval{Earliest: start, Latest: start.Add(100 * time.Millisecond)},
+		Source: Source{
+			ID:         source.ID,
+			OperatorID: source.OperatorID,
+			Kind:       source.Kind,
+			Assurance:  source.Assurance,
+		},
+	}
+	_, err := policy.Evaluate([]Evidence{observation}, nil)
+	if !errors.Is(err, ErrInsufficientTimeAssurance) {
+		t.Fatalf("Evaluate() error = %v, want ErrInsufficientTimeAssurance", err)
+	}
+}
+
+func TestPolicyRequiresExplicitMinimumAssurance(t *testing.T) {
+	valid, _, _, _ := policyTestFixture()
+	valid.MinimumAssurance = AssuranceSystem
+	if err := valid.Validate(); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("Validate() error = %v, want ErrInvalidPolicy for system-only policy", err)
+	}
+	valid.MinimumAssurance = ""
+	if err := valid.Validate(); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("Validate() error = %v, want ErrInvalidPolicy for missing assurance", err)
+	}
+}
+
+func TestAuthenticatedTimeIsAcceptedWhenMinimumAssuranceIsAuthenticated(t *testing.T) {
+	start := time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC)
+	source := SourcePolicy{
+		ID:            "nts-source",
+		OperatorID:    "nts-operator",
+		Kind:          SourceNTS,
+		Assurance:     AssuranceAuthenticated,
+		TrustAnchorID: "nts-root-ca",
+	}
+	policy := Policy{
+		AllowedSources:               []SourcePolicy{source},
+		MinimumAssurance:             AssuranceAuthenticated,
+		MinimumIndependentOperators: 1,
+		MaximumUncertainty:          time.Second,
+	}
+	observation := Evidence{
+		Interval: Interval{Earliest: start, Latest: start.Add(250 * time.Millisecond)},
+		Source: Source{
+			ID:            source.ID,
+			OperatorID:    source.OperatorID,
+			Kind:          source.Kind,
+			Assurance:     source.Assurance,
+			TrustAnchorID: source.TrustAnchorID,
+		},
+	}
+	accepted, err := policy.Evaluate([]Evidence{observation}, nil)
+	if err != nil {
+		t.Fatalf("authenticated NTS evidence rejected: %v", err)
+	}
+	if got := accepted.Observations[0].Source.Assurance; got != AssuranceAuthenticated {
+		t.Fatalf("accepted assurance = %q, want authenticated", got)
+	}
+}
+
 func TestPolicyValidateRequiresExplicitSourcesQuorumAndUncertainty(t *testing.T) {
 	valid, _, _, _ := policyTestFixture()
 	tests := []struct {
@@ -324,10 +402,10 @@ func TestPolicyValidateRequiresExplicitSourcesQuorumAndUncertainty(t *testing.T)
 		policy Policy
 	}{
 		{name: "no source allowlist", policy: Policy{MinimumIndependentOperators: 1, MaximumUncertainty: time.Second}},
-		{name: "no operator quorum", policy: Policy{AllowedSources: valid.AllowedSources, MaximumUncertainty: time.Second}},
-		{name: "no uncertainty limit", policy: Policy{AllowedSources: valid.AllowedSources, MinimumIndependentOperators: 2}},
-		{name: "too many required operators", policy: Policy{AllowedSources: valid.AllowedSources, MinimumIndependentOperators: 3, MaximumUncertainty: time.Second}},
-		{name: "negative uncertainty limit", policy: Policy{AllowedSources: valid.AllowedSources, MinimumIndependentOperators: 2, MaximumUncertainty: -time.Second}},
+		{name: "no operator quorum", policy: Policy{AllowedSources: valid.AllowedSources, MinimumAssurance: AssuranceAuthenticated, MaximumUncertainty: time.Second}},
+		{name: "no uncertainty limit", policy: Policy{AllowedSources: valid.AllowedSources, MinimumAssurance: AssuranceAuthenticated, MinimumIndependentOperators: 2}},
+		{name: "too many required operators", policy: Policy{AllowedSources: valid.AllowedSources, MinimumAssurance: AssuranceAuthenticated, MinimumIndependentOperators: 3, MaximumUncertainty: time.Second}},
+		{name: "negative uncertainty limit", policy: Policy{AllowedSources: valid.AllowedSources, MinimumAssurance: AssuranceAuthenticated, MinimumIndependentOperators: 2, MaximumUncertainty: -time.Second}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
