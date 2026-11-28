@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: política aceptada; `trustedtime.Policy` implementada por PR #53 y proveedor Roughtime experimental integrado por PR #63. Persistencia temporal y composición de producción pendientes.
+- Estado: política aceptada (`trustedtime.Policy`, PR #53); proveedor Roughtime experimental integrado (PR #63); persistencia SQLite v3 de `LastAcceptedTrustedTime` integrada (PR #66). La composición de producción, la provisión autenticada de testigos, backoff durable y la integración efectiva con TUF siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -140,11 +140,11 @@ Un eventual reinicio/rebase del piso temporal solo será posible después de ver
 
 La migración no debe convertir fechas de pared antiguas en evidencia temporal confiable:
 
-- El esquema v3 agregará el estado estructurado de tiempo confiable por repositorio, con procedencia y evidencia suficiente para reconstruir la decisión.
+- El esquema v3 agrega `trusted_time_state` por repositorio, con intervalo UTC, revisión compare-and-swap, observaciones canónicas, procedencia y digest SHA-256 para reconstruir y validar la decisión.
 - Las columnas `created_at`, `committed_at` y `activated_at` de v2 fueron registradas con la hora local del proceso. No son prueba de tiempo autenticado y **no se usarán para inicializar un piso de confianza**.
 - Si se conservan fechas históricas para diagnóstico, deberán quedar marcadas explícitamente como `system/local-untrusted`, sin participar en la aceptación de expiración.
-- El estado `LastAcceptedTrustedTime` podrá quedar vacío después de migrar una base v2. Se inicializará solo con la primera muestra que cumpla la política de fuente y assurance seleccionada.
-- La migración será atómica, reversible ante errores y tendrá fixtures v2 con repositorio, roots y generaciones. No se consultará `time.Now()` para inventar un valor histórico.
+- El estado `LastAcceptedTrustedTime` queda vacío después de migrar una base v2. Solo se inicializa con la primera muestra nueva que cumpla la política de fuente y assurance seleccionada; PR #66 implementa esta migración sin inferir tiempo histórico.
+- La migración v2→v3 es atómica y cuenta con fixtures de repositorio, roots y generaciones. No consulta `time.Now()` para inventar un valor histórico (PR #66).
 
 ### 8. Pruebas y criterios obligatorios
 
@@ -158,8 +158,8 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 8. Sin red y mismo arranque: probar cálculo desde tiempo autenticado más reloj monotónico, límite de deriva y límite máximo de antigüedad.
 9. Sin red después de reiniciar, sin RTC/contador confiable: devolver `TrustedTimeUnavailable`, nunca un target.
 10. Rotación y compromiso de la clave temporal, recuperación del piso y replay de atestaciones antiguas.
-11. Migración v2→v3: demostrar que timestamps locales antiguos no se convierten en anclas confiables.
-12. Windows, macOS y Ubuntu; Race Detector, fuzzing de parser/atestaciones y tests de concurrencia.
+11. [x] Migración v2→v3: demostrar que timestamps locales antiguos no se convierten en anclas confiables; estado temporal inicialmente vacío, integridad y reapertura cubiertas por PR #66.
+12. Windows, macOS y Ubuntu; Race Detector, fuzzing de parser/atestaciones y tests de concurrencia. La persistencia SQLite v3 pasó CI #488 6/6; los vectores/interoperabilidad Roughtime y fuzzing específico de atestaciones siguen pendientes.
 13. Confirmar que el updater usa una sola referencia temporal por ciclo y que SOPTRAZ nunca llama a `UnsafeSetRefTime` en producción.
 14. Offline estricto fallido por expiración o delegación faltante: descartar toda la sesión y repetir online desde cero; comprobar que nunca se devuelve ni se conserva un `VerifiedTarget` parcial de la tentativa offline.
 15. Verificación histórica, si se implementa en el futuro, no debe producir un target apto para instalación/ejecución ni modificar el catálogo activo.
@@ -182,8 +182,8 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 
 **Costos**
 - Se necesita una abstracción `TrustedTimeProvider`, diagnóstico de la sincronización del SO y una política explícita de fuentes.
-- El estado SQLite v3 guarda procedencia/evidencia temporal, no solo un texto UTC.
-- La integración online directa de un tiempo autenticado requerirá una API soportada por go-tuf o que el sistema operativo esté corregido por un servicio temporal confiable.
+- El estado SQLite v3 ya guarda procedencia y evidencia temporal; aún requiere un composition root que aplique la política antes de persistir y transporte una referencia temporal segura a TUF.
+- La integración online directa de un tiempo autenticado requiere una API soportada por go-tuf o que el sistema operativo esté corregido por un servicio temporal confiable; SOPTRAZ aún no compone ese flujo.
 - La verificación offline no siempre estará disponible en máquinas sin reloj/contador seguro y desconectadas tras reiniciar.
 
 ## Evaluación de candidatos de implementación (28-11-2026)
@@ -204,8 +204,8 @@ Referencias: [paquete beevik/nts](https://pkg.go.dev/github.com/beevik/nts), [re
 - `github.com/cloudflare/roughtime` tiene licencia Apache-2.0; pkg.go.dev reporta 24 módulos importadores en la ficha consultada. Su documentación advierte que la API es inestable y que conserva compatibilidad con drafts del protocolo. El servicio público de Cloudflare está anunciado como beta y su clave pública puede cambiar. No se usará una clave recuperada dinámicamente por DNS como raíz de confianza.
 - `github.com/tannerryan/roughtime` declara soporte para RFC 10049 v1, incluye cliente/protocolo/tests, licencia BSD-2-Clause y requiere Go 1.27.4 o posterior. La página del repositorio observada tenía 45 commits, 12 estrellas y 3 forks. Es una opción interesante para un laboratorio alineado con el RFC final, pero su tamaño/adopción públicos no acreditan por sí mismos madurez, revisión independiente ni operación sostenida.
 - Para cualquier POC, las claves públicas se provisionarán de forma independiente y explícita; las consultas usarán nonce fresco y se comprobarán las firmas, el intervalo RADI/incertidumbre, vigencia, repetición y contradicciones entre operadores/endpoints. La firma acredita lo que el servidor afirmó, no que esa hora sea verdadera. La diversidad real de administración y de fuentes ascendentes debe revisarse; diferentes nombres DNS o IPs pueden compartir el mismo operador o reloj.
-- PR #63 (integrado por merge commit `20055e3d63d58def54859404218afa217bd1096a`, CI #473 6/6) aporta un adaptador
-- Antes de utilizarlo en producción deben existir pruebas con vectores oficiales e interoperabilidad independiente, claves y operadores reales provisionados fuera de banda, política de rotación/revocación y actualización de la lista mediante un canal autenticado, persistencia de backoff/high-water, e inyección controlada del `AcceptedTime` en TUF. El estado de backoff del prototipo actual solo vive en la instancia de `RoughtimeProvider`.
+- PR #63 (integrado por merge commit `20055e3d63d58def54859404218afa217bd1096a`, CI #473 6/6) aporta un adaptador experimental. PR #66 (merge commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6) aporta persistencia del high-water y migración segura v2→v3; ninguna de las dos integra todavía el provider al flujo de producción TUF.
+- Antes de utilizarlo en producción deben existir pruebas con vectores oficiales e interoperabilidad independiente, claves y operadores reales provisionados fuera de banda, política de rotación/revocación y actualización de la lista mediante un canal autenticado, persistencia durable del backoff por testigo e inyección controlada del `AcceptedTime` en TUF. El high-water SQLite v3 ya está integrado; el backoff del prototipo actual solo vive en la instancia de `RoughtimeProvider`.
 
 Referencias: [Cloudflare Roughtime Go](https://pkg.go.dev/github.com/cloudflare/roughtime), [estado y directrices de su ecosistema](https://github.com/cloudflare/roughtime), [Cloudflare Roughtime beta y claves](https://developers.cloudflare.com/time-services/roughtime/usage/), [implementación Go de RFC 10049](https://github.com/tannerryan/roughtime).
 
