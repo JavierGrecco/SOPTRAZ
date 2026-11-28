@@ -86,8 +86,11 @@ type Evidence struct {
 
 // TrustedTimeProvider reports time evidence. Implementations must honor the
 // context, bound any I/O, and complete their protocol-specific authentication
-// before returning authenticated or attested evidence. The consumer remains
-// responsible for deciding whether the source is acceptable.
+// before returning authenticated or attested evidence. Every Observe call must
+// represent a fresh observation: protocol nonces, session state or equivalent
+// anti-replay controls must be applied by the provider; a cached/decoded
+// historical Evidence value must not be returned as a new observation. The
+// consumer remains responsible for deciding whether the source is acceptable.
 //
 // The interface deliberately exposes no operation to change the operating
 // system clock and makes no promise that an evidence value can be injected
