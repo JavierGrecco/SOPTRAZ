@@ -126,6 +126,30 @@ func TestCleanupOrphanedStagesRejectsLockForDifferentRepository(t *testing.T) {
 	}
 }
 
+
+func TestCleanupOrphanedStagesRejectsLockFromDifferentTrustStore(t *testing.T) {
+	firstStore := openStageLockTestStore(t, filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	secondStore := openStageLockTestStore(t, filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	cacheRoot := t.TempDir()
+	const repositoryID = "repository-one"
+	stage, err := os.MkdirTemp(cacheRoot, tufMetadataStagePrefixForRepository(repositoryID)+"*")
+	if err != nil {
+		t.Fatalf("create repository stage: %v", err)
+	}
+	lock, err := acquirePersistentTUFRepositoryLock(firstStore, repositoryID)
+	if err != nil {
+		t.Fatalf("acquire first-store repository lock: %v", err)
+	}
+	defer lock.Unlock()
+
+	if _, err := cleanupOrphanedTUFStages(cacheRoot, secondStore, lock, repositoryID); err == nil {
+		t.Fatal("cleanup accepted a lock located beside a different SQLite trust store")
+	}
+	if _, err := os.Stat(stage); err != nil {
+		t.Fatalf("foreign-store cleanup removed the stage: %v", err)
+	}
+}
+
 func TestCleanupOrphanedStagesRequiresExclusiveRepositoryLock(t *testing.T) {
 	cacheRoot := t.TempDir()
 	if _, err := os.MkdirTemp(cacheRoot, tufMetadataStagePrefixForRepository("repository-one")+"*"); err != nil {
