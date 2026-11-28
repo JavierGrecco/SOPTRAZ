@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	schemaVersion          = 2
+	schemaVersion          = 3
 	busyTimeoutMS          = 5000
 	MaxRootMetadataBytes   = 512_000
 	MaxRootsPerCommit      = 256
@@ -194,6 +194,12 @@ func (store *Store) migrate(ctx context.Context) error {
 		if err := store.migrateV2(ctx); err != nil {
 			return err
 		}
+		current = 2
+	}
+	if current < 3 {
+		if err := store.migrateV3(ctx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -328,6 +334,48 @@ func (store *Store) migrateV2(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("%w: confirmar migración v2: %v", ErrInvalidTrustStore, err)
+	}
+	return nil
+}
+
+
+// migrateV3 adds an initially empty trusted-time high-water record per
+// repository. Existing wall-clock timestamps in v1/v2 are deliberately not
+// converted into trusted evidence.
+func (store *Store) migrateV3(ctx context.Context) error {
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("%w: iniciar migración v3: %v", ErrInvalidTrustStore, err)
+	}
+	defer tx.Rollback()
+
+	statements := []string{
+		"CREATE TABLE trusted_time_state (" +
+			"repository_id TEXT PRIMARY KEY NOT NULL, " +
+			"revision INTEGER NOT NULL CHECK(revision >= 1), " +
+			"interval_earliest TEXT NOT NULL CHECK(length(interval_earliest) = 30), " +
+			"interval_latest TEXT NOT NULL CHECK(length(interval_latest) = 30), " +
+			"observations_json BLOB NOT NULL CHECK(length(observations_json) BETWEEN 2 AND 65536), " +
+			"observations_sha256 TEXT NOT NULL CHECK(length(observations_sha256) = 64), " +
+			"CHECK(interval_earliest <= interval_latest), " +
+			"FOREIGN KEY(repository_id) REFERENCES repositories(id))",
+		"CREATE TRIGGER trusted_time_state_no_delete BEFORE DELETE ON trusted_time_state " +
+			"BEGIN SELECT RAISE(ABORT, 'SOPTRAZ trusted time high-water is permanent'); END",
+		"CREATE TRIGGER trusted_time_state_revision_step BEFORE UPDATE ON trusted_time_state " +
+			"WHEN NEW.revision <> OLD.revision + 1 " +
+			"BEGIN SELECT RAISE(ABORT, 'SOPTRAZ trusted time revision must advance by one'); END",
+		"CREATE TRIGGER trusted_time_state_no_regression BEFORE UPDATE ON trusted_time_state " +
+			"WHEN NEW.interval_latest < OLD.interval_latest " +
+			"BEGIN SELECT RAISE(ABORT, 'SOPTRAZ trusted time high-water cannot regress'); END",
+		"PRAGMA user_version = 3",
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("%w: aplicar migración v3: %v", ErrInvalidTrustStore, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%w: confirmar migración v3: %v", ErrInvalidTrustStore, err)
 	}
 	return nil
 }
