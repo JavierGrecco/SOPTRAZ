@@ -256,7 +256,7 @@ func TestPersistentTUFClientRejectsStoredRootWithoutValidTUFSignatures(t *testin
 	)
 	if err == nil || !errors.Is(err, ErrInvalidTUFClientConfig) || !strings.Contains(err.Error(), "autenticar la cadena") {
 		t.Fatalf("NewPersistentTUFClient() error = %v, want fail-closed root-chain authentication error", err)
-}
+	}
 	reportBytes, readErr := os.ReadFile(logger.Path())
 	if readErr != nil {
 		t.Fatalf("read local diagnostics report: %v", readErr)
