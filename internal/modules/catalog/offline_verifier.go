@@ -59,6 +59,18 @@ type OfflineVerifiedTarget struct {
 	ReferenceTime       time.Time
 }
 
+func cloneOfflineTimePolicy(policy trustedtime.Policy) trustedtime.Policy {
+	cloned := policy
+	cloned.AllowedSources = append([]trustedtime.SourcePolicy(nil), policy.AllowedSources...)
+	for index := range cloned.AllowedSources {
+		cloned.AllowedSources[index].AllowedKeyIDs = append(
+			[]string(nil),
+			policy.AllowedSources[index].AllowedKeyIDs...,
+		)
+	}
+	return cloned
+}
+
 // NewOfflineCatalogVerifier creates a verifier with explicit trust dependencies.
 // It does not invent a quorum, an uncertainty tolerance, a bootstrap root or a
 // default delegation limit.
@@ -75,7 +87,8 @@ func NewOfflineCatalogVerifier(config OfflineCatalogVerifierConfig) (*OfflineCat
 	if config.MaxDelegations < 1 || config.MaxDelegations > sqlitetuf.MaxGenerationRoles {
 		return nil, fmt.Errorf("%w: MaxDelegations fuera del rango admitido", ErrInvalidOfflineCatalogVerifier)
 	}
-	if err := config.TimePolicy.Validate(); err != nil {
+	timePolicy := cloneOfflineTimePolicy(config.TimePolicy)
+	if err := timePolicy.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: política temporal: %v", ErrInvalidOfflineCatalogVerifier, err)
 	}
 	if _, _, err := config.Anchor.initialRootSnapshot(); err != nil {
@@ -86,7 +99,7 @@ func NewOfflineCatalogVerifier(config OfflineCatalogVerifierConfig) (*OfflineCat
 		store:          config.Store,
 		repositoryID:   config.RepositoryID,
 		timeProvider:   config.TimeProvider,
-		timePolicy:     config.TimePolicy,
+		timePolicy:     timePolicy,
 		maxDelegations: config.MaxDelegations,
 	}, nil
 }
