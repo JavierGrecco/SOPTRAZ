@@ -15,10 +15,10 @@ var (
 )
 
 type freshBatchState struct {
-	mu               sync.Mutex
-	observations     []Evidence
-	startedAtNanos   int64
-	consumed         bool
+	mu             sync.Mutex
+	observations   []Evidence
+	startedAtNanos int64
+	consumed       bool
 }
 
 // FreshBatch is a single-use, process-local wrapper around one freshly
@@ -61,8 +61,9 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 
 // Evaluate consumes this batch exactly once. It preserves the original lower
 // bound and advances only the upper bound by suspend-aware monotonic elapsed
-// time since the provider request started, including its latency. This widens uncertainty conservatively; Policy rejects
-// an excessively old batch using its explicit MaximumUncertainty setting.
+// time since the provider request started, including its latency. This widens
+// uncertainty conservatively; Policy rejects an old batch using its explicit
+// MaximumUncertainty setting.
 func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (AcceptedTime, error) {
 	if batch.state == nil {
 		return AcceptedTime{}, ErrInvalidFreshBatch
