@@ -391,19 +391,26 @@ func TestOpenMigratesExistingVersionOneTrustDatabase(t *testing.T) {
 	if err := store.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
 		t.Fatalf("read migrated schema version: %v", err)
 	}
-	if schema != 2 {
-		t.Fatalf("schema version = %d, want 2", schema)
+	if schema != 3 {
+		t.Fatalf("schema version = %d, want 3", schema)
+	}
+	lastAccepted, err := store.LoadLastAcceptedTrustedTime(ctx, "soptraz-tools")
+	if err != nil {
+		t.Fatalf("LoadLastAcceptedTrustedTime() after v3 migration: %v", err)
+	}
+	if lastAccepted != nil {
+		t.Fatalf("v3 migration converted untrusted v1 timestamps into trusted time: %#v", lastAccepted)
 	}
 	state, err := store.RootState(ctx, "soptraz-tools")
 	if err != nil {
-		t.Fatalf("RootState() after v2 migration: %v", err)
+		t.Fatalf("RootState() after v3 migration: %v", err)
 	}
 	if state.Version != 2 || state.SHA256 != legacyRootV2SHA {
 		t.Fatalf("latest root state lost by migration: %#v", state)
 	}
 	chain, chainState, err := store.LoadRootChain(ctx, "soptraz-tools")
 	if err != nil {
-		t.Fatalf("LoadRootChain() after v2 migration: %v", err)
+		t.Fatalf("LoadRootChain() after v3 migration: %v", err)
 	}
 	if chainState != state || len(chain) != 1 || chain[0].Version != 2 ||
 		chain[0].PreviousSHA256 != anchorSHA || chain[0].SHA256 != legacyRootV2SHA ||
