@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: Aceptada como política de arquitectura; implementación pendiente.
+- Estado: política aceptada; `trustedtime.Policy` implementada por PR #53. Adaptador Roughtime experimental en PR #63 (draft, no integrado); persistencia y composición de producción pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -188,7 +188,7 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 
 ## Evaluación de candidatos de implementación (28-11-2026)
 
-Esta evaluación orienta una futura prueba de concepto. **No selecciona ni incorpora todavía una dependencia de producción.** La existencia de una implementación cliente no sustituye la revisión de criptografía, mantenimiento, interoperabilidad, fuentes, licencias y recuperación.
+Esta evaluación orienta una prueba de concepto. **No selecciona una dependencia ni servidores para producción.** PR #63 contiene un adaptador Roughtime opcional basado en `github.com/tannerryan/roughtime v1.28.4`, aún en draft y sujeto a CI/revisión; no habilita el flujo TUF. La existencia de una implementación cliente no sustituye la revisión de criptografía, mantenimiento, interoperabilidad, fuentes, licencias y recuperación.
 
 ### NTS en Go
 
@@ -204,7 +204,8 @@ Referencias: [paquete beevik/nts](https://pkg.go.dev/github.com/beevik/nts), [re
 - `github.com/cloudflare/roughtime` tiene licencia Apache-2.0; pkg.go.dev reporta 24 módulos importadores en la ficha consultada. Su documentación advierte que la API es inestable y que conserva compatibilidad con drafts del protocolo. El servicio público de Cloudflare está anunciado como beta y su clave pública puede cambiar. No se usará una clave recuperada dinámicamente por DNS como raíz de confianza.
 - `github.com/tannerryan/roughtime` declara soporte para RFC 10049 v1, incluye cliente/protocolo/tests, licencia BSD-2-Clause y requiere Go 1.27.4 o posterior. La página del repositorio observada tenía 45 commits, 12 estrellas y 3 forks. Es una opción interesante para un laboratorio alineado con el RFC final, pero su tamaño/adopción públicos no acreditan por sí mismos madurez, revisión independiente ni operación sostenida.
 - Para cualquier POC, las claves públicas se provisionarán de forma independiente y explícita; las consultas usarán nonce fresco y se comprobarán las firmas, el intervalo RADI/incertidumbre, vigencia, repetición y contradicciones entre operadores/endpoints. La firma acredita lo que el servidor afirmó, no que esa hora sea verdadera. La diversidad real de administración y de fuentes ascendentes debe revisarse; diferentes nombres DNS o IPs pueden compartir el mismo operador o reloj.
-- Antes de utilizarlo en producción deben existir pruebas de interop RFC 10049 v1, vectores oficiales, parser fuzzing, timeouts/backoff, UDP/TCP fallback, protección contra respuesta replay, rotación y revocación de claves y procedimiento de actualizar la lista de servidores mediante un canal autenticado.
+- PR #63 (draft) ya aporta un adaptador de laboratorio en modo estricto RFC 10049 v1, testigos Ed25519 fijados localmente, dos pasadas causales, nonces nuevos, verificación de respuestas, digest de evidencia, límites de radio, timeouts, fallback UDP→TCP, backoff exponencial y pruebas de replay/firma inválida. También conecta sus evidencias con `Policy.Evaluate` en una prueba. Esto no valida todavía vectores/interoperabilidad oficiales ni la operación de servidores de producción.
+- Antes de utilizarlo en producción deben existir pruebas con vectores oficiales e interoperabilidad independiente, claves y operadores reales provisionados fuera de banda, política de rotación/revocación y actualización de la lista mediante un canal autenticado, persistencia de backoff/high-water, e inyección controlada del `AcceptedTime` en TUF. El estado de backoff del prototipo actual solo vive en la instancia de `RoughtimeProvider`.
 
 Referencias: [Cloudflare Roughtime Go](https://pkg.go.dev/github.com/cloudflare/roughtime), [estado y directrices de su ecosistema](https://github.com/cloudflare/roughtime), [Cloudflare Roughtime beta y claves](https://developers.cloudflare.com/time-services/roughtime/usage/), [implementación Go de RFC 10049](https://github.com/tannerryan/roughtime).
 
