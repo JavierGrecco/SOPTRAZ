@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental integrado por PR #63; high-water temporal SQLite v3 integrado por PR #66; provisión autenticada e integración de producción con TUF pendientes.
+Estado: política y contratos puros integrados (PR #53); proveedor Roughtime experimental (PR #63); high-water SQLite v3 (PR #66); `FreshBatch` suspend-aware/de un solo uso y primera composición con `OfflineCatalogVerifier` (PR #68). La adquisición productiva y los testigos autenticados siguen pendientes.
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -14,7 +14,7 @@ El paquete internal/platform/trustedtime establece un límite pequeño y sin efe
 - Validate comprueba únicamente invariantes estructurales.
 - Canonical devuelve una copia en UTC y elimina lecturas monotónicas locales antes de serializar o persistir.
 
-Los tipos Evidence y Policy permanecen puros. El adaptador experimental Roughtime añade red y verificación criptográfica mediante la biblioteca externa `github.com/tannerryan/roughtime`; no añade almacenamiento, no lee ni modifica el reloj del sistema y no selecciona fuentes automáticamente. La dependencia solo permite construir el adaptador; no se incorporan claves ni servidores predeterminados.
+Los tipos Evidence y Policy permanecen puros. `ObserveFreshBatch` crea un lote opaco no serializable desde un proveedor batch; un marcador monotónico se captura antes de iniciar la consulta. El lote solo puede evaluarse una vez y amplía conservadoramente el extremo superior por el tiempo transcurrido, incluida la latencia del proveedor. Nunca usa la hora UTC de pared como fuente temporal.
 
 ## Semántica de la evidencia
 
@@ -59,6 +59,21 @@ El trust store migra v2→v3 y agrega `trusted_time_state` por repositorio. `Com
 
 La migración no transforma `created_at`, `committed_at` ni `activated_at` de v2 en evidencia: el high-water queda vacío hasta que una muestra nueva sea autenticada por el provider y aceptada por `Policy`. El valor recuperado es solo un piso histórico anti-rollback, no una nueva observación, y no demuestra por sí mismo frescura tras reinicio. CI #488 aprobó 6/6 en el head `141fc12038fafc685cae63d9a517283bdf03e9f0`; merge commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`.
 
+### FreshBatch y envejecimiento monotónico suspend-aware (PR #68)
+
+`trustedtime.ObserveFreshBatch(ctx, provider)` adquiere la evidencia temporal fuera del verificador offline. El resultado es opaco y de un solo uso: no se puede construir desde JSON, persistir ni volver a evaluar después de consumirlo. El reloj se marca antes de invocar al proveedor, por lo que el intervalo aceptado se amplía por toda la latencia de adquisición y el retraso posterior.
+
+- Linux: `CLOCK_BOOTTIME`, que incluye el tiempo de suspensión.
+- macOS: `mach_continuous_time`, que continúa avanzando durante el reposo.
+- Windows: `time.Since` del runtime Go 1.27.4 sobre `_INTERRUPT_TIME` (amd64/arm64).
+- Plataformas sin una fuente monotónica revisada que incluya suspensión: error tipado y cierre seguro.
+
+Solo se amplía el límite superior del intervalo; el inferior no se mueve. `Policy.MaximumUncertainty` limita cuánto envejecimiento puede aceptar. La referencia final se toma del high-water que acaba de confirmarse y releerse desde SQLite, no de un `time.Now()` local.
+
+`OfflineCatalogVerifier` recibe `FreshBatch` como parámetro y no tiene una referencia al provider, HTTP, DNS ni sockets. La adquisición puede requerir red; metadata TUF offline no equivale a adquisición de tiempo offline. Si el equipo no puede obtener evidencia fresca, la operación falla cerrada.
+
+CI #526 aprobó 6/6 para PR #68 sobre `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46201548214).
+
 ## Diagnóstico nativo del sistema operativo (ADR-0021)
 
 El diagnóstico del reloj del SO será una capa separada de Evidence: no convertirá time.Now() en un intervalo de incertidumbre cero ni elevará el estado de un servicio a authenticated/attested. Distinguirá estado del servicio y estado de sincronización, y permitirá unknown cuando la plataforma no exponga datos suficientes sin privilegios. Los adaptadores no modificarán el reloj ni la configuración y no habilitarán TUF. La política por plataforma y sus límites están en [ADR-0021](../decisions/ADR-0021-os-time-diagnostics.md).
@@ -93,8 +108,8 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 
 - Completar pruebas y límites operativos de los adaptadores nativos de solo lectura ya presentes: Linux consulta el estado de disciplina que expone el kernel; Windows consulta el estado del servicio W32Time; macOS permanece `unknown` hasta contar con una señal verificable. Ninguno eleva assurance por inferencia ni modifica el reloj.
 - Vectores oficiales e interoperabilidad independiente de Roughtime; pruebas de NTS en laboratorio, rotación/revocación de claves y gestión autenticada del conjunto de testigos.
-- Composición de producción que seleccione fuentes provisionadas, inyecte el provider, aplique `Policy.Evaluate` y transporte `AcceptedTime` al verificador TUF; hoy existe una prueba de integración de política, no conexión de producción.
+- Orquestador productivo que seleccione fuentes/testigos provisionados, obtenga `FreshBatch` fuera del verificador local, maneje timeouts/errores y entregue el lote de un solo uso; hoy existe la API del lote y su consumo offline, pero no una política de despliegue/testigos de producción.
 - Persistencia durable del backoff por testigo Roughtime; actualmente el contador y `retryAt` viven en memoria de cada instancia.
 - Referencia temporal compatible con go-tuf. El Updater oficial actual no recibe este contrato; esta entrega no altera su reloj de referencia ni introduce UnsafeSetRefTime.
 
-La integración del proveedor Roughtime y el high-water SQLite v3 no habilitan el catálogo offline ni devuelven `VerifiedTarget`. El estado temporal aceptado ya se persiste, pero el backoff sigue siendo volátil y todavía falta componer la cadena completa provider → policy → store → TUF.
+PR #68 ya integra una primera verificación offline de metadata y descriptor Artifact v1 a través de `OfflineCatalogVerifier`; el provider no está dentro de ese componente y el caller debe adquirir `FreshBatch` aparte. El resultado no prueba los bytes instalados. El provider Roughtime sigue experimental, el backoff continúa volátil y la orquestación productiva/testigos reales sigue pendiente.
