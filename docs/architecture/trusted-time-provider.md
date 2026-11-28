@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental integrado por PR #63; persistencia SQLite v3, provisión autenticada e integración TUF pendientes.
+Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental integrado por PR #63; high-water temporal SQLite v3 integrado por PR #66; provisión autenticada e integración de producción con TUF pendientes.
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -38,7 +38,7 @@ Una evidencia que pasa Validate sigue siendo una afirmación, no una autorizaci�
 2. verificar la autenticidad protocolar y la prueba criptográfica en el adaptador, antes de devolver evidencia autenticada o atestada;
 3. aplicar política de frescura, incertidumbre máxima y diversidad real de operadores;
 4. contrastar intervalos con LastAcceptedTrustedTime y rechazar retrocesos/replays sin convertir time.Now() en un ancla confiable;
-5. persistir la evidencia aceptada con su procedencia mediante una migración atómica;
+5. aplicar `Policy.Evaluate` y persistir el `AcceptedTime` resultante mediante `Store.CommitLastAcceptedTrustedTime`, conservando su procedencia y revisión; el store no verifica firmas ni convierte evidencia histórica en una observación fresca;
 6. para TUF, considerar vencida la metadata cuando expires <= Interval.Latest; nunca usar la incertidumbre para extender su vigencia.
 
 Los errores del proveedor no deben filtrar respuestas crudas, secretos, tokens ni material criptográfico. Toda operación de red de los proveedores debe respetar el context, timeout y límites de tamaño. Ningún proveedor cambiará el reloj del sistema automáticamente.
@@ -52,6 +52,12 @@ Cada medición usa dos pasadas en el mismo orden aleatorio, nonces nuevos encade
 El proveedor intenta UDP primero y hace fallback a TCP cuando no recibe respuesta. Implementa backoff exponencial por testigo conforme a RFC 10049 §5: 1 segundo inicial, factor 1,5 y máximo 24 horas; no borra la espera ante una respuesta inválida y la reinicia solo después de una respuesta correctamente firmada. Si un testigo está en espera, puede omitirse únicamente cuando quedan al menos tres testigos disponibles. **La espera es volátil y vive en la instancia del provider**: el composition root debe conservar una instancia durante la vida del cliente. Aún falta persistir ese estado para escenarios donde se reconstruya el provider tras reiniciar.
 
 RFC 10049 es Experimental y no está en el track de estándares de Internet. PR #63 quedó integrado en `main` como `20055e3d63d58def54859404218afa217bd1096a`; CI #473 aprobó 6/6 sobre el head `51509e18c190431b825ee69318e802532dc05b7e`.
+
+### Persistencia SQLite v3 del último tiempo aceptado (PR #66)
+
+El trust store migra v2→v3 y agrega `trusted_time_state` por repositorio. `CommitLastAcceptedTrustedTime` almacena el intervalo UTC de precisión nanosegundo y las observaciones canónicas, con SHA-256 de su JSON; utiliza una revisión compare-and-swap, rechaza writers obsoletos y no permite retroceso del límite superior. Triggers SQLite exigen que la primera revisión sea 1, impiden borrado, saltos de revisión y retrocesos. `LoadLastAcceptedTrustedTime` valida digest, JSON estricto (UTF-8, claves duplicadas, escapes sustitutos), campos conocidos, canonicalización e intersección exacta; rechaza IDs de repositorio desconocidos. `LoadOfflineSnapshot` incorpora ese estado en la misma transacción de lectura que root-chain y generación.
+
+La migración no transforma `created_at`, `committed_at` ni `activated_at` de v2 en evidencia: el high-water queda vacío hasta que una muestra nueva sea autenticada por el provider y aceptada por `Policy`. El valor recuperado es solo un piso histórico anti-rollback, no una nueva observación, y no demuestra por sí mismo frescura tras reinicio. CI #488 aprobó 6/6 en el head `141fc12038fafc685cae63d9a517283bdf03e9f0`; merge commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`.
 
 ## Diagnóstico nativo del sistema operativo (ADR-0021)
 
@@ -81,15 +87,15 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 - `AcceptedTime.ReferenceTime()` devuelve el extremo superior de la intersección. Para TUF se usa ese límite conservador y la expiración debe rechazar `expires <= ReferenceTime`.
 - Al comparar con el último estado aceptado no se permite que el extremo superior retroceda; no se agrega un margen arbitrario. `AcceptedTime.Canonical/Validate` vuelve a comprobar estas invariantes al reconstruir el estado, incluida la intersección y los digests duplicados.
 
-**Límites que siguen vigentes:** `Policy.Evaluate` no verifica firmas de NTS/Roughtime, nonces, frescura protocolar ni independencia real de operadores; solo evalúa evidencia que los proveedores ya autenticaron y que el llamador obtuvo como observaciones nuevas. No debe usarse para revalidar evidencia histórica deserializada como si acabara de llegar. Tampoco calcula tiempo transcurrido offline, no identifica reinicios ni proporciona un contador monotónico. Por eso esta política todavía no habilita el catálogo TUF ni sustituye la persistencia v3/ADR-0020.
+**Límites que siguen vigentes:** `Policy.Evaluate` no verifica firmas de NTS/Roughtime, nonces, frescura protocolar ni independencia real de operadores; solo evalúa evidencia que los proveedores ya autenticaron y que el llamador obtuvo como observaciones nuevas. No debe usarse para revalidar evidencia histórica deserializada como si acabara de llegar. El high-water SQLite v3 conserva procedencia y evita retrocesos mientras la base vigente permanezca intacta, pero no calcula tiempo transcurrido offline, no identifica reinicios ni proporciona un contador monotónico; restaurar una imagen antigua completa del disco también puede retrocederlo. Por eso la persistencia ya está implementada, pero todavía no habilita por sí sola el catálogo TUF ni sustituye la composición de producción de ADR-0020.
 
 ## Lo que todavía no está implementado
 
 - Completar pruebas y límites operativos de los adaptadores nativos de solo lectura ya presentes: Linux consulta el estado de disciplina que expone el kernel; Windows consulta el estado del servicio W32Time; macOS permanece `unknown` hasta contar con una señal verificable. Ninguno eleva assurance por inferencia ni modifica el reloj.
 - Vectores oficiales e interoperabilidad independiente de Roughtime; pruebas de NTS en laboratorio, rotación/revocación de claves y gestión autenticada del conjunto de testigos.
 - Composición de producción que seleccione fuentes provisionadas, inyecte el provider, aplique `Policy.Evaluate` y transporte `AcceptedTime` al verificador TUF; hoy existe una prueba de integración de política, no conexión de producción.
-- Persistencia SQLite v3 de `LastAcceptedTrustedTime` y migración v2 → v3 sin convertir fechas locales antiguas en evidencia.
-- Recuperación temporal online y conexión al flujo de actualización.
+- Persistencia SQLite v3 de `LastAcceptedTrustedTime`
+- Persistencia durable del backoff por testigo Roughtime; actualmente el contador y `retryAt` viven en memoria de cada instancia.
 - Referencia temporal compatible con go-tuf. El Updater oficial actual no recibe este contrato; esta entrega no altera su reloj de referencia ni introduce UnsafeSetRefTime.
 
-La integración del proveedor Roughtime tampoco habilita el catálogo offline, no devuelve `VerifiedTarget` ni cambia el estado de aceptación de M1.4. El high-water y el backoff temporal no se persisten todavía.
+La integración del proveedor Roughtime y el high-water SQLite v3 no habilitan el catálogo offline ni devuelven `VerifiedTarget`. El estado temporal aceptado ya se persiste, pero el backoff sigue siendo volátil y todavía falta componer la cadena completa provider → policy → store → TUF.
