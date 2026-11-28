@@ -23,7 +23,6 @@ import (
 var (
 	ErrInvalidTUFClientConfig = errors.New("configuración del cliente TUF inválida")
 	ErrTUFClientUnavailable   = errors.New("cliente TUF no inicializado")
-	ErrTUFRepositoryInUse     = errors.New("el repositorio TUF ya está siendo utilizado por otra instancia")
 )
 
 // TUFClientConfig defines bounded access to a TUF repository. The initial root
