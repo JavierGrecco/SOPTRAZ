@@ -1,6 +1,6 @@
 # ADR-0019: Verificación offline explícita del catálogo TUF
 
-- Estado: Aceptada como arquitectura; implementación pendiente.
+- Estado: arquitectura aceptada; núcleo de `OfflineCatalogVerifier` integrado por PR #68 y contrato temporal de entrada corregido por PR #70. La activación productiva y el gobierno de confianza siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: validar metadata TUF previamente comprometida y descriptor de un artefacto. No descarga, instala ni ejecuta herramientas.
@@ -14,7 +14,7 @@ SOPTRAZ ya utiliza el `updater.Updater` oficial de go-tuf v2 para el flujo onlin
 - un manifiesto SHA-256, high-water por rol y una generación activa;
 - las relaciones entre roles delegados y sus delegadores.
 
-El staging aislado permite rehidratar una generación y volver a validarla durante un refresh online. No es todavía una verificación offline.
+El staging aislado permite rehidratar una generación y volver a validarla durante un refresh online. PR #68 añade además un verificador explícito de metadata sobre el snapshot persistido; no activa por sí solo el flujo de producción ni verifica los bytes instalados.
 
 El modo `UnsafeLocalMode` de go-tuf no será utilizado como atajo de producción. Aunque permite operar sin interacción de red con metadata local, SOPTRAZ necesita controlar explícitamente la raíz bootstrap, el replay de su cadena, la elegibilidad de la generación activa, la expiración, el estado anti-rollback, los límites y la resolución de delegaciones. La documentación de go-tuf describe `TrustedMetadata` como la abstracción que mantiene una colección de metadata confiable durante el flujo TUF; el updater oficial utiliza esa misma capa para validar roles. Véase [go-tuf v2.5.0 updater](https://github.com/theupdateframework/go-tuf/blob/v2.5.0/metadata/updater/updater.go) y [TUF Specification](https://theupdateframework.github.io/specification/latest/).
 
@@ -22,7 +22,7 @@ La sesión `MetadataSession` existente valida una secuencia top-level (timestamp
 
 ## Decisión
 
-Crear un `OfflineCatalogVerifier` explícito dentro de `internal/modules/catalog`, basado en `trustedmetadata` oficial y en una generación SQLite previamente comprometida. Será una operación local, read-only respecto de los artefactos y sin transporte de red.
+Mantener un `OfflineCatalogVerifier` explícito dentro de `internal/modules/catalog`, basado en `trustedmetadata` oficial y en una generación SQLite previamente comprometida. El replay de metadata es local, read-only respecto de los artefactos y no realiza HTTP, DNS ni sockets. La obtención de evidencia temporal se hace por separado: puede usar un proveedor con red, pero el lote se entrega al verificador como token `FreshBatch` de un solo uso.
 
 No se creará un segundo formato de firmas, un verificador criptográfico propio ni una ruta de ejecución alternativa.
 
@@ -34,17 +34,17 @@ La API recibirá, como mínimo:
 - el almacén de confianza SQLite y el ID del repositorio TUF configurado;
 - un descriptor artifact v1 que se desea validar;
 - límites de delegación definidos por configuración confiable de SOPTRAZ;
-- evidencia temporal obtenida mediante el `TrustedTimeProvider`, con procedencia, incertidumbre y nivel de assurance según ADR-0020. El reloj de pared del sistema sigue siendo una fuente operativa, pero no se confunde con tiempo autenticado.
+- un `trustedtime.FreshBatch` opaco y de un solo uso, obtenido previamente mediante `ObserveFreshBatch(ctx, provider)`. La adquisición puede usar Roughtime u otro proveedor y requerir red; el verificador no tiene una dependencia de proveedor ni puede iniciar ese tráfico. El high-water persistido se usa solo como piso anti-retroceso, nunca como evidencia fresca.
 
-El resultado será un `VerifiedTarget` junto con evidencia de la validación: repositorio, generación, root version/hash, roles realmente recorridos, fecha/hora de referencia, expiración más próxima y nivel de assurance local.
+El resultado integrado por PR #68 es `OfflineVerifiedTarget`, que envuelve `VerifiedTarget` y añade repositorio, generación, root version/hash, revisión temporal y referencia UTC conservadora. El detalle de roles/expiración se obtiene del replay y de la metadata firmada; el caller conserva por separado el nivel de assurance del lote según ADR-0020.
 
-El resultado **no** es autorización para ejecutar. Tampoco descarga el target ni confirma que el archivo instalado exista: el resolver local de artefactos verifica por separado ruta confinada, plataforma, tamaño y SHA-256. M1.5 sigue siendo requisito para cualquier ejecución externa.
+El resultado **no** es autorización para ejecutar ni demuestra que el archivo exista o tenga esos bytes en disco. `artifact.Resolver` debe verificar por separado ruta confinada, plataforma real, tamaño y SHA-256 del archivo instalado. M1.5 sigue siendo requisito para cualquier ejecución externa.
 
 ### 2. Snapshot consistente de SQLite y exclusión mutua
 
 El verificador adquiere el mismo lock de repositorio que serializa los clientes TUF online. No puede validar una mezcla de una root-chain leída antes de una actualización y una generación leída después.
 
-El almacén agregará una operación de lectura consistente (por ejemplo, `LoadOfflineSnapshot`) que obtenga, dentro de una única transacción SQLite de lectura:
+El almacén expone `LoadOfflineSnapshot`, que obtiene, dentro de una única transacción SQLite de lectura:
 
 - configuración y pin bootstrap registrados para el repositorio;
 - cadena root completa y latest-root version/hash;
@@ -118,7 +118,7 @@ Se mantienen estas invariantes del verificador offline:
 - La referencia debe proceder de evidencia temporal admitida por la política de assurance; un timestamp SQLite generado con el reloj local no constituye por sí solo un reloj seguro.
 - Una expiración nunca se extiende para compensar un reloj incorrecto. Cuando exista incertidumbre temporal, la comprobación usa el extremo superior conservador del intervalo.
 - Una anomalía del reloj local no invalida automáticamente el repositorio ni bloquea globalmente SOPTRAZ. La recuperación online intenta restablecer hora confiable; offline falla con `TrustedTimeUnavailable` cuando no puede demostrar vigencia.
-- La migración SQLite v2→v3 no debe convertir `created_at`, `committed_at` ni `activated_at` históricos en un piso temporal confiable. El estado temporal se guarda con procedencia, y puede quedar vacío hasta obtener la primera evidencia aceptada.
+- La migración SQLite v2→v3 no convierte `created_at`, `committed_at` ni `activated_at` históricos en un piso temporal confiable. El estado temporal se guarda con procedencia, y puede quedar vacío hasta obtener la primera evidencia aceptada. PR #68 usa `LastAcceptedTrustedTime` solo como piso y exige un `FreshBatch` nuevo para cada verificación.
 - No se usa `UnsafeSetRefTime` de go-tuf en producción. Hasta disponer de una API soportada para inyectar hora, el updater oficial requiere que el reloj efectivo del sistema haya sido corregido por el mecanismo temporal configurado.
 
 El nivel de assurance y las condiciones de disponibilidad offline se informan por separado del resultado criptográfico TUF. La restauración integral de una imagen antigua del mismo disco sigue siendo una limitación cuando no existe contador hardware monotónico o witness externo.
@@ -146,22 +146,34 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 
 **Costos**
 
-- Hay que refactorizar el replay existente para reutilizarlo sin duplicar la autoridad de validación.
-- SQLite necesitará un estado temporal v3 con procedencia/evidencia y una lectura snapshot que combine root-chain, high-water, generación y estado temporal; el backfill de fechas locales antiguas no será un ancla confiable.
+- El replay compartido, el resolver de delegaciones y el binding Artifact v1 ya se componen en PR #68; siguen pendientes más pruebas adversariales del grafo persistido y su operación sobre generaciones incompletas.
+- SQLite v3 y `LoadOfflineSnapshot` ya están integrados por PR #66; no se debe reintroducir un backfill desde fechas locales. El store no reautentica respuestas Roughtime históricas.
 - Offline no puede validar un target cuyo recorrido delegado no esté incluido en la generación actual.
-- El estado de reloj local puede requerir una recuperación explícita tras una corrección manual importante del reloj.
+- `FreshBatch` envejece su límite superior con contadores monotónicos que incluyen suspensión: Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time`, Windows `_INTERRUPT_TIME` usado por Go 1.27.4. No es UTC, no autentica testigos y no sustituye evidencia fresca tras reiniciar; sin lote válido se falla cerrado.
+
+## Implementación integrada — PR #68/#70
+
+- `OfflineCatalogVerifier` recibe el `TrustAnchor`, store SQLite, repository ID, policy explícita y un `FreshBatch` ya adquirido. La verificación no tiene dependencia del proveedor ni realiza HTTP/DNS/sockets.
+- `FreshBatch` es opaco y de un solo uso. PR #70 introduce `TimedEvidenceBatch` con un marcador monotónico suspend-aware privado y no serializable; el provider debe proyectar sus intervalos hasta ese instante.
+- `RoughtimeProvider.ObserveTimedBatch` incluye RTT y proyecta ambos límites hasta el marcador de finalización. `FreshBatch.Evaluate` solo avanza el extremo superior por el tiempo posterior al marcador; no vuelve a sumar la latencia del provider.
+- `ObserveFreshBatch` exige `TimedTrustedTimeBatchProvider`; un proveedor que solo devuelva `[]Evidence` se rechaza para esta ruta. `ObserveBatch` se conserva para consumidores directos que no necesitan un token FreshBatch.
+- Los relojes suspend-aware incluyen suspensión en Linux (`CLOCK_BOOTTIME`), macOS (`mach_continuous_time`) y Windows (`_INTERRUPT_TIME` del runtime Go 1.27.4). La obtención del lote puede requerir red; sin lote fresco se falla cerrado.
+- El verificador comparte el lock interproceso con el updater, lee `LoadOfflineSnapshot`, compara el high-water, persiste el nuevo estado por CAS, recarga el snapshot y revalida root-chain y delegaciones con `trustedmetadata`.
+- El target TUF debe contener el descriptor Artifact v1 completo en `custom`; ruta, longitud y SHA-256 se comparan además con el target firmado. El resultado es `OfflineVerifiedTarget`, no una autorización para ejecutar ni una comprobación de bytes locales.
+- CI #526 aprobó 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge squash `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. El merge no cambia el esquema SQLite.
+- CI #532/PR #70 aprobó 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad`; merge squash `dd9780ac7f71cf967704865e03af77f012027ced`. El cambio no altera esquema SQLite ni el replay de metadata.
 
 ## Plan de implementación y aceptación
 
-1. Definir e implementar `TrustedTimeProvider`, el estado persistente de evidencia temporal y tests de contrato/migración v2→v3 sin convertir fechas locales antiguas en anclas confiables.
-2. Extraer un único replay reusable que valide root-chain y una generación desde bytes exactos con hora de referencia explícita.
-3. Implementar el resolver offline de delegaciones, reusando el orden y límites del recorrido online.
-4. Vincular descriptor artifact v1 con la misma función canónica de validación; no duplicar reglas JSON ni hashes.
-5. Probar offline exitoso para un target top-level y uno delegado después de cerrar el cliente online y bloquear toda red.
+1. [x] Definir la evidencia y la política temporal, integrar el provider Roughtime experimental y persistir `LastAcceptedTrustedTime` en SQLite v3 sin backfill de timestamps locales (PR #53, #63 y #66).
+2. [x] Extraer y reutilizar replay criptográfico de root-chain/generación con hora explícita (PR #50) y componerlo en el verificador offline (PR #68).
+3. [x] Implementar el resolver offline de delegaciones reutilizando el orden y límites del recorrido online (PR #50/#68); ampliar la matriz adversarial sigue pendiente.
+4. [x] Vincular el descriptor Artifact v1 completo con `custom` firmado y los datos de target TUF (PR #68).
+5. [x] Probar verificación top-level/delegada después de cerrar el cliente y sin tráfico al repositorio (PR #68, CI #526).
 6. Probar fallos por root pin incorrecto, cadena no consecutiva, high-water, generación/root mismatch, rollback/equivocation, timestamp/snapshot/targets/delegación alterados, descriptor discrepante, expiración límite, evidencia temporal atrasada/contradictoria/ausente, rol ausente, ciclo y exceso de delegaciones.
 7. Probar que un delegado candidato ausente no se salta en favor de una delegación posterior.
 8. Demostrar con un test explícito que restaurar una copia antigua integral del mismo SQLite no se detecta sin ancla independiente; documentarlo como limitación, no como éxito de seguridad.
-9. Ejecutar Windows, macOS y Ubuntu, Race Detector, fuzzing acotado, fallos SQLite e integración sin red.
-10. Verificar que no se ejecuta ningún artefacto: M1.5 conserva esa autorización y es una puerta separada.
+9. [x] Ejecutar Windows, macOS ARM64 y Ubuntu, Race Detector, fuzzing e higiene; CI #526 aprobó 6/6 sobre el head exacto del PR #68.
+10. [x] Verificar que el verificador no descarga, instala ni ejecuta herramientas; M1.5 conserva esa autorización como puerta separada (PR #68).
 
-M1.4 no se cierra hasta que la verificación online, la persistencia, la política de confianza, este replay offline y su matriz de pruebas estén aceptados. La firma/bootstrap de producción y la revisión SBOM siguen siendo entregas separadas.
+PR #68 completó el núcleo de replay offline y binding Artifact v1; PR #70 fijó el contrato de finalización temporal exacta, sin doble contabilización de latencia. CI #526 y #532 aprobaron 6/6 sobre sus heads exactos; merges `a1536c8fa21b610ce392bd3bebbef8217d7c3221` y `dd9780ac7f71cf967704865e03af77f012027ced`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, un límite de deriva y edad máxima documentados, la composición temporal del updater online mediante API soportada, bootstrap/threshold/custodia/rotación de root, assurance externo/anti-rollback y revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.

@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: política aceptada (`trustedtime.Policy`, PR #53); proveedor Roughtime experimental integrado (PR #63); persistencia SQLite v3 de `LastAcceptedTrustedTime` integrada por PR #66 (merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6). La composición de producción, la provisión autenticada de testigos, backoff durable y la integración efectiva con TUF siguen pendientes.
+- Estado: `trustedtime.Policy` (PR #53), proveedor Roughtime experimental (PR #63), high-water SQLite v3 (PR #66), `OfflineCatalogVerifier` (PR #68) y contrato temporal de finalización exacta sin doble conteo (PR #70) integrados. La provisión autenticada de testigos, backoff durable, NTS y composición temporal del updater online siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -50,7 +50,7 @@ La política de aceptación debe impedir que una muestra autenticada haga retroc
 
 ### 3. Fuentes de tiempo y niveles de assurance
 
-La interfaz interna futura será un `TrustedTimeProvider` que entregue una muestra con procedencia y límites explícitos. Se contemplan los siguientes niveles:
+La interfaz batch `TrustedTimeBatchProvider` entrega muestras con procedencia y límites explícitos. Para crear un `FreshBatch` apto para decisiones TUF, el proveedor también debe implementar `TimedTrustedTimeBatchProvider` y declarar un marcador monotónico exacto hasta el que sus intervalos ya fueron proyectados.
 
 | Clase | Ejemplos | Garantía y uso |
 |---|---|---|
@@ -102,11 +102,11 @@ Si la recuperación temporal no está disponible o falla, la actualización TUF 
 
 La validación offline seguirá exigiendo metadata íntegra, firmas válidas, delegaciones correctas y expiración vigente. La diferencia es que la decisión temporal requiere evidencia apropiada:
 
-- Una atestación almacenada puede proyectarse hacia el presente solo cuando existe una fuente monotónica confiable para medir el tiempo transcurrido y se conoce su límite de deriva.
-- La continuidad de un reloj monotónico dentro del mismo arranque puede aportar evidencia limitada; tras un reinicio su contador puede reiniciarse y no demuestra cuánto tiempo real transcurrió.
-- Para aceptar offline después de reiniciar se requiere reloj/contador persistente confiable, una nueva atestación o una fuente de tiempo equivalente cuya garantía haya sido comprobada.
+- Un `FreshBatch` recién obtenido puede envejecer su límite superior dentro del mismo proceso mediante tiempo monotónico suspend-aware desde el marcador de finalización declarado por el proveedor; la latencia ya proyectada por el proveedor no se suma otra vez.
+- Los contadores usados son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4; incluyen suspensión. Esta continuidad solo sirve dentro del mismo arranque/proceso y no constituye UTC ni sobrevive como ancla tras un reinicio.
+- Para aceptar offline después de reiniciar se requiere una nueva atestación fresca o reloj/contador persistente confiable cuya garantía haya sido comprobada. El high-water SQLite no reemplaza esa evidencia.
 - Un `last_observed_utc` guardado en la misma base SQLite y el reloj de pared actual no bastan para demostrar vigencia después de una restauración o retroceso.
-- Si no existe evidencia temporal suficiente, el resultado es `TrustedTimeUnavailable` y no se devuelve `VerifiedTarget`. El catálogo se declara temporalmente no disponible; el resto de SOPTRAZ sigue operativo.
+- Si no existe un `FreshBatch` válido, el resultado es `TrustedTimeUnavailable` y no se devuelve `OfflineVerifiedTarget`. El resto de SOPTRAZ sigue operativo.
 
 Por lo tanto, no se promete verificación offline indefinida después de apagar el equipo. Sin RTC/contador seguro o una atestación reciente, es imposible demostrar con rigor que una metadata no expiró durante el período desconectado.
 
@@ -121,9 +121,9 @@ La comunidad discutió el segundo comportamiento en python-tuf para Sigstore. El
 
 **Decisión para SOPTRAZ:**
 
-- `OfflineCatalogVerifier` solo implementará offline estricto: sin red, con root bootstrap, generación y delegaciones revalidadas, tiempo suficiente y toda metadata vigente.
+- `OfflineCatalogVerifier` implementa el replay offline estricto de metadata: no hace HTTP, DNS ni sockets y revalida root bootstrap, generación, delegaciones y expiración. Recibe un `FreshBatch` obtenido por separado; el proveedor puede usar red. Cada llamada requiere un lote nuevo de un solo uso.
 - La verificación histórica de metadata expirada, si algún día se necesita para auditoría forense, será una operación separada de solo lectura. Deberá informar explícitamente que la evidencia fue válida en un intervalo pasado, no que el target esté actualmente autorizado. No devolverá `VerifiedTarget` ni habilitará descarga, instalación o ejecución.
-- La capa de aplicación podrá hacer un intento optimista offline. Si falla por expiración, evidencia temporal insuficiente o metadata/delegación ausente, descartará toda la sesión y cualquier resultado parcial. Si existe conectividad, solicitará recuperación temporal si corresponde, creará una sesión/updater online nuevo y repetirá desde el comienzo la resolución completa del descriptor y su cadena de delegación.
+- La capa de aplicación puede hacer un intento optimista offline. Si falla por expiración, falta de `FreshBatch` o metadata/delegación ausente, descartará toda la sesión y cualquier resultado parcial. Si existe conectividad, solicitará nueva evidencia temporal si corresponde, creará una sesión/updater online nuevo y repetirá desde el comienzo la resolución completa del descriptor y su cadena de delegación. Esta orquestación fallback todavía debe integrarse y probarse en el composition root.
 - No se mezclará metadata offline vieja con metadata online nueva, ni se conservará un `VerifiedTarget` de la primera tentativa mientras se actualiza otra parte del grafo. El target solo se devuelve después de una validación completa y un commit durable de la generación vigente.
 - Si no hay conectividad o la recuperación temporal falla, el catálogo queda no disponible para esa operación. No se extiende `expires`, no se usa un `now` histórico y no se omite expiry.
 
@@ -147,7 +147,24 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 - La migración v2→v3 es atómica y cuenta con fixtures de repositorio, roots y generaciones. No consulta `time.Now()` para inventar un valor histórico (PR #66).
 - `LoadLastAcceptedTrustedTime` comprueba integridad y estructura locales, pero no reautentica firmas/nonces ni transforma las observaciones almacenadas en una consulta nueva. El estado recuperado es el último piso aceptado mientras la base vigente permanezca intacta; no demuestra frescura tras reiniciar y no debe volver a pasarse a `Policy.Evaluate` como evidencia recién observada.
 
+### FreshBatch y verificador offline integrado (PR #68/#70)
+
+`OfflineCatalogVerifier` no recibe un proveedor temporal y no puede iniciar HTTP, DNS ni sockets. El caller obtiene por separado `trustedtime.FreshBatch` mediante `ObserveFreshBatch(ctx, provider)` y lo entrega a `VerifyDescriptor`. La adquisición puede usar Roughtime y requerir red; el replay TUF local no.
+
+`TimedEvidenceBatch` contiene evidencia canónica y un marcador monotónico suspend-aware privado, no serializable, hasta el que el proveedor ya proyectó sus intervalos. `RoughtimeProvider.ObserveTimedBatch` mide los intercambios, verifica la cadena causal y proyecta la evidencia hasta el final de la tanda. `ObserveBatch` se mantiene como wrapper compatible para consumidores directos.
+
+`ObserveFreshBatch` exige `TimedTrustedTimeBatchProvider`. Una fuente que solo devuelve `[]Evidence` no puede alimentar una decisión TUF fresca: se rechaza en vez de adivinar el punto de finalización. `FreshBatch` es opaco, no serializable, de un solo uso y valida que el marcador esté dentro de la llamada actual. `Evaluate` amplía exclusivamente el extremo superior por el tiempo monotónico transcurrido **después** de ese marcador. La latencia de red/proveedor ya proyectada no se cuenta de nuevo. Si el reloj falla/retrocede o la incertidumbre final supera `MaximumUncertainty`, se rechaza.
+
+Los relojes suspend-aware son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4. Esto mide envejecimiento dentro del mismo arranque/proceso; no es UTC, no verifica testigos y no constituye un ancla tras reiniciar. Sin lote fresco válido, el high-water histórico no sustituye evidencia nueva y se devuelve `TrustedTimeUnavailable`.
+
+**Dimensiones todavía separadas y pendientes de especificación:** (1) incertidumbre protocolar de la muestra, (2) antigüedad máxima admisible desde el marcador del provider y (3) deriva máxima de frecuencia del reloj monotónico durante ese intervalo. PR #70 corrige el doble conteo, pero no implementa todavía un `MaximumAge` ni un límite de deriva `phi`. No reducir `MaximumUncertainty` ni fijar un ppm arbitrario para simular esos controles; primero documentar garantías de plataforma y cómo se aprovisiona/verifica el límite.
+
+
 ### 8. Pruebas y criterios obligatorios
+11. [x] La latencia del provider no se contabiliza dos veces: `TimedEvidenceBatch` registra el fin exacto de proyección y `FreshBatch` solo añade tiempo posterior; un proveedor sin marcador se rechaza (PR #70).
+12. [x] Roughtime→FreshBatch→Policy: probar el marcador monotónico, la proyección causal y el consumo de un solo uso; CI #532 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad` (PR #70).
+13. [ ] Definir `MaximumAge` separado de `MaximumUncertainty` y un límite de deriva de frecuencia documentado/configurable; no asignar un ppm por defecto sin garantía verificable.
+14. [ ] Probar el envejecimiento después de suspensión real del equipo y contrastarlo con la deriva máxima de plataforma/provisionamiento.
 
 1. Reloj local atrasado con fuente autenticada disponible: recuperar hora, iniciar refresh TUF y no aceptar metadata expirada.
 2. Reloj local adelantado: no envenenar el estado persistido con esa hora; corregir mediante fuente confiable y repetir verificación.
@@ -159,11 +176,13 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 8. Sin red y mismo arranque: probar cálculo desde tiempo autenticado más reloj monotónico, límite de deriva y límite máximo de antigüedad.
 9. Sin red después de reiniciar, sin RTC/contador confiable: devolver `TrustedTimeUnavailable`, nunca un target.
 10. Rotación y compromiso de la clave temporal, recuperación del piso y replay de atestaciones antiguas.
-11. [x] Migración v2→v3: demostrar que timestamps locales antiguos no se convierten en anclas confiables; estado temporal inicialmente vacío, integridad y reapertura cubiertas por PR #66.
-12. Windows, macOS y Ubuntu; Race Detector, fuzzing de parser/atestaciones y tests de concurrencia. La persistencia SQLite v3 pasó CI #488 6/6; los vectores/interoperabilidad Roughtime y fuzzing específico de atestaciones siguen pendientes.
-13. Confirmar que el updater usa una sola referencia temporal por ciclo y que SOPTRAZ nunca llama a `UnsafeSetRefTime` en producción.
-14. Offline estricto fallido por expiración o delegación faltante: descartar toda la sesión y repetir online desde cero; comprobar que nunca se devuelve ni se conserva un `VerifiedTarget` parcial de la tentativa offline.
-15. Verificación histórica, si se implementa en el futuro, no debe producir un target apto para instalación/ejecución ni modificar el catálogo activo.
+11. [x] Un `FreshBatch` no se serializa ni consume dos veces; el límite superior se ensancha con tiempo monotónico suspend-aware y el verificador falla cerrado si falta el lote (PR #68).
+12. [x] Replay local sin HTTP/DNS/sockets de root-chain, timestamp, snapshot, targets y delegaciones; binding completo Artifact v1 y exclusión frente al updater online (PR #68).
+13. [x] Migración v2→v3: demostrar que timestamps locales antiguos no se convierten en anclas confiables; estado temporal inicialmente vacío, integridad y reapertura cubiertas por PR #66.
+14. Windows, macOS y Ubuntu; Race Detector, fuzzing e higiene. PR #68 pasó CI #526 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; los vectores/interoperabilidad Roughtime y fuzzing específico de atestaciones siguen pendientes.
+15. Confirmar que el updater online usa una sola referencia temporal por ciclo mediante una API soportada y que SOPTRAZ nunca llama a `UnsafeSetRefTime` en producción.
+16. Offline estricto fallido por expiración o delegación faltante: descartar toda la sesión y repetir online desde cero; comprobar que nunca se devuelve ni se conserva un `VerifiedTarget` parcial de la tentativa offline. El verificador local y la obtención externa de FreshBatch deben probarse como etapas separadas.
+17. Verificación histórica, si se implementa en el futuro, no debe producir un target apto para instalación/ejecución ni modificar el catálogo activo.
 
 ## Alternativas consideradas
 

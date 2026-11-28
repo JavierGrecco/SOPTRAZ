@@ -46,6 +46,19 @@ Cada procedimiento mutante requiere detección de objetivo, confirmación de dis
 - Inyectar fallos de escritura/sync del rollback journal mediante VFS de prueba y comprobar rollback completo; etiquetar por separado `SQLITE_FULL` simulado, ENOSPC físico y pérdida real de energía.
 - No tratar una base restaurada desde una imagen antigua como resistente a rollback externo: la limitación debe probarse y documentarse.
 
+### Verificador offline TUF y FreshBatch (PR #68)
+- Probar `TimedTrustedTimeBatchProvider`: el marcador monotónico debe quedar entre el inicio y el retorno de la llamada; un proveedor que solo implemente `ObserveBatch` se rechaza antes de ejecutarse cuando se solicita `FreshBatch`.
+- Demostrar que el RTT/latencia y la proyección interna del proveedor quedan contabilizados exactamente una vez. El proveedor proyecta ambos límites hasta `TimedEvidenceBatch.completedAtNanos`; `FreshBatch` solo avanza el límite superior por el tiempo posterior. Verificar que el límite inferior no se mueve durante ese envejecimiento.
+- Probar marcadores anteriores al inicio, posteriores al retorno, reloj suspend-aware fallido/retrocedido, lote vacío, consumo doble y demora posterior al proveedor; asegurar que ninguna ruta de compatibilidad invente un instante de finalización.
+- La deriva máxima de frecuencia (`phi`) y la edad máxima de observación deben mantenerse como dimensiones separadas de `MaximumUncertainty`. No convertir tests de latencia ni los contadores suspend-aware en una garantía de estabilidad de frecuencia; hasta que exista un límite documentado/provisionado, no inventar un ppm por defecto.
+
+- Probar `OfflineCatalogVerifier` con bootstrap independiente, snapshot SQLite consistente, root-chain consecutiva y delegaciones firmadas; manipular relaciones `Parents` persistidas no debe cambiar la autoridad ni permitir saltar un rol candidato.
+- Verificar que el método offline no abra HTTP, DNS ni sockets al repositorio. La adquisición del `FreshBatch` es una etapa externa y puede requerir red; no mezclar sus resultados parciales con la consulta local.
+- Probar ausencia/lote vacío, consumo doble, provider fallido, vencimiento durante espera, retroceso frente al high-water y límites de incertidumbre; nunca usar reloj de pared ni `LastAcceptedTrustedTime` como evidencia fresca.
+- Validar que el lote envejece con contadores suspend-aware en Linux (`CLOCK_BOOTTIME`), macOS (`mach_continuous_time`) y Windows (`_INTERRUPT_TIME`/runtime Go); las pruebas automatizadas de avance no sustituyen una prueba manual de suspensión real del equipo.
+- Probar el descriptor Artifact v1 completo (ID, versión, SO, arquitectura, licencia, origen, ruta, tamaño y SHA-256) contra `custom` TUF firmado. Probar por separado `artifact.Resolver` con archivo ausente, symlink, reemplazo concurrente, plataforma incorrecta, longitud y hash incorrectos.
+- Confirmar que `OfflineVerifiedTarget` no se interpreta como bytes locales verificados ni autorización de ejecución. La descarga/instalación/ejecución permanece fuera del verificador y bajo las puertas M1.5.
+
 ## Auditoría
 
 - Verificar secuencia, actor, previousHash, hash y cabecera final.
