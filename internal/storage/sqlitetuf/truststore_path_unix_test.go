@@ -60,3 +60,24 @@ func TestOpenAllowsStickySharedParentAndProtectsDatabaseFile(t *testing.T) {
 		t.Fatalf("database permissions = %o, want 0600 or stricter", info.Mode().Perm())
 	}
 }
+
+
+func TestOpenTightensExistingDatabaseFilePermissions(t *testing.T) {
+	parent := t.TempDir()
+	path := filepath.Join(parent, "catalog-trust.sqlite")
+	if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
+		t.Fatalf("create database file: %v", err)
+	}
+	store, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Open() existing regular database: %v", err)
+	}
+	defer store.Close()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat database: %v", err)
+	}
+	if got := info.Mode().Perm() & 0o077; got != 0 {
+		t.Fatalf("database permissions = %o, group/other bits must be zero", info.Mode().Perm())
+	}
+}
