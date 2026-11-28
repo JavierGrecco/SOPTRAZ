@@ -72,8 +72,12 @@ func TestOpenResolvesParentDirectoryAlias(t *testing.T) {
 	if err := os.Symlink(realParent, aliasParent); err != nil {
 		t.Skipf("creating a directory symlink is not permitted in this environment: %v", err)
 	}
-	if _, err := Open(context.Background(), filepath.Join(aliasParent, "catalog-trust.sqlite")); err != nil {
+	store, err := Open(context.Background(), filepath.Join(aliasParent, "catalog-trust.sqlite"))
+	if err != nil {
 		t.Fatalf("Open() through directory alias: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("close store opened through directory alias: %v", err)
 	}
 	canonicalParent, err := filepath.EvalSymlinks(realParent)
 	if err != nil {
