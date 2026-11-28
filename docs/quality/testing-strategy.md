@@ -46,6 +46,16 @@ Cada procedimiento mutante requiere detección de objetivo, confirmación de dis
 - Inyectar fallos de escritura/sync del rollback journal mediante VFS de prueba y comprobar rollback completo; etiquetar por separado `SQLITE_FULL` simulado, ENOSPC físico y pérdida real de energía.
 - No tratar una base restaurada desde una imagen antigua como resistente a rollback externo: la limitación debe probarse y documentarse.
 
+### Verificación offline de metadata TUF (PR #68)
+
+- Preparar `FreshBatch` fuera del verificador y comprobar que el objeto es opaco, no serializable y de un solo uso; copias del valor no deben permitir una segunda evaluación.
+- Verificar que el marcador monotónico se capture antes de iniciar la consulta al proveedor, que incluya su latencia y que solo amplíe el extremo superior del intervalo.
+- Probar los relojes de plataforma que incluyen suspensión: Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows el origen monotónico del runtime Go 1.27.4 (`_INTERRUPT_TIME`); plataformas no soportadas deben fallar cerrado.
+- Comprobar que `OfflineCatalogVerifier` no recibe un provider ni abre HTTP/DNS/sockets; la obtención de `FreshBatch` puede requerir red y debe probarse como paso separado.
+- Verificar lock compartido con el updater online, snapshot estable, commit CAS del high-water, regresión/no progreso, expiración en el límite, delegaciones, bootstrap root y binding Artifact v1.
+- Distinguir metadata/descriptor autenticados de bytes locales comprobados: el `OfflineVerifiedTarget` no es prueba de que el archivo exista, sea íntegro o esté autorizado para ejecución.
+- Ampliar la matriz adversarial para roles delegados ausentes, ciclos/profundidad, metadata alterada, root pin/rotación/equivocation, snapshot concurrente, batch expirado/reutilizado y proveedor temporal no disponible.
+- Mantener separadas las pruebas VFS/`SQLITE_FULL` de los ensayos físicos de ENOSPC, corte de energía, suspensión real e imagen antigua del disco.
 ## Auditoría
 
 - Verificar secuencia, actor, previousHash, hash y cabecera final.
