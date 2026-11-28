@@ -18,6 +18,71 @@ import (
 )
 
 var ErrGenerationReplay = errors.New("replay criptográfico de generación TUF rechazado")
+var ErrMetadataExpiredAtOrBefore = errors.New("metadata TUF vencida o en el límite de expiración")
+
+// validateTrustedTargetMetadataExpiry applies the strict SOPTRAZ expiry rule
+// to every top-level role and every delegated role used to resolve targetPath.
+// It uses go-tuf's own fixed RefTime for this refresh; it never reads the
+// process wall clock a second time. The updater has already authenticated the
+// roles and parent signatures. This extra guard closes go-tuf v2.5.0's exact
+// equality boundary (its IsExpired method uses After, not After-or-equal).
+func validateTrustedTargetMetadataExpiry(
+	trusted trustedmetadata.TrustedMetadata,
+	targetPath string,
+	maxDelegations int,
+) error {
+	referenceTime := trusted.RefTime.UTC().Round(0)
+	if referenceTime.IsZero() {
+		return fmt.Errorf("%w: referencia temporal del updater ausente", ErrGenerationReplay)
+	}
+	if trusted.Root == nil || trusted.Timestamp == nil || trusted.Snapshot == nil ||
+		trusted.Targets[metadata.TARGETS] == nil {
+		return fmt.Errorf("%w: cadena top-level TUF incompleta", ErrGenerationReplay)
+	}
+	for role, expiresAt := range map[string]time.Time{
+		metadata.ROOT:      trusted.Root.Signed.Expires,
+		metadata.TIMESTAMP: trusted.Timestamp.Signed.Expires,
+		metadata.SNAPSHOT:  trusted.Snapshot.Signed.Expires,
+		metadata.TARGETS:   trusted.Targets[metadata.TARGETS].Signed.Expires,
+	} {
+		if err := rejectMetadataExpiryAtOrBefore(role, expiresAt, referenceTime); err != nil {
+			return fmt.Errorf("%w: %w", ErrMetadataExpiredAtOrBefore, err)
+		}
+	}
+	resolution, err := resolveTargetPath(
+		targetPath,
+		maxDelegations,
+		func(roleName, parentRole string) (*metadata.Metadata[metadata.TargetsType], error) {
+			if roleName == metadata.TARGETS {
+				if parentRole != metadata.ROOT {
+					return nil, fmt.Errorf("targets top-level solicitado desde %q", parentRole)
+				}
+				return trusted.Targets[metadata.TARGETS], nil
+			}
+			if roleName == metadata.ROOT || roleName == metadata.TIMESTAMP || roleName == metadata.SNAPSHOT {
+				return nil, fmt.Errorf("rol reservado %q dentro de delegaciones", roleName)
+			}
+			role, ok := trusted.Targets[roleName]
+			if !ok || role == nil {
+				return nil, fmt.Errorf("metadata delegada %q ausente del updater confiable", roleName)
+			}
+			return role, nil
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("%w: reproducir ruta delegada %q para expiración: %w", ErrGenerationReplay, targetPath, err)
+	}
+	for _, visit := range resolution.visited {
+		role := trusted.Targets[visit.role]
+		if role == nil {
+			return fmt.Errorf("%w: metadata delegada %q ausente", ErrGenerationReplay, visit.role)
+		}
+		if err := rejectMetadataExpiryAtOrBefore(visit.role, role.Signed.Expires, referenceTime); err != nil {
+			return fmt.Errorf("%w: %w", ErrMetadataExpiredAtOrBefore, err)
+		}
+	}
+	return nil
+}
 
 // rejectMetadataExpiryAtOrBefore applies SOPTRAZ's conservative expiry rule.
 // go-tuf v2.5.0 treats equality as not expired (referenceTime.After(expires));
