@@ -27,6 +27,58 @@ func persistentClientConfig(metadataURL, cacheRoot string) TUFClientConfig {
 	}
 }
 
+func TestPersistentTUFClientOwnsRepositoryLockUntilCloseAndReacquiresOnRefresh(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	if err != nil {
+		t.Fatalf("open persistent TUF store: %v", err)
+	}
+	defer store.Close()
+
+	anchor, err := NewPinnedTrustAnchor(fixture.rootJSON, rootPin(fixture.rootJSON))
+	if err != nil {
+		t.Fatalf("create bootstrap anchor: %v", err)
+	}
+	cacheRoot := t.TempDir()
+	config := persistentClientConfig(server.URL+"/metadata", cacheRoot)
+	first, err := NewPersistentTUFClient(anchor, config, store, "single-writer-repository")
+	if err != nil {
+		t.Fatalf("create first persistent client: %v", err)
+	}
+
+	if _, err := NewPersistentTUFClient(anchor, persistentClientConfig(server.URL+"/metadata", t.TempDir()), store, "single-writer-repository"); !errors.Is(err, ErrTUFRepositoryInUse) {
+		t.Fatalf("second persistent client error = %v, want ErrTUFRepositoryInUse", err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first persistent client: %v", err)
+	}
+	if first.persistence.repositoryLock != nil && first.persistence.repositoryLock.Locked() {
+		t.Fatal("Close() left the persistent repository lock held")
+	}
+
+	// Refresh after Close is supported: it must reacquire the OS lock before
+	// creating another private metadata stage.
+	if err := first.Refresh(); err != nil {
+		t.Fatalf("Refresh() after Close() did not reacquire the repository lock: %v", err)
+	}
+	if first.persistence.repositoryLock == nil || !first.persistence.repositoryLock.Locked() {
+		t.Fatal("Refresh() after Close() did not retain a new repository lock")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close refreshed persistent client: %v", err)
+	}
+
+	second, err := NewPersistentTUFClient(anchor, persistentClientConfig(server.URL+"/metadata", t.TempDir()), store, "single-writer-repository")
+	if err != nil {
+		t.Fatalf("create second client after first Close(): %v", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatalf("close second persistent client: %v", err)
+	}
+}
+
 func TestPersistentTUFClientReplaysStoredRootAfterRestartWhenLaterMetadataFails(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	rootV2 := makeRotatedRootMetadata(t, fixture, true)
@@ -116,6 +168,11 @@ func TestPersistentTUFClientReplaysStoredRootAfterRestartWhenLaterMetadataFails(
 	if err != nil {
 		t.Fatalf("NewPersistentTUFClient() after restart: %v", err)
 	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close restarted persistent TUF client: %v", err)
+		}
+	}()
 	if _, err := client.ResolveDescriptor(fixture.descriptor); err != nil {
 		t.Fatalf("ResolveDescriptor() after persistent root replay: %v", err)
 	}
@@ -300,6 +357,11 @@ func TestPersistentTUFClientCommitsVerifiedGenerationAndDelegationMetadata(t *te
 	if err != nil {
 		t.Fatalf("NewPersistentTUFClient(): %v", err)
 	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close persistent TUF client: %v", err)
+		}
+	}()
 	configuredMetadataRoot := filepath.Join(cacheRoot, "metadata")
 	if filepath.Clean(client.config.LocalMetadataDir) == filepath.Clean(configuredMetadataRoot) {
 		t.Fatal("persistent updater is using the durable metadata root directly instead of an isolated stage")
@@ -550,6 +612,11 @@ func TestPersistentTUFGenerationRejectsCacheBytesChangedAfterUpdaterAcceptedThem
 	if err != nil {
 		t.Fatalf("NewPersistentTUFClient(): %v", err)
 	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close persistent TUF client: %v", err)
+		}
+	}()
 	if _, err := client.ResolveDescriptor(fixture.descriptor); err != nil {
 		t.Fatalf("ResolveDescriptor(): %v", err)
 	}
@@ -571,6 +638,60 @@ func TestPersistentTUFGenerationRejectsCacheBytesChangedAfterUpdaterAcceptedThem
 	}
 	if after.ID != before.ID || after.ManifestSHA256 != before.ManifestSHA256 {
 		t.Fatalf("untrusted cache mutation changed active generation: before=%d after=%d", before.ID, after.ID)
+	}
+}
+
+func TestNewPersistentTUFClientCleansOnlyItsOrphanedStages(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
+	if err != nil {
+		t.Fatalf("open persistent TUF store: %v", err)
+	}
+	defer store.Close()
+
+	const repositoryID = "stage-recovery-repository"
+	cacheRoot := t.TempDir()
+	metadataRoot := filepath.Join(cacheRoot, "metadata")
+	if err := os.MkdirAll(metadataRoot, 0o700); err != nil {
+		t.Fatalf("create metadata-cache root: %v", err)
+	}
+	orphanStage, err := os.MkdirTemp(metadataRoot, tufMetadataStagePrefixForRepository(repositoryID)+"*")
+	if err != nil {
+		t.Fatalf("create orphaned stage: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(orphanStage, "marker"), []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("write orphan marker: %v", err)
+	}
+	otherStage, err := os.MkdirTemp(metadataRoot, tufMetadataStagePrefixForRepository("different-repository")+"*")
+	if err != nil {
+		t.Fatalf("create another repository stage: %v", err)
+	}
+
+	anchor, err := NewPinnedTrustAnchor(fixture.rootJSON, rootPin(fixture.rootJSON))
+	if err != nil {
+		t.Fatalf("create bootstrap anchor: %v", err)
+	}
+	client, err := NewPersistentTUFClient(
+		anchor,
+		persistentClientConfig(server.URL+"/metadata", cacheRoot),
+		store,
+		repositoryID,
+	)
+	if err != nil {
+		t.Fatalf("NewPersistentTUFClient() with orphaned stage: %v", err)
+	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close persistent client: %v", err)
+		}
+	}()
+
+	if _, err := os.Stat(orphanStage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("constructor did not remove this repository's orphaned stage: %v", err)
+	}
+	if info, err := os.Stat(otherStage); err != nil || !info.IsDir() {
+		t.Fatalf("constructor changed another repository's stage: info=%v err=%v", info, err)
 	}
 }
 

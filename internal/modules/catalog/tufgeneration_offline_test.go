@@ -77,6 +77,11 @@ func createPersistedDelegatedFixtureVariant(t *testing.T, rotateRoot, extendRoot
 	if _, err := client.ResolveDescriptor(fixture.descriptor); err != nil {
 		t.Fatalf("persist authenticated delegated target generation: %v", err)
 	}
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close persisted delegated fixture client: %v", err)
+		}
+	})
 	return persistedDelegatedFixture{
 		repository: fixture,
 		server:     server,

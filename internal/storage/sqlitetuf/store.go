@@ -79,7 +79,8 @@ type RootRecord struct {
 // data. The SQLite file is a local durability boundary, not a hardware-backed
 // anti-rollback anchor.
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 // Open creates or opens a dedicated catalog-trust SQLite database. It uses a
@@ -105,7 +106,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	store := &Store{db: db}
+	store := &Store{db: db, path: absolutePath}
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("%w: conectar con SQLite: %v", ErrInvalidTrustStore, err)
@@ -661,6 +662,16 @@ func loadRootChainFromTx(ctx context.Context, tx *sql.Tx, repositoryID string) (
 	}
 
 	return chain, latest, nil
+}
+
+// DatabasePath returns the canonical absolute path used to open this store.
+// It lets the catalog place a stable inter-process coordination file beside
+// the trust database without exposing or taking ownership of the SQL handle.
+func (store *Store) DatabasePath() string {
+	if store == nil {
+		return ""
+	}
+	return store.path
 }
 
 // Close releases the underlying SQLite connection.
