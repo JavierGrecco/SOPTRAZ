@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: `trustedtime.Policy` (PR #53), proveedor Roughtime experimental (PR #63), high-water SQLite v3 (PR #66) y `FreshBatch`/`OfflineCatalogVerifier` (PR #68) integrados. PR #68 consume evidencia temporal fresca de un solo uso, con envejecimiento monotónico suspend-aware en Linux/macOS/Windows. La provisión autenticada de testigos, backoff durable, NTS y la composición temporal del updater online siguen pendientes.
+- Estado: `trustedtime.Policy` (PR #53), proveedor Roughtime experimental (PR #63), high-water SQLite v3 (PR #66), `OfflineCatalogVerifier` (PR #68) y contrato temporal de finalización exacta sin doble conteo (PR #70) integrados. La provisión autenticada de testigos, backoff durable, NTS y composición temporal del updater online siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -50,7 +50,7 @@ La política de aceptación debe impedir que una muestra autenticada haga retroc
 
 ### 3. Fuentes de tiempo y niveles de assurance
 
-La interfaz batch `TrustedTimeBatchProvider` entrega muestras con procedencia y límites explícitos. `ObserveFreshBatch` las encapsula en un `FreshBatch` opaco y de un solo uso para que el consumidor no pueda reconstruir freshness a partir de evidencia serializada. Se contemplan los siguientes niveles:
+La interfaz batch `TrustedTimeBatchProvider` entrega muestras con procedencia y límites explícitos. Para crear un `FreshBatch` apto para decisiones TUF, el proveedor también debe implementar `TimedTrustedTimeBatchProvider` y declarar un marcador monotónico exacto hasta el que sus intervalos ya fueron proyectados.
 
 | Clase | Ejemplos | Garantía y uso |
 |---|---|---|
@@ -102,7 +102,7 @@ Si la recuperación temporal no está disponible o falla, la actualización TUF 
 
 La validación offline seguirá exigiendo metadata íntegra, firmas válidas, delegaciones correctas y expiración vigente. La diferencia es que la decisión temporal requiere evidencia apropiada:
 
-- Un `FreshBatch` recién obtenido puede envejecer su límite superior dentro del mismo proceso mediante un contador monotónico suspend-aware; el token se consume una sola vez y la incertidumbre se ensancha hasta el momento de evaluación.
+- Un `FreshBatch` recién obtenido puede envejecer su límite superior dentro del mismo proceso mediante tiempo monotónico suspend-aware desde el marcador de finalización declarado por el proveedor; la latencia ya proyectada por el proveedor no se suma otra vez.
 - Los contadores usados son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4; incluyen suspensión. Esta continuidad solo sirve dentro del mismo arranque/proceso y no constituye UTC ni sobrevive como ancla tras un reinicio.
 - Para aceptar offline después de reiniciar se requiere una nueva atestación fresca o reloj/contador persistente confiable cuya garantía haya sido comprobada. El high-water SQLite no reemplaza esa evidencia.
 - Un `last_observed_utc` guardado en la misma base SQLite y el reloj de pared actual no bastan para demostrar vigencia después de una restauración o retroceso.
@@ -147,21 +147,24 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 - La migración v2→v3 es atómica y cuenta con fixtures de repositorio, roots y generaciones. No consulta `time.Now()` para inventar un valor histórico (PR #66).
 - `LoadLastAcceptedTrustedTime` comprueba integridad y estructura locales, pero no reautentica firmas/nonces ni transforma las observaciones almacenadas en una consulta nueva. El estado recuperado es el último piso aceptado mientras la base vigente permanezca intacta; no demuestra frescura tras reiniciar y no debe volver a pasarse a `Policy.Evaluate` como evidencia recién observada.
 
-### FreshBatch y verificador offline integrado (PR #68)
+### FreshBatch y verificador offline integrado (PR #68/#70)
 
+`OfflineCatalogVerifier` no recibe un proveedor temporal y no puede iniciar HTTP, DNS ni sockets. El caller obtiene por separado `trustedtime.FreshBatch` mediante `ObserveFreshBatch(ctx, provider)` y lo entrega a `VerifyDescriptor`. La adquisición puede usar Roughtime y requerir red; el replay TUF local no.
 
+`TimedEvidenceBatch` contiene evidencia canónica y un marcador monotónico suspend-aware privado, no serializable, hasta el que el proveedor ya proyectó sus intervalos. `RoughtimeProvider.ObserveTimedBatch` mide los intercambios, verifica la cadena causal y proyecta la evidencia hasta el final de la tanda. `ObserveBatch` se mantiene como wrapper compatible para consumidores directos.
 
-`OfflineCatalogVerifier` no recibe un proveedor temporal y no puede iniciar HTTP, DNS ni sockets. El caller obtiene por separado `trustedtime.FreshBatch` con `ObserveFreshBatch(ctx, provider)` y lo entrega a `VerifyDescriptor`. La tanda es opaca, no serializable, de un solo uso y envejece su límite superior con un contador monotónico que incluye suspensión. Si la obtención requiere Roughtime, esa etapa externa puede usar red; el replay TUF local no.
+`ObserveFreshBatch` exige `TimedTrustedTimeBatchProvider`. Una fuente que solo devuelve `[]Evidence` no puede alimentar una decisión TUF fresca: se rechaza en vez de adivinar el punto de finalización. `FreshBatch` es opaco, no serializable, de un solo uso y valida que el marcador esté dentro de la llamada actual. `Evaluate` amplía exclusivamente el extremo superior por el tiempo monotónico transcurrido **después** de ese marcador. La latencia de red/proveedor ya proyectada no se cuenta de nuevo. Si el reloj falla/retrocede o la incertidumbre final supera `MaximumUncertainty`, se rechaza.
 
+Los relojes suspend-aware son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4. Esto mide envejecimiento dentro del mismo arranque/proceso; no es UTC, no verifica testigos y no constituye un ancla tras reiniciar. Sin lote fresco válido, el high-water histórico no sustituye evidencia nueva y se devuelve `TrustedTimeUnavailable`.
 
+**Dimensiones todavía separadas y pendientes de especificación:** (1) incertidumbre protocolar de la muestra, (2) antigüedad máxima admisible desde el marcador del provider y (3) deriva máxima de frecuencia del reloj monotónico durante ese intervalo. PR #70 corrige el doble conteo, pero no implementa todavía un `MaximumAge` ni un límite de deriva `phi`. No reducir `MaximumUncertainty` ni fijar un ppm arbitrario para simular esos controles; primero documentar garantías de plataforma y cómo se aprovisiona/verifica el límite.
 
-Los relojes suspend-aware implementados son Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4. El proveedor Roughtime mide también cada intercambio y la proyección hasta el fin de la tanda con esa base temporal. Los límites superiores se amplían de forma conservadora; si la incertidumbre resultante excede la política, no hay verificación. La hora de pared no se usa como sustituto.
-
-
-
-El `FreshBatch` no se guarda en SQLite ni se reconstruye del `LastAcceptedTrustedTime`: el high-water es exclusivamente un piso histórico anti-retroceso. Un equipo completamente aislado sin una nueva fuente temporal no puede demostrar vigencia tras reinicio y debe devolver `TrustedTimeUnavailable`.
 
 ### 8. Pruebas y criterios obligatorios
+11. [x] La latencia del provider no se contabiliza dos veces: `TimedEvidenceBatch` registra el fin exacto de proyección y `FreshBatch` solo añade tiempo posterior; un proveedor sin marcador se rechaza (PR #70).
+12. [x] Roughtime→FreshBatch→Policy: probar el marcador monotónico, la proyección causal y el consumo de un solo uso; CI #532 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced` (PR #70).
+13. [ ] Definir `MaximumAge` separado de `MaximumUncertainty` y un límite de deriva de frecuencia documentado/configurable; no asignar un ppm por defecto sin garantía verificable.
+14. [ ] Probar el envejecimiento después de suspensión real del equipo y contrastarlo con la deriva máxima de plataforma/provisionamiento.
 
 1. Reloj local atrasado con fuente autenticada disponible: recuperar hora, iniciar refresh TUF y no aceptar metadata expirada.
 2. Reloj local adelantado: no envenenar el estado persistido con esa hora; corregir mediante fuente confiable y repetir verificación.
