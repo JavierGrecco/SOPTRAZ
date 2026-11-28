@@ -15,12 +15,13 @@ func TestDatabasePathReturnsCanonicalOpenPath(t *testing.T) {
 	}
 	defer store.Close()
 
-	want, err := filepath.Abs(path)
+	canonicalParent, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
-		t.Fatalf("filepath.Abs(): %v", err)
+		t.Fatalf("filepath.EvalSymlinks(parent): %v", err)
 	}
+	want := filepath.Join(canonicalParent, filepath.Base(path))
 	if got := store.DatabasePath(); got != filepath.Clean(want) {
-		t.Fatalf("DatabasePath() = %q, want %q", got, filepath.Clean(want))
+		t.Fatalf("DatabasePath() = %q, want canonical path %q", got, filepath.Clean(want))
 	}
 }
 
