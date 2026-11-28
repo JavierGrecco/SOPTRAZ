@@ -59,7 +59,6 @@ func freshBatchTestFixture(start time.Time) (Policy, []Evidence) {
 	}, observations
 }
 
-
 func TestSuspendAwareMonotonicClockAdvances(t *testing.T) {
 	before, err := suspendAwareMonotonicNanos()
 	if err != nil {
