@@ -118,7 +118,7 @@ func NewPersistentTUFClient(
 	if err != nil {
 		return nil, fmt.Errorf("%w: MetadataCacheDir: %v", ErrInvalidTUFClientConfig, err)
 	}
-	if _, err := cleanupOrphanedTUFStages(metadataCacheRoot, repositoryLock, repositoryID); err != nil {
+	if _, err := cleanupOrphanedTUFStages(metadataCacheRoot, store, repositoryLock, repositoryID); err != nil {
 		return nil, fmt.Errorf("recuperar stages TUF anteriores: %w", err)
 	}
 
@@ -502,7 +502,7 @@ func (client *TUFClient) ensurePersistentRepositoryLockLocked() error {
 	if err != nil {
 		return err
 	}
-	if _, err := cleanupOrphanedTUFStages(client.metadataCacheRoot, lock, client.persistence.repositoryID); err != nil {
+	if _, err := cleanupOrphanedTUFStages(client.metadataCacheRoot, client.persistence.store, lock, client.persistence.repositoryID); err != nil {
 		_ = lock.Unlock()
 		return fmt.Errorf("limpiar stages TUF abandonados: %w", err)
 	}
