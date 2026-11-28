@@ -366,6 +366,55 @@ func TestAcceptedTimeCanonicalRejectsTamperedIntersection(t *testing.T) {
 	}
 }
 
+
+func TestAcceptedTimeCanonicalRejectsZeroWidthIntersection(t *testing.T) {
+	policy, start, first, second := policyTestFixture()
+	first.Interval = Interval{
+		Earliest: start,
+		Latest:   start.Add(100 * time.Millisecond),
+	}
+	second.Interval = Interval{
+		Earliest: start.Add(100 * time.Millisecond),
+		Latest:   start.Add(200 * time.Millisecond),
+	}
+	accepted := AcceptedTime{
+		Interval: Interval{
+			Earliest: start.Add(100 * time.Millisecond),
+			Latest:   start.Add(100 * time.Millisecond),
+		},
+		Observations: []Evidence{first, second},
+	}
+	if err := policy.Validate(); err != nil {
+		t.Fatalf("test policy invalid: %v", err)
+	}
+	if err := accepted.Validate(); !errors.Is(err, ErrTimeUncertaintyUnspecified) {
+		t.Fatalf("AcceptedTime.Validate() error = %v, want ErrTimeUncertaintyUnspecified", err)
+	}
+}
+
+func TestAcceptedTimeCanonicalRejectsDuplicateAttestationDigest(t *testing.T) {
+	policy, _, first, second := policyTestFixture()
+	second.EvidenceSHA256 = first.EvidenceSHA256
+	accepted, err := policy.Evaluate([]Evidence{first, second}, nil)
+	if !errors.Is(err, ErrDuplicateTimeEvidence) {
+		t.Fatalf("Policy.Evaluate() error = %v, want ErrDuplicateTimeEvidence", err)
+	}
+
+	// A persisted or externally reconstructed AcceptedTime must enforce the
+	// same invariant instead of trusting that it once came from Evaluate.
+	second.EvidenceSHA256 = first.EvidenceSHA256
+	accepted = AcceptedTime{
+		Interval: Interval{
+			Earliest: first.Interval.Earliest,
+			Latest:   second.Interval.Latest,
+		},
+		Observations: []Evidence{first, second},
+	}
+	if err := accepted.Validate(); !errors.Is(err, ErrDuplicateTimeEvidence) {
+		t.Fatalf("AcceptedTime.Validate() error = %v, want ErrDuplicateTimeEvidence", err)
+	}
+}
+
 func TestPolicyRejectsEmptyEvidence(t *testing.T) {
 	policy, _, _, _ := policyTestFixture()
 	if _, err := policy.Evaluate(nil, nil); !errors.Is(err, ErrNoTimeEvidence) {
