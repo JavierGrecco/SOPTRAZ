@@ -345,10 +345,23 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.ObserveBatch(context.Background())
+	batchStartedAt, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		t.Fatal(err)
 	}
+	batch, err := p.ObserveTimedBatch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.completedAtNanos < batchStartedAt || batch.completedAtNanos > completedAt {
+		t.Fatalf("provider completion marker %d is outside [%d,%d]",
+			batch.completedAtNanos, batchStartedAt, completedAt)
+	}
+	got := batch.Evidence()
 	if len(got) != 3 {
 		t.Fatalf("evidence count %d, want 3", len(got))
 	}
