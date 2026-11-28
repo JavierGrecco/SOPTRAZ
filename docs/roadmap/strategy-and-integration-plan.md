@@ -7,11 +7,11 @@
 
 SOPTRAZ ya tiene una fundación útil. La prioridad no es añadir más abstracciones generales ni empezar una colección de integraciones. La prioridad es:
 
-1. cerrar con revisión manual el bloque de resiliencia y diagnósticos actualmente propuesto en PR #31;
-2. hacer reproducible el entorno local de desarrollo y prueba;
-3. terminar las puertas de seguridad M1.4 (confianza TUF) y M1.5 (supervisor de procesos);
-4. construir una primera vertical funcional de diagnóstico de solo lectura, empezando por una integración acotada de osquery;
-5. recién entonces ampliar la interfaz Field y habilitar acciones reversibles, una por una.
+1. completar la cadena de tiempo confiable y el verificador offline de M1.4 sin debilitar autenticidad ni expiración;
+2. cerrar M1.5: supervisor de procesos con argumentos tipados, límites, cancelación, aislamiento y auditoría;
+3. mantener un entorno local reproducible como puerta obligatoria de desarrollo y CI;
+4. construir una vertical funcional de diagnóstico de solo lectura, con evidencia y reportes; osquery será una integración opcional dentro de esa vertical;
+5. ampliar Field y habilitar acciones reversibles una por una después de demostrar el recorrido completo;
 
 El mapa de integraciones se prepara en paralelo, pero ninguna integración obtiene permiso para ejecutar herramientas o modificar el equipo por el solo hecho de estar documentada.
 
@@ -19,11 +19,11 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 
 ## 2. Foto real del repositorio al corte
 
-- Rama principal: `main`, commit `ca2052c80ecfc942ea43ad122f0e2196ba7fb756`.
-- Ramas visibles: `main` y `fix/tuf-crash-stage-recovery`.
-- Trabajo abierto de código: PR #31, en borrador, con 117 commits, 40 archivos y aproximadamente 3.858 líneas añadidas.
-- CI #244 para el SHA `b64d1123e47131705c28674d5c577a733d0a8c79` terminó correctamente con 6/6 trabajos: checks Go en Windows/macOS/Ubuntu, Race Detector, fuzzing y pruebas de higiene de ramas. [Ver ejecución #244](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46111218816).
-- PR #31 **todavía no está integrado en main**. CI verde es condición necesaria, no aprobación automática de un cambio grande de seguridad. [Revisar PR #31](https://github.com/JavierGrecco/SOPTRAZ/pull/31).
+- Rama principal: `main`, commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33` (28-11-2026).
+- Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
+- PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 44 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas; no hacer merge masivo.
+- Las integraciones recientes PR #63, #64, #65 y #66 aprobaron 6/6 cada una en Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene sobre sus heads exactos. Sus merges están registrados en `docs/roadmap/active-work.md`.
+- PR #31 no se integra en bloque. CI verde en una cabeza histórica no valida el diff frente al `main` actual; cada rescate residual requiere un PR acotado y tests propios.
 
 ### 2.1 Qué existe en main
 
@@ -31,12 +31,12 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 - Auditoría append-only con hash chain y persistencia SQLite.
 - Primitivas de checkpoint Ed25519 y ECDSA P-256; no equivalen todavía a una custodia/enrolamiento de claves de producción.
 - Descriptor de artefactos y resolver local confinado, que verifica plataforma, ruta, tamaño y hash. No descarga ni ejecuta binarios.
-- Cliente TUF oficial para resolver targets/delegaciones online, persistencia de la cadena root y generaciones de metadata en SQLite, con staging aislado.
+- Cliente TUF oficial para resolver targets/delegaciones online, root-chain y generaciones persistentes, staging aislado, snapshot SQLite consistente, replay offline interno y high-water temporal SQLite v3. Aún falta el composition root temporal y el verificador offline de producción.
 - Perfil inicial de dispositivo Windows de solo lectura, con evidencia y estados `unknown` explícitos.
 
 ### 2.2 Qué no debe darse por terminado
 
-- M1.4: bootstrap de root de producción, política operativa de threshold/rotación/revocación, validación offline segura y revisión de SBOM/dependencias. SQLite local protege consistencia, pero restaurar un backup completo antiguo puede retroceder el high-water local; el límite y cualquier ancla externa deben quedar explícitos.
+- M1.4: el store ya persiste `LastAcceptedTrustedTime` y `LoadOfflineSnapshot` lo carga de forma consistente. Faltan testigos Roughtime reales, backoff durable, composition provider → policy → store → TUF, `OfflineCatalogVerifier`, binding artifact v1 y bootstrap/threshold/rotación/revocación de la root de producción. Restaurar un backup completo antiguo todavía puede retroceder el high-water local; falta un ancla externa/hardware para una garantía más fuerte.
 - M1.5: supervisor de procesos, ejecución sin shell, argumentos tipados, aislamiento, cancelación, límites y auditoría.
 - La integración del logger en PR #31 no constituye telemetría automática global: se inicializa en la CLI y los módulos reciben el registrador mediante inyección explícita.
 - No hay todavía una aplicación de escritorio Field funcional ni una UI Wails/React en el árbol principal.
@@ -62,20 +62,19 @@ Terminar únicamente los requisitos que desbloquean operaciones reales seguras: 
 
 Las fases se cierran por evidencia, no por cantidad de commits.
 
-### Puerta 0 — Revisar y estabilizar PR #31
+### Puerta 0 — Revisar únicamente el residuo exclusivo de PR #31
 
-**Objetivo:** decidir con evidencia si el bloque de recuperación TUF y diagnósticos puede integrarse.
+**Objetivo:** evitar que una rama histórica de 185 commits exclusivos reintroduzca capacidades ya integradas o revierta el `main` actual.
 
-Trabajo obligatorio antes de sacar el PR del borrador:
+Trabajo obligatorio antes de cerrar/retrabajar PR #31:
 
-- revisar el diff completo y el ciclo de vida del lock TUF, incluido el efecto de mantenerlo durante la vida del cliente;
-- revisar la validación de rutas y permisos Windows en un equipo administrado, especialmente DACLs/grupos de dominio no cubiertos por los SIDs incorporados;
-- probar el trust store SQLite en un volumen real con poco espacio/ENOSPC y revisar la durabilidad/sidecars por filesystem; la fault injection VFS no reemplaza esta prueba física;
-- revisar sanitización, retención y contenido de informes técnicos antes de compartirlos;
-- comprobar que el composition root inyecta el logger en los resolver/TUF que realmente se utilizan, y documentar con claridad los módulos que aún no lo reciben;
-- probar los casos de cierre ordenado, panic recuperable y detección del cierre no ordenado al siguiente arranque.
+- comparar cada archivo y commit exclusivo con `main`; descartar cualquier bloque ya rescatado por PR #50, #53–#55, #57, #59 y #63–#66;
+- inspeccionar solo las capacidades que aún no tengan equivalente en `main`, sin cherry-pick masivo ni merge de la rama;
+- trasladar pruebas o documentación útiles en PRs pequeños, desde `main`, con CI sobre cada head;
+- revisar privacidad/redacción de informes y DACLs de Windows en instalaciones administradas cuando un cambio residual los afecte;
+- cerrar PR #31 cuando no quede contenido exclusivo aceptable, o dividir el residuo en PRs acotados.
 
-**Aceptación:** revisión manual resuelta, tests pertinentes ampliados, CI verde sobre el SHA final exacto, documentación alineada y PR revisado. No hacer merge únicamente porque #244 está verde.
+**Aceptación:** cada rescate requiere diff revisado, tests pertinentes, CI verde sobre el SHA final y documentación alineada. La CI histórica de #31 no valida la rama frente al `main` actual.
 
 ### Puerta 1 — Entorno local reproducible
 
@@ -249,11 +248,11 @@ CI verde no reemplaza pruebas sobre hardware físico, archivosystems reales, pol
 
 ## 9. Próximas tres entregas recomendadas
 
-1. **Cerrar revisión del PR #31:** resolver el checklist manual y decidir merge/retrabajo con base en evidencia. Mantener la rama sin cambios adicionales mientras se revisa.
-2. **Formalizar entorno local:** guía y verificador de entorno Go para clonado limpio, tests locales y diagnóstico, empezando por macOS y verificando también Windows.
-3. **Terminar M1.4 y después M1.5:** cerrar raíz confiable/offline y supervisor antes de habilitar osquery.
+1. **Completar la cadena de tiempo confiable:** provisionar y rotar testigos reales, persistir backoff, implementar el composition root provider → policy → store → TUF y usar una única referencia temporal fija.
+2. **Construir `OfflineCatalogVerifier` y cerrar M1.4:** autenticidad root → timestamp → snapshot → targets → delegaciones, descriptor artifact v1, cero red, fallback online desde cero y rechazo seguro si falta evidencia de frescura.
+3. **Cerrar M1.5 y probar la vertical Field:** supervisor restringido y luego un recorrido read-only de diagnóstico con evidencia, hallazgos, informe local y pruebas de aceptación. Mantener el entorno local reproducible como puerta obligatoria.
 
-En paralelo a esas tres entregas se completan fichas de integración, pero no se abre un segundo frente de ejecución externa.
+En paralelo se revisará el residuo único de PR #31, sin fusionar su historial divergente ni detener las entregas funcionales.
 
 ## 10. Criterio de éxito de esta estrategia
 
