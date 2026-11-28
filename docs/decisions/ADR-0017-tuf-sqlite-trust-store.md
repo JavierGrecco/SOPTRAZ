@@ -139,8 +139,8 @@ Esta ADR no habilita el modo offline. El almacén hace posible implementar un ve
 7. [x] Implementar staging privado antes del refresh, rehidratación validada desde SQLite y cleanup seguro de stages huérfanos bajo lock interproceso (PR #29/#57).
 8. [x] Añadir inyección VFS de fallos de escritura/sync del rollback journal y demostrar rollback transaccional, incluyendo `SQLITE_FULL` (PR #65). [ ] Mantener como trabajo pendiente la prueba de ENOSPC físico, pérdida de energía y crash/restart real en instalaciones representativas.
 9. [x] Persistir el último tiempo confiable aceptado en SQLite v3, migrar v2 sin usar fechas locales como evidencia, validar procedencia/digest/JSON estricto y transportarlo en `OfflineSnapshot` (PR #66).
-11. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
 10. [ ] Implementar el validador offline explícito y su reporte de assurance.
+11. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
 La implementación no se considera production-ready hasta completar el verificador offline, la composición autenticada del tiempo, las pruebas físicas de recuperación y el procedimiento de bootstrap/custodia de root.
 
 ## Implementación integrada y evidencia
