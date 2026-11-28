@@ -19,27 +19,29 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 ### Rama estable
 
-- **main:** HEAD `ef5d47af1f256dca93318aead21fbe2bba1f1fe9` (28-11-2026).
+- **main:** HEAD `35913a65f6c71dde1eb12c3a88c945472a9fe1ec` (28-11-2026).
 - PR #49 integró el snapshot SQLite consistente para lectura offline; por sí solo no autentica firmas ni habilita verificación offline.
 - PR #50 quedó integrado en `main` y CI #429 aprobó 6/6. Incluye replay criptográfico compartido, resolución canónica de delegaciones, rechazo de metadata en la frontera exacta `expires <= referenceTime` y la primitiva interna `replayOfflineTargetMetadata` sin red.
 - PR #51 integró esta guía de continuidad.
 - PR #53 integró la política pura de aceptación de tiempo confiable: allowlist, assurance, quorum de operadores, incertidumbre, intersección y no-retroceso; todavía sin proveedores autenticados/frescos ni persistencia v3.
-- PR #54 integró diagnósticos TXT locales para errores importantes, panics y cierres inesperados; incluye `soptraz diagnostics-path`. El logger aún no está conectado automáticamente al Resolver de artefactos ni a TUF.
+- PR #54 integró diagnósticos TXT locales para errores importantes, panics y cierres inesperados; incluye `soptraz diagnostics-path`.
 - PR #55 integró admisión reforzada de rutas del trust store SQLite: canonicalización, validación de ancestros, symlinks/reparse points, hard links y ACL por plataforma. No cambia esquema ni durabilidad; quedan revisiones operativas de ACL en Windows administrado.
 - PR #56 integró la actualización documental de README y continuidad; CI #432 6/6.
-- PR #57 integró locks interproceso por repositorio y recuperación segura de stages huérfanos. Merge commit `ef5d47af1f256dca93318aead21fbe2bba1f1fe9`; CI #443 aprobó 6/6 sobre el head `b307ce706e152092b27d06d9689d7067359b43d3`.
-- **Límite funcional actual:** `main` ya dispone de una primitiva interna de replay offline, pero aún no hay `OfflineCatalogVerifier` de producción, binding completo de artifact v1 ni emisión offline de `VerifiedTarget`. El catálogo no descarga, instala ni ejecuta herramientas.
+- PR #57 integró locks interproceso por repositorio y recuperación segura de stages huérfanos. Merge commit `ef5d47af1f256dca93318aead21fbe2bba1f1fe9`; CI #443 aprobó 6/6.
+- PR #58 actualizó README, roadmap, ADR-0017 y arquitectura tras #57; merge commit `e638234f5c92e874fa3e91fc2a90f7c61119397c`.
+- PR #59 conectó el logger local con el Artifact Resolver y el cliente TUF mediante interfaces optativas; merge commit `35913a65f6c71dde1eb12c3a88c945472a9fe1ec`, CI #455 aprobó 6/6 sobre el head `844ea5ca6e58722fc382c6eef0edba7f6882ef0b`.
+- **Límite funcional actual:** `main` ya dispone de replay offline interno y registro selectivo de incidentes, pero aún no hay `OfflineCatalogVerifier` de producción, binding completo de artifact v1 ni emisión offline de `VerifiedTarget`. El composition root no inyecta el recorder automáticamente en todos los flujos; no existe todavía un servicio global de observabilidad. El catálogo no descarga, instala ni ejecuta herramientas.
 
 ### Líneas de trabajo abiertas
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #31 — recuperación de stages y diagnósticos históricos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | Abierto, draft, `mergeable=false`; head `90028e81a6a392d8285f3218ce0854cb9370cfbf`; comparación actual: 185 commits adelante, 31 atrás y 51 archivos. CI #343 corresponde a ese head histórico, no a una conciliación con el main actual. | No fusionar en bloque. Los bloques #50 y #53–#55 ya fueron integrados; el lock interproceso y recuperación de stages ya se rescataron mediante #57. Revisar solo lo restante, en unidades cortas. |
-| **main** | Rama estable de integración; última integración técnica PR #57. | Es la única base para nuevas tareas. |
+| [PR #31 — recuperación y diagnósticos históricos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | Abierto, draft, `mergeable=false`; head `90028e81a6a392d8285f3218ce0854cb9370cfbf`; comparación actual: 185 commits adelante, 38 atrás y 51 archivos. CI #343 corresponde a ese head histórico, no a una conciliación con el main actual. | No fusionar en bloque. Los bloques #50, #53–#55, #57 y #59 ya fueron rescatados e integrados. Revisar únicamente lo restante, en unidades cortas y desde `main`. |
+| **main** | Rama estable de integración; última integración técnica PR #59. | Es la única base para nuevas tareas. |
 
-Inventario observado después de integrar #57: `main` y `fix/tuf-crash-stage-recovery` (PR #31). Las ramas cortas integradas se eliminan después de verificar que no conservan commits exclusivos; las ramas documentales temporales también se eliminan al completar su PR.
+Inventario observado al corte: `main`, `fix/tuf-crash-stage-recovery` (PR #31) y ramas documentales temporales de sincronización. La rama de feature de PR #59 ya no está activa tras el merge. Retirar ramas temporales únicamente después de comprobar que no conservan commits exclusivos; no eliminar una referencia si todavía contiene contenido que no llegó a main.
 
-**Advertencia sobre PR #31:** no reintroducir desde esa rama el replay TUF (#50), la política pura de tiempo (#53), los diagnósticos básicos (#54), la admisión segura de rutas SQLite (#55) ni los locks/stage recovery (#57). El wiring selectivo del logger en Artifact Resolver/TUFClient y cualquier otra capacidad restante deben evaluarse por separado. No hacer merge masivo ni cherry-pick indiscriminado de los 185 commits.
+**Advertencia sobre PR #31:** no reintroducir desde esa rama el replay TUF (#50), la política pura de tiempo (#53), los diagnósticos básicos (#54), la admisión segura de rutas SQLite (#55), los locks/stage recovery (#57) ni la instrumentación selectiva del logger (#59). El composition root global, las pruebas de fallos físicos y cualquier capacidad restante deben evaluarse por separado. No hacer merge masivo ni cherry-pick indiscriminado de los 185 commits.
 
 ## 2.1. Evidencia CI reciente
 
@@ -58,10 +60,13 @@ Inventario observado después de integrar #57: `main` y `fix/tuf-crash-stage-rec
 | #427 | `de98d72bb6ee8c598d6cabedd6c7f0cedf941757` | 6/6 aprobado | Admisión segura de rutas/ACL del trust store SQLite (PR #55). |
 | #429 | `546507ef9f52e24b4a91cd208a980dc36c0d1faf` | 6/6 aprobado | Head final de PR #50 antes de integrarse; Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46190059969). |
 | #432 | `a2896c158fe81bb0b9254c7e7c4733a7947d7e6e` | 6/6 aprobado | Documentación de continuidad de PR #56; integrado en main mediante squash. |
-| #441 | `c2a99cf9db1fc47c87329d33baf291f206c80c2c` | 5/6 aprobado; Windows falló | macOS, Ubuntu, Race Detector, fuzzing e higiene pasaron. Windows detectó fixtures offline que no cerraban el cliente persistente y dejaban el handle del lock abierto; corregido añadiendo `client.Close()` en `t.Cleanup`. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46191685953). |
-| #443 | `b307ce706e152092b27d06d9689d7067359b43d3` | 6/6 aprobado | Valida locks interproceso/stage recovery, fixtures Windows y test de identidad de path en Windows, macOS y Ubuntu, además de Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46191912382). |
+| #441 | `c2a99cf9db1fc47c87329d33baf291f206c80c2c` | 5/6 aprobado; Windows falló | Fixtures offline no cerraban el cliente persistente y dejaban el handle del lock abierto; corregido con `client.Close()` en `t.Cleanup`. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46191685953). |
+| #443 | `b307ce706e152092b27d06d9689d7067359b43d3` | 6/6 aprobado | Locks interproceso/stage recovery, Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46191912382). |
+| #451 | `f739bd26d1396f01b7e944035108a1ed3df6f079` | Falló formato y Race Detector | El test de hash esperaba el texto de SHA-256, pero el fixture cambiaba también el tamaño; se ajustó a bytes alterados de igual longitud y se corrigió el formato. |
+| #454 | `8e8db15846837da81df60f1500d73fc5de47e092` | Falló formato | Una línea en blanco extra entre tests de captura root; corregida antes de #455. |
+| #455 | `844ea5ca6e58722fc382c6eef0edba7f6882ef0b` | 6/6 aprobado | PR #59: diagnósticos de integridad de artefactos y confianza TUF; Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46193288899). |
 
-Los resultados históricos solo validan el SHA indicado. PR #57 se integró únicamente después de que #443 aprobara los seis jobs en su head exacto.
+Los resultados históricos solo validan el SHA indicado. PR #59 se integró después de que #455 aprobara los seis jobs sobre su head exacto.
 
 ## 3. Objetivo inmediato: terminar M1.4 sin debilitar TUF
 
@@ -89,7 +94,7 @@ M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supe
 
 5. **Definir el fallback sin mezclar sesiones.** Si offline falla y hay red, descartar el updater, los roles y cualquier resultado parcial, crear un updater online nuevo y repetir todo el flujo desde el principio. Nunca continuar online sobre metadata/targets parciales obtenidos por la sesión offline. Cualquier modo histórico de metadata vencida, si se crea, será solo auditoría y jamás devolverá VerifiedTarget.
 
-6. **Cerrar resiliencia física y diagnósticos integrados.** PR #57 ya añadió locks interproceso y recuperación de stages tras terminación de proceso, con CI #443 6/6; no reimplementar esa capacidad. PR #31 no debe fusionarse en bloque. Los diagnósticos TXT locales (#54) y la admisión segura de rutas SQLite (#55) ya están en `main` y no deben reimportarse. Rescatar por separado la inyección selectiva del logger en Artifact Resolver/TUFClient. Separar la inyección VFS/SQLite de las pruebas físicas de ENOSPC/corte eléctrico. Documentar la limitación: restaurar una copia completa antigua del mismo disco puede retroceder el high-water local; sin TPM/contador monotónico o witness externo no se promete anti-rollback fuerte.
+6. **Cerrar resiliencia física restante y composición de diagnósticos.** PR #57 ya añadió locks interproceso y recuperación de stages tras terminación de proceso; PR #59 ya conecta el logger a incidentes seleccionados del Resolver y TUFClient. No reimplementar esas capacidades. Falta decidir e implementar el composition root para inyectar el logger en los flujos de producción, completar pruebas VFS/SQLite y pruebas físicas de ENOSPC/corte eléctrico. PR #31 no debe fusionarse en bloque. Documentar la limitación: restaurar una copia completa antigua del mismo disco puede retroceder el high-water local; sin TPM/contador monotónico o witness externo no se promete anti-rollback fuerte.
 
 7. **Bootstrap y gobernanza de la root de producción.** Definir canal independiente de enrolamiento, pin, threshold, custodios, rotación, revocación y respuesta a compromiso. No generar ni guardar claves privadas de producción en el repositorio. Un root bootstrap de laboratorio no equivale a una política de distribución productiva.
 
@@ -123,6 +128,8 @@ Al retirarla, agregar un registro de una línea en “Hitos integrados” con fe
 - **Replay criptográfico compartido y primitiva de replay offline:** PR #50, integrado en `main` como `7a095c827e6312fa369da7702e8ecea8282b0924`, CI #429 6/6. Replay online/offline interno, resolver de delegaciones basado en go-tuf y frontera estricta de expiración; aún no es un verificador offline de producción.
 - **Continuidad documental y cola operativa:** PR #56, merge commit `17655dea77d2d2a0cb625aea6a313fdcf0e7dbcc`, CI #432 6/6. README y guía de trabajo activo centralizan el estado del proyecto y las condiciones para retirar tareas.
 - **Exclusión interproceso y recuperación de stages:** PR #57, merge commit `ef5d47af1f256dca93318aead21fbe2bba1f1fe9`, CI #443 6/6 sobre head `b307ce706e152092b27d06d9689d7067359b43d3`. Locks nativos Linux/macOS/Windows por repositorio y trust store, liberación automática al morir el proceso, cleanup selectivo bajo lock y cobertura de `Close()`/reacquisition. No cubre fallos físicos ni lock distribuido.
+- **Actualización documental posterior a locks TUF:** PR #58, merge commit `e638234f5c92e874fa3e91fc2a90f7c61119397c`. Sincronizó README, roadmap, ADR-0017 y arquitectura de persistencia.
+- **Instrumentación local de integridad y confianza:** PR #59, merge commit `35913a65f6c71dde1eb12c3a88c945472a9fe1ec`, CI #455 6/6 sobre head `844ea5ca6e58722fc382c6eef0edba7f6882ef0b`. Registra eventos redactados del Artifact Resolver y TUFClient mediante interfaces opcionales; no altera decisiones de seguridad y no constituye telemetría global.
 
 ## 6. Cómo continuar desde un clon limpio
 
