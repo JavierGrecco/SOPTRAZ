@@ -9,16 +9,17 @@ import (
 )
 
 var (
-	ErrInvalidFreshBatch       = errors.New("lote temporal fresco inválido")
-	ErrFreshBatchConsumed      = errors.New("el lote temporal fresco ya fue consumido")
-	ErrMonotonicClockRegressed = errors.New("el reloj monotónico suspend-aware retrocedió")
+	ErrInvalidFreshBatch             = errors.New("lote temporal fresco inválido")
+	ErrFreshBatchConsumed            = errors.New("el lote temporal fresco ya fue consumido")
+	ErrMonotonicClockRegressed       = errors.New("el reloj monotónico suspend-aware retrocedió")
+	ErrUntimedTrustedTimeBatchSource = errors.New("el proveedor temporal no declara el instante monotónico de finalización")
 )
 
 type freshBatchState struct {
-	mu             sync.Mutex
-	observations   []Evidence
-	startedAtNanos int64
-	consumed       bool
+	mu               sync.Mutex
+	observations     []Evidence
+	completedAtNanos int64
+	consumed         bool
 }
 
 // FreshBatch is a single-use, process-local wrapper around one freshly
@@ -28,9 +29,9 @@ type FreshBatch struct {
 	state *freshBatchState
 }
 
-// ObserveFreshBatch obtains a new batch from the configured protocol provider.
-// The start timestamp comes from the platform's suspend-aware monotonic
-// counter. Provider latency and subsequent delay are included conservatively.
+// ObserveFreshBatch obtains a new batch and binds it to the provider's exact
+// monotonic completion point. Untimed providers are rejected: guessing their
+// completion instant could either double-count or omit protocol latency.
 func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (FreshBatch, error) {
 	if ctx == nil {
 		return FreshBatch{}, fmt.Errorf("%w: el contexto no puede ser nil", ErrInvalidFreshBatch)
@@ -38,32 +39,42 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	if provider == nil {
 		return FreshBatch{}, fmt.Errorf("%w: falta proveedor temporal", ErrInvalidFreshBatch)
 	}
+	timedProvider, ok := provider.(TimedTrustedTimeBatchProvider)
+	if !ok {
+		return FreshBatch{}, ErrUntimedTrustedTimeBatchSource
+	}
 	startedAtNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		return FreshBatch{}, fmt.Errorf("%w: no se pudo iniciar el reloj monotónico que incluye suspensión: %w", ErrInvalidFreshBatch, err)
 	}
-	observations, err := provider.ObserveBatch(ctx)
+	providerBatch, err := timedProvider.ObserveTimedBatch(ctx)
 	if err != nil {
 		return FreshBatch{}, err
+	}
+	returnedAtNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return FreshBatch{}, fmt.Errorf("%w: no se pudo medir el retorno del proveedor: %w", ErrInvalidFreshBatch, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return FreshBatch{}, err
 	}
-	if len(observations) == 0 {
-		return FreshBatch{}, ErrNoTimeEvidence
+	if providerBatch.completedAtNanos < startedAtNanos ||
+		providerBatch.completedAtNanos > returnedAtNanos ||
+		len(providerBatch.observations) == 0 {
+		return FreshBatch{}, fmt.Errorf("%w: el instante de finalización del proveedor está fuera de la llamada actual", ErrInvalidFreshBatch)
 	}
-	copied := append([]Evidence(nil), observations...)
+
 	return FreshBatch{state: &freshBatchState{
-		observations:   copied,
-		startedAtNanos: startedAtNanos,
+		observations:     append([]Evidence(nil), providerBatch.observations...),
+		completedAtNanos: providerBatch.completedAtNanos,
 	}}, nil
 }
 
-// Evaluate consumes this batch exactly once. It preserves the original lower
-// bound and advances only the upper bound by suspend-aware monotonic elapsed
-// time since the provider request started, including its latency. This widens
-// uncertainty conservatively; Policy rejects an old batch using its explicit
-// MaximumUncertainty setting.
+// Evaluate consumes this batch exactly once. Provider latency is already
+// represented in the provider's intervals and is never added again. Only the
+// suspend-aware monotonic elapsed time after provider completion advances the
+// upper bound; Policy rejects a stale batch if its uncertainty exceeds the
+// configured MaximumUncertainty.
 func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (AcceptedTime, error) {
 	if batch.state == nil {
 		return AcceptedTime{}, ErrInvalidFreshBatch
@@ -75,20 +86,20 @@ func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (Acc
 	}
 	batch.state.consumed = true
 	observations := append([]Evidence(nil), batch.state.observations...)
-	startedAtNanos := batch.state.startedAtNanos
+	completedAtNanos := batch.state.completedAtNanos
 	batch.state.mu.Unlock()
 
-	if startedAtNanos < 0 {
+	if completedAtNanos < 0 {
 		return AcceptedTime{}, ErrInvalidFreshBatch
 	}
 	currentNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		return AcceptedTime{}, fmt.Errorf("%w: no se pudo medir el tiempo transcurrido: %w", ErrInvalidFreshBatch, err)
 	}
-	if currentNanos < startedAtNanos {
+	if currentNanos < completedAtNanos {
 		return AcceptedTime{}, ErrMonotonicClockRegressed
 	}
-	elapsed := time.Duration(currentNanos - startedAtNanos)
+	elapsed := time.Duration(currentNanos - completedAtNanos)
 	for index := range observations {
 		if observations[index].Interval.Latest.IsZero() {
 			return AcceptedTime{}, fmt.Errorf("%w: falta el límite superior de la observación %d", ErrInvalidFreshBatch, index)

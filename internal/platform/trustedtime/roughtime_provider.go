@@ -281,28 +281,36 @@ func (provider *RoughtimeProvider) recordVerifiedRoughtimeResponse(sourceID stri
 	provider.mu.Unlock()
 }
 
-// ObserveBatch runs two sequential passes in one causal chain and the same
-// random witness order. It returns no partial batch on any protocol failure.
-// Suspend-aware monotonic elapsed time after receipt and the measured RTT
-// project the signed server interval to measurement completion. The measured
-// RTT includes suspend time during the exchange; local wall time is not a
-// trusted reference.
+// ObserveBatch preserves the original evidence-only API for callers that
+// do not need the provider completion marker. FreshBatch prefers
+// ObserveTimedBatch so it does not count protocol latency twice.
 func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
+	batch, err := p.ObserveTimedBatch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return batch.Evidence(), nil
+}
+
+// ObserveTimedBatch returns evidence projected through its exact monotonic
+// completion point. FreshBatch uses that marker to age only time spent after
+// the Roughtime measurement and evidence projection have finished.
+func (p *RoughtimeProvider) ObserveTimedBatch(ctx context.Context) (TimedEvidenceBatch, error) {
 	if p == nil {
-		return nil, ErrInvalidRoughtimeConfig
+		return TimedEvidenceBatch{}, ErrInvalidRoughtimeConfig
 	}
 	if ctx == nil {
-		return nil, ErrRoughtimeMeasurement
+		return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return TimedEvidenceBatch{}, err
 	}
 	measureCtx, cancel := context.WithTimeout(ctx, p.measurementTimeout)
 	defer cancel()
 
 	order, err := randomizedWitnessOrder(len(p.witnesses))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRoughtimeMeasurement, err)
+		return TimedEvidenceBatch{}, fmt.Errorf("%w: %w", ErrRoughtimeMeasurement, err)
 	}
 	chain := protocol.Chain{Mode: protocol.Strict}
 	samples := make([]roughtimeObservation, 0, 2*len(order))
@@ -317,7 +325,7 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 		availableOrder = append(availableOrder, witnessIndex)
 	}
 	if len(availableOrder) < MinRoughtimeWitnesses {
-		return nil, fmt.Errorf("%w: quedan %d testigos disponibles; se requieren al menos %d", ErrRoughtimeBackoffActive, len(availableOrder), MinRoughtimeWitnesses)
+		return TimedEvidenceBatch{}, fmt.Errorf("%w: quedan %d testigos disponibles; se requieren al menos %d", ErrRoughtimeBackoffActive, len(availableOrder), MinRoughtimeWitnesses)
 	}
 	order = availableOrder
 
@@ -328,7 +336,7 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 				if ctx.Err() == nil {
 					p.recordRoughtimeFailure(witness.Source.ID)
 				}
-				return nil, err
+				return TimedEvidenceBatch{}, err
 			}
 
 			var completed protocol.ChainLink
@@ -338,15 +346,15 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 			for _, endpoint := range roughtimeEndpointAttempts(witness.Endpoints) {
 				link, err := chain.NextRequest([]protocol.Version{protocol.Version1}, witness.PublicKey, rand.Reader)
 				if err != nil {
-					return nil, fmt.Errorf("%w: %w", ErrRoughtimeMeasurement, err)
+					return TimedEvidenceBatch{}, fmt.Errorf("%w: %w", ErrRoughtimeMeasurement, err)
 				}
 				if seenNonces[string(link.Nonce)] {
-					return nil, ErrRoughtimeVerification
+					return TimedEvidenceBatch{}, ErrRoughtimeVerification
 				}
 				seenNonces[string(link.Nonce)] = true
 				requestStartedNanos, err := suspendAwareMonotonicNanos()
 				if err != nil {
-					return nil, fmt.Errorf("%w: leer reloj antes del intercambio: %w", ErrRoughtimeMeasurement, err)
+					return TimedEvidenceBatch{}, fmt.Errorf("%w: leer reloj antes del intercambio: %w", ErrRoughtimeMeasurement, err)
 				}
 				reply, rtt, received, err := roughtimeRoundTrip(measureCtx, endpoint, link.Request, p.exchangeTimeout)
 				if err != nil {
@@ -354,7 +362,7 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 						if ctx.Err() == nil {
 							p.recordRoughtimeFailure(witness.Source.ID)
 						}
-						return nil, measureCtx.Err()
+						return TimedEvidenceBatch{}, measureCtx.Err()
 					}
 					failedEndpoints++
 					continue
@@ -363,25 +371,25 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 				if err != nil {
 					p.recordRoughtimeFailure(witness.Source.ID)
 					if errors.Is(err, protocol.ErrDelegationWindow) {
-						return nil, fmt.Errorf("%w: testigo %q: %w", ErrRoughtimeVerification, witness.Source.ID, protocol.ErrDelegationWindow)
+						return TimedEvidenceBatch{}, fmt.Errorf("%w: testigo %q: %w", ErrRoughtimeVerification, witness.Source.ID, protocol.ErrDelegationWindow)
 					}
-					return nil, fmt.Errorf("%w: testigo %q", ErrRoughtimeVerification, witness.Source.ID)
+					return TimedEvidenceBatch{}, fmt.Errorf("%w: testigo %q", ErrRoughtimeVerification, witness.Source.ID)
 				}
 				// A properly signed response resets the retry schedule, even when
 				// its reported uncertainty is too wide for this local policy.
 				p.recordVerifiedRoughtimeResponse(witness.Source.ID)
 				if radius <= 0 || radius > p.maxRadius {
-					return nil, fmt.Errorf("%w: %q informa %s; máximo %s", ErrRoughtimeRadius, witness.Source.ID, radius, p.maxRadius)
+					return TimedEvidenceBatch{}, fmt.Errorf("%w: %q informa %s; máximo %s", ErrRoughtimeRadius, witness.Source.ID, radius, p.maxRadius)
 				}
 				if rtt < 0 || received.IsZero() {
-					return nil, ErrRoughtimeMeasurement
+					return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
 				}
 				receivedAtNanos, err := suspendAwareMonotonicNanos()
 				if err != nil {
-					return nil, fmt.Errorf("%w: leer reloj al recibir respuesta: %w", ErrRoughtimeMeasurement, err)
+					return TimedEvidenceBatch{}, fmt.Errorf("%w: leer reloj al recibir respuesta: %w", ErrRoughtimeMeasurement, err)
 				}
 				if receivedAtNanos < requestStartedNanos {
-					return nil, ErrRoughtimeMeasurement
+					return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
 				}
 				measuredRTT := time.Duration(receivedAtNanos - requestStartedNanos)
 				if rtt > measuredRTT {
@@ -395,7 +403,7 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 			}
 			if !ok {
 				p.recordRoughtimeFailure(witness.Source.ID)
-				return nil, fmt.Errorf("%w: testigo %q; %d transportes sin respuesta", ErrRoughtimeExchange, witness.Source.ID, failedEndpoints)
+				return TimedEvidenceBatch{}, fmt.Errorf("%w: testigo %q; %d transportes sin respuesta", ErrRoughtimeExchange, witness.Source.ID, failedEndpoints)
 			}
 			chain.Append(completed)
 			samples = append(samples, sample)
@@ -404,24 +412,24 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 
 	bounds, err := chain.VerifyBounds()
 	if err != nil {
-		return nil, fmt.Errorf("%w: cadena causal: %w", ErrRoughtimeVerification, err)
+		return TimedEvidenceBatch{}, fmt.Errorf("%w: cadena causal: %w", ErrRoughtimeVerification, err)
 	}
 	if len(bounds) != 2*len(order) || len(samples) != len(bounds) {
-		return nil, ErrRoughtimeMeasurement
+		return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
 	}
 	if err := measureCtx.Err(); err != nil {
-		return nil, err
+		return TimedEvidenceBatch{}, err
 	}
 
 	finishedNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
-		return nil, fmt.Errorf("%w: leer reloj al cerrar la tanda: %w", ErrRoughtimeMeasurement, err)
+		return TimedEvidenceBatch{}, fmt.Errorf("%w: leer reloj al cerrar la tanda: %w", ErrRoughtimeMeasurement, err)
 	}
 	evidence := make([]Evidence, 0, len(order))
 	for i, witnessIndex := range order {
 		index := len(order) + i
 		if finishedNanos < samples[index].receivedAtNanos {
-			return nil, ErrRoughtimeMeasurement
+			return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
 		}
 		elapsed := time.Duration(finishedNanos - samples[index].receivedAtNanos)
 		bound, sample := bounds[index], samples[index]
@@ -434,11 +442,28 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 			EvidenceSHA256: sample.digest,
 		}).Canonical()
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrRoughtimeMeasurement, err)
+			return TimedEvidenceBatch{}, fmt.Errorf("%w: %v", ErrRoughtimeMeasurement, err)
 		}
 		evidence = append(evidence, item)
 	}
-	return evidence, nil
+	completedNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return TimedEvidenceBatch{}, fmt.Errorf("%w: leer reloj tras proyectar evidencia: %w", ErrRoughtimeMeasurement, err)
+	}
+	if completedNanos < finishedNanos {
+		return TimedEvidenceBatch{}, ErrRoughtimeMeasurement
+	}
+	// Projection and canonicalization above happen after the measurement's
+	// finish sample. Advance both interval bounds to the exact batch-completion
+	// marker so FreshBatch will add only time that passes after this point.
+	postProjectionElapsed := time.Duration(completedNanos - finishedNanos)
+	if postProjectionElapsed > 0 {
+		for index := range evidence {
+			evidence[index].Interval.Earliest = evidence[index].Interval.Earliest.Add(postProjectionElapsed)
+			evidence[index].Interval.Latest = evidence[index].Interval.Latest.Add(postProjectionElapsed)
+		}
+	}
+	return newTimedEvidenceBatchAt(evidence, completedNanos)
 }
 
 func roughtimeRoundTrip(ctx context.Context, endpoint RoughtimeEndpoint, request []byte, timeout time.Duration) ([]byte, time.Duration, time.Time, error) {

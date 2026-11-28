@@ -338,19 +338,54 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 	rec := newRTPRecorder()
 	witnesses := make([]RoughtimeWitness, 0, 3)
 	for i := 0; i < 3; i++ {
-		w, _ := newRTPWitness(t, fmt.Sprintf("w-%d", i), fmt.Sprintf("op-%d", i), rec)
+		w, _ := newRTPWitness(t, fmt.Sprintf("w-%d", i), fmt.Sprintf("op-%d", i), rec,
+			func(server *rtpFake) { server.radius = time.Second })
 		witnesses = append(witnesses, w)
 	}
 	p, err := NewRoughtimeProvider(RoughtimeProviderConfig{Witnesses: witnesses, ExchangeTimeout: time.Second, MeasurementTimeout: 15 * time.Second, MaxRadius: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.ObserveBatch(context.Background())
+	batchStartedAt, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		t.Fatal(err)
 	}
+	freshBatch, err := ObserveFreshBatch(context.Background(), p)
+	if err != nil {
+		t.Fatalf("ObserveFreshBatch(RoughtimeProvider) = %v", err)
+	}
+	completedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if freshBatch.state == nil ||
+		freshBatch.state.completedAtNanos < batchStartedAt ||
+		freshBatch.state.completedAtNanos > completedAt {
+		t.Fatalf("FreshBatch completion marker is outside [%d,%d]", batchStartedAt, completedAt)
+	}
+	got := append([]Evidence(nil), freshBatch.state.observations...)
 	if len(got) != 3 {
 		t.Fatalf("evidence count %d, want 3", len(got))
+	}
+	allowed := make([]SourcePolicy, 0, len(witnesses))
+	for _, witness := range witnesses {
+		allowed = append(allowed, SourcePolicy{
+			ID: witness.Source.ID, OperatorID: witness.Source.OperatorID,
+			Kind: witness.Source.Kind, Assurance: witness.Source.Assurance,
+			TrustAnchorID: witness.Source.TrustAnchorID,
+			AllowedKeyIDs: []string{witness.Source.KeyID},
+		})
+	}
+	policy := Policy{
+		AllowedSources: allowed, MinimumAssurance: AssuranceAttested,
+		MinimumIndependentOperators: 3, MaximumUncertainty: 3 * time.Second,
+	}
+	accepted, err := freshBatch.Evaluate(policy, nil)
+	if err != nil {
+		t.Fatalf("FreshBatch.Evaluate(Roughtime evidence) = %v", err)
+	}
+	if len(accepted.Observations) != len(witnesses) {
+		t.Fatalf("accepted evidence count %d, want %d", len(accepted.Observations), len(witnesses))
 	}
 	for _, ev := range got {
 		if err := ev.Validate(); err != nil {

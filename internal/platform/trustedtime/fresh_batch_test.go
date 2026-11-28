@@ -13,6 +13,7 @@ type freshBatchTestProvider struct {
 	err          error
 	delay        time.Duration
 	calls        int
+	projected    []Evidence
 }
 
 func (provider *freshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
@@ -27,6 +28,33 @@ func (provider *freshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evi
 		time.Sleep(provider.delay)
 	}
 	return append([]Evidence(nil), provider.observations...), nil
+}
+
+// ObserveTimedBatch models a protocol provider that projects its evidence
+// through the end of acquisition before returning a monotonic completion mark.
+func (provider *freshBatchTestProvider) ObserveTimedBatch(ctx context.Context) (TimedEvidenceBatch, error) {
+	startedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return TimedEvidenceBatch{}, err
+	}
+	observations, err := provider.ObserveBatch(ctx)
+	if err != nil {
+		return TimedEvidenceBatch{}, err
+	}
+	completedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return TimedEvidenceBatch{}, err
+	}
+	if completedAt < startedAt {
+		return TimedEvidenceBatch{}, ErrMonotonicClockRegressed
+	}
+	projection := time.Duration(completedAt - startedAt)
+	for index := range observations {
+		observations[index].Interval.Earliest = observations[index].Interval.Earliest.Add(projection)
+		observations[index].Interval.Latest = observations[index].Interval.Latest.Add(projection)
+	}
+	provider.projected = append([]Evidence(nil), observations...)
+	return newTimedEvidenceBatchAt(observations, completedAt)
 }
 
 func freshBatchTestFixture(start time.Time) (Policy, []Evidence) {
@@ -96,9 +124,9 @@ func TestObserveFreshBatchCallsProviderOnceAndPreservesProtocolEvidence(t *testi
 	}
 }
 
-func TestFreshBatchIncludesProviderLatencyInConservativeAge(t *testing.T) {
+func TestFreshBatchDoesNotDoubleCountProviderLatency(t *testing.T) {
 	policy, observations := freshBatchTestFixture(time.Now().UTC())
-	const providerDelay = 75 * time.Millisecond
+	const providerDelay = 150 * time.Millisecond
 	provider := &freshBatchTestProvider{observations: observations, delay: providerDelay}
 
 	batch, err := ObserveFreshBatch(context.Background(), provider)
@@ -116,9 +144,12 @@ func TestFreshBatchIncludesProviderLatencyInConservativeAge(t *testing.T) {
 			intersectionLatest = observation.Interval.Latest
 		}
 	}
-	const minimumExpectedAge = providerDelay / 2
-	if age := accepted.Interval.Latest.Sub(intersectionLatest); age < minimumExpectedAge {
-		t.Fatalf("conservative age = %s, want at least %s to include provider latency", age, minimumExpectedAge)
+	age := accepted.Interval.Latest.Sub(intersectionLatest)
+	if age < providerDelay-25*time.Millisecond {
+		t.Fatalf("provider projection = %s, want at least %s", age, providerDelay-25*time.Millisecond)
+	}
+	if age > providerDelay+75*time.Millisecond {
+		t.Fatalf("provider latency appears to be counted twice: age=%s, provider delay=%s", age, providerDelay)
 	}
 }
 
@@ -134,9 +165,9 @@ func TestFreshBatchAdvancesOnlyUpperBoundUsingMonotonicElapsed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
 	}
-	expectedEarliest := observations[0].Interval.Earliest
-	expectedLatest := observations[0].Interval.Latest
-	for _, observation := range observations[1:] {
+	expectedEarliest := provider.projected[0].Interval.Earliest
+	expectedLatest := provider.projected[0].Interval.Latest
+	for _, observation := range provider.projected[1:] {
 		if observation.Interval.Earliest.After(expectedEarliest) {
 			expectedEarliest = observation.Interval.Earliest
 		}
@@ -157,6 +188,119 @@ func TestFreshBatchAdvancesOnlyUpperBoundUsingMonotonicElapsed(t *testing.T) {
 	originalIntersectionWidth := expectedLatest.Sub(expectedEarliest)
 	if width <= originalIntersectionWidth {
 		t.Fatalf("uncertainty = %s, want > original intersection %s", width, originalIntersectionWidth)
+	}
+}
+
+type legacyFreshBatchTestProvider struct {
+	observations []Evidence
+	delay        time.Duration
+	calls        int
+}
+
+func (provider *legacyFreshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
+	provider.calls++
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	startedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return nil, err
+	}
+	if provider.delay > 0 {
+		time.Sleep(provider.delay)
+	}
+	completedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return nil, err
+	}
+	observations := append([]Evidence(nil), provider.observations...)
+	projection := time.Duration(completedAt - startedAt)
+	for index := range observations {
+		observations[index].Interval.Earliest = observations[index].Interval.Earliest.Add(projection)
+		observations[index].Interval.Latest = observations[index].Interval.Latest.Add(projection)
+	}
+	return observations, nil
+}
+
+func TestFreshBatchRejectsProviderWithoutCompletionMarker(t *testing.T) {
+	_, observations := freshBatchTestFixture(time.Now().UTC())
+	provider := &legacyFreshBatchTestProvider{observations: observations, delay: 100 * time.Millisecond}
+
+	if _, err := ObserveFreshBatch(context.Background(), provider); !errors.Is(err, ErrUntimedTrustedTimeBatchSource) {
+		t.Fatalf("ObserveFreshBatch() error = %v, want ErrUntimedTrustedTimeBatchSource", err)
+	}
+	if provider.calls != 0 {
+		t.Fatalf("legacy provider calls = %d, want zero before rejecting an untimed source", provider.calls)
+	}
+}
+
+func TestFreshBatchAddsOnlyTimeAfterProviderCompletion(t *testing.T) {
+	policy, observations := freshBatchTestFixture(time.Now().UTC())
+	provider := &freshBatchTestProvider{observations: observations}
+	batch, err := ObserveFreshBatch(context.Background(), provider)
+	if err != nil {
+		t.Fatalf("ObserveFreshBatch() error = %v", err)
+	}
+
+	intersectionLatest := provider.projected[0].Interval.Latest
+	for _, observation := range provider.projected[1:] {
+		if observation.Interval.Latest.Before(intersectionLatest) {
+			intersectionLatest = observation.Interval.Latest
+		}
+	}
+	time.Sleep(25 * time.Millisecond)
+	accepted, err := batch.Evaluate(policy, nil)
+	if err != nil {
+		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
+	}
+	if age := accepted.Interval.Latest.Sub(intersectionLatest); age < 15*time.Millisecond {
+		t.Fatalf("post-completion age = %s, want at least 15ms", age)
+	}
+	expectedEarliest := provider.projected[0].Interval.Earliest
+	for _, observation := range provider.projected[1:] {
+		if observation.Interval.Earliest.After(expectedEarliest) {
+			expectedEarliest = observation.Interval.Earliest
+		}
+	}
+	if !accepted.Interval.Earliest.Equal(expectedEarliest) {
+		t.Fatalf("earliest bound moved after batch completion: got %s, want %s",
+			accepted.Interval.Earliest, expectedEarliest)
+	}
+}
+
+type fixedTimedBatchProvider struct {
+	batch TimedEvidenceBatch
+	err   error
+}
+
+func (provider *fixedTimedBatchProvider) ObserveBatch(context.Context) ([]Evidence, error) {
+	return provider.batch.Evidence(), provider.err
+}
+
+func (provider *fixedTimedBatchProvider) ObserveTimedBatch(context.Context) (TimedEvidenceBatch, error) {
+	return provider.batch, provider.err
+}
+
+func TestObserveFreshBatchRejectsCompletionMarkerOutsideProviderCall(t *testing.T) {
+	_, observations := freshBatchTestFixture(time.Now().UTC())
+	startedAt, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, completedAt := range map[string]int64{
+		"before call":  startedAt - 1,
+		"after return": startedAt + int64(time.Hour),
+	} {
+		t.Run(name, func(t *testing.T) {
+			providerBatch, batchErr := newTimedEvidenceBatchAt(observations, completedAt)
+			if batchErr != nil {
+				t.Fatalf("newTimedEvidenceBatchAt() = %v", batchErr)
+			}
+			provider := &fixedTimedBatchProvider{batch: providerBatch}
+			if _, observeErr := ObserveFreshBatch(context.Background(), provider); !errors.Is(observeErr, ErrInvalidFreshBatch) {
+				t.Fatalf("ObserveFreshBatch() error = %v, want ErrInvalidFreshBatch", observeErr)
+			}
+		})
 	}
 }
 
