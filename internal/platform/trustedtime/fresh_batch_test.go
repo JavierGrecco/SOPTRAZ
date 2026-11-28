@@ -288,7 +288,7 @@ func TestObserveFreshBatchRejectsCompletionMarkerOutsideProviderCall(t *testing.
 		t.Fatal(err)
 	}
 	for name, completedAt := range map[string]int64{
-		"before call": startedAt - 1,
+		"before call":  startedAt - 1,
 		"after return": startedAt + int64(time.Hour),
 	} {
 		t.Run(name, func(t *testing.T) {
