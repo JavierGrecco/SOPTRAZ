@@ -161,7 +161,7 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 - El verificador comparte el lock interproceso con el updater, lee `LoadOfflineSnapshot`, compara el high-water, persiste el nuevo estado por CAS, recarga el snapshot y revalida root-chain y delegaciones con `trustedmetadata`.
 - El target TUF debe contener el descriptor Artifact v1 completo en `custom`; ruta, longitud y SHA-256 se comparan además con el target firmado. El resultado es `OfflineVerifiedTarget`, no una autorización para ejecutar ni una comprobación de bytes locales.
 - CI #526 aprobó 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge squash `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. El merge no cambia el esquema SQLite.
-- CI #532/PR #70 aprobó 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced`; merge squash `dd9780ac7f71cf967704865e03af77f012027ced`. El cambio no altera esquema SQLite ni el replay de metadata.
+- CI #532/PR #70 aprobó 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad`; merge squash `dd9780ac7f71cf967704865e03af77f012027ced`. El cambio no altera esquema SQLite ni el replay de metadata.
 
 ## Plan de implementación y aceptación
 
