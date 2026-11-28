@@ -357,6 +357,9 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 				_, radius, err := protocol.VerifyReply([]protocol.Version{protocol.Version1}, reply, witness.PublicKey, link.Nonce, link.Request)
 				if err != nil {
 					p.recordRoughtimeFailure(witness.Source.ID)
+					if errors.Is(err, protocol.ErrDelegationWindow) {
+						return nil, fmt.Errorf("%w: testigo %q: %w", ErrRoughtimeVerification, witness.Source.ID, protocol.ErrDelegationWindow)
+					}
 					return nil, fmt.Errorf("%w: testigo %q", ErrRoughtimeVerification, witness.Source.ID)
 				}
 				// A properly signed response resets the retry schedule, even when
