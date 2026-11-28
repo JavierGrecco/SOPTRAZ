@@ -55,6 +55,12 @@ func (store *Store) LoadLastAcceptedTrustedTime(ctx context.Context, repositoryI
 	if repositoryID == "" {
 		return nil, fmt.Errorf("%w: ID de repositorio vacío", ErrInvalidTrustedTimeState)
 	}
+	var exists int
+	if err := store.db.QueryRowContext(ctx, "SELECT 1 FROM repositories WHERE id = ?", repositoryID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrRepositoryNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("%w: comprobar repositorio: %v", ErrInvalidTrustStore, err)
+	}
 	return loadLastAcceptedTrustedTime(ctx, store.db, repositoryID)
 }
 
