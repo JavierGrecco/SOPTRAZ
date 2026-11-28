@@ -1,6 +1,6 @@
 # Modelo de persistencia, anti-rollback y recuperación del catálogo TUF
 
-- Estado: root-chain SQLite, generaciones/high-water, captura/revalidación online (PR #22, #23, #25, #27 y #29), replay compartido/delegaciones y primitiva offline interna (PR #50), diagnósticos TXT locales (PR #54), política pura de tiempo confiable (PR #53) y admisión segura de rutas SQLite (PR #55) están integrados en `main`. PR #56 propone locks interproceso y limpieza de stages huérfanos; sigue en revisión/CI. PR #31 permanece como rama/PR divergente para cerrar después de conciliar sus bloques. ADR-0019 define el catálogo offline estricto y ADR-0020 la evidencia temporal y recuperación de reloj.
+- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). La primera unidad de diagnósticos locales se integró por PR #54; el endurecimiento de rutas SQLite se revisa por separado en PR #55. PR #31 permanece draft para rescatar locks/stage recovery y otros bloques sin merge masivo. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj.
 - Fecha: 2026-11-28
 - Relacionado: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: metadata de confianza y caché del catálogo; no targets ejecutables.
@@ -9,7 +9,7 @@
 
 SOPTRAZ ya cuenta con una primera capa online de TUF basada en el `updater.Updater` oficial de go-tuf v2.5.0. El cliente recibe un `TrustAnchor` previamente fijado, resuelve roles delegados, verifica el descriptor artifact v1 y no descarga ni ejecuta el binario.
 
-El contrato de generaciones SQLite está conectado al `TUFClient`: después de resolver un descriptor, el cliente captura bytes originales aceptados por go-tuf, los compara con su estado confiable, reproduce la cadena con `trustedmetadata` y activa el conjunto en una transacción. PR #29 agrega un workspace privado por refresh; al iniciar un updater persistente, copia allí los roles de la generación activa solo si su root coincide con la raíz durable actual. PR #50 comparte el replay criptográfico y el recorrido de delegaciones con el algoritmo oficial de go-tuf; su replay offline sigue siendo una primitiva interna y no habilita producción. PR #56 (en revisión) agrega el lock exclusivo por repositorio y la limpieza de stages huérfanos. La validación de producción continúa online y usa el updater oficial.
+El contrato de generaciones SQLite está conectado al `TUFClient`: después de resolver un descriptor, el cliente captura bytes originales aceptados por go-tuf, los compara con su estado confiable, reproduce la cadena con `trustedmetadata` y activa el conjunto en una transacción. PR #29 agrega un workspace privado por refresh; al iniciar un updater persistente, copia allí los roles de la generación activa solo si su root coincide con la raíz durable actual. El updater oficial sigue el flujo online y vuelve a validar la caché; ante un error se elimina el stage candidato y permanece la generación SQLite anterior. `Close()` elimina el workspace en cierres ordenados. Esto reconstruye la caché de trabajo desde SQLite, pero no constituye un modo offline ni garantiza limpieza tras una terminación abrupta.
 
 El diseño separa cuatro propiedades que no son equivalentes:
 
@@ -33,7 +33,7 @@ No se habilita el modo offline de producción ni se declara cerrado M1.4 con est
 - Un refresh fallido invalida la instancia del updater en memoria para que la aplicación no continúe consultando metadata vieja de esa instancia.
 - PR #20 conserva también el último root que go-tuf dejó verificado como base de los refreshes siguientes dentro del mismo proceso. Si el refresh falla después de una rotación, el updater queda invalidado para consultas, pero la raíz verificada se conserva en memoria. No sobrevive todavía a reinicios ni a la recreación de la aplicación.
 - El updater puede persistir archivos de metadata en el directorio de caché. La implementación oficial escribe cada metadata mediante archivo temporal, cierra, renombra y relee para comparar bytes. Esto protege la escritura individual frente a truncamiento lógico, pero no equivale a una transacción única de todo el conjunto root/timestamp/snapshot/targets/delegaciones ni documenta por sí solo una garantía de durabilidad frente a pérdida súbita de energía.
-- El esquema SQLite v2 almacena generaciones inmutables, metadata por rol/delegación, high-water con procedencia y `active_generation` (PR #25). PR #27 conecta `TUFClient` con ese store: tras `ResolveDescriptor` exitoso, lee los bytes originales de la caché de go-tuf, los compara con los objetos confiables en memoria, revalida con `trustedmetadata` y compromete la generación. PR #29 mueve el directorio de trabajo de go-tuf a un stage privado por intento y restaura desde SQLite la última generación compatible con la root actual; la validación sigue siendo online y usa el updater oficial. PR #50 aporta replay compartido y un loader offline interno, sin `VerifiedTarget` de producción. PR #56 añade en revisión exclusividad local entre procesos y recuperación de stages abandonados. Siguen pendientes el verificador offline de producción, ADR-0020 y el binding artifact.
+- El esquema SQLite v2 almacena generaciones inmutables, metadata por rol/delegación, high-water con procedencia y `active_generation` (PR #25). PR #27 conecta `TUFClient` con ese store: tras `ResolveDescriptor` exitoso, lee los bytes originales de la caché de go-tuf, los compara con los objetos confiables en memoria, revalida con `trustedmetadata` y compromete la generación. PR #29 mueve el directorio de trabajo de go-tuf a un stage privado por intento y restaura desde SQLite la última generación compatible con la root actual; la validación sigue siendo online y usa el updater oficial. No existe todavía recuperación offline ni limpieza segura de stages huérfanos tras crash.
 
 ### 2.2 Reglas del protocolo
 
@@ -133,20 +133,6 @@ El acceso al trust store comienza antes de que SQLite abra el archivo. `sqlitetu
 - En otros sistemas operativos no hay fallback permisivo: la apertura falla cerrada hasta que exista un validador nativo revisado.
 
 No cambia el esquema v2, el modo de journal, `synchronous=FULL`, la política de transacciones ni los permisos de directorios existentes. La verificación no convierte SQLite en un ancla anti-rollback ni protege frente a un proceso malicioso con la misma identidad del usuario, privilegios administrativos o compromiso del sistema operativo. En Windows se requiere además revisar el comportamiento de ACL heredadas en instalaciones empresariales reales; las pruebas automatizadas no sustituyen esa validación operativa.
-
-
-### 4.5. Coordinación entre procesos y stages huérfanos (PR #56 en revisión)
-
-El `TUFClient` persistente utiliza un lock del sistema operativo por repositorio:
-
-- `Store.DatabasePath()` expone la ruta absoluta/canónica del trust store para ubicar el archivo de lock junto a la base, sin añadir tablas al esquema.
-- El archivo vive bajo `.soptraz-locks` y su nombre es SHA-256 del `repositoryID`. El directorio es privado; el archivo debe ser regular y tener un único hard link.
-- Linux/macOS usan `flock` exclusivo no bloqueante con `O_NOFOLLOW`; Windows conserva un handle exclusivo con share mode cero y abre con `FILE_FLAG_OPEN_REPARSE_POINT`. El kernel libera el recurso al terminar el proceso incluso si fue terminado abruptamente.
-- El lock se mantiene durante la vida del cliente persistente. `Close()` elimina el stage de la sesión y libera el lock; `Refresh()` posterior vuelve a adquirirlo antes de preparar otro stage.
-- Cada stage incluye el hash del repositorio en su nombre. La limpieza exige un lock adquirido para el mismo trust store y repo, una carpeta de caché real, y elimina solamente directorios reales con el prefijo exacto. Si encuentra un symlink/archivo especial, aborta la recuperación.
-- La protección es local al filesystem y a la ruta SQLite compartida. No es distribuida y no protege contra el mismo usuario local, administradores ni compromiso del sistema operativo. Los sistemas sin lock nativo soportado fallan cerrados.
-
-Esta capa coordina escritores y permite retirar stages abandonados; no autentica metadata, no eleva el assurance anti-rollback y no habilita `UnsafeLocalMode`.
 
 ## 5. High-water marks y protección anti-rollback
 
