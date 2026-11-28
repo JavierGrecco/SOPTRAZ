@@ -338,7 +338,6 @@ func (store *Store) migrateV2(ctx context.Context) error {
 	return nil
 }
 
-
 // migrateV3 adds an initially empty trusted-time high-water record per
 // repository. Existing wall-clock timestamps in v1/v2 are deliberately not
 // converted into trusted evidence.
