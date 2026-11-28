@@ -53,6 +53,17 @@ func recordTUFDiagnostic(
 	})
 }
 
+func recordRootCaptureDiagnostic(recorder TUFDiagnosticRecorder, captureErr error) {
+	if captureErr == nil {
+		return
+	}
+	if errors.Is(captureErr, ErrConflictingRootCapture) {
+		recordTUFDiagnostic(recorder, diagnostics.SeverityCritical, "tuf.root_equivocation_detected", "refresh", "El repositorio entregó contenidos distintos para una misma versión de root.json.", "equivocación de metadata TUF")
+		return
+	}
+	recordTUFDiagnostic(recorder, diagnostics.SeverityError, "tuf.root_capture_failed", "refresh", "No se pudo capturar de forma íntegra la respuesta de metadata root para persistencia.", "fallo de captura de respuesta")
+}
+
 // TUFClientConfig defines bounded access to a TUF repository. The initial root
 // is never read from this config: it must come from a TrustAnchor that was
 // pinned or enrolled through a separately verified channel.
@@ -476,7 +487,7 @@ func (client *TUFClient) finishPersistentRefresh(
 
 	candidates, captureErr := persistence.capture.take()
 	if captureErr != nil {
-		recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityError, "tuf.root_capture_failed", "refresh", "No se pudo capturar de forma íntegra la respuesta de metadata root para persistencia.", "fallo de captura de respuesta")
+		recordRootCaptureDiagnostic(client.diagnostics, captureErr)
 		if refreshErr != nil {
 			return fmt.Errorf("actualizar metadata TUF: %v; capturar root para persistencia: %w", refreshErr, captureErr)
 		}
