@@ -14,7 +14,6 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 )
 
-
 func trustedTimeTestDigest(sourceID string, start time.Time, index int) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d", sourceID, start.UnixNano(), index)))
 	return hex.EncodeToString(sum[:])
@@ -48,10 +47,10 @@ func trustedTimeTestAccepted(t *testing.T, start time.Time) trustedtime.Accepted
 		})
 	}
 	policy := trustedtime.Policy{
-		AllowedSources: allowed,
-		MinimumAssurance: trustedtime.AssuranceAttested,
+		AllowedSources:              allowed,
+		MinimumAssurance:            trustedtime.AssuranceAttested,
 		MinimumIndependentOperators: 3,
-		MaximumUncertainty: 5 * time.Second,
+		MaximumUncertainty:          5 * time.Second,
 	}
 	accepted, err := policy.Evaluate(observations, nil)
 	if err != nil {
