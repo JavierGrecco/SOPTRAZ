@@ -2,15 +2,23 @@ package sqlitetuf
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 )
+
+
+func trustedTimeTestDigest(sourceID string, start time.Time, index int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d", sourceID, start.UnixNano(), index)))
+	return hex.EncodeToString(sum[:])
+}
 
 func trustedTimeTestAccepted(t *testing.T, start time.Time) trustedtime.AcceptedTime {
 	t.Helper()
@@ -36,7 +44,7 @@ func trustedTimeTestAccepted(t *testing.T, start time.Time) trustedtime.Accepted
 				Kind: trustedtime.SourceRoughtime, Assurance: trustedtime.AssuranceAttested,
 				TrustAnchorID: anchorID, KeyID: keyID,
 			},
-			EvidenceSHA256: strings.Repeat(string(rune('a'+index)), 64),
+			EvidenceSHA256: trustedTimeTestDigest(id, start, index),
 		})
 	}
 	policy := trustedtime.Policy{
