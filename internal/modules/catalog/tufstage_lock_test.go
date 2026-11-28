@@ -126,7 +126,6 @@ func TestCleanupOrphanedStagesRejectsLockForDifferentRepository(t *testing.T) {
 	}
 }
 
-
 func TestCleanupOrphanedStagesRejectsLockFromDifferentTrustStore(t *testing.T) {
 	firstStore := openStageLockTestStore(t, filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
 	secondStore := openStageLockTestStore(t, filepath.Join(t.TempDir(), "catalog-trust.sqlite"))
