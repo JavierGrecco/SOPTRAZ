@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: política aceptada; `trustedtime.Policy` implementada por PR #53. Adaptador Roughtime experimental en PR #63 (draft, no integrado); persistencia y composición de producción pendientes.
+- Estado: política aceptada; `trustedtime.Policy` implementada por PR #53 y proveedor Roughtime experimental integrado por PR #63. Persistencia temporal y composición de producción pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -75,7 +75,7 @@ NTS-KE autentica su servidor con TLS y certificados X.509. La validación normal
 SOPTRAZ adoptará una secuencia escalonada:
 
 1. **Primera opción: hora segura ya disponible.** Usar RTC funcional y estado de sincronización del sistema operativo. Si el sistema informa que una fuente confiable ya disciplinó el reloj, validar certificados NTS normalmente.
-2. **Recuperación cuando no hay hora correcta: fuente de bootstrap con claves fijadas.** Evaluar Roughtime con un conjunto de claves públicas provisionadas por un canal independiente de la conexión consultada. Verificar nonce, firma, delegación/certificado del servidor, intervalo de incertidumbre y respuestas inconsistentes entre servidores. La hora obtenida se usa primero como evidencia aproximada para recuperar el reloj del sistema; no se convierte automáticamente en una autorización para aceptar metadata TUF.
+2. **Recuperación cuando no hay hora correcta: proveedor Roughtime opcional.** El adaptador `RoughtimeProvider` implementa las consultas y validaciones RFC 10049 v1 con claves fijadas desde configuración local. Las claves y operadores de producción deben provisionarse fuera de banda; el provider devuelve evidencia, no modifica el reloj ni autoriza directamente metadata TUF.
 3. **Sincronización sostenida: NTS.** Una vez que la hora del sistema permite validar el certificado TLS del servidor NTS, usar NTS para la disciplina continua del reloj. SOPTRAZ verifica que la respuesta obtenida sea consistente con la validez del certificado NTS y con la última evidencia temporal aceptada.
 4. **Sin internet o sin fuentes autenticadas:** no inventar una hora ni aceptar certificados por una excepción genérica. Se permite un procedimiento administrativo explícito para corregir aproximadamente el reloj, pero el estado de assurance será `system` hasta que exista evidencia autenticada. Para operaciones que requieran assurance más alto, se mantiene el bloqueo específico de la validación.
 
@@ -188,7 +188,7 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 
 ## Evaluación de candidatos de implementación (28-11-2026)
 
-Esta evaluación orienta una prueba de concepto. **No selecciona una dependencia ni servidores para producción.** PR #63 contiene un adaptador Roughtime opcional basado en `github.com/tannerryan/roughtime v1.28.4`, aún en draft y sujeto a CI/revisión; no habilita el flujo TUF. La existencia de una implementación cliente no sustituye la revisión de criptografía, mantenimiento, interoperabilidad, fuentes, licencias y recuperación.
+Esta evaluación orienta una prueba de concepto. **No selecciona servidores ni claves para producción.** PR #63 integró en `main` un adaptador Roughtime opcional basado en `github.com/tannerryan/roughtime v1.28.4`, BSD-2-Clause, con CI #473 6/6; es un prototipo experimental, no habilita el flujo TUF y no constituye por sí solo una selección de infraestructura de producción.
 
 ### NTS en Go
 
@@ -204,7 +204,7 @@ Referencias: [paquete beevik/nts](https://pkg.go.dev/github.com/beevik/nts), [re
 - `github.com/cloudflare/roughtime` tiene licencia Apache-2.0; pkg.go.dev reporta 24 módulos importadores en la ficha consultada. Su documentación advierte que la API es inestable y que conserva compatibilidad con drafts del protocolo. El servicio público de Cloudflare está anunciado como beta y su clave pública puede cambiar. No se usará una clave recuperada dinámicamente por DNS como raíz de confianza.
 - `github.com/tannerryan/roughtime` declara soporte para RFC 10049 v1, incluye cliente/protocolo/tests, licencia BSD-2-Clause y requiere Go 1.27.4 o posterior. La página del repositorio observada tenía 45 commits, 12 estrellas y 3 forks. Es una opción interesante para un laboratorio alineado con el RFC final, pero su tamaño/adopción públicos no acreditan por sí mismos madurez, revisión independiente ni operación sostenida.
 - Para cualquier POC, las claves públicas se provisionarán de forma independiente y explícita; las consultas usarán nonce fresco y se comprobarán las firmas, el intervalo RADI/incertidumbre, vigencia, repetición y contradicciones entre operadores/endpoints. La firma acredita lo que el servidor afirmó, no que esa hora sea verdadera. La diversidad real de administración y de fuentes ascendentes debe revisarse; diferentes nombres DNS o IPs pueden compartir el mismo operador o reloj.
-- PR #63 (draft) ya aporta un adaptador de laboratorio en modo estricto RFC 10049 v1, testigos Ed25519 fijados localmente, dos pasadas causales, nonces nuevos, verificación de respuestas, digest de evidencia, límites de radio, timeouts, fallback UDP→TCP, backoff exponencial y pruebas de replay/firma inválida. También conecta sus evidencias con `Policy.Evaluate` en una prueba. Esto no valida todavía vectores/interoperabilidad oficiales ni la operación de servidores de producción.
+- PR #63 (integrado por merge commit `20055e3d63d58def54859404218afa217bd1096a`, CI #473 6/6) aporta un adaptador
 - Antes de utilizarlo en producción deben existir pruebas con vectores oficiales e interoperabilidad independiente, claves y operadores reales provisionados fuera de banda, política de rotación/revocación y actualización de la lista mediante un canal autenticado, persistencia de backoff/high-water, e inyección controlada del `AcceptedTime` en TUF. El estado de backoff del prototipo actual solo vive en la instancia de `RoughtimeProvider`.
 
 Referencias: [Cloudflare Roughtime Go](https://pkg.go.dev/github.com/cloudflare/roughtime), [estado y directrices de su ecosistema](https://github.com/cloudflare/roughtime), [Cloudflare Roughtime beta y claves](https://developers.cloudflare.com/time-services/roughtime/usage/), [implementación Go de RFC 10049](https://github.com/tannerryan/roughtime).
@@ -221,7 +221,7 @@ Referencias: [Microsoft — Windows Time Service](https://learn.microsoft.com/en
 
 1. Primera etapa: adaptar los proveedores del sistema operativo como clase `system`, solo para lectura/diagnóstico, sin cambiar el reloj ni elevar assurance por inferencia.
 2. Segunda etapa: auditar `beevik/nts` en una POC aislada después de definir el bootstrap temporal TLS; probar NTS con servidor de laboratorio propio/Chrony y, si se puede, un servidor público interoperable.
-3. Tercera etapa: probar Roughtime RFC 10049 v1 con vectores y servidores controlados; comparar al menos operadores realmente independientes antes de considerar fuentes públicas.
+3. Tercera etapa: completar vectores oficiales e interoperabilidad independiente del provider Roughtime integrado; validar servidores, claves y operadores provisionados, rotación/revocación, persistencia de backoff/high-water y composition root antes de conectarlo a TUF.
 4. No añadir ambos protocolos al binario principal hasta completar la revisión de dependencias, seguridad, licencia, mantenimiento, tamaño, builds Windows/macOS/Linux y política de rotación de claves.
 5. Ninguna prueba de laboratorio puede marcar M1.4 como cerrado por sí sola. Los resultados de tiempo quedan separados de la verificación TUF, y no se habilita offline ni se omite expiración.
 

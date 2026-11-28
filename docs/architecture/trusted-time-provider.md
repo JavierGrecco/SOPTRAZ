@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental en PR #63 (draft); persistencia SQLite v3, provisión autenticada e integración TUF pendientes.
+Estado: contratos puros de evidencia y política implementados; proveedor Roughtime experimental integrado por PR #63; persistencia SQLite v3, provisión autenticada e integración TUF pendientes.
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -41,17 +41,17 @@ Una evidencia que pasa Validate sigue siendo una afirmación, no una autorizaci�
 5. persistir la evidencia aceptada con su procedencia mediante una migración atómica;
 6. para TUF, considerar vencida la metadata cuando expires <= Interval.Latest; nunca usar la incertidumbre para extender su vigencia.
 
-Los errores del proveedor no deben filtrar respuestas crudas, secretos, tokens ni material criptográfico. Toda operación de red futura deberá respetar el context, timeout y límites de tamaño. Ningún proveedor cambiará el reloj del sistema automáticamente.
+Los errores del proveedor no deben filtrar respuestas crudas, secretos, tokens ni material criptográfico. Toda operación de red de los proveedores debe respetar el context, timeout y límites de tamaño. Ningún proveedor cambiará el reloj del sistema automáticamente.
 
-## Proveedor Roughtime experimental (PR #63)
+## Proveedor Roughtime experimental integrado (PR #63)
 
-El draft PR #63 añade `RoughtimeProvider`, que implementa `TrustedTimeBatchProvider` con RFC 10049 versión 1 en modo estricto. El constructor exige entre tres y ocho testigos configurados localmente, claves Ed25519 de 32 bytes, `KeyID` igual a SHA-256 de la clave, `Source.ID`/`OperatorID`/`TrustAnchorID` únicos y endpoints UDP/TCP normalizados. No hay lista pública predeterminada ni clave aprendida de DNS o de la respuesta.
+PR #63 integra
 
 Cada medición usa dos pasadas en el mismo orden aleatorio, nonces nuevos encadenados con `protocol.Chain`, verificación de firma/delegación y orden causal. Cada evidencia conserva el digest SHA-256 de la respuesta firmada. El intervalo se proyecta hasta el final de la medición con tiempo monotónico transcurrido y RTT; la hora de pared no se convierte en una referencia confiable. El consumidor aún debe aplicar `Policy.Evaluate` con una allowlist y un quorum explícitos.
 
 El proveedor intenta UDP primero y hace fallback a TCP cuando no recibe respuesta. Implementa backoff exponencial por testigo conforme a RFC 10049 §5: 1 segundo inicial, factor 1,5 y máximo 24 horas; no borra la espera ante una respuesta inválida y la reinicia solo después de una respuesta correctamente firmada. Si un testigo está en espera, puede omitirse únicamente cuando quedan al menos tres testigos disponibles. **La espera es volátil y vive en la instancia del provider**: el composition root debe conservar una instancia durante la vida del cliente. Aún falta persistir ese estado para escenarios donde se reconstruya el provider tras reiniciar.
 
-RFC 10049 es Experimental y no está en el track de estándares de Internet. Este adaptador sigue siendo opt-in y no constituye por sí solo una fuente de tiempo de producción. Antes de habilitarlo se necesitan claves provisionadas por un canal autenticado, servidores operados por administradores realmente independientes, vectores/interoperabilidad oficiales, revisión de la dependencia, persistencia del high-water temporal y del estado de reintentos, y un punto de composición que entregue `AcceptedTime` al flujo online de TUF. Véase [RFC 10049](https://www.rfc-editor.org/rfc/rfc10049.html).
+RFC 10049 es Experimental y no está en el track de estándares de Internet. PR #63 quedó integrado en `main` como `20055e3d63d58def54859404218afa217bd1096a`; CI #473 aprobó 6/6 sobre el head `51509e18c190431b825ee69318e802532dc05b7e`.
 
 ## Diagnóstico nativo del sistema operativo (ADR-0021)
 
@@ -85,11 +85,11 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 
 ## Lo que todavía no está implementado
 
-- Adaptadores nativos de solo lectura para Windows, macOS y Linux y el contrato SystemTimeDiagnostics de ADR-0021; la sincronización puede permanecer unknown si la plataforma no la expone con seguridad.
-- Pruebas de NTS y Roughtime en laboratorio, incluidas claves/raíces, nonce, replay, incertidumbre, fuentes contradictorias y rotación.
-- Integración/orquestación de `Policy.Evaluate` con proveedores reales y política de selección de fuentes provisionadas.
+- Completar pruebas y límites operativos de los adaptadores nativos de solo lectura ya presentes: Linux consulta el estado de disciplina que expone el kernel; Windows consulta el estado del servicio W32Time; macOS permanece `unknown` hasta contar con una señal verificable. Ninguno eleva assurance por inferencia ni modifica el reloj.
+- Vectores oficiales e interoperabilidad independiente de Roughtime; pruebas de NTS en laboratorio, rotación/revocación de claves y gestión autenticada del conjunto de testigos.
+- Composición de producción que seleccione fuentes provisionadas, inyecte el provider, aplique `Policy.Evaluate` y transporte `AcceptedTime` al verificador TUF; hoy existe una prueba de integración de política, no conexión de producción.
 - Persistencia SQLite v3 de `LastAcceptedTrustedTime` y migración v2 → v3 sin convertir fechas locales antiguas en evidencia.
 - Recuperación temporal online y conexión al flujo de actualización.
 - Referencia temporal compatible con go-tuf. El Updater oficial actual no recibe este contrato; esta entrega no altera su reloj de referencia ni introduce UnsafeSetRefTime.
 
-Por tanto, la creación del paquete no habilita el catálogo offline, no devuelve VerifiedTarget y no cambia el estado de aceptación de M1.4.
+La integración del proveedor Roughtime tampoco habilita el catálogo offline, no devuelve `VerifiedTarget` ni cambia el estado de aceptación de M1.4. El high-water y el backoff temporal no se persisten todavía.
