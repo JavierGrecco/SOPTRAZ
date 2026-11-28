@@ -81,6 +81,9 @@ type roughtimeObservation struct {
 
 // NewRoughtimeProvider accepts only locally pinned Ed25519 roots and strict
 // RFC 10049 v1. It does not infer operator identity from DNS or IP addresses.
+// Keep the returned provider instance for the lifetime of the client: retry
+// backoff is tracked per configured witness in memory and resets only after a
+// properly signed response. Durable retry state is not yet part of this API.
 func NewRoughtimeProvider(config RoughtimeProviderConfig) (*RoughtimeProvider, error) {
 	if len(config.Witnesses) < MinRoughtimeWitnesses || len(config.Witnesses) > MaxRoughtimeWitnesses {
 		return nil, fmt.Errorf("%w: se requieren entre %d y %d testigos", ErrInvalidRoughtimeConfig, MinRoughtimeWitnesses, MaxRoughtimeWitnesses)
@@ -304,14 +307,27 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 	samples := make([]roughtimeObservation, 0, 2*len(order))
 	seenNonces := map[string]bool{}
 
+	availableOrder := make([]int, 0, len(order))
+	for _, witnessIndex := range order {
+		witness := p.witnesses[witnessIndex]
+		if _, blocked := p.retryRemaining(witness.Source.ID, time.Now()); blocked {
+			continue
+		}
+		availableOrder = append(availableOrder, witnessIndex)
+	}
+	if len(availableOrder) < MinRoughtimeWitnesses {
+		return nil, fmt.Errorf("%w: quedan %d testigos disponibles; se requieren al menos %d", ErrRoughtimeBackoffActive, len(availableOrder), MinRoughtimeWitnesses)
+	}
+	order = availableOrder
+
 	for pass := 0; pass < 2; pass++ {
 		for _, witnessIndex := range order {
-			if err := measureCtx.Err(); err != nil {
-				return nil, err
-			}
 			witness := p.witnesses[witnessIndex]
-			if wait, blocked := p.retryRemaining(witness.Source.ID, time.Now()); blocked {
-				return nil, fmt.Errorf("%w: testigo %q; disponible en %s", ErrRoughtimeBackoffActive, witness.Source.ID, wait.Round(time.Millisecond))
+			if err := measureCtx.Err(); err != nil {
+				if ctx.Err() == nil {
+					p.recordRoughtimeFailure(witness.Source.ID)
+				}
+				return nil, err
 			}
 
 			var completed protocol.ChainLink
@@ -330,6 +346,9 @@ func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error
 				reply, rtt, received, err := roughtimeRoundTrip(measureCtx, endpoint, link.Request, p.exchangeTimeout)
 				if err != nil {
 					if measureCtx.Err() != nil {
+						if ctx.Err() == nil {
+							p.recordRoughtimeFailure(witness.Source.ID)
+						}
 						return nil, measureCtx.Err()
 					}
 					failedEndpoints++
