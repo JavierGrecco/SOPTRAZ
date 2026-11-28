@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	ErrInvalidFreshBatch = errors.New("lote temporal fresco inválido")
+	ErrInvalidFreshBatch  = errors.New("lote temporal fresco inválido")
 	ErrFreshBatchConsumed = errors.New("el lote temporal fresco ya fue consumido")
 )
 
