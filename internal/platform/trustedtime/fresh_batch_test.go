@@ -55,6 +55,25 @@ func freshBatchTestFixture(start time.Time) (Policy, []Evidence) {
 	}, observations
 }
 
+
+func TestSuspendAwareMonotonicClockAdvances(t *testing.T) {
+	before, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		t.Fatalf("suspendAwareMonotonicNanos() before sleep: %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	after, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		t.Fatalf("suspendAwareMonotonicNanos() after sleep: %v", err)
+	}
+	if after <= before {
+		t.Fatalf("suspend-aware monotonic clock did not advance: before=%d after=%d", before, after)
+	}
+	if elapsed := time.Duration(after - before); elapsed < 10*time.Millisecond {
+		t.Fatalf("suspend-aware monotonic elapsed = %s, want at least 10ms", elapsed)
+	}
+}
+
 func TestObserveFreshBatchCallsProviderOnceAndPreservesProtocolEvidence(t *testing.T) {
 	policy, observations := freshBatchTestFixture(time.Now().UTC())
 	provider := &freshBatchTestProvider{observations: observations}
