@@ -79,7 +79,13 @@ Un cambio de ancla de enrolamiento tras una actualización de SOPTRAZ requiere u
 
 ### 5. Política SQLite
 
-### 5.1. Coordinación interproceso y recuperación de stages (PR #56 en revisión)
+### 5.1 Validación de ruta y permisos del archivo
+
+Antes de entregar el path al driver SQLite, `Open` debe canonicalizar el directorio padre y validar toda la cadena de ancestros. En Linux/macOS se recorren directorios con `openat` y `O_NOFOLLOW`, se rechazan ancestros escribibles por grupo/otros sin sticky bit, y se abre el archivo final con `O_NOFOLLOW`/ `O_NONBLOCK`, exigiendo archivo regular, un solo hard link y permisos `0600`. En Windows se rechazan reparse points y se inspeccionan las DACL de cada ancestro y del archivo para bloquear escritura/eliminación desde principales amplios. Los aliases de directorio se resuelven una sola vez y el driver recibe el path canónico.
+
+La validación no modifica ACLs ni permisos de directorios existentes, no cambia `synchronous=FULL` ni el journal `DELETE`, y no añade columnas ni migraciones. Los sistemas operativos sin un adaptador revisado fallan cerrados. El límite de confianza sigue siendo el usuario/proceso local: esto no protege frente a código malicioso ejecutado con la misma identidad, privilegios administrativos o compromiso del sistema operativo. La aceptación del adaptador Windows requiere revisar instalaciones reales con ACL heredadas además de los tests automatizados.
+
+### 5.2. Coordinación interproceso y recuperación de stages (PR #56 en revisión)
 
 Cada cliente TUF persistente mantiene un único escritor por repositorio local:
 
@@ -103,11 +109,6 @@ La coordinación evita escritores simultáneos y permite recuperar stages huérf
 - La limpieza elimina generaciones antiguas solo cuando no son activas ni necesarias para auditoría; no borra la cadena histórica de roots que conecta el ancla al root actual.
 - Backup no equivale a confianza. Restaurar un backup no puede reducir high-water frente a un ancla hardware/externa cuando exista.
 
-### 5.1 Validación de ruta y permisos del archivo
-
-Antes de entregar el path al driver SQLite, `Open` debe canonicalizar el directorio padre y validar toda la cadena de ancestros. En Linux/macOS se recorren directorios con `openat` y `O_NOFOLLOW`, se rechazan ancestros escribibles por grupo/otros sin sticky bit, y se abre el archivo final con `O_NOFOLLOW`/ `O_NONBLOCK`, exigiendo archivo regular, un solo hard link y permisos `0600`. En Windows se rechazan reparse points y se inspeccionan las DACL de cada ancestro y del archivo para bloquear escritura/eliminación desde principales amplios. Los aliases de directorio se resuelven una sola vez y el driver recibe el path canónico.
-
-La validación no modifica ACLs ni permisos de directorios existentes, no cambia `synchronous=FULL` ni el journal `DELETE`, y no añade columnas ni migraciones. Los sistemas operativos sin un adaptador revisado fallan cerrados. El límite de confianza sigue siendo el usuario/proceso local: esto no protege frente a código malicioso ejecutado con la misma identidad, privilegios administrativos o compromiso del sistema operativo. La aceptación del adaptador Windows requiere revisar instalaciones reales con ACL heredadas además de los tests automatizados.
 
 ### 6. Invariantes de anti-rollback
 
@@ -200,6 +201,30 @@ La implementación no se considera production-ready hasta que todas las pruebas 
 
 - PR #25: matriz pre-merge 5/5 en [run 46095086164](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095086164); CI post-merge 5/5 en [run 46095255858](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095255858).
 - PR #27: matriz pre-merge 5/5 en [run 46097598736](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097598736); CI post-merge 5/5 en [run 46097718344](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097718344). Ambos cubren Windows, macOS, Ubuntu, Race Detector y fuzzing.
+
+### PR #50 — Replay compartido y resolución delegada
+
+- Integra `replayVerifiedGeneration` para que la captura online y la verificación interna offline compartan replay TUF con `trustedmetadata` y una referencia temporal fija.
+- El resolver de targets delegados coincide con el recorrido de go-tuf v2.5.0: orden firmado, DFS pre-order, `terminating`, hash-prefixes/succinct roles y límites.
+- `replayOfflineTargetMetadata` permanece como primitiva interna; no emite `VerifiedTarget` para producción ni habilita `UnsafeLocalMode`.
+- Integrado en `main` mediante squash `7a095c827e6312fa369da7702e8ecea8282b0924`; CI #429 6/6.
+
+### PR #53 — Política pura de tiempo confiable
+
+- Añade allowlist, assurance mínima autenticada/atestada, quorum de operadores elegibles, intersección de intervalos, deduplicación de fuentes/digests y validación de estado reconstruido.
+- No implementa proveedores autenticados, persistencia SQLite v3 ni reloj monotónico.
+- Integrado como `123f98e737437624023c9cc6c944107281b466e4`; CI #417 6/6.
+
+### PR #54 y PR #55 — Diagnósticos y admisión SQLite
+
+- PR #54 integra informes TXT locales, salida fatal del runtime, recuperación de cierres abruptos, redacción, retención y comando `diagnostics-path` (CI #422 6/6).
+- PR #55 valida ruta canónica, ancestros, reparse/symlink/hardlink, permisos Unix y DACL Windows antes de abrir SQLite; conserva esquema v2 y `synchronous=FULL` (CI #427 6/6).
+
+### PR #56 — Lock interproceso y cleanup de stages (en revisión)
+
+- Añade lock por repositoryID junto al trust store, retenido por el cliente persistente y liberado por `Close()` o por el sistema operativo tras terminar el proceso.
+- Limpia stages huérfanos únicamente bajo lock exclusivo y tras verificar que el lock corresponde al store y repositorio exactos.
+- Requiere CI completo y revisión final antes de marcarse como integrado.
 
 ## Límites y siguientes hitos
 
