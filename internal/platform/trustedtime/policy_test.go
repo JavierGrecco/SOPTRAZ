@@ -116,7 +116,7 @@ func TestPolicyRejectsInsufficientDistinctOperators(t *testing.T) {
 }
 
 func TestPolicyRejectsUnlistedSource(t *testing.T) {
-	policy, start, first, second := policyTestFixture()
+	policy, _, first, second := policyTestFixture()
 	second.Source.ID = "unlisted-source"
 	_, err := policy.Evaluate([]Evidence{first, second}, nil)
 	if !errors.Is(err, ErrTimeSourceNotAllowed) {
