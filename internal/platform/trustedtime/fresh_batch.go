@@ -29,10 +29,9 @@ type FreshBatch struct {
 	state *freshBatchState
 }
 
-// ObserveFreshBatch obtains a new batch and binds it to the provider's
-// monotonic completion point. A timed provider supplies the exact point at
-// which its intervals were projected. A legacy provider is timestamped
-// immediately after ObserveBatch returns and must project through that point.
+// ObserveFreshBatch obtains a new batch and binds it to the provider's exact
+// monotonic completion point. Untimed providers are rejected: guessing their
+// completion instant could either double-count or omit protocol latency.
 func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (FreshBatch, error) {
 	if ctx == nil {
 		return FreshBatch{}, fmt.Errorf("%w: el contexto no puede ser nil", ErrInvalidFreshBatch)
