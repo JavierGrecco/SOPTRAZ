@@ -1,6 +1,6 @@
 # Modelo de persistencia, anti-rollback y recuperación del catálogo TUF
 
-- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). La primera unidad de diagnósticos locales se integró por PR #54; el endurecimiento de rutas SQLite se revisa por separado en PR #55. PR #31 permanece draft y muy divergente; la recuperación de locks/stages se rescató en una unidad independiente y quedó integrada mediante PR #57. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj.
+- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). La primera unidad de diagnósticos locales se integró por PR #54 y PR #59 añadió hooks best-effort selectivos en Artifact Resolver/TUFClient. El endurecimiento de rutas SQLite quedó integrado por PR #55. PR #31 permanece draft y muy divergente; locks/stages se integraron mediante PR #57 y los hooks de diagnóstico TUF mediante PR #59. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj.
 - Fecha: 2026-11-28
 - Relacionado: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: metadata de confianza y caché del catálogo; no targets ejecutables.
@@ -305,3 +305,29 @@ La concurrencia entre procesos no se resuelve con el mutex de `TUFClient`, porqu
 La recuperación solo elimina stages con el prefijo hash del repositorio bloqueado. La limpieza falla cerrada ante symlinks, archivos especiales, nombres inesperados o un lock que no corresponda al trust store y al repository ID solicitados. No elimina archivos de otros repositorios.
 
 Integrado en `main` por PR #57 como `ef5d47af1f256dca93318aead21fbe2bba1f1fe9`; CI #443 aprobó 6/6 sobre `b307ce706e152092b27d06d9689d7067359b43d3`. Esta garantía coordina procesos locales que comparten la misma ruta del trust store, no máquinas distintas. La recuperación de un proceso muerto no equivale a recuperación ante corte eléctrico, ENOSPC o corrupción de journal; tampoco proporciona anti-rollback frente a restauración de una imagen completa antigua del mismo disco.
+
+## 15. Diagnósticos locales de incidentes TUF y artefactos (PR #59)
+
+PR #54 añadió el logger TXT local y su ciclo de vida en la CLI. PR #59 conecta esa API con decisiones seleccionadas de integridad y confianza, mediante inyección opcional:
+
+- Artifact Resolver: `NewResolverWithDiagnostics(root, recorder)`; la firma original `NewResolver(root)` se conserva y opera sin recorder.
+- TUF persistente: `TUFClientConfig.Diagnostics` recibe un recorder seguro para concurrencia. No hay registrador global ni inyección automática desde un composition root de producción.
+
+Los códigos de evento del Artifact Resolver cubren:
+
+- `artifact.path_rejected`: enlace/reparse point, componente de ruta no permitido o destino que no es archivo regular.
+- `artifact.path_substituted`: el archivo abierto o la ruta cambia durante la verificación.
+- `artifact.read_failed`: fallo al leer los bytes verificados.
+- `artifact.integrity_mismatch`: tamaño o SHA-256 distinto del descriptor.
+
+En TUF se registran, entre otros, conflicto de binding de repositorio, fallo de lectura/registro del trust store, rechazo del replay de root-chain, high-water incoherente, rechazo de rotación/equivocation, divergencia de root del updater, metadata expirada, descriptor firmado incompatible y fallo al comprometer generación/root. Los identificadores de evento son estables y permiten buscar la causa sin guardar la respuesta raw del servidor.
+
+**Reglas de privacidad y comportamiento:**
+
+1. Los mensajes y causas son constantes redactadas; no se incluyen URLs, rutas absolutas, metadata raw, contenido de artefactos ni errores sin filtrar de la capa de transporte.
+2. El ID de artefacto solo se registra después de superar la validación estricta del descriptor.
+3. Los incidentes se registran como best-effort. Si el recorder falla o está cerrado, la decisión original de integridad/confianza y el error de negocio permanecen intactos.
+4. Los fallos ordinarios de conectividad y la ausencia esperada de un target no se elevan automáticamente a incidentes críticos.
+5. El logger no es un sistema de telemetría: los TXT quedan locales y no se transmiten automáticamente.
+
+El composition root de producción todavía debe construir e inyectar el recorder allí donde corresponda. Hasta entonces, la capacidad existe como hook optativo y solo registra incidentes en los puntos que reciben explícitamente el logger. PR #59 quedó integrado como `35913a65f6c71dde1eb12c3a88c945472a9fe1ec`; CI #455 aprobó 6/6 sobre el head `844ea5ca6e58722fc382c6eef0edba7f6882ef0b`.
