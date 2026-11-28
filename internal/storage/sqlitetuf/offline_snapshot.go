@@ -11,10 +11,11 @@ import (
 // trust store. Its bytes are not cryptographically trusted until the catalog
 // layer replays the root chain and generation through go-tuf trustedmetadata.
 type OfflineSnapshot struct {
-	Repository RepositoryConfig
-	RootChain  []RootRecord
-	LatestRoot RootState
-	Generation Generation
+	Repository              RepositoryConfig
+	RootChain               []RootRecord
+	LatestRoot              RootState
+	Generation              Generation
+	LastAcceptedTrustedTime *TrustedTimeState
 }
 
 // LoadOfflineSnapshot loads the repository pin, root chain, high-water state,
@@ -69,6 +70,10 @@ func (store *Store) LoadOfflineSnapshot(ctx context.Context, repositoryID string
 	}
 	if snapshot.Generation.Root != snapshot.LatestRoot {
 		return OfflineSnapshot{}, ErrGenerationRootMismatch
+	}
+	snapshot.LastAcceptedTrustedTime, err = loadLastAcceptedTrustedTime(ctx, tx, repositoryID)
+	if err != nil {
+		return OfflineSnapshot{}, err
 	}
 
 	if err := tx.Commit(); err != nil {
