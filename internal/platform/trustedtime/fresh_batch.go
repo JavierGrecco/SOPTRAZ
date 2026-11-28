@@ -17,7 +17,7 @@ var (
 type freshBatchState struct {
 	mu               sync.Mutex
 	observations     []Evidence
-	completedAtNanos int64
+	startedAtNanos   int64
 	consumed         bool
 }
 
@@ -29,7 +29,7 @@ type FreshBatch struct {
 }
 
 // ObserveFreshBatch obtains a new batch from the configured protocol provider.
-// The completion timestamp comes from the platform's suspend-aware monotonic counter; it is used only to
+// The start timestamp comes from the platform's suspend-aware monotonic counter; it is used only to
 // conservatively age the upper bound before policy evaluation, never as UTC.
 func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (FreshBatch, error) {
 	if ctx == nil {
@@ -37,6 +37,10 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	}
 	if provider == nil {
 		return FreshBatch{}, fmt.Errorf("%w: falta proveedor temporal", ErrInvalidFreshBatch)
+	}
+	startedAtNanos, err := suspendAwareMonotonicNanos()
+	if err != nil {
+		return FreshBatch{}, fmt.Errorf("%w: no se pudo iniciar el reloj monotónico que incluye suspensión: %w", ErrInvalidFreshBatch, err)
 	}
 	observations, err := provider.ObserveBatch(ctx)
 	if err != nil {
@@ -48,14 +52,10 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	if len(observations) == 0 {
 		return FreshBatch{}, ErrNoTimeEvidence
 	}
-	completedAtNanos, err := suspendAwareMonotonicNanos()
-	if err != nil {
-		return FreshBatch{}, fmt.Errorf("%w: no se pudo leer el reloj monotónico que incluye suspensión: %w", ErrInvalidFreshBatch, err)
-	}
 	copied := append([]Evidence(nil), observations...)
 	return FreshBatch{state: &freshBatchState{
-		observations:     copied,
-		completedAtNanos: completedAtNanos,
+		observations:  copied,
+		startedAtNanos: startedAtNanos,
 	}}, nil
 }
 
@@ -74,20 +74,20 @@ func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (Acc
 	}
 	batch.state.consumed = true
 	observations := append([]Evidence(nil), batch.state.observations...)
-	completedAtNanos := batch.state.completedAtNanos
+	startedAtNanos := batch.state.startedAtNanos
 	batch.state.mu.Unlock()
 
-	if completedAtNanos < 0 {
+	if startedAtNanos < 0 {
 		return AcceptedTime{}, ErrInvalidFreshBatch
 	}
 	currentNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
 		return AcceptedTime{}, fmt.Errorf("%w: no se pudo medir el tiempo transcurrido: %w", ErrInvalidFreshBatch, err)
 	}
-	if currentNanos < completedAtNanos {
+	if currentNanos < startedAtNanos {
 		return AcceptedTime{}, ErrMonotonicClockRegressed
 	}
-	elapsed := time.Duration(currentNanos - completedAtNanos)
+	elapsed := time.Duration(currentNanos - startedAtNanos)
 	for index := range observations {
 		if observations[index].Interval.Latest.IsZero() {
 			return AcceptedTime{}, fmt.Errorf("%w: falta el límite superior de la observación %d", ErrInvalidFreshBatch, index)
