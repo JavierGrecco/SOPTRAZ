@@ -281,12 +281,9 @@ func (provider *RoughtimeProvider) recordVerifiedRoughtimeResponse(sourceID stri
 	provider.mu.Unlock()
 }
 
-// ObserveBatch runs two sequential passes in one causal chain and the same
-// random witness order. It returns no partial batch on any protocol failure.
-// Suspend-aware monotonic elapsed time after receipt and the measured RTT
-// project the signed server interval to measurement completion. The measured
-// RTT includes suspend time during the exchange; local wall time is not a
-// trusted reference.
+// ObserveBatch preserves the original evidence-only API for callers that
+// do not need the provider completion marker. FreshBatch prefers
+// ObserveTimedBatch so it does not count protocol latency twice.
 func (p *RoughtimeProvider) ObserveBatch(ctx context.Context) ([]Evidence, error) {
 	batch, err := p.ObserveTimedBatch(ctx)
 	if err != nil {
