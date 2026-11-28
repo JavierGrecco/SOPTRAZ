@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 )
 
 var (
 	ErrInvalidFreshBatch  = errors.New("lote temporal fresco inválido")
 	ErrFreshBatchConsumed = errors.New("el lote temporal fresco ya fue consumido")
+	ErrMonotonicClockRegressed = errors.New("el reloj monotónico suspend-aware retrocedió")
 )
 
 type freshBatchState struct {
@@ -27,7 +29,7 @@ type FreshBatch struct {
 }
 
 // ObserveFreshBatch obtains a new batch from the configured protocol provider.
-// The completion timestamp carries Go's monotonic reading; it is used only to
+// The completion timestamp comes from the platform's suspend-aware monotonic counter; it is used only to
 // conservatively age the upper bound before policy evaluation, never as UTC.
 func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (FreshBatch, error) {
 	if ctx == nil {
@@ -58,7 +60,7 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 }
 
 // Evaluate consumes this batch exactly once. It preserves the original lower
-// bound and advances only the upper bound by monotonic elapsed time since the
+// bound and advances only the upper bound by suspend-aware monotonic elapsed time since the
 // provider completed. This widens uncertainty conservatively; Policy rejects
 // an excessively old batch using its explicit MaximumUncertainty setting.
 func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (AcceptedTime, error) {
