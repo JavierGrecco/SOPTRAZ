@@ -143,12 +143,18 @@ func TestLoadOfflineSnapshotRejectsTamperedPersistedDelegationEdges(t *testing.T
 	}{
 		{
 			name: "changed parent is detected by the generation manifest",
-			delegated: []VerifiedRoleMetadata{{
-				Role: "osquery", Parents: []string{"targets"}, Version: 1,
-				ExpiresAt: expiration, Metadata: []byte("delegated-osquery-v1"),
-			}},
+			delegated: []VerifiedRoleMetadata{
+				{
+					Role: "osquery", Parents: []string{"targets"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-osquery-v1"),
+				},
+				{
+					Role: "first", Parents: []string{"targets"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-first-v1"),
+				},
+			},
 			trigger:  "generation_parents_no_update",
-			mutation: "UPDATE generation_role_parents SET parent_role = 'snapshot' WHERE repository_id = ? AND generation_id = ? AND child_role = 'osquery'",
+			mutation: "UPDATE generation_role_parents SET parent_role = 'first' WHERE repository_id = ? AND generation_id = ? AND child_role = 'osquery'",
 		},
 		{
 			name: "deleted parent is detected as an incomplete delegation graph",
