@@ -266,7 +266,6 @@ func TestOpenCreatesPrivateParentDirectoryWhereSupported(t *testing.T) {
 	}
 }
 
-
 func TestCommitVerifiedRootsRollsBackWhenLatestRootUpdateFails(t *testing.T) {
 	ctx := context.Background()
 	store, _ := openTestStore(t)
