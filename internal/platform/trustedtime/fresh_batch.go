@@ -29,8 +29,8 @@ type FreshBatch struct {
 }
 
 // ObserveFreshBatch obtains a new batch from the configured protocol provider.
-// The start timestamp comes from the platform's suspend-aware monotonic counter; it is used only to
-// conservatively age the upper bound before policy evaluation, never as UTC.
+// The start timestamp comes from the platform's suspend-aware monotonic
+// counter. Provider latency and subsequent delay are included conservatively.
 func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (FreshBatch, error) {
 	if ctx == nil {
 		return FreshBatch{}, fmt.Errorf("%w: el contexto no puede ser nil", ErrInvalidFreshBatch)
@@ -54,14 +54,14 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	}
 	copied := append([]Evidence(nil), observations...)
 	return FreshBatch{state: &freshBatchState{
-		observations:  copied,
+		observations:   copied,
 		startedAtNanos: startedAtNanos,
 	}}, nil
 }
 
 // Evaluate consumes this batch exactly once. It preserves the original lower
 // bound and advances only the upper bound by suspend-aware monotonic elapsed
-// time since the provider completed. This widens uncertainty conservatively; Policy rejects
+// time since the provider request started, including its latency. This widens uncertainty conservatively; Policy rejects
 // an excessively old batch using its explicit MaximumUncertainty setting.
 func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (AcceptedTime, error) {
 	if batch.state == nil {
