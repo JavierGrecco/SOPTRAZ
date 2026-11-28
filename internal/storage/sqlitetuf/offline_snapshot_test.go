@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestLoadOfflineSnapshotReturnsPinnedRootChainAndActiveGeneration(t *testing.T) {
@@ -40,6 +41,21 @@ func TestLoadOfflineSnapshotReturnsPinnedRootChainAndActiveGeneration(t *testing
 		snapshot.RootChain[0].SHA256 != latest.SHA256 ||
 		string(snapshot.RootChain[0].Metadata) != string(rootV2) {
 		t.Fatalf("root chain = %#v", snapshot.RootChain)
+	}
+	accepted := trustedTimeTestAccepted(t, time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC))
+	expectedTime, err := store.CommitLastAcceptedTrustedTime(ctx, config.ID, 0, accepted)
+	if err != nil {
+		t.Fatalf("CommitLastAcceptedTrustedTime() error = %v", err)
+	}
+
+	snapshot, err = store.LoadOfflineSnapshot(ctx, config.ID)
+	if err != nil {
+		t.Fatalf("LoadOfflineSnapshot() after trusted-time commit error = %v", err)
+	}
+	if snapshot.LastAcceptedTrustedTime == nil ||
+		snapshot.LastAcceptedTrustedTime.Revision != expectedTime.Revision ||
+		!snapshot.LastAcceptedTrustedTime.Accepted.Interval.Latest.Equal(expectedTime.Accepted.Interval.Latest) {
+		t.Fatalf("trusted-time state in offline snapshot = %#v, want %#v", snapshot.LastAcceptedTrustedTime, expectedTime)
 	}
 	if snapshot.Generation.ID != committed.ID ||
 		snapshot.Generation.Root != latest ||
