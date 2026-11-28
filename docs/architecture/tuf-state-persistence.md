@@ -1,6 +1,6 @@
 # Modelo de persistencia, anti-rollback y recuperación del catálogo TUF
 
-- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). PR #31 propone recuperación de stages/locks, protección reforzada de rutas y diagnósticos locales; sigue en draft. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj; sus implementaciones aún están pendientes.
+- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). La primera unidad de diagnósticos locales se integró por PR #54; el endurecimiento de rutas SQLite se revisa por separado en PR #55. PR #31 permanece draft para rescatar locks/stage recovery y otros bloques sin merge masivo. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj.
 - Fecha: 2026-11-28
 - Relacionado: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: metadata de confianza y caché del catálogo; no targets ejecutables.
@@ -120,6 +120,19 @@ La base usa `modernc.org/sqlite` sin CGO, una conexión de escritura, transaccio
 No combinar una transacción SQLite y un rename de filesystem suponiendo que ambos forman una transacción distribuida. La actualización del root chain puede confirmarse sin avanzar la generación; la generación activa solo avanza cuando metadata completa y high-water están en la misma transacción.
 
 La base conserva todos los roots intermedios requeridos para reproducir la cadena desde el pin inicial. La integridad criptográfica se revalida al cargar; no se confía en el root final aislado. Un cambio de pin de bootstrap requiere migración explícita. El store no debe importarse ni sincronizarse como datos ordinarios de Field → Hub.
+
+### 4.4 Admisión segura de la ruta SQLite
+
+El acceso al trust store comienza antes de que SQLite abra el archivo. `sqlitetuf.Open` delega la preparación de ruta a `prepareTrustStorePath`, que:
+
+- Normaliza la ruta absoluta y resuelve aliases intencionales del directorio padre (por ejemplo, el alias de sistema de macOS) para que las comprobaciones y SQLite utilicen el mismo path canónico.
+- Inspecciona todos los directorios ancestros, no solo el directorio inmediato del archivo.
+- En Linux/macOS, abre cada componente con descriptor de directorio y `O_NOFOLLOW`; rechaza symlinks en el recorrido, componentes que no sean directorios y ancestros escribibles por grupo/otros sin sticky bit. Un directorio compartido con sticky bit, como `/tmp`, se permite porque impide a otros usuarios reemplazar entradas que no les pertenecen.
+- En Windows, abre los componentes con `FILE_FLAG_OPEN_REPARSE_POINT`, rechaza reparse points y revisa las DACL para no admitir permisos de escritura/eliminación concedidos a principales amplios (Everyone, Users, Authenticated Users, etc.). Los tipos de ACE no soportados se rechazan en lugar de ignorarse.
+- Abre el archivo final sin seguir symlinks/reparse points, exige archivo regular y un único hard link, y restringe permisos Unix a `0600`. En Windows, valida la DACL del archivo sin reescribir ACLs existentes.
+- En otros sistemas operativos no hay fallback permisivo: la apertura falla cerrada hasta que exista un validador nativo revisado.
+
+No cambia el esquema v2, el modo de journal, `synchronous=FULL`, la política de transacciones ni los permisos de directorios existentes. La verificación no convierte SQLite en un ancla anti-rollback ni protege frente a un proceso malicioso con la misma identidad del usuario, privilegios administrativos o compromiso del sistema operativo. En Windows se requiere además revisar el comportamiento de ACL heredadas en instalaciones empresariales reales; las pruebas automatizadas no sustituyen esa validación operativa.
 
 ## 5. High-water marks y protección anti-rollback
 
