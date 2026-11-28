@@ -359,6 +359,9 @@ func (store *Store) migrateV3(ctx context.Context) error {
 			"observations_sha256 TEXT NOT NULL CHECK(length(observations_sha256) = 64), " +
 			"CHECK(interval_earliest <= interval_latest), " +
 			"FOREIGN KEY(repository_id) REFERENCES repositories(id))",
+		"CREATE TRIGGER trusted_time_state_initial_revision BEFORE INSERT ON trusted_time_state " +
+			"WHEN NEW.revision <> 1 " +
+			"BEGIN SELECT RAISE(ABORT, 'SOPTRAZ trusted time revision must start at one'); END",
 		"CREATE TRIGGER trusted_time_state_no_delete BEFORE DELETE ON trusted_time_state " +
 			"BEGIN SELECT RAISE(ABORT, 'SOPTRAZ trusted time high-water is permanent'); END",
 		"CREATE TRIGGER trusted_time_state_revision_step BEFORE UPDATE ON trusted_time_state " +
