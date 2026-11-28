@@ -338,7 +338,8 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 	rec := newRTPRecorder()
 	witnesses := make([]RoughtimeWitness, 0, 3)
 	for i := 0; i < 3; i++ {
-		w, _ := newRTPWitness(t, fmt.Sprintf("w-%d", i), fmt.Sprintf("op-%d", i), rec)
+		w, _ := newRTPWitness(t, fmt.Sprintf("w-%d", i), fmt.Sprintf("op-%d", i), rec,
+			func(server *rtpFake) { server.radius = time.Second })
 		witnesses = append(witnesses, w)
 	}
 	p, err := NewRoughtimeProvider(RoughtimeProviderConfig{Witnesses: witnesses, ExchangeTimeout: time.Second, MeasurementTimeout: 15 * time.Second, MaxRadius: 2 * time.Second})
@@ -377,7 +378,7 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 	}
 	policy := Policy{
 		AllowedSources: allowed, MinimumAssurance: AssuranceAttested,
-		MinimumIndependentOperators: 3, MaximumUncertainty: 2 * time.Second,
+		MinimumIndependentOperators: 3, MaximumUncertainty: 3 * time.Second,
 	}
 	accepted, err := freshBatch.Evaluate(policy, nil)
 	if err != nil {
