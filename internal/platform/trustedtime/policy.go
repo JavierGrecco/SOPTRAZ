@@ -11,6 +11,7 @@ var (
 	ErrInvalidPolicy                  = errors.New("política de tiempo confiable inválida")
 	ErrNoTimeEvidence                 = errors.New("no se recibió evidencia temporal")
 	ErrTimeSourceNotAllowed           = errors.New("fuente temporal no autorizada")
+	ErrInsufficientTimeAssurance      = errors.New("garantía temporal inferior al mínimo requerido")
 	ErrDuplicateTimeSource            = errors.New("fuente temporal duplicada")
 	ErrDuplicateTimeEvidence          = errors.New("la misma evidencia temporal se presentó más de una vez")
 	ErrTimeUncertaintyExceeded        = errors.New("incertidumbre temporal superior al límite")
@@ -107,6 +108,7 @@ func (source SourcePolicy) matches(candidate Source) bool {
 // cache as though it were a fresh provider observation.
 type Policy struct {
 	AllowedSources               []SourcePolicy
+	MinimumAssurance             Assurance
 	MinimumIndependentOperators int
 	MaximumUncertainty           time.Duration
 }
@@ -116,6 +118,10 @@ type Policy struct {
 func (policy Policy) Validate() error {
 	if len(policy.AllowedSources) == 0 {
 		return fmt.Errorf("%w: no hay fuentes autorizadas", ErrInvalidPolicy)
+	}
+	if policy.MinimumAssurance != AssuranceAuthenticated &&
+		policy.MinimumAssurance != AssuranceAttested {
+		return fmt.Errorf("%w: MinimumAssurance debe ser authenticated o attested; system no autoriza TUF", ErrInvalidPolicy)
 	}
 	if policy.MinimumIndependentOperators < 1 {
 		return fmt.Errorf("%w: MinimumIndependentOperators debe ser explícito y mayor que cero", ErrInvalidPolicy)
@@ -147,6 +153,23 @@ func (policy Policy) Validate() error {
 		)
 	}
 	return nil
+}
+
+
+// assuranceRank returns the strength ordering used by Policy. System clock
+// observations are diagnostic only; authenticated and attested are eligible
+// for an explicitly configured TUF time policy.
+func assuranceRank(assurance Assurance) int {
+	switch assurance {
+	case AssuranceSystem:
+		return 0
+	case AssuranceAuthenticated:
+		return 1
+	case AssuranceAttested:
+		return 2
+	default:
+		return -1
+	}
 }
 
 // AcceptedTime is the result of applying a Policy to a set of fresh provider
@@ -282,6 +305,15 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 		allowed, exists := allowedByID[sourceID]
 		if !exists || !allowed.matches(canonical.Source) {
 			return AcceptedTime{}, fmt.Errorf("%w: %q", ErrTimeSourceNotAllowed, sourceID)
+		}
+		if assuranceRank(canonical.Source.Assurance) < assuranceRank(policy.MinimumAssurance) {
+			return AcceptedTime{}, fmt.Errorf(
+				"%w: fuente %q informa %q, mínimo %q",
+				ErrInsufficientTimeAssurance,
+				sourceID,
+				canonical.Source.Assurance,
+				policy.MinimumAssurance,
+			)
 		}
 		uncertainty, err := canonical.Interval.Uncertainty()
 		if err != nil {
