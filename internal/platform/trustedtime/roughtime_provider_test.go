@@ -373,11 +373,8 @@ func TestRoughtimeProviderTwoPassesCausalChainAndEvidence(t *testing.T) {
 			t.Errorf("%s count %d", w.Source.ID, rec.counts[w.Source.ID])
 		}
 	}
-	policy := policyTestConfig(witnesses[0].Source, witnesses[1].Source, witnesses[2].Source)
-	policy.MaxAggregateUncertainty = 5 * time.Second
-	if _, err := policy.Accept(got, nil); err != nil {
-		t.Fatalf("policy rejected provider evidence: %v", err)
-	}
+	// Current Policy.Evaluate integration is covered by
+	// TestRoughtimeProviderEvidencePassesConfiguredAcceptancePolicy.
 }
 
 func TestRoughtimeProviderRejectsReplayAndBadSignature(t *testing.T) {
