@@ -1,6 +1,6 @@
 # Modelo de persistencia, anti-rollback y recuperación del catálogo TUF
 
-- Estado: root-chain SQLite, replay persistente, store de generaciones y captura/revalidación online integrados en `main` (PR #22, #23, #25, #27 y #29). La primera unidad de diagnósticos locales se integró por PR #54 y PR #59 añadió hooks best-effort selectivos en Artifact Resolver/TUFClient. El endurecimiento de rutas SQLite quedó integrado por PR #55. PR #31 permanece draft y muy divergente; locks/stages se integraron mediante PR #57 y los hooks de diagnóstico TUF mediante PR #59. ADR-0019 define la arquitectura offline estricta y ADR-0020 la política de tiempo confiable y recuperación de reloj.
+- Estado: root-chain, generaciones, captura/replay online, locks interproceso, rutas seguras y high-water temporal SQLite v3 integrados en `main` (PR #22, #23, #25, #27, #29, #55, #57 y #66). PR #65 añade inyección determinista de fallos VFS del rollback journal y pruebas de rollback/SQLITE_FULL. El verificador offline de producción, la composición temporal con TUF y las pruebas físicas de durabilidad siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionado: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: metadata de confianza y caché del catálogo; no targets ejecutables.
@@ -33,7 +33,7 @@ No se habilita el modo offline de producción ni se declara cerrado M1.4 con est
 - Un refresh fallido invalida la instancia del updater en memoria para que la aplicación no continúe consultando metadata vieja de esa instancia.
 - PR #20 conserva también el último root que go-tuf dejó verificado como base de los refreshes siguientes dentro del mismo proceso. Si el refresh falla después de una rotación, el updater queda invalidado para consultas, pero la raíz verificada se conserva en memoria. No sobrevive todavía a reinicios ni a la recreación de la aplicación.
 - El updater puede persistir archivos de metadata en el directorio de caché. La implementación oficial escribe cada metadata mediante archivo temporal, cierra, renombra y relee para comparar bytes. Esto protege la escritura individual frente a truncamiento lógico, pero no equivale a una transacción única de todo el conjunto root/timestamp/snapshot/targets/delegaciones ni documenta por sí solo una garantía de durabilidad frente a pérdida súbita de energía.
-- El esquema SQLite v2 almacena generaciones inmutables, metadata por rol/delegación, high-water con procedencia y `active_generation` (PR #25). PR #27 conecta `TUFClient` con ese store: tras `ResolveDescriptor` exitoso, lee los bytes originales de la caché de go-tuf, los compara con los objetos confiables en memoria, revalida con `trustedmetadata` y compromete la generación. PR #29 mueve el directorio de trabajo de go-tuf a un stage privado por intento y restaura desde SQLite la última generación compatible con la root actual; la validación sigue siendo online y usa el updater oficial. No existe todavía recuperación offline. La limpieza segura de stages huérfanos y la exclusión entre procesos están integradas mediante PR #57; los fallos físicos y el anti-rollback externo siguen pendientes.
+- El esquema SQLite v3 conserva las generaciones inmutables, metadata por rol/delegación, high-water de roles y `active_generation` que introdujo PR #25; PR #66 añade `trusted_time_state` por repositorio para el último intervalo temporal aceptado y su procedencia. PR #27 conecta `TUFClient` con el store: tras `ResolveDescriptor` exitoso, compara los bytes originales de la caché con los objetos confiables en memoria, revalida con `trustedmetadata` y compromete la generación. PR #29 añade staging privado por intento y rehidrata desde SQLite solo si la root coincide. La validación sigue siendo online y usa el updater oficial; no existe todavía recuperación offline de producción. La limpieza de stages y exclusión entre procesos están integradas mediante PR #57; los fallos físicos y el anti-rollback externo siguen pendientes.
 
 ### 2.2 Reglas del protocolo
 
@@ -115,7 +115,7 @@ La cadena de root tiene un commit separado e independiente:
 
 El proceso online restaura la generación activa compatible en un staging privado, ejecuta el updater oficial y resuelve los roles delegados requeridos. Solo después de validar tamaños, nombres de rol, versiones, hashes, expiraciones y manifiesto, `CommitGeneration` actualiza SQLite. El filesystem temporal es solo espacio de trabajo; SQLite sigue siendo el registro autoritativo. El stage puede descartarse y reconstruirse desde la última generación confirmada.
 
-La base usa `modernc.org/sqlite` sin CGO, una conexión de escritura, transacciones `BEGIN IMMEDIATE`, foreign keys, busy timeout acotado, `synchronous=FULL`, `trusted_schema=OFF` y journaling rollback `DELETE` explícito inicialmente. El esquema v2 conserva la root-chain v1 e incorpora tablas append-only para generaciones, metadata y delegaciones, además de high-water con referencia a los bytes fuente y triggers monotónicos. El archivo queda separado de auditoría; la carpeta de datos y ACL se configuran con mínimo privilegio. No se habilita WAL hasta contar con pruebas de recovery/sidecar en Windows, macOS y Linux.
+La base usa `modernc.org/sqlite` sin CGO, una conexión de escritura, transacciones `BEGIN IMMEDIATE`, foreign keys, busy timeout acotado, `synchronous=FULL`, `trusted_schema=OFF` y journaling rollback `DELETE`. El esquema v3 conserva la root-chain y añade `trusted_time_state` con intervalo UTC de precisión nanosegundo, observaciones canónicas, SHA-256, revisión compare-and-swap y triggers monotónicos/no-delete; no convierte fechas locales de v2 en evidencia. La VFS de fallos de PR #65 se limita a pruebas y no cambia `Open()` de producción. El archivo queda separado de auditoría; carpeta de datos y ACL se configuran con mínimo privilegio. No se habilita WAL hasta contar con pruebas de recovery/sidecar en Windows, macOS y Linux.
 
 No combinar una transacción SQLite y un rename de filesystem suponiendo que ambos forman una transacción distribuida. La actualización del root chain puede confirmarse sin avanzar la generación; la generación activa solo avanza cuando metadata completa y high-water están en la misma transacción.
 
@@ -132,7 +132,19 @@ El acceso al trust store comienza antes de que SQLite abra el archivo. `sqlitetu
 - Abre el archivo final sin seguir symlinks/reparse points, exige archivo regular y un único hard link, y restringe permisos Unix a `0600`. En Windows, valida la DACL del archivo sin reescribir ACLs existentes.
 - En otros sistemas operativos no hay fallback permisivo: la apertura falla cerrada hasta que exista un validador nativo revisado.
 
-No cambia el esquema v2, el modo de journal, `synchronous=FULL`, la política de transacciones ni los permisos de directorios existentes. La verificación no convierte SQLite en un ancla anti-rollback ni protege frente a un proceso malicioso con la misma identidad del usuario, privilegios administrativos o compromiso del sistema operativo. En Windows se requiere además revisar el comportamiento de ACL heredadas en instalaciones empresariales reales; las pruebas automatizadas no sustituyen esa validación operativa.
+No cambia el esquema v3, el modo de journal, `synchronous=FULL`, la política de transacciones ni los permisos de directorios existentes.
+
+### 4.5 High-water temporal confiable en SQLite v3 (PR #66)
+
+El estado temporal se almacena separado de los high-water de versiones TUF y de la auditoría:
+
+- `trusted_time_state` mantiene un registro por repositorio: revisión, límites UTC con formato fijo de nanosegundos, observaciones aceptadas y SHA-256 del JSON canónico.
+- `CommitLastAcceptedTrustedTime` exige una revisión esperada (compare-and-swap), rechaza writers obsoletos y retrocesos del límite superior. Los triggers impiden el borrado, exigen revisión inicial 1 y avance de una unidad por actualización.
+- `LoadLastAcceptedTrustedTime` comprueba digest, JSON estricto, forma canónica, estructura de cada observación e intersección exacta. Leer ese registro no vuelve a autenticar la respuesta de red ni crea una observación fresca.
+- `LoadOfflineSnapshot` lee el high-water temporal en la misma transacción que pin, root-chain y generación. Eso evita una vista compuesta de distintas revisiones SQLite, pero no demuestra cuánto tiempo pasó desde la última atestación.
+- La migración v2→v3 deja el registro vacío. No deriva tiempo confiable de `created_at`, `committed_at` ni `activated_at`. Solo una muestra nueva autenticada por el provider y aceptada por `trustedtime.Policy` puede inicializarlo.
+
+PR #66 quedó integrado por merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`; CI #488 aprobó 6/6 sobre el head `141fc12038fafc685cae63d9a517283bdf03e9f0`. El estado no es un contador monotónico externo: restaurar una copia antigua completa del disco puede retroceder también este registro.
 
 ## 5. High-water marks y protección anti-rollback
 
@@ -229,7 +241,7 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 - Alterar hora hacia delante/atrás y casos de expiración en el límite.
 - Rotación root N→N+1, múltiple rotación, threshold y firma duplicada.
 - Delegación ausente, hash/length incorrectos, delegación no autorizada o no terminating.
-- Transacciones SQLite interrumpidas, WAL recovery, disco lleno, permisos insuficientes y dos procesos concurrentes.
+- Transacciones SQLite interrumpidas, VFS fault injection de escritura/sync del rollback journal y `SQLITE_FULL` (PR #65); WAL recovery, ENOSPC físico, corte eléctrico, permisos insuficientes y dos procesos concurrentes.
 - Reinicio con caché incompleta o versiones metadata inconsistentes.
 - Pruebas en Windows, macOS y Ubuntu; race detector, fuzzing de metadata y pruebas específicas de persistencia.
 
@@ -250,8 +262,8 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 3. [x] Seleccionar almacenamiento SQLite separado y contrato de root chain/generaciones/high-water mediante ADR-0017.
 4. [x] Implementar store de root-chain (PR #22), replay/commit persistente de `TUFClient` (PR #23), store de generaciones/high-water (PR #25) y captura/revalidación online desde `TUFClient` (PR #27).
 5. [ ] Implementar staging aislado por generación antes del refresh y restauración validada desde SQLite; la caché oficial deja de ser el único espacio de trabajo pero nunca se promueve por presencia solamente.
-6. [ ] Añadir tests de terminación abrupta real, disco lleno y dos procesos concurrentes; la reapertura ordenada, replay TUF y rollback transaccional inyectado ya están cubiertos.
-7. [ ] Implementar `TrustedTimeProvider` y la evidencia temporal estructurada definida en [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md); auditar adaptadores NTS/Roughtime y el diagnóstico de tiempo nativo del SO, sin incorporar dependencias todavía.
+6. [x] Cubrir rollback ante fallos VFS de journal write/sync, puntero final de root y generación, y `SQLITE_FULL` (PR #65). [ ] Completar ENOSPC físico, corte eléctrico y durabilidad de filesystem en hardware real.
+7. [x] Implementar evidencia temporal y persistencia `LastAcceptedTrustedTime` v3 (PR #53, #63 y #66). [ ] Faltan testigos provisionados, interoperabilidad oficial, backoff durable y composition root que transporte `AcceptedTime` al flujo TUF.
 8. [ ] Implementar el verificador offline estricto según [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md), con snapshot SQLite consistente, replay `trustedmetadata`, delegaciones y evidencia temporal suficiente. Si offline falla y hay red, descartar el intento y repetir el workflow online completo; no usar `UnsafeLocalMode` ni mezclar resultados.
 9. [ ] Mantener cualquier futura verificación histórica de metadata expirada separada y solo de auditoría, sin `VerifiedTarget` ni autorización de ejecución.
 10. [ ] Añadir ancla monotónica por plataforma o witness externo cuando esté disponible, manteniendo un nivel local explícito cuando no lo esté.
@@ -270,7 +282,7 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 Este documento registra el diseño de seguridad y las decisiones que faltan. La persistencia durable de root-chain ya está implementada; este documento no habilita todavía el modo offline ni una garantía hardware anti-rollback.
 
 
-## 12. Estado de implementación tras PR #20, PR #22, PR #23, PR #25, PR #27 y PR #29
+## 12. Estado de implementación tras PR #20, PR #22, PR #23, PR #25, PR #27, PR #29 y PR #65–#66
 
 - PR #20 integrado como `1bf7e13`: conserva el último root verificado entre refreshes dentro del mismo proceso.
 - PR #22 integra root-chain append-only SQLite con pin/origen, hashes exactos, enlaces consecutivos, CAS y lectura consistente.
@@ -281,6 +293,8 @@ Este documento registra el diseño de seguridad y las decisiones que faltan. La 
 - La matriz pre-merge de PR #27 pasó 5/5 en [run 46097598736](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097598736); el CI post-merge de `main` también pasó 5/5 en [run 46097718344](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097718344): Windows, macOS, Ubuntu, Race Detector y fuzzing.
 - La generación contiene metadata top-level y los roles delegados recorridos por los descriptores resueltos; no afirma que todo el grafo del repositorio esté cargado. No se crea una generación en el constructor ni por `Refresh()` sin descriptores resueltos.
 - La limpieza de stages huérfanos y la exclusión multi-proceso están integradas en PR #57 (CI #443 6/6). También faltan pruebas de fallos físicos/disco/espacio y un validador offline explícito. `UnsafeLocalMode` sigue deshabilitado.
+- PR #65 integra VFS fault injection para fallos de escritura/sync del rollback journal, `SQLITE_FULL` y pruebas de rollback atómico; CI #478 aprobó 6/6. El VFS inyectado es test-only; ENOSPC físico y corte eléctrico siguen pendientes.
+- PR #66 migra SQLite v2→v3 y persiste `LastAcceptedTrustedTime` con procedencia, digest, JSON estricto y revisión monotónica; `LoadOfflineSnapshot` incorpora el estado temporal en una lectura consistente. Merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6. No autentica evidencia histórica ni conecta todavía la hora al updater TUF.
 - No existe protección fuerte frente a restauración de una imagen antigua completa del mismo disco sin TPM/contador monotónico o witness externo. Bootstrap y custodia de claves de producción siguen pendientes.
 
 
@@ -294,7 +308,7 @@ ADR-0020 reemplaza la regla rígida basada exclusivamente en `last_observed_utc`
 
 Si el intento offline falla por expiración, metadata/delegación ausente o tiempo no confiable y existe conectividad, la aplicación descarta toda la sesión y repite online desde cero con un updater nuevo. No mezcla resultados parciales. Una futura verificación histórica de metadata expirada será un modo separado, read-only y exclusivamente de auditoría; nunca devolverá `VerifiedTarget`.
 
-La migración SQLite v2→v3 no utilizará `created_at`, `committed_at` ni `activated_at` históricos como anclas temporales confiables. No se añade tolerancia arbitraria ni se extiende `expires`: la expiración se evalúa con el extremo superior conservador de la incertidumbre. No se usará `Updater.UnsafeSetRefTime` en producción. Sin RTC/contador seguro, continuidad monotónica demostrable o nueva atestación, no se prometerá verificación offline tras reiniciar.
+La migración SQLite v2→v3 quedó implementada por PR #66: no utiliza `created_at`, `committed_at` ni `activated_at` históricos como anclas temporales; `trusted_time_state` queda vacío hasta una muestra nueva autenticada y aceptada. No se añade tolerancia arbitraria ni se extiende `expires`: la expiración se evalúa con el extremo superior conservador de la incertidumbre. No se usará `Updater.UnsafeSetRefTime` en producción. Sin RTC/contador seguro, tiempo monotónico utilizable o nueva atestación, no se prometerá verificación offline tras reiniciar.
 
 El replay de `captureAndVerifyGenerationMetadata` será refactorizado para que los flujos online y offline compartan una sola implementación de autenticación de roles.
 

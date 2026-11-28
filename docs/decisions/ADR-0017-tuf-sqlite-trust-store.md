@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada. Root-chain persistente (PR #22/#23), store de generaciones SQLite v2 (PR #25), captura/revalidación online desde `TUFClient` (PR #27) y staging privado rehidratado desde SQLite (PR #29) están integrados en `main`. La generación se compromete después de resolver descriptores y solo incluye roles delegados realmente recorridos. La validación reforzada de rutas/ACL del trust store se desarrolla por separado en PR #55; no cambia el esquema ni la durabilidad SQLite. PR #57 integró cleanup de stages huérfanos después de terminación de proceso y coordinación multi-proceso local. Siguen pendientes pruebas de fallos físicos, modo offline, bootstrap de producción y ancla anti-rollback externa.
+- Estado: Aceptada. Root-chain (PR #22/#23), generaciones SQLite v2 (PR #25), captura/revalidación online (PR #27), staging privado (PR #29), coordinación interproceso/recuperación de stages (PR #57), fallos VFS de journal probados (PR #65) y persistencia SQLite v3 de `LastAcceptedTrustedTime` (PR #66) están integrados. El high-water temporal conserva procedencia y revisión; no convierte timestamps locales históricos en evidencia. Siguen pendientes fallos físicos reales, verificación offline, composition root temporal, bootstrap productivo y ancla anti-rollback externa.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -41,6 +41,7 @@ El esquema versionado incluirá al menos:
 - **generations:** identificador monotónico local, generación padre, root version/hash usado, timestamp de creación, cantidad de roles, digest del manifiesto y estado.
 - **role_metadata:** bytes originales de timestamp, snapshot, targets y cada rol delegado cargado; rol padre, versión TUF, expiración, longitud y SHA-256.
 - **role_high_water:** última versión/hash/expiración aceptada por repositorio y rol. Una metadata delegada ausente en una generación nueva no reduce su high-water.
+- **trusted_time_state (esquema v3):** último intervalo temporal aceptado por repositorio, con revisión compare-and-swap, límites UTC de nanosegundo, observaciones/procedencia canónicas y digest SHA-256. Es un piso anti-rollback local, no una nueva observación ni un reloj monotónico externo.
 - **active_generation:** referencia lógica a la última generación completa comprometida. Se actualiza en la misma transacción que los blobs, el manifiesto y los high-water marks.
 
 El esquema debe imponer claves primarias/foráneas, unicidad por repositorio/generación/rol, límites de versión y tamaños, y prohibir modificaciones de generaciones ya comprometidas salvo por una migración explícita del esquema.
@@ -124,7 +125,7 @@ Esta ADR no habilita el modo offline. El almacén hace posible implementar un ve
 - High-water: menor rechazado, igual/hash igual idempotente, igual/hash distinto rechazado, mayor aceptado.
 - Restaurar una generación vieja mientras high-water vigente permanece debe fallar.
 - Restaurar conjuntamente DB + high-water antiguo debe demostrar el límite del nivel local; no debe reportarse como protección fuerte.
-- Cache/DB corrupta, WAL/rollback journal residual, disco lleno, permisos insuficientes, schema futuro y dos procesos concurrentes fallan de forma cerrada.
+- Cache/DB corrupta, journal rollback residual, permisos insuficientes, schema futuro, `SQLITE_FULL` y procesos concurrentes deben fallar de forma cerrada. PR #65 inyecta mediante VFS de prueba fallos de escritura y sync del journal y comprueba rollback atómico; ENOSPC físico, pérdida de energía y recuperación en hardware/sistemas de archivos reales siguen pendientes.
 - Test de restart real en subproceso y matriz Windows, macOS, Ubuntu; Race Detector y fuzzing de manifest/role paths.
 
 ## Orden de implementación
@@ -135,11 +136,12 @@ Esta ADR no habilita el modo offline. El almacén hace posible implementar un ve
 4. [x] Implementar el esquema de generaciones SQLite v2, migración sin pérdida de root-chain v1, metadata por rol/delegación, manifiesto SHA-256 y high-water con procedencia inmutable (PR #25).
 5. [x] Implementar `CommitGeneration`/`LoadActiveGeneration` con root binding, CAS, guardas de rollback/equivocation, commit atómico y validación de integridad de metadata y evidencia histórica (PR #25).
 6. [x] Conectar `TUFClient` con la captura de bytes exactos de go-tuf, revalidación mediante `trustedmetadata` y `CommitGeneration` después de resolver descriptores (PR #27).
-7. [ ] Implementar staging aislado antes del refresh y restauración validada desde SQLite; no confundir la caché online del updater con una generación durable.
-8. [ ] Añadir tests de terminación abrupta real, crash/restart, corrupción, rollback, disco lleno y concurrencia entre procesos en Windows/macOS/Linux.
-9. [ ] Implementar el validador offline explícito y su reporte de assurance.
-10. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
-La implementación no se considera production-ready hasta que todas las pruebas de recuperación y anti-rollback estén verdes y el procedimiento de bootstrap/custodia de root esté aprobado.
+7. [x] Implementar staging privado antes del refresh, rehidratación validada desde SQLite y cleanup seguro de stages huérfanos bajo lock interproceso (PR #29/#57).
+8. [x] Añadir inyección VFS de fallos de escritura/sync del rollback journal y demostrar rollback transaccional, incluyendo `SQLITE_FULL` (PR #65). [ ] Mantener como trabajo pendiente la prueba de ENOSPC físico, pérdida de energía y crash/restart real en instalaciones representativas.
+9. [x] Persistir el último tiempo confiable aceptado en SQLite v3, migrar v2 sin usar fechas locales como evidencia, validar procedencia/digest/JSON estricto y transportarlo en `OfflineSnapshot` (PR #66).
+10. [ ] Implementar el validador offline explícito y su reporte de assurance.
+11. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
+La implementación no se considera production-ready hasta completar el verificador offline, la composición autenticada del tiempo, las pruebas físicas de recuperación y el procedimiento de bootstrap/custodia de root.
 
 ## Implementación integrada y evidencia
 
@@ -186,6 +188,19 @@ La implementación no se considera production-ready hasta que todas las pruebas 
 - PR #25: matriz pre-merge 5/5 en [run 46095086164](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095086164); CI post-merge 5/5 en [run 46095255858](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46095255858).
 - PR #27: matriz pre-merge 5/5 en [run 46097598736](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097598736); CI post-merge 5/5 en [run 46097718344](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46097718344). Ambos cubren Windows, macOS, Ubuntu, Race Detector y fuzzing.
 
+### PR #65 — Fallos de journal SQLite con VFS de prueba
+
+- Añade un VFS de prueba para inyectar fallos de escritura y sincronización del rollback journal, además de conservar cobertura `SQLITE_FULL`.
+- Demuestra que los commits afectados de root-chain/generación hacen rollback completo cuando fallan operaciones del journal; la apertura de producción sigue usando el VFS del sistema operativo, `synchronous=FULL` y journal `DELETE`.
+- CI #478/PR #65 cubre la unidad automatizada; no sustituye cortes físicos de energía, ENOSPC real ni pruebas sobre hardware/FS variados.
+
+### PR #66 — High-water temporal SQLite v3
+
+- Añade `trusted_time_state` con revisión compare-and-swap, intervalo UTC de nanosegundo, procedencia canónica y digest SHA-256.
+- Valida al leer JSON estricto, canonicalización, digests e intersección exacta; limita escrituras concurrentes/retrocesos con la API y triggers SQL.
+- Migra v2→v3 con la tabla inicialmente vacía: `created_at`, `committed_at` y `activated_at` nunca se convierten en tiempo confiable.
+- `LoadOfflineSnapshot` devuelve el estado temporal junto con root-chain y generación en una sola lectura SQLite. No autentica de nuevo las respuestas históricas ni demuestra frescura tras reinicio.
+- CI #488 aprobó 6/6 en el head `141fc12038fafc685cae63d9a517283bdf03e9f0`; squash merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`.
 ## Límites y siguientes hitos
 
 - El updater online usa un stage privado reconstruido desde SQLite en vez de escribir en la carpeta base de caché. El stage no es el registro autoritativo y no se conserva automáticamente tras un cierre abrupto.

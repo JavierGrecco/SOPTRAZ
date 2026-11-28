@@ -39,6 +39,13 @@ Cada procedimiento mutante requiere detección de objetivo, confirmación de dis
 - Pruebas de prompt injection en logs y salidas.
 - IA nunca amplía permisos.
 
+## Persistencia de confianza TUF y tiempo
+
+- Verificar migraciones SQLite con fixtures de cada versión soportada y demostrar que timestamps de pared históricos no se convierten en evidencia autenticada.
+- Probar compare-and-swap, escritores obsoletos, no-retroceso, triggers SQL, JSON estricto/canónico, digest, reapertura y snapshot consistente del high-water temporal.
+- Inyectar fallos de escritura/sync del rollback journal mediante VFS de prueba y comprobar rollback completo; etiquetar por separado `SQLITE_FULL` simulado, ENOSPC físico y pérdida real de energía.
+- No tratar una base restaurada desde una imagen antigua como resistente a rollback externo: la limitación debe probarse y documentarse.
+
 ## Auditoría
 
 - Verificar secuencia, actor, previousHash, hash y cabecera final.
