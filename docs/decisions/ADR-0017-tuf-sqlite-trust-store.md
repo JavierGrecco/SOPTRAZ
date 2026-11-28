@@ -1,6 +1,6 @@
 # ADR-0017: Almacén durable de confianza TUF en SQLite
 
-- Estado: Aceptada e implementada como almacén local. Root-chain (PR #22/#23), generaciones SQLite v2 (PR #25), captura/revalidación online (PR #27), staging privado (PR #29), coordinación interproceso (PR #57), pruebas VFS de journal (PR #65), high-water temporal SQLite v3 (PR #66) y su consumidor `OfflineCatalogVerifier` (PR #68) están integrados. PR #68 no cambia el esquema ni convierte al store en autoridad criptográfica: `catalog` revalida los bytes TUF desde el bootstrap independiente y consume un `FreshBatch` externo. Siguen pendientes el bootstrap/custodia productivos, el ancla anti-rollback externa y las pruebas físicas reales.
+- Estado: Aceptada e implementada como almacén local. Root-chain (PR #22/#23), generaciones SQLite v2 (PR #25), captura/revalidación online (PR #27), staging privado (PR #29), coordinación interproceso (PR #57), pruebas VFS de journal (PR #65), high-water temporal SQLite v3 (PR #66) y su consumidor `OfflineCatalogVerifier` (PR #68) están integrados. PR #70 corrige el contrato temporal de entrada sin cambiar SQLite ni sus invariantes: el provider declara el instante monotónico hasta el que proyectó sus intervalos; `FreshBatch` solo añade tiempo posterior. El store sigue aportando integridad estructural, persistencia y high-water, no autoridad criptográfica.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
@@ -107,7 +107,7 @@ La validación no modifica ACLs ni permisos de directorios existentes, no cambia
 
 ### 7. Alcance offline
 
-El almacén por sí solo no habilita el modo offline. El verificador de catálogo se integró por PR #68: lee `LoadOfflineSnapshot`, vuelve a autenticar root chain, timestamp, snapshot, targets y delegaciones con go-tuf, comprueba expiración y Artifact v1, y consume un `FreshBatch` externo de un solo uso. `catalog` es responsable de esa autenticación; SQLite solo aporta integridad estructural, persistencia y high-water. No se usa `UpdaterConfig.UnsafeLocalMode` como bypass. Metadata vencida o incompleta no se sirve por conveniencia.
+El almacén por sí solo no habilita el modo offline. El verificador de catálogo se integró por PR #68: lee `LoadOfflineSnapshot`, vuelve a autenticar root chain, timestamp, snapshot, targets y delegaciones con go-tuf, comprueba expiración y Artifact v1, y consume un `FreshBatch` externo de un solo uso. PR #70 fija el contrato de ese lote: solo se acepta un proveedor que declara un marcador monotónico exacto de finalización y los intervalos ya proyectados; `FreshBatch` no vuelve a sumar RTT/latencia. `catalog` es responsable de la autenticación; SQLite solo aporta integridad estructural, persistencia y high-water. No se usa `UpdaterConfig.UnsafeLocalMode` como bypass. Metadata vencida o incompleta no se sirve por conveniencia.
 
 ## Consecuencias
 
@@ -208,6 +208,7 @@ La implementación no se considera production-ready hasta completar la provisió
 
 - El updater online usa un stage privado reconstruido desde SQLite en vez de escribir en la carpeta base de caché. El stage no es el registro autoritativo y no se conserva automáticamente tras un cierre abrupto.
 - PR #68 integra el verificador de metadata offline sin tráfico al repositorio, pero la obtención de `FreshBatch` se realiza externamente y puede requerir red; sin evidencia fresca el resultado es no disponible. `UnsafeLocalMode` permanece deshabilitado.
+- PR #70 no modifica el esquema SQLite, los triggers ni las operaciones CAS: corrige el contrato de evidencia que recibe el verificador, no el trust store. CI #532 aprobó 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad`; merge `dd9780ac7f71cf967704865e03af77f012027ced`.
 - La generación contiene metadata top-level y roles delegados recorridos por los descriptores resueltos; los roles nunca consultados no se presentan como verificados ni como parte de un grafo completo.
 - La re-apertura de SQLite y reconstrucción de un nuevo stage están cubiertas. Faltan pruebas de terminación abrupta entre etapas, limpieza segura de stages huérfanos, disco lleno, errores de fsync/sidecar y escritores concurrentes en procesos distintos.
 - El estado SQLite local no protege frente a restaurar una imagen completa antigua del mismo disco. Sigue pendiente un TPM/contador monotónico o witness externo para elevar el assurance anti-rollback.
