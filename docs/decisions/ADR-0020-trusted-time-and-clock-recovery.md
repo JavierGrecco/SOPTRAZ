@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: política aceptada (`trustedtime.Policy`, PR #53); proveedor Roughtime experimental integrado (PR #63); persistencia SQLite v3 de `LastAcceptedTrustedTime` integrada por PR #66 (merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6). La composición de producción, la provisión autenticada de testigos, backoff durable y la integración efectiva con TUF siguen pendientes.
+- Estado: Política `trustedtime.Policy` (PR #53), provider Roughtime experimental (PR #63), high-water SQLite v3 (PR #66) y consumo local de un `FreshBatch` fresco de un solo uso por `OfflineCatalogVerifier` (PR #68) están integrados. La orquestación de producción y la provisión autenticada de testigos siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -143,11 +143,19 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 - El esquema v3 agrega `trusted_time_state` por repositorio, con intervalo UTC, revisión compare-and-swap, observaciones canónicas, procedencia y digest SHA-256 para reconstruir y validar la decisión.
 - Las columnas `created_at`, `committed_at` y `activated_at` de v2 fueron registradas con la hora local del proceso. No son prueba de tiempo autenticado y **no se usarán para inicializar un piso de confianza**.
 - Si se conservan fechas históricas para diagnóstico, deberán quedar marcadas explícitamente como `system/local-untrusted`, sin participar en la aceptación de expiración.
-- El estado `LastAcceptedTrustedTime` queda vacío después de migrar una base v2. Solo se inicializa con la primera muestra nueva que cumpla la política de fuente y assurance seleccionada; PR #66 implementa esta migración sin inferir tiempo histórico.
+- El estado `LastAcceptedTrustedTime` queda vacío después de migrar una base v2. Solo se inicializa con una muestra nueva que cumpla política, y se usa como piso anti-retroceso, nunca como evidencia fresca (PR #66/#68).
 - La migración v2→v3 es atómica y cuenta con fixtures de repositorio, roots y generaciones. No consulta `time.Now()` para inventar un valor histórico (PR #66).
 - `LoadLastAcceptedTrustedTime` comprueba integridad y estructura locales, pero no reautentica firmas/nonces ni transforma las observaciones almacenadas en una consulta nueva. El estado recuperado es el último piso aceptado mientras la base vigente permanezca intacta; no demuestra frescura tras reiniciar y no debe volver a pasarse a `Policy.Evaluate` como evidencia recién observada.
 
 ### 8. Pruebas y criterios obligatorios
+
+**Contrato FreshBatch integrado por PR #68**
+
+- El proveedor se invoca antes de la verificación local; la hora se marca con un reloj monotónico suspend-aware antes de iniciar la petición y el lote se consume una sola vez.
+- Linux usa `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows el `time.Since` del runtime Go 1.27.4 sobre `_INTERRUPT_TIME`; las implementaciones no usan hora UTC ajustable para medir latencia ni tiempo suspendido.
+- El cálculo envejece conservadoramente el límite superior, incluye el tiempo de adquisición y queda sujeto a `MaximumUncertainty`; sin reloj monotónico admitido o si la incertidumbre excede el límite, falla cerrado.
+- `OfflineCatalogVerifier` recibe el lote como parámetro y no tiene proveedor, HTTP, DNS ni sockets. Obtener `FreshBatch` puede requerir conectividad; un dispositivo aislado sin evidencia fresca no puede afirmar vigencia TUF.
+- CI #526 aprobó 6/6 en Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46201548214).
 
 1. Reloj local atrasado con fuente autenticada disponible: recuperar hora, iniciar refresh TUF y no aceptar metadata expirada.
 2. Reloj local adelantado: no envenenar el estado persistido con esa hora; corregir mediante fuente confiable y repetir verificación.
@@ -206,7 +214,7 @@ Referencias: [paquete beevik/nts](https://pkg.go.dev/github.com/beevik/nts), [re
 - `github.com/tannerryan/roughtime` declara soporte para RFC 10049 v1, incluye cliente/protocolo/tests, licencia BSD-2-Clause y requiere Go 1.27.4 o posterior. La página del repositorio observada tenía 45 commits, 12 estrellas y 3 forks. Es una opción interesante para un laboratorio alineado con el RFC final, pero su tamaño/adopción públicos no acreditan por sí mismos madurez, revisión independiente ni operación sostenida.
 - Para cualquier POC, las claves públicas se provisionarán de forma independiente y explícita; las consultas usarán nonce fresco y se comprobarán las firmas, el intervalo RADI/incertidumbre, vigencia, repetición y contradicciones entre operadores/endpoints. La firma acredita lo que el servidor afirmó, no que esa hora sea verdadera. La diversidad real de administración y de fuentes ascendentes debe revisarse; diferentes nombres DNS o IPs pueden compartir el mismo operador o reloj.
 - PR #63 (integrado por merge commit `20055e3d63d58def54859404218afa217bd1096a`, CI #473 6/6) aporta un adaptador experimental. PR #66 (merge commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6) aporta persistencia del high-water y migración segura v2→v3; ninguna de las dos integra todavía el provider al flujo de producción TUF.
-- Antes de utilizarlo en producción deben existir pruebas con vectores oficiales e interoperabilidad independiente, claves y operadores reales provisionados fuera de banda, política de rotación/revocación y actualización de la lista mediante un canal autenticado, persistencia durable del backoff por testigo e inyección controlada del `AcceptedTime` en TUF. El high-water SQLite v3 ya está integrado; el backoff del prototipo actual solo vive en la instancia de `RoughtimeProvider`.
+- PR #68 integra el contrato `FreshBatch`: un lote opaco se crea externamente con `ObserveFreshBatch`, se consume una sola vez y amplía el límite superior únicamente por tiempo monotónico desde antes de iniciar la petición al proveedor. Incluye la latencia de adquisición y nunca usa UTC de pared como fuente de evidencia. Antes de utilizar el provider en producción deben existir testigos reales/independientes, trust anchors provisionados fuera de banda, interoperabilidad con vectores oficiales, rotación/revocación autenticada y persistencia durable del backoff.
 
 Referencias: [Cloudflare Roughtime Go](https://pkg.go.dev/github.com/cloudflare/roughtime), [estado y directrices de su ecosistema](https://github.com/cloudflare/roughtime), [Cloudflare Roughtime beta y claves](https://developers.cloudflare.com/time-services/roughtime/usage/), [implementación Go de RFC 10049](https://github.com/tannerryan/roughtime).
 
