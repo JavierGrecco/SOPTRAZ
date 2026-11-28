@@ -27,8 +27,8 @@ const (
 	maxRoughtimeExchangeTimeout        = 10 * time.Second
 	maxRoughtimeMeasurementTimeout     = 3 * time.Minute
 	maxRoughtimeRadius                 = time.Minute
-	defaultRoughtimeRetryInterval     = time.Second
-	maxRoughtimeRetryInterval         = 24 * time.Hour
+	defaultRoughtimeRetryInterval      = time.Second
+	maxRoughtimeRetryInterval          = 24 * time.Hour
 )
 
 var (
