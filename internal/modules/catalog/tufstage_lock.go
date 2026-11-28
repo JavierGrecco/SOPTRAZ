@@ -17,8 +17,6 @@ const (
 	tufRepositoryLockDir   = ".soptraz-locks"
 )
 
-var ErrTUFRepositoryInUse = errors.New("el repositorio TUF ya está siendo utilizado por otra instancia")
-
 type tufRepositoryLock interface {
 	Locked() bool
 	Path() string
