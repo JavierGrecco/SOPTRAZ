@@ -96,7 +96,7 @@ func TestRoughtimeProviderEvidencePassesConfiguredAcceptancePolicy(t *testing.T)
 	witnesses := make([]RoughtimeWitness, 0, 3)
 	allowed := make([]SourcePolicy, 0, 3)
 	for index := 0; index < 3; index++ {
-		options := []func(*rtpFake){func(server *rtpFake) { server.radius = time.Second }}
+		options := []func(*rtpFake){func(server *rtpFake) { server.radius = 100 * time.Millisecond }}
 		witness, _ := newRTPWitness(t, fmt.Sprintf("policy-%d", index), fmt.Sprintf("policy-operator-%d", index), recorder, options...)
 		witnesses = append(witnesses, witness)
 		allowed = append(allowed, SourcePolicy{
