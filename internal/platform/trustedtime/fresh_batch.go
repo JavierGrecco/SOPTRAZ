@@ -9,13 +9,13 @@ import (
 )
 
 var (
-	ErrInvalidFreshBatch  = errors.New("lote temporal fresco inválido")
-	ErrFreshBatchConsumed = errors.New("el lote temporal fresco ya fue consumido")
+	ErrInvalidFreshBatch       = errors.New("lote temporal fresco inválido")
+	ErrFreshBatchConsumed      = errors.New("el lote temporal fresco ya fue consumido")
 	ErrMonotonicClockRegressed = errors.New("el reloj monotónico suspend-aware retrocedió")
 )
 
 type freshBatchState struct {
-	mu           sync.Mutex
+	mu               sync.Mutex
 	observations     []Evidence
 	completedAtNanos int64
 	consumed         bool
@@ -50,7 +50,7 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 	}
 	completedAtNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
-		return FreshBatch{}, fmt.Errorf("%w: no se pudo leer el reloj monotónico que incluye suspensión: %v", ErrInvalidFreshBatch, err)
+		return FreshBatch{}, fmt.Errorf("%w: no se pudo leer el reloj monotónico que incluye suspensión: %w", ErrInvalidFreshBatch, err)
 	}
 	copied := append([]Evidence(nil), observations...)
 	return FreshBatch{state: &freshBatchState{
@@ -60,8 +60,8 @@ func ObserveFreshBatch(ctx context.Context, provider TrustedTimeBatchProvider) (
 }
 
 // Evaluate consumes this batch exactly once. It preserves the original lower
-// bound and advances only the upper bound by suspend-aware monotonic elapsed time since the
-// provider completed. This widens uncertainty conservatively; Policy rejects
+// bound and advances only the upper bound by suspend-aware monotonic elapsed
+// time since the provider completed. This widens uncertainty conservatively; Policy rejects
 // an excessively old batch using its explicit MaximumUncertainty setting.
 func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (AcceptedTime, error) {
 	if batch.state == nil {
@@ -82,7 +82,7 @@ func (batch FreshBatch) Evaluate(policy Policy, lastAccepted *AcceptedTime) (Acc
 	}
 	currentNanos, err := suspendAwareMonotonicNanos()
 	if err != nil {
-		return AcceptedTime{}, fmt.Errorf("%w: no se pudo medir el tiempo transcurrido: %v", ErrInvalidFreshBatch, err)
+		return AcceptedTime{}, fmt.Errorf("%w: no se pudo medir el tiempo transcurrido: %w", ErrInvalidFreshBatch, err)
 	}
 	if currentNanos < completedAtNanos {
 		return AcceptedTime{}, ErrMonotonicClockRegressed
