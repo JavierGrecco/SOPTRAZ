@@ -61,6 +61,74 @@ func TestRoughtimeProviderHonorsBackoffUntilSignedResponse(t *testing.T) {
 	}
 }
 
+func TestRoughtimeProviderSkipsBackoffWitnessWhenQuorumRemains(t *testing.T) {
+	recorder := newRTPRecorder()
+	witnesses := make([]RoughtimeWitness, 0, 4)
+	for index := 0; index < 4; index++ {
+		witness, _ := newRTPWitness(t, fmt.Sprintf("partial-%d", index), fmt.Sprintf("partial-operator-%d", index), recorder)
+		witnesses = append(witnesses, witness)
+	}
+	provider, err := NewRoughtimeProvider(RoughtimeProviderConfig{
+		Witnesses: witnesses, ExchangeTimeout: time.Second,
+		MeasurementTimeout: 15 * time.Second, MaxRadius: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.recordRoughtimeFailure(witnesses[0].Source.ID)
+
+	evidence, err := provider.ObserveBatch(context.Background())
+	if err != nil {
+		t.Fatalf("ObserveBatch() with one witness in backoff error = %v", err)
+	}
+	if len(evidence) != 3 {
+		t.Fatalf("evidence count = %d, want the three available independent witnesses", len(evidence))
+	}
+	for _, item := range evidence {
+		if item.Source.ID == witnesses[0].Source.ID {
+			t.Fatal("provider included a witness whose retry interval had not expired")
+		}
+	}
+}
+
+func TestRoughtimeProviderEvidencePassesConfiguredAcceptancePolicy(t *testing.T) {
+	recorder := newRTPRecorder()
+	witnesses := make([]RoughtimeWitness, 0, 3)
+	allowed := make([]SourcePolicy, 0, 3)
+	for index := 0; index < 3; index++ {
+		witness, _ := newRTPWitness(t, fmt.Sprintf("policy-%d", index), fmt.Sprintf("policy-operator-%d", index), recorder)
+		witnesses = append(witnesses, witness)
+		allowed = append(allowed, SourcePolicy{
+			ID: witness.Source.ID, OperatorID: witness.Source.OperatorID,
+			Kind: SourceRoughtime, Assurance: AssuranceAttested,
+			TrustAnchorID: witness.Source.TrustAnchorID,
+			AllowedKeyIDs: []string{witness.Source.KeyID},
+		})
+	}
+	provider, err := NewRoughtimeProvider(RoughtimeProviderConfig{
+		Witnesses: witnesses, ExchangeTimeout: time.Second,
+		MeasurementTimeout: 15 * time.Second, MaxRadius: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := provider.ObserveBatch(context.Background())
+	if err != nil {
+		t.Fatalf("ObserveBatch() error = %v", err)
+	}
+	policy := Policy{
+		AllowedSources: allowed, MinimumAssurance: AssuranceAttested,
+		MinimumIndependentOperators: 3, MaximumUncertainty: 2 * time.Second,
+	}
+	accepted, err := policy.Evaluate(evidence, nil)
+	if err != nil {
+		t.Fatalf("Policy.Evaluate() rejected fresh signed Roughtime evidence: %v", err)
+	}
+	if len(accepted.Observations) != 3 || accepted.Interval.Earliest.IsZero() || accepted.Interval.Latest.IsZero() {
+		t.Fatalf("accepted time = %#v, want three observations and a bounded interval", accepted)
+	}
+}
+
 func TestRoughtimeProviderResetsBackoffOnlyAfterVerifiedResponse(t *testing.T) {
 	t.Run("signed response resets", func(t *testing.T) {
 		recorder := newRTPRecorder()
