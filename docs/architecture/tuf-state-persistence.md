@@ -261,14 +261,14 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 2. [x] Caracterizar el comportamiento de go-tuf v2.5.0 para root, roles superiores y delegaciones bajo demanda; continuar ampliando pruebas de recuperación y fallos.
 3. [x] Seleccionar almacenamiento SQLite separado y contrato de root chain/generaciones/high-water mediante ADR-0017.
 4. [x] Implementar store de root-chain (PR #22), replay/commit persistente de `TUFClient` (PR #23), store de generaciones/high-water (PR #25) y captura/revalidación online desde `TUFClient` (PR #27).
-5. [ ] Implementar staging aislado por generación antes del refresh y restauración validada desde SQLite; la caché oficial deja de ser el único espacio de trabajo pero nunca se promueve por presencia solamente.
+5. [x] Implementar staging aislado por refresh y rehidratación validada desde SQLite (PR #29); la caché de trabajo nunca se promueve por presencia solamente.
 6. [x] Cubrir rollback ante fallos VFS de journal write/sync, puntero final de root y generación, y `SQLITE_FULL` (PR #65). [ ] Completar ENOSPC físico, corte eléctrico y durabilidad de filesystem en hardware real.
 7. [x] Implementar evidencia temporal y persistencia `LastAcceptedTrustedTime` v3 (PR #53, #63 y #66). [ ] Faltan testigos provisionados, interoperabilidad oficial, backoff durable y composition root que transporte `AcceptedTime` al flujo TUF.
-8. [ ] Implementar el verificador offline estricto según [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md), con snapshot SQLite consistente, replay `trustedmetadata`, delegaciones y evidencia temporal suficiente. Si offline falla y hay red, descartar el intento y repetir el workflow online completo; no usar `UnsafeLocalMode` ni mezclar resultados.
+8. [x] Integrar el núcleo del verificador offline estricto según [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md): snapshot SQLite, replay `trustedmetadata`, delegaciones, `FreshBatch` y binding Artifact v1 (PR #68). [ ] Integrar en el composition root el fallback offline→online desde una sesión/updater nuevo y verificar los bytes locales mediante `artifact.Resolver`.
 9. [ ] Mantener cualquier futura verificación histórica de metadata expirada separada y solo de auditoría, sin `VerifiedTarget` ni autorización de ejecución.
 10. [ ] Añadir ancla monotónica por plataforma o witness externo cuando esté disponible, manteniendo un nivel local explícito cuando no lo esté.
 11. [ ] Completar SBOM, avisos/licencias y política de actualización de go-tuf/Sigstore.
-12. [ ] Recién entonces revisar M1.4 como candidato a aceptación.
+12. [ ] Recién entonces revisar M1.4 como candidato a aceptación, una vez provisionadas las fuentes y superadas las pruebas adversariales, físicas y de producción.
 
 ## 11. Referencias oficiales
 
@@ -279,7 +279,7 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 - [go-tuf v2.5.0 updater.go](https://github.com/theupdateframework/go-tuf/blob/v2.5.0/metadata/updater/updater.go) — flujo del updater, refresh, UnsafeLocalMode y persistencia individual de metadata.
 - [TUF security scope](https://github.com/theupdateframework/specification/blob/master/governance/02-scope.md) — amenazas cubiertas como rollback, freeze y mix-and-match.
 
-Este documento registra el diseño de seguridad y las decisiones que faltan. La persistencia durable de root-chain ya está implementada; este documento no habilita todavía el modo offline ni una garantía hardware anti-rollback.
+Este documento registra el diseño de seguridad y los límites restantes. La persistencia durable de root-chain y el núcleo de `OfflineCatalogVerifier` ya están integrados; ello no habilita por sí solo una ruta productiva de instalación ni una garantía hardware anti-rollback.
 
 
 ## 12. Estado de implementación tras PR #20, PR #22, PR #23, PR #25, PR #27, PR #29 y PR #55–#68
