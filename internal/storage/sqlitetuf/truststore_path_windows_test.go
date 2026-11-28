@@ -80,7 +80,6 @@ func TestOpenAllowsCreateOnlyBroadAncestorDACL(t *testing.T) {
 	}
 }
 
-
 func TestOpenRejectsBroadWritableDatabaseFileDACL(t *testing.T) {
 	parent := t.TempDir()
 	path := filepath.Join(parent, "catalog-trust.sqlite")
