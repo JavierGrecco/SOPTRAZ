@@ -202,6 +202,13 @@ func (accepted AcceptedTime) Canonical() (AcceptedTime, error) {
 	if intersection.Latest.Before(intersection.Earliest) {
 		return AcceptedTime{}, fmt.Errorf("%w: intervalos sin intersección", ErrInvalidAcceptedTime)
 	}
+	width, err := intersection.Uncertainty()
+	if err != nil {
+		return AcceptedTime{}, fmt.Errorf("%w: calcular anchura de intersección: %w", ErrInvalidAcceptedTime, err)
+	}
+	if width == 0 {
+		return AcceptedTime{}, fmt.Errorf("%w: intersección sin incertidumbre", ErrTimeUncertaintyUnspecified)
+	}
 	expected, err := accepted.Interval.Canonical()
 	if err != nil {
 		return AcceptedTime{}, fmt.Errorf("%w: intervalo combinado: %w", ErrInvalidAcceptedTime, err)
