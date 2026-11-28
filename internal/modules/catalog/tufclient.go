@@ -277,6 +277,10 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 	if err != nil {
 		return VerifiedTarget{}, fmt.Errorf("resolver de metadata TUF para %q: %w", descriptor.RelativePath, err)
 	}
+	trusted := client.updater.GetTrustedMetadataSet()
+	if err := validateTrustedTargetMetadataExpiry(trusted, descriptor.RelativePath, client.config.MaxDelegations); err != nil {
+		return VerifiedTarget{}, fmt.Errorf("validar expiración de metadata TUF para %q: %w", descriptor.RelativePath, err)
+	}
 	verified, err := verifySignedArtifactTarget(descriptor.RelativePath, target, descriptor)
 	if err != nil {
 		return VerifiedTarget{}, err
