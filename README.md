@@ -45,7 +45,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El estado resumido de arriba no sustituye la cola de implementación. Para conocer exactamente qué se está haciendo, qué ya pasó, qué falló, en qué rama continuar y qué pruebas faltan, empezá por la **[guía de trabajo activo y continuidad](docs/roadmap/active-work.md)**. Es la única lista operativa de M1.4: cuando una etapa se integra con sus pruebas y CI verde en el SHA exacto, se retira de pendientes y queda en el historial de hitos.
 
-**M1.4 continúa abierto.** PR #50 está en draft y desarrolla el replay criptográfico compartido, el resolver de delegaciones y la primera primitiva de replay offline desde el snapshot SQLite. Eso todavía no es un verificador offline de producción, no integra el tiempo confiable ADR-0020 ni habilita descargas o ejecución. PR #31 conserva trabajo de recuperación y diagnósticos, pero su rama está muy divergente y se rescatará por unidades pequeñas, nunca con un merge masivo.
+**M1.4 continúa abierto.** PR #50 está en draft y desarrolla el replay criptográfico compartido, el resolver de delegaciones y la primera primitiva de replay offline desde el snapshot SQLite. La rama aplica además el límite estricto `expires <= referenceTime` tanto en replay offline como antes de emitir `VerifiedTarget` online; sus tests pasan CI #402 6/6. Esto todavía no es un verificador offline de producción, no integra la política/proveedores/persistencia de tiempo confiable ADR-0020 ni habilita descargas o ejecución. PR #31 conserva trabajo de recuperación y diagnósticos, pero su rama está muy divergente y se rescatará por unidades pequeñas, nunca con un merge masivo.
 
 ## Diagnóstico local del reloj
 
