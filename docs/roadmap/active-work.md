@@ -19,23 +19,26 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 ### Rama estable
 
-- **main:** SHA `7a095c827e6312fa369da7702e8ecea8282b0924`.
-- Hitos recientes integrados: PR #50 (replay TUF compartido, resolución delegada y replay offline interno), PR #53 (política pura de aceptación de tiempo confiable), PR #54 (diagnósticos TXT locales/recuperación de crash) y PR #55 (endurecimiento de rutas SQLite). CI de PR #50 #429: 6/6; PR #54 #422: 6/6; PR #55 #427: 6/6; PR #53 #417: 6/6.
-- PR #49 sigue aportando el snapshot SQLite consistente para lectura offline.
-- `main` todavía no tiene un `OfflineCatalogVerifier` de producción, no emite `VerifiedTarget` offline y no descarga, instala ni ejecuta artefactos desde el catálogo. La política temporal pura tampoco incluye proveedor autenticado, persistencia SQLite v3 ni orquestación.
+- **main:** HEAD `7a095c827e6312fa369da7702e8ecea8282b0924` (28-11-2026).
+- PR #49 integró el snapshot SQLite consistente para lectura offline; por sí solo no autentica firmas ni habilita verificación offline.
+- PR #50 quedó integrado en `main` en el commit indicado y con CI #429 6/6. Incluye replay criptográfico compartido, resolución canónica de delegaciones, rechazo de metadata en la frontera exacta `expires <= referenceTime` y la primitiva interna `replayOfflineTargetMetadata` sin red.
+- PR #51 integró esta guía de continuidad.
+- PR #53 integró la política pura de aceptación de tiempo confiable: allowlist, assurance, quorum de operadores, incertidumbre, intersección y no-retroceso; todavía sin proveedores autenticados/frescos ni persistencia v3.
+- PR #54 integró diagnósticos TXT locales para errores importantes, panics y cierres inesperados; incluye `soptraz diagnostics-path`. El logger aún no está conectado automáticamente al Resolver de artefactos ni a TUF.
+- PR #55 integró admisión reforzada de rutas del trust store SQLite: canonicalización, validación de ancestros, symlinks/reparse points, hard links y ACL por plataforma. No cambia esquema ni durabilidad; quedan revisiones operativas de ACL en Windows administrado.
+- **Límite funcional actual:** `main` ya dispone de una primitiva interna de replay offline, pero aún no hay `OfflineCatalogVerifier` de producción, binding completo de artifact v1 ni emisión offline de `VerifiedTarget`. El catálogo no descarga, instala ni ejecuta herramientas.
 
 ### Líneas de trabajo abiertas
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #56 — lock interproceso y recuperación de stages](https://github.com/JavierGrecco/SOPTRAZ/pull/56) | En revisión/draft; rescata del PR #31 el lock local por repositoryID, exclusividad de TUFClient persistente y limpieza de stages huérfanos con tests de proceso terminado externamente. | Terminar CI completo y revisión de ciclo de vida (`NewPersistentTUFClient`, `Refresh`, `Close`); no integrar hasta comprobar Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. |
-| [PR #31 — rama antigua de recuperación y diagnósticos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | Abierto, draft, no mergeable. Head `90028e81a6a392d8285f3218ce0854cb9370cfbf`; conserva 185 commits divergentes y 51 archivos. | Cerrar después de documentar qué bloques se rescataron y cuáles se descartan; no fusionar los 185 commits. |
-| **main** | Rama estable de integración, SHA `7a095c827e6312fa369da7702e8ecea8282b0924`. | Es la única base para nuevas ramas cortas. |
+| [PR #31 — recuperación de stages y diagnósticos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | Abierto, draft, `mergeable=false`; head `90028e81a6a392d8285f3218ce0854cb9370cfbf`; comparación actual: 185 commits adelante, 30 atrás y 51 archivos. CI #343 corresponde a ese head histórico, no a una conciliación con el main actual. | No fusionar en bloque. Los bloques #50 y #53–#55 ya fueron integrados; continuar rescatando únicamente lo que siga pendiente, en ramas cortas. |
+| **feat/tuf-cross-process-stage-recovery** | Rama corta en curso; 6 commits adelante, 0 atrás y 6 archivos en la comparación actual con `main`. Todavía no hay PR abierto ni CI de PR que valide esta cabeza. | Revisar lock multiplataforma, integración con el ciclo de vida de TUF y recuperación de stages; añadir/confirmar pruebas antes de abrir PR. |
+| **main** | Rama estable de integración. | Es la única base de nuevas tareas. |
 
-Inventario operativo a esta revisión: `main`, `feat/tuf-cross-process-stage-recovery` y la rama divergente `fix/tuf-crash-stage-recovery`. Las ramas de política temporal, diagnósticos, path hardening y replay compartido ya se integraron y retiraron. Al cerrar PR #56, la rama antigua #31 se conciliará/cerrará y el inventario debe quedar reducido a `main`.
+Inventario de ramas observado: `main`, `docs/refresh-continuity-after-53-55` (PR #56), `feat/tuf-cross-process-stage-recovery` y `fix/tuf-crash-stage-recovery` (PR #31). Mantener solo estas líneas cortas; eliminar ramas tras integrar su PR y verificar que no tengan commits exclusivos recuperables.
 
-**Conciliación de PR #31:** sus diagnósticos TXT se rescataron en PR #54; el endurecimiento de rutas SQLite en PR #55; la política temporal pura en PR #53; y el replay compartido/offline interno de catálogo en PR #50. PR #56 rescata ahora locks y stages. No se integrará el PR #31 completo ni sus cambios de TUFClient antiguos, que divergen del resolver/replay actual. Tras aceptar #56, se cerrará #31 con una lista explícita de bloques integrados, pendientes o descartados.
-
+**Advertencia sobre PR #31:** no reintroducir desde esa rama el replay TUF ya integrado (#50), la política pura de tiempo (#53), los diagnósticos básicos (#54) ni el endurecimiento de rutas SQLite (#55). La recuperación de locks/stages se está aislando en `feat/tuf-cross-process-stage-recovery`; el wiring selectivo del logger en Artifact Resolver/TUFClient y cualquier otra capacidad restante deben evaluarse por separado. No hacer merge masivo ni cherry-pick indiscriminado de los 185 commits.
 
 ## 2.1. Evidencia CI reciente de la línea M1.4
 
@@ -48,27 +51,27 @@ Inventario operativo a esta revisión: `main`, `feat/tuf-cross-process-stage-rec
 | #396 | `7252bb2734e1445f6cf484eca294a72e60f33e88` | 6/6 aprobado | Valida regla conservadora de igualdad en replay compartido y loader offline. |
 | #398 | `86e9befe0f61482caa33c624cd9fd6411af77fb6` | Fallo de formato | Una línea en blanco extra en la prueba online; corregida antes de #400, no llegó a compilar. |
 | #400 | `a6238ad239044ac8a2f78bf6505be4756a6a2742` | 6/6 aprobado | Valida igualdad exacta en `TUFClient.ResolveDescriptor` y el rechazo antes de emitir `VerifiedTarget`. |
-| #402 | `a5adda3b116e560857a2434c88733a2d5cd8420b` | 6/6 aprobado | Confirma el mismo código tras sincronizar la rama con main; incluye Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene de ramas. |
-| #417 | `019ae793039d91960f8789082afe5d567013a862` | 6/6 aprobado | Política pura de tiempo confiable: mínimo de assurance autenticada/atestada, quorum de operadores elegibles e invariantes de intersección/digests. |
-| #422 | `8872cd0fd1e4fa60d3cf1ee24391d038f5bab9c2` | 6/6 aprobado | Diagnósticos TXT locales, recuperación de crash y ciclo de vida de CLI. |
-| #427 | `de98d72bb6ee8c598d6cabedd6c7f0cedf941757` | 6/6 aprobado | Admisión segura de la ruta SQLite, symlink/hardlink/DACL y matrices de plataforma. |
-| #429 | `546507ef9f52e24b4a91cd208a980dc36c0d1faf` | 6/6 aprobado | Replay compartido TUF, delegaciones y replay offline interno en head sincronizado. |
+| #402 | `a5adda3b116e560857a2434c88733a2d5cd8420b` | 6/6 aprobado | Confirma el replay compartido antes del último ajuste de sincronización. |
+| #417 | `019ae793039d91960f8789082afe5d567013a862` | 6/6 aprobado | Política pura ADR-0020: allowlist, assurance, quorum, incertidumbre, intersección y no-retroceso; sin proveedores ni persistencia. |
+| #422 | `8872cd0fd1e4fa60d3cf1ee24391d038f5bab9c2` | 6/6 aprobado | Diagnósticos TXT locales y recuperación de cierre inesperado (PR #54). |
+| #427 | `de98d72bb6ee8c598d6cabedd6c7f0cedf941757` | 6/6 aprobado | Admisión segura de rutas/ACL del trust store SQLite (PR #55). |
+| #429 | `546507ef9f52e24b4a91cd208a980dc36c0d1faf` | 6/6 aprobado | Head final de PR #50 antes de integrarse en main; Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46190059969). |
+| #417 | `019ae793039d91960f8789082afe5d567013a862` | 6/6 aprobado | Política pura ADR-0020: allowlist, assurance, quorum, incertidumbre, intersección y no-retroceso; sin proveedores ni persistencia. |
+| #422 | `8872cd0fd1e4fa60d3cf1ee24391d038f5bab9c2` | 6/6 aprobado | Diagnósticos TXT locales y recuperación de cierre inesperado (PR #54). |
+| #427 | `de98d72bb6ee8c598d6cabedd6c7f0cedf941757` | 6/6 aprobado | Admisión segura de rutas/ACL del trust store SQLite (PR #55). |
+| #429 | `546507ef9f52e24b4a91cd208a980dc36c0d1faf` | 6/6 aprobado | Replay TUF compartido después de incorporar el endurecimiento de rutas SQLite; Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. [Run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46190059969). |
 
-PR #50 quedó integrado mediante `7a095c827e6312fa369da7702e8ecea8282b0924` y CI #429 6/6. Los PR #53/#54/#55 también quedaron integrados con las matrices #417/#422/#427 6/6.
+El head actual de PR #50 quedó validado por #402. #400 valida la nueva prueba online en el head funcional anterior; #402 valida la cabeza sincronizada final.
 
 ## 3. Objetivo inmediato: terminar M1.4 sin debilitar TUF
 
 M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supervisor de procesos. La implementación debe usar go-tuf v2.5.0 como autoridad criptográfica, mantener el modo estricto y no introducir un verificador de firmas propio.
 
-**Avance integrado por PR #50:** `replayVerifiedGeneration`, `resolveTargetPath` y `replayOfflineTargetMetadata` autentican root-chain, metadata top-level y delegaciones desde `OfflineSnapshot`, sin red y sin confiar en `Parents`. El resolver coincide con el recorrido de go-tuf v2.5.0; las fronteras `expires <= referenceTime` se rechazan de forma conservadora. La primitiva offline sigue siendo interna y no hay `OfflineCatalogVerifier` de producción ni `VerifiedTarget` offline. PR #53 integró la política pura de tiempo: permite mínimos `authenticated`/`attested`, cuenta solo operadores elegibles y rechaza digest duplicado, intervalos contradictorios, anchura cero y retroceso. No incluye todavía proveedores autenticados ni persistencia temporal SQLite v3.
+**Hito integrado — PR #50:** `replayVerifiedGeneration` comparte el replay criptográfico de root, timestamp, snapshot, targets y roles delegados; `resolveTargetPath` usa el recorrido de go-tuf; `replayOfflineTargetMetadata` autentica las delegaciones desde `OfflineSnapshot`, sin red y sin confiar en `Parents`. Se aplica `expires <= referenceTime` de forma conservadora a metadata top-level y delegada, también antes de emitir `VerifiedTarget` online. El commit integrado es `7a095c827e6312fa369da7702e8ecea8282b0924`; CI #429 pasó 6/6 en el head del PR. Esta primitiva no es aún el `OfflineCatalogVerifier` de producción y no emite `VerifiedTarget` offline. La política pura ADR-0020 (#53) ya existe, pero faltan proveedores autenticados/frescos, persistencia v3 de `LastAcceptedTrustedTime`, orquestación de producción desde `Store.LoadOfflineSnapshot` y binding de artifact v1.
 
 ### Cola activa, en este orden
 
-1. **Integrar la recuperación interproceso (PR #56).** Validar lock por repositorio, liberación por muerte del proceso, limpieza de stages exclusivamente bajo el lock correspondiente y ciclo `NewPersistentTUFClient`/`Refresh`/`Close`. Tras CI y revisión manual, cerrar PR #31 y eliminar la rama antigua; no copiar el resto de sus commits.
-
-2. **Completar la orquestación del catálogo offline de producción.** El replay interno de PR #50 ya consume `OfflineSnapshot`, revalida root-chain, timestamp, snapshot, targets y roles delegados sin red, pero no produce `VerifiedTarget`. Falta unirlo a la política ADR-0020, una referencia temporal autorizada de producción, binding artifact v1 y una API `OfflineCatalogVerifier` fail-closed.
-
-3. **Completar pruebas de delegaciones offline adversariales.** El helper `replayOfflineTargetMetadata` ya consume el `OfflineSnapshot`, reproduce el bootstrap/root-chain, verifica timestamp → snapshot → targets y autentica cada rol candidato con `UpdateDelegatedTargets` contra el padre alcanzado por `resolveTargetPath`. Falta integrar `Store.LoadOfflineSnapshot` en un verificador de extremo a extremo, fijar el suministro de `TrustedTimeEvidence` a través de ADR-0020 y completar la cobertura con fixtures firmados. No permitir que el llamador provea una hora arbitraria en una API de producción. El resolver reproduce estas reglas de recorrido:
+1. **Completar la orquestación y la integración del loader offline.** El helper `replayOfflineTargetMetadata` ya consume el `OfflineSnapshot`, reproduce el bootstrap/root-chain, verifica timestamp → snapshot → targets y autentica cada rol candidato con `UpdateDelegatedTargets` contra el padre alcanzado por `resolveTargetPath`. Falta integrar `Store.LoadOfflineSnapshot` en un verificador de extremo a extremo, fijar el suministro de `TrustedTimeEvidence` a través de ADR-0020 y completar la cobertura con fixtures firmados. No permitir que el llamador provea una hora arbitraria en una API de producción. El resolver reproduce estas reglas de recorrido:
    - coincidencia por paths y path_hash_prefixes, usando las primitivas de go-tuf;
    - orden firmado de roles y recorrido depth-first pre-order;
    - comportamiento de terminating y prioridades sin saltar un rol candidato;
@@ -78,21 +81,19 @@ M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supe
    
    **No confiar en VerifiedRoleMetadata.Parents como fuente de autoridad.** Es un dato persistido/hint; el resolver debe reconstruir el camino desde las declaraciones de delegación incluidas en los roles autenticados. Si no puede demostrar el camino completo para una ruta, no devuelve target.
 
-3. **Completar pruebas de delegaciones offline adversariales.** Ya hay recorrido diferencial con glob/hash-prefix/succinct roles, prioridad, DFS, terminating, ciclos, varios padres en el helper y tests de firma no autorizada, rol ausente, bytes alterados, pin distinto y root rotation. La frontera de expiración exacta está probada en replay, offline y online (CI #402). Falta cerrar la matriz del loader offline con grafo incompleto/varios padres y corrupción real de relaciones persistidas/leída desde SQLite, además de fuzz/property tests del grafo. Mantener las pruebas deterministas y demostrar cero tráfico de red.
+2. **Completar pruebas de delegaciones offline adversariales.** Ya hay recorrido diferencial con glob/hash-prefix/succinct roles, prioridad, DFS, terminating, ciclos, varios padres en el helper y tests de firma no autorizada, rol ausente, bytes alterados, pin distinto y root rotation. La frontera de expiración exacta está probada en replay, offline y online (CI #402). Falta cerrar la matriz del loader offline con grafo incompleto/varios padres y corrupción real de relaciones persistidas/leída desde SQLite, además de fuzz/property tests del grafo. Mantener las pruebas deterministas y demostrar cero tráfico de red.
 
-4. **Integrar la lectura SQLite ya disponible con el replay estricto.** Una operación offline deberá consumir un único LoadOfflineSnapshot: bootstrap pin/origen, root chain, high-water, generación activa, blobs y relaciones tomados en una sola transacción. Reproducir siempre la root-chain desde el anchor independiente con replayStoredRootChain; el hash local de SQLite no constituye trust anchor. Ninguna relación o blob del store se considera autenticada por estar almacenada.
+3. **Completar evidencia temporal y migración del trust store.** La política pura `trustedtime.Policy` de ADR-0020 ya está integrada por PR #53: exige allowlist, assurance mínima, quorum de operadores, incertidumbre acotada, intersección y no-retroceso. Falta implementar/probar uno o más proveedores autenticados y frescos (NTS/Roughtime según decisión posterior), persistir la evidencia y `LastAcceptedTrustedTime` con procedencia en SQLite v3 y migrar sin convertir timestamps locales antiguos en evidencia confiable. Una operación usa una sola referencia temporal fija. Si la evidencia no alcanza para demostrar vigencia, devolver `TrustedTimeUnavailable`; no usar `time.Now()` implícito, tolerancias arbitrarias, `UnsafeSetRefTime` ni `UnsafeLocalMode`. La expiración se evalúa conservadoramente con el extremo superior del intervalo de incertidumbre.
 
-5. **Completar evidencia temporal y migración del trust store.** Aplicar ADR-0020, persistir evidencia con procedencia en el esquema previsto v3 y no convertir timestamps locales antiguos en evidencia confiable. Una operación usa una sola referencia temporal fija. Si la evidencia no alcanza para demostrar vigencia, devolver TrustedTimeUnavailable; no usar time.Now() implícito, tolerancias arbitrarias, UnsafeSetRefTime ni UnsafeLocalMode. La expiración se evalúa conservadoramente con el extremo superior del intervalo de incertidumbre.
+4. **Construir OfflineCatalogVerifier completo.** Cero HTTP/DNS/sockets. Revalidar root → timestamp → snapshot → targets → delegaciones necesarias; resolver el target por su path auténtico; comprobar descriptor artifact v1 y la igualdad exacta de ruta, tamaño, SHA-256, versión, SO, arquitectura, licencia y procedencia. Solo entonces puede producir un VerifiedTarget. No descarga, instala ni ejecuta.
 
-6. **Construir OfflineCatalogVerifier completo.** Cero HTTP/DNS/sockets. Revalidar root → timestamp → snapshot → targets → delegaciones necesarias; resolver el target por su path auténtico; comprobar descriptor artifact v1 y la igualdad exacta de ruta, tamaño, SHA-256, versión, SO, arquitectura, licencia y procedencia. Solo entonces puede producir un VerifiedTarget. No descarga, instala ni ejecuta.
+5. **Definir el fallback sin mezclar sesiones.** Si offline falla y hay red, descartar el updater, los roles y cualquier resultado parcial, crear un updater online nuevo y repetir todo el flujo desde el principio. Nunca continuar online sobre metadata/targets parciales obtenidos por la sesión offline. Cualquier modo histórico de metadata vencida, si se crea, será solo auditoría y jamás devolverá VerifiedTarget.
 
-7. **Definir el fallback sin mezclar sesiones.** Si offline falla y hay red, descartar el updater, los roles y cualquier resultado parcial, crear un updater online nuevo y repetir todo el flujo desde el principio. Nunca continuar online sobre metadata/targets parciales obtenidos por la sesión offline. Cualquier modo histórico de metadata vencida, si se crea, será solo auditoría y jamás devolverá VerifiedTarget.
+6. **Cerrar resiliencia y recuperación.** Recuperar del PR #31, en cambios pequeños, locks entre procesos TUF y limpieza segura de stages huérfanos tras terminación externa; mantener las pruebas de identidad de repositorio y recuperación idempotente. Los diagnósticos TXT locales y la admisión segura de rutas SQLite ya están en `main` mediante PR #54 y #55 y no deben reimportarse. Rescatar por separado la inyección selectiva del logger en Artifact Resolver/TUFClient. Separar la inyección VFS/SQLite de las pruebas físicas de ENOSPC/corte eléctrico. Documentar la limitación: restaurar una copia completa antigua del mismo disco puede retroceder el high-water local; sin TPM/contador monotónico o witness externo no se promete anti-rollback fuerte.
 
-8. **Cerrar resiliencia física y anti-rollback externo.** PR #56 cubre lock/stage tras kill y coordinación local multi-proceso. Siguen pendientes disco lleno, fallos reales de journal/fsync/corte eléctrico, corrupción integral y prueba de restauración de backup. Documentar que una copia completa antigua del mismo disco puede retroceder el high-water; sin TPM/contador monotónico o witness externo no se promete anti-rollback fuerte.
+7. **Bootstrap y gobernanza de la root de producción.** Definir canal independiente de enrolamiento, pin, threshold, custodios, rotación, revocación y respuesta a compromiso. No generar ni guardar claves privadas de producción en el repositorio. Un root bootstrap de laboratorio no equivale a una política de distribución productiva.
 
-9. **Bootstrap y gobernanza de la root de producción.** Definir canal independiente de enrolamiento, pin, threshold, custodios, rotación, revocación y respuesta a compromiso. No generar ni guardar claves privadas de producción en el repositorio. Un root bootstrap de laboratorio no equivale a una política de distribución productiva.
-
-10. **Auditoría final de dependencias y aceptación.** Revisar SBOM, avisos, licencia Apache-2.0 y dependencias transitivas de go-tuf/Sigstore; ejecutar la matriz completa Windows, macOS y Ubuntu, Race Detector, fuzzing y branch hygiene; completar la revisión manual. Solo entonces proponer cerrar M1.4 y habilitar el consumo desde M1.5. El catálogo nunca ejecutará por sí mismo un binario.
+8. **Auditoría final de dependencias y aceptación.** Revisar SBOM, avisos, licencia Apache-2.0 y dependencias transitivas de go-tuf/Sigstore; ejecutar la matriz completa Windows, macOS y Ubuntu, Race Detector, fuzzing y branch hygiene; completar la revisión manual. Solo entonces proponer cerrar M1.4 y habilitar el consumo desde M1.5. El catálogo nunca ejecutará por sí mismo un binario.
 
 ## 4. Criterio objetivo para retirar una tarea de la cola
 
@@ -114,12 +115,12 @@ Al retirarla, agregar un registro de una línea en “Hitos integrados” con fe
 - **Generaciones y high-water:** PR #25. SQLite v2, metadata inmutable por rol, manifiesto, relaciones, versiones y generación activa.
 - **Captura y commit de metadata:** PR #27. Bytes de caché comparados con el updater oficial, replay con trustedmetadata y activación transaccional.
 - **Staging online aislado:** PR #29. Cada refresh usa workspace privado, revalida online y descarta stages ante errores ordinarios; esto no cubre por sí solo muerte abrupta ni modo offline.
-- **Lectura offline consistente:** PR #49, commit `bddb1a271dcf8e8947f8b501c9d89bc581d224ab`. `LoadOfflineSnapshot` agrupa root chain, high-water, generación y blobs en una lectura SQLite consistente; es lectura, no autenticación ni autorización offline.
-- **Replay criptográfico compartido:** PR #50, merge commit `7a095c827e6312fa369da7702e8ecea8282b0924`; replay común de metadata, resolver de delegaciones y replay offline interno sin emisión de `VerifiedTarget`.
-- **Política pura de tiempo confiable:** PR #53, merge commit `123f98e737437624023c9cc6c944107281b466e4`; allowlist/assurance/quorum/intersección con invariantes, sin proveedores autenticados ni persistencia v3.
-- **Diagnósticos locales y crash recovery:** PR #54, merge commit `2340d0993f6d268c5f3526efd0cc7ad8af4a51b8`; informes TXT, salida fatal runtime, detección de cierre abrupto y `diagnostics-path`.
-- **Admisión segura SQLite:** PR #55, merge commit `01951052d93a9873f139a60be77ba53d54b4c505`; validación de rutas Unix/Windows, symlink/hardlink y DACL.
-- PR #56 queda pendiente de aceptación para locks interproceso y limpieza de stages.
+- **Lectura offline consistente:** PR #49, commit bddb1a271dcf8e8947f8b501c9d89bc581d224ab. LoadOfflineSnapshot agrupa root chain, high-water, generación y blobs en una lectura SQLite consistente; es lectura, no autenticación ni autorización offline.
+- **Continuidad de desarrolladores y cola única:** PR #51, merge commit `e4a4fe9addfc327b5b9c26702a5891193a9ec239`. README enlaza a esta guía, y el roadmap M1.4 ya no duplica pendientes.
+- **Política de aceptación de tiempo confiable:** PR #53, head `019ae793039d91960f8789082afe5d567013a862`, CI #417 6/6. Implementa validación de evidencia y política in-memory; no verifica protocolos ni persiste el último tiempo.
+- **Diagnósticos locales y recuperación de cierre inesperado:** PR #54, head validado `8872cd0fd1e4fa60d3cf1ee24391d038f5bab9c2`, CI #422 6/6. La CLI conserva informes TXT locales y permite localizar su carpeta.
+- **Admisión segura de ruta SQLite:** PR #55, head validado `de98d72bb6ee8c598d6cabedd6c7f0cedf941757`, CI #427 6/6. Valida ancestros, enlaces y ACL antes de abrir el trust store; no cambia el esquema/durabilidad.
+- **Replay criptográfico compartido y primitiva de replay offline:** PR #50, integrado en `main` como `7a095c827e6312fa369da7702e8ecea8282b0924`, CI #429 6/6. Replay online/offline interno, resolver de delegaciones basado en go-tuf y frontera estricta de expiración; aún no es un verificador offline de producción.
 
 ## 6. Cómo continuar desde un clon limpio
 
