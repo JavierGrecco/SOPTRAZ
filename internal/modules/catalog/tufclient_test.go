@@ -270,7 +270,6 @@ func TestTUFClientResolvesAndVerifiesDelegatedArtifactTarget(t *testing.T) {
 	}
 }
 
-
 func TestTUFClientRejectsTargetAtExactMetadataExpiryBoundary(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	timestamp, err := metadata.Timestamp().FromBytes(fixture.timestampJSON)
