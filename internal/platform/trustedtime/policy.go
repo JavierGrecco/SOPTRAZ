@@ -107,10 +107,10 @@ func (source SourcePolicy) matches(candidate Source) bool {
 // not be used to re-authorize evidence deserialized from SQLite or another
 // cache as though it were a fresh provider observation.
 type Policy struct {
-	AllowedSources               []SourcePolicy
-	MinimumAssurance             Assurance
+	AllowedSources              []SourcePolicy
+	MinimumAssurance            Assurance
 	MinimumIndependentOperators int
-	MaximumUncertainty           time.Duration
+	MaximumUncertainty          time.Duration
 }
 
 // Validate checks that the policy is explicit and internally consistent.
@@ -154,7 +154,6 @@ func (policy Policy) Validate() error {
 	}
 	return nil
 }
-
 
 // assuranceRank returns the strength ordering used by Policy. System clock
 // observations are diagnostic only; authenticated and attested are eligible
