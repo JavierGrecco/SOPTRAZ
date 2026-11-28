@@ -1,6 +1,6 @@
 # Modelo de persistencia, anti-rollback y recuperación del catálogo TUF
 
-- Estado: root-chain, generaciones, captura/replay online, locks interproceso, rutas seguras, high-water temporal SQLite v3 y núcleo de `OfflineCatalogVerifier` integrados en `main` (PR #22, #23, #25, #27, #29, #55, #57, #66 y #68). PR #65 añade inyección determinista de fallos VFS del rollback journal y pruebas de rollback/SQLITE_FULL. La activación productiva, el provisionamiento de tiempo confiable, la integración del tiempo al updater online y las pruebas físicas de durabilidad siguen pendientes.
+- Estado: root-chain, generaciones, captura/replay online, locks interproceso, rutas seguras, high-water temporal SQLite v3, `OfflineCatalogVerifier` y contrato temporal de finalización exacta integrados en `main` (PR #22, #23, #25, #27, #29, #55, #57, #66, #68 y #70). PR #65 añade inyección determinista de fallos VFS del rollback journal y pruebas de rollback/SQLITE_FULL. La activación productiva, provisión de tiempo confiable, composición temporal del updater online y pruebas físicas de durabilidad siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionado: ADR-0015, ADR-0017, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: metadata de confianza y caché del catálogo; no targets ejecutables.
@@ -188,7 +188,7 @@ El verificador offline integrado por PR #68 usa las primitivas oficiales de go-t
 - La cadena de root llega a un trust anchor fijado/enrolado.
 - Cada metadata requerida está presente, íntegra, enlazada por hash/length y no expirada.
 - Los high-water marks coinciden o avanzan; no hay regresión ni versión repetida con bytes diferentes.
-- La hora de referencia procede de un `FreshBatch` nuevo admitido por ADR-0020; el high-water SQLite solo es un piso anti-retroceso. Una fecha de pared local o una evidencia histórica recuperada no basta por sí sola. La expiración se evalúa conservadoramente con el extremo superior, ensanchado por tiempo monotónico suspend-aware.
+- La hora de referencia procede de un `FreshBatch` nuevo admitido por ADR-0020; el high-water SQLite solo es un piso anti-retroceso. `TimedEvidenceBatch` declara el punto monotónico hasta el que el provider ya proyectó sus intervalos; `FreshBatch` avanza solo por el tiempo suspend-aware posterior. Una fecha de pared local o evidencia histórica no basta. La expiración se evalúa conservadoramente con el extremo superior.
 - Se puede validar el target mediante su delegación firmada; metadata ausente o delegación no resoluble bloquea ese target.
 - El resultado `OfflineVerifiedTarget` identifica repositorio, generación, root, revisión temporal y referencia UTC; la capa de aplicación debe informar además assurance y limitaciones. El descriptor autenticado no verifica los bytes locales: `artifact.Resolver` los comprueba por separado.
 
@@ -263,7 +263,7 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 4. [x] Implementar store de root-chain (PR #22), replay/commit persistente de `TUFClient` (PR #23), store de generaciones/high-water (PR #25) y captura/revalidación online desde `TUFClient` (PR #27).
 5. [x] Implementar staging aislado por refresh y rehidratación validada desde SQLite (PR #29); la caché de trabajo nunca se promueve por presencia solamente.
 6. [x] Cubrir rollback ante fallos VFS de journal write/sync, puntero final de root y generación, y `SQLITE_FULL` (PR #65). [ ] Completar ENOSPC físico, corte eléctrico y durabilidad de filesystem en hardware real.
-7. [x] Implementar evidencia temporal y persistencia `LastAcceptedTrustedTime` v3 (PR #53, #63 y #66). [ ] Faltan testigos provisionados, interoperabilidad oficial, backoff durable y composition root que transporte `AcceptedTime` al flujo TUF.
+7. [x] Implementar evidencia temporal, política, high-water SQLite v3 y contrato `TimedEvidenceBatch`/`FreshBatch` sin doble conteo de latencia (PR #53, #63, #66 y #70). [ ] Faltan testigos provisionados, interoperabilidad oficial, backoff durable, límite de deriva/edad y composition root que transporte `AcceptedTime` al flujo TUF.
 8. [x] Integrar el núcleo del verificador offline estricto según [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md): snapshot SQLite, replay `trustedmetadata`, delegaciones, `FreshBatch` y binding Artifact v1 (PR #68). [ ] Integrar en el composition root el fallback offline→online desde una sesión/updater nuevo y verificar los bytes locales mediante `artifact.Resolver`.
 9. [ ] Mantener cualquier futura verificación histórica de metadata expirada separada y solo de auditoría, sin `VerifiedTarget` ni autorización de ejecución.
 10. [ ] Añadir ancla monotónica por plataforma o witness externo cuando esté disponible, manteniendo un nivel local explícito cuando no lo esté.
@@ -282,7 +282,7 @@ No se restaurará automáticamente una generación vieja para “hacer que el pr
 Este documento registra el diseño de seguridad y los límites restantes. La persistencia durable de root-chain y el núcleo de `OfflineCatalogVerifier` ya están integrados; ello no habilita por sí solo una ruta productiva de instalación ni una garantía hardware anti-rollback.
 
 
-## 12. Estado de implementación tras PR #20, PR #22, PR #23, PR #25, PR #27, PR #29 y PR #55–#68
+## 12. Estado de implementación tras PR #20, PR #22, PR #23, PR #25, PR #27, PR #29 y PR #55–#70
 
 - PR #20 integrado como `1bf7e13`: conserva el último root verificado entre refreshes dentro del mismo proceso.
 - PR #22 integra root-chain append-only SQLite con pin/origen, hashes exactos, enlaces consecutivos, CAS y lectura consistente.
@@ -301,10 +301,11 @@ Este documento registra el diseño de seguridad y los límites restantes. La per
 - PR #68 integra `OfflineCatalogVerifier` sobre `LoadOfflineSnapshot`: lock de repositorio, high-water temporal por CAS, replay criptográfico de root-chain y delegaciones, validación de expiración y binding Artifact v1. El verificador no ejecuta HTTP/DNS/sockets y no cambia el esquema SQLite.
 - El tiempo llega como `FreshBatch` externo, de un solo uso, cuya adquisición puede usar red. Su límite superior se envejece con contadores monotónicos suspend-aware. Sin lote fresco la consulta falla cerrada; el high-water persistido no se trata como hora actual.
 - El resultado es `OfflineVerifiedTarget`, que acredita metadata y descriptor. No afirma que el archivo exista o que sus bytes locales sean correctos; esa comprobación sigue en `artifact.Resolver`. CI #526 aprobó 6/6; merge `a1536c8fa21b610ce392bd3bebbef8217d7c3221`.
+- PR #70 elimina el doble conteo de RTT/latencia: `TimedEvidenceBatch` lleva un marcador monotónico privado de finalización; `RoughtimeProvider` proyecta hasta ese punto y `FreshBatch` suma solo el tiempo posterior. Los proveedores sin `TimedTrustedTimeBatchProvider` se rechazan para verificación TUF fresca. CI #532 pasó 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced`; merge `dd9780ac7f71cf967704865e03af77f012027ced`.
 
 ## 13. Verificación offline y tiempo confiable integrados (ADR-0019 y ADR-0020)
 
-La arquitectura del verificador offline está definida en [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md) e implementada como núcleo por PR #68. La política temporal y los límites de assurance siguen en [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md). El merge no habilita por sí solo una ruta productiva de instalación.
+La arquitectura del verificador offline está definida en [ADR-0019](../decisions/ADR-0019-offline-tuf-catalog-verifier.md) e implementada como núcleo por PR #68. PR #70 corrige la finalización temporal de los lotes consumidos por el verificador. La política temporal y los límites de assurance siguen en [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md). El merge no habilita por sí solo una ruta productiva de instalación.
 
 `OfflineCatalogVerifier` reproduce la raíz desde el pin bootstrap, lee root-chain/generación/high-water en un snapshot SQLite y revalida timestamp → snapshot → targets → delegaciones con `trustedmetadata`. Respeta el orden firmado y los roles terminating; si un rol candidato necesario no está incluido en la generación, el target no está disponible offline. El descriptor Artifact v1 se compara íntegramente con el target firmado. El resultado no verifica el archivo instalado: `artifact.Resolver` comprueba después ruta, plataforma, longitud y hash. No hay fallback a generaciones antiguas ni a `UnsafeLocalMode`.
 
