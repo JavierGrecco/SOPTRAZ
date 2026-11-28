@@ -113,7 +113,7 @@ func (s *rtpFake) serve(t *testing.T, base time.Time) {
 		if s.replay && s.firstReply != nil {
 			reply = append([]byte(nil), s.firstReply...)
 		} else {
-			midpoint := base.Add(time.Since(base))
+			midpoint := time.Now().Truncate(time.Second)
 			if s.descendingChainTime {
 				midpoint = base.Add(-time.Duration(requestNumber-1) * 5 * time.Second)
 			}
