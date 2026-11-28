@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: contratos puros de evidencia y diagnóstico del SO implementados; adaptadores nativos e integración TUF pendientes.  
+Estado: contratos puros de evidencia, política de aceptación configurable y diagnóstico del SO implementados; proveedores de tiempo autenticados, persistencia SQLite v3 e integración TUF pendientes.  
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -59,12 +59,26 @@ El DTO no consulta el sistema operativo, no modifica el reloj y no puede actuali
 
 El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC_MANAGER_CONNECT`, abre `W32Time` con `SERVICE_QUERY_STATUS` y consulta `SERVICE_STATUS_PROCESS` mediante `QueryServiceStatusEx`. Solo informa `ServiceState`: running=active, stopped/paused/no existe=inactive, transiciones o acceso denegado=unknown. `SynchronizationState` y `LastSyncAt` permanecen desconocidos/vacíos. Los errores SCM se convierten en `ErrSystemTimeDiagnosticsUnavailable` sin exponer detalles. No se eleva, no muestra UAC y no ejecuta `w32tm`, controles, configuración o lecturas de peers/registro.
 
+## Política de aceptación de evidencia
+
+`Policy` y `AcceptedTime` son una capa pura de decisión, separada de los proveedores y del almacenamiento:
+
+- La allowlist fija ID, operador administrativo, mecanismo, assurance, trust anchor y claves permitidas por fuente.
+- Cada deployment debe configurar explícitamente `MinimumAssurance`, `MinimumIndependentOperators` y `MaximumUncertainty`; la garantía mínima debe ser `authenticated` o `attested`. Una señal `system` nunca puede autorizar expiración TUF. No hay quorum ni tolerancia predeterminados.
+- Una misma fuente no cuenta dos veces, el mismo digest de atestación no puede presentarse como dos fuentes y varios endpoints bajo un mismo operador no incrementan la diversidad.
+- Las observaciones autorizadas deben tener intervalos compatibles. La política calcula su intersección; si discrepan o la intersección tiene anchura cero, rechaza el conjunto en vez de elegir silenciosamente una fuente o fingir precisión puntual.
+- La incertidumbre de cada observación se contrasta con el máximo configurado.
+- `AcceptedTime.ReferenceTime()` devuelve el extremo superior de la intersección. Para TUF se usa ese límite conservador y la expiración debe rechazar `expires <= ReferenceTime`.
+- Al comparar con el último estado aceptado no se permite que el extremo superior retroceda; no se agrega un margen arbitrario. `AcceptedTime.Canonical/Validate` vuelve a comprobar estas invariantes al reconstruir el estado, incluida la intersección y los digests duplicados.
+
+**Límites que siguen vigentes:** `Policy.Evaluate` no verifica firmas de NTS/Roughtime, nonces, frescura protocolar ni independencia real de operadores; solo evalúa evidencia que los proveedores ya autenticaron y que el llamador obtuvo como observaciones nuevas. No debe usarse para revalidar evidencia histórica deserializada como si acabara de llegar. Tampoco calcula tiempo transcurrido offline, no identifica reinicios ni proporciona un contador monotónico. Por eso esta política todavía no habilita el catálogo TUF ni sustituye la persistencia v3/ADR-0020.
+
 ## Lo que todavía no está implementado
 
 - Adaptadores nativos de solo lectura para Windows, macOS y Linux y el contrato SystemTimeDiagnostics de ADR-0021; la sincronización puede permanecer unknown si la plataforma no la expone con seguridad.
 - Pruebas de NTS y Roughtime en laboratorio, incluidas claves/raíces, nonce, replay, incertidumbre, fuentes contradictorias y rotación.
-- Política de selección y combinación de varias fuentes independientes.
-- Persistencia SQLite v3 de LastAcceptedTrustedTime y migración v2 → v3 sin convertir fechas locales antiguas en evidencia.
+- Integración/orquestación de `Policy.Evaluate` con proveedores reales y política de selección de fuentes provisionadas.
+- Persistencia SQLite v3 de `LastAcceptedTrustedTime` y migración v2 → v3 sin convertir fechas locales antiguas en evidencia.
 - Recuperación temporal online y conexión al flujo de actualización.
 - Referencia temporal compatible con go-tuf. El Updater oficial actual no recibe este contrato; esta entrega no altera su reloj de referencia ni introduce UnsafeSetRefTime.
 
