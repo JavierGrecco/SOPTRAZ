@@ -79,3 +79,16 @@ func TestOpenAllowsCreateOnlyBroadAncestorDACL(t *testing.T) {
 		t.Fatalf("close store: %v", err)
 	}
 }
+
+
+func TestOpenRejectsBroadWritableDatabaseFileDACL(t *testing.T) {
+	parent := t.TempDir()
+	path := filepath.Join(parent, "catalog-trust.sqlite")
+	if err := os.WriteFile(path, []byte{}, 0o600); err != nil {
+		t.Fatalf("create database file: %v", err)
+	}
+	setEveryoneFullControl(t, path)
+	if _, err := Open(context.Background(), path); err == nil {
+		t.Fatal("Open() accepted a database file granting write access to Everyone")
+	}
+}
