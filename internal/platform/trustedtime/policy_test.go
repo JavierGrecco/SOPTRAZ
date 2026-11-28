@@ -38,15 +38,15 @@ func policyTestFixture() (Policy, time.Time, Evidence, Evidence) {
 	first := policyTestSource("roughtime-a", "operator-a")
 	second := policyTestSource("roughtime-b", "operator-b")
 	policy := Policy{
-		AllowedSources:               []SourcePolicy{first, second},
-		MinimumAssurance:             AssuranceAuthenticated,
+		AllowedSources:              []SourcePolicy{first, second},
+		MinimumAssurance:            AssuranceAuthenticated,
 		MinimumIndependentOperators: 2,
-		MaximumUncertainty:           time.Second,
+		MaximumUncertainty:          time.Second,
 	}
 	return policy,
 		start,
-		policyTestEvidence(first, start, start.Add(400 * time.Millisecond), "a"),
-		policyTestEvidence(second, start.Add(100 * time.Millisecond), start.Add(500 * time.Millisecond), "b")
+		policyTestEvidence(first, start, start.Add(400*time.Millisecond), "a"),
+		policyTestEvidence(second, start.Add(100*time.Millisecond), start.Add(500*time.Millisecond), "b")
 }
 
 func TestPolicyEvaluateIntersectsIndependentTimeSources(t *testing.T) {
@@ -57,11 +57,11 @@ func TestPolicyEvaluateIntersectsIndependentTimeSources(t *testing.T) {
 	}
 	if !accepted.Interval.Earliest.Equal(start.Add(100 * time.Millisecond)) {
 		t.Fatalf("intersection earliest = %s, want %s",
-			accepted.Interval.Earliest, start.Add(100 * time.Millisecond))
+			accepted.Interval.Earliest, start.Add(100*time.Millisecond))
 	}
 	if !accepted.Interval.Latest.Equal(start.Add(400 * time.Millisecond)) {
 		t.Fatalf("intersection latest = %s, want %s",
-			accepted.Interval.Latest, start.Add(400 * time.Millisecond))
+			accepted.Interval.Latest, start.Add(400*time.Millisecond))
 	}
 	if len(accepted.Observations) != 2 ||
 		accepted.Observations[0].Source.ID != "roughtime-a" ||
@@ -74,7 +74,7 @@ func TestPolicyEvaluateIntersectsIndependentTimeSources(t *testing.T) {
 	}
 	if !referenceTime.Equal(start.Add(400 * time.Millisecond)) {
 		t.Fatalf("ReferenceTime() = %s, want conservative upper bound %s",
-			referenceTime, start.Add(400 * time.Millisecond))
+			referenceTime, start.Add(400*time.Millisecond))
 	}
 }
 
@@ -82,12 +82,12 @@ func TestPolicyAllowsOneOperatorOnlyWhenExplicitlyConfigured(t *testing.T) {
 	start := time.Date(2026, time.November, 28, 20, 0, 0, 0, time.UTC)
 	source := policyTestSource("roughtime-single", "operator-single")
 	policy := Policy{
-		AllowedSources:               []SourcePolicy{source},
-		MinimumAssurance:             AssuranceAuthenticated,
+		AllowedSources:              []SourcePolicy{source},
+		MinimumAssurance:            AssuranceAuthenticated,
 		MinimumIndependentOperators: 1,
-		MaximumUncertainty:           time.Second,
+		MaximumUncertainty:          time.Second,
 	}
-	observation := policyTestEvidence(source, start, start.Add(100 * time.Millisecond), "c")
+	observation := policyTestEvidence(source, start, start.Add(100*time.Millisecond), "c")
 	accepted, err := policy.Evaluate([]Evidence{observation}, nil)
 	if err != nil {
 		t.Fatalf("single-source policy should be valid when explicitly configured: %v", err)
@@ -104,7 +104,7 @@ func TestPolicyRejectsInsufficientDistinctOperators(t *testing.T) {
 	policy.AllowedSources[1] = secondRule
 	thirdRule := policyTestSource("roughtime-c", "operator-c")
 	policy.AllowedSources = append(policy.AllowedSources, thirdRule)
-	second := policyTestEvidence(secondRule, start.Add(50 * time.Millisecond), start.Add(450 * time.Millisecond), "d")
+	second := policyTestEvidence(secondRule, start.Add(50*time.Millisecond), start.Add(450*time.Millisecond), "d")
 
 	if err := policy.Validate(); err != nil {
 		t.Fatalf("policy with two configured independent operators should validate: %v", err)
@@ -237,13 +237,13 @@ func TestPolicyRejectsTimeRegressionAgainstLastAccepted(t *testing.T) {
 	lastFirst := policyTestEvidence(
 		policy.AllowedSources[0],
 		start.Add(time.Second),
-		start.Add(1500 * time.Millisecond),
+		start.Add(1500*time.Millisecond),
 		"e",
 	)
 	lastSecond := policyTestEvidence(
 		policy.AllowedSources[1],
-		start.Add(1250 * time.Millisecond),
-		start.Add(2 * time.Second),
+		start.Add(1250*time.Millisecond),
+		start.Add(2*time.Second),
 		"f",
 	)
 	lastAccepted, err := policy.Evaluate([]Evidence{lastFirst, lastSecond}, nil)
@@ -262,13 +262,13 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	lastFirst := policyTestEvidence(
 		policy.AllowedSources[0],
 		start,
-		start.Add(500 * time.Millisecond),
+		start.Add(500*time.Millisecond),
 		"1",
 	)
 	lastSecond := policyTestEvidence(
 		policy.AllowedSources[1],
-		start.Add(100 * time.Millisecond),
-		start.Add(600 * time.Millisecond),
+		start.Add(100*time.Millisecond),
+		start.Add(600*time.Millisecond),
 		"2",
 	)
 	lastAccepted, err := policy.Evaluate([]Evidence{lastFirst, lastSecond}, nil)
@@ -278,14 +278,14 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 
 	equalFirst := policyTestEvidence(
 		policy.AllowedSources[0],
-		start.Add(50 * time.Millisecond),
-		start.Add(500 * time.Millisecond),
+		start.Add(50*time.Millisecond),
+		start.Add(500*time.Millisecond),
 		"3",
 	)
 	equalSecond := policyTestEvidence(
 		policy.AllowedSources[1],
-		start.Add(200 * time.Millisecond),
-		start.Add(550 * time.Millisecond),
+		start.Add(200*time.Millisecond),
+		start.Add(550*time.Millisecond),
 		"4",
 	)
 	equal, err := policy.Evaluate([]Evidence{equalFirst, equalSecond}, &lastAccepted)
@@ -299,13 +299,13 @@ func TestPolicyAllowsEqualOrForwardLastAcceptedUpperBound(t *testing.T) {
 	forwardFirst := policyTestEvidence(
 		policy.AllowedSources[0],
 		start.Add(time.Second),
-		start.Add(1400 * time.Millisecond),
+		start.Add(1400*time.Millisecond),
 		"5",
 	)
 	forwardSecond := policyTestEvidence(
 		policy.AllowedSources[1],
-		start.Add(1100 * time.Millisecond),
-		start.Add(1500 * time.Millisecond),
+		start.Add(1100*time.Millisecond),
+		start.Add(1500*time.Millisecond),
 		"6",
 	)
 	forward, err := policy.Evaluate([]Evidence{forwardFirst, forwardSecond}, &lastAccepted)
@@ -327,8 +327,8 @@ func TestPolicyRejectsSystemOnlyTimeForTUF(t *testing.T) {
 		Assurance:  AssuranceSystem,
 	}
 	policy := Policy{
-		AllowedSources:               []SourcePolicy{source},
-		MinimumAssurance:             AssuranceAuthenticated,
+		AllowedSources:              []SourcePolicy{source},
+		MinimumAssurance:            AssuranceAuthenticated,
 		MinimumIndependentOperators: 1,
 		MaximumUncertainty:          time.Second,
 	}
@@ -369,8 +369,8 @@ func TestAuthenticatedTimeIsAcceptedWhenMinimumAssuranceIsAuthenticated(t *testi
 		TrustAnchorID: "nts-root-ca",
 	}
 	policy := Policy{
-		AllowedSources:               []SourcePolicy{source},
-		MinimumAssurance:             AssuranceAuthenticated,
+		AllowedSources:              []SourcePolicy{source},
+		MinimumAssurance:            AssuranceAuthenticated,
 		MinimumIndependentOperators: 1,
 		MaximumUncertainty:          time.Second,
 	}
