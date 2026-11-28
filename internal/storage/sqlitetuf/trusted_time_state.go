@@ -23,10 +23,10 @@ const (
 )
 
 var (
-	ErrInvalidTrustedTimeState = errors.New("estado de tiempo confiable inválido")
-	ErrCorruptTrustedTimeState = errors.New("estado de tiempo confiable almacenado dañado")
+	ErrInvalidTrustedTimeState  = errors.New("estado de tiempo confiable inválido")
+	ErrCorruptTrustedTimeState  = errors.New("estado de tiempo confiable almacenado dañado")
 	ErrTrustedTimeStateConflict = errors.New("el estado de tiempo confiable cambió concurrentemente")
-	ErrTrustedTimeRegression = errors.New("el high-water de tiempo confiable no puede retroceder")
+	ErrTrustedTimeRegression    = errors.New("el high-water de tiempo confiable no puede retroceder")
 )
 
 // TrustedTimeState is the durable high-water accepted by the caller's
@@ -223,7 +223,7 @@ func loadLastAcceptedTrustedTime(
 	}
 
 	accepted, err := (trustedtime.AcceptedTime{
-		Interval: trustedtime.Interval{Earliest: earliest, Latest: latest},
+		Interval:     trustedtime.Interval{Earliest: earliest, Latest: latest},
 		Observations: observations,
 	}).Canonical()
 	if err != nil {
