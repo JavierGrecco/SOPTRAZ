@@ -46,6 +46,15 @@ Cada procedimiento mutante requiere detección de objetivo, confirmación de dis
 - Inyectar fallos de escritura/sync del rollback journal mediante VFS de prueba y comprobar rollback completo; etiquetar por separado `SQLITE_FULL` simulado, ENOSPC físico y pérdida real de energía.
 - No tratar una base restaurada desde una imagen antigua como resistente a rollback externo: la limitación debe probarse y documentarse.
 
+### Verificador offline TUF y FreshBatch (PR #68)
+
+- Probar `OfflineCatalogVerifier` con bootstrap independiente, snapshot SQLite consistente, root-chain consecutiva y delegaciones firmadas; manipular relaciones `Parents` persistidas no debe cambiar la autoridad ni permitir saltar un rol candidato.
+- Verificar que el método offline no abra HTTP, DNS ni sockets al repositorio. La adquisición del `FreshBatch` es una etapa externa y puede requerir red; no mezclar sus resultados parciales con la consulta local.
+- Probar ausencia/lote vacío, consumo doble, provider fallido, vencimiento durante espera, retroceso frente al high-water y límites de incertidumbre; nunca usar reloj de pared ni `LastAcceptedTrustedTime` como evidencia fresca.
+- Validar que el lote envejece con contadores suspend-aware en Linux (`CLOCK_BOOTTIME`), macOS (`mach_continuous_time`) y Windows (`_INTERRUPT_TIME`/runtime Go); las pruebas automatizadas de avance no sustituyen una prueba manual de suspensión real del equipo.
+- Probar el descriptor Artifact v1 completo (ID, versión, SO, arquitectura, licencia, origen, ruta, tamaño y SHA-256) contra `custom` TUF firmado. Probar por separado `artifact.Resolver` con archivo ausente, symlink, reemplazo concurrente, plataforma incorrecta, longitud y hash incorrectos.
+- Confirmar que `OfflineVerifiedTarget` no se interpreta como bytes locales verificados ni autorización de ejecución. La descarga/instalación/ejecución permanece fuera del verificador y bajo las puertas M1.5.
+
 ## Auditoría
 
 - Verificar secuencia, actor, previousHash, hash y cabecera final.
