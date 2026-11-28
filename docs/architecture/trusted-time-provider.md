@@ -45,7 +45,7 @@ Los errores del proveedor no deben filtrar respuestas crudas, secretos, tokens n
 
 ## Proveedor Roughtime experimental integrado (PR #63)
 
-PR #63 integra
+El adaptador experimental implementa mediciones Roughtime por lotes conforme a RFC 10049 v1.
 
 Cada medición usa dos pasadas en el mismo orden aleatorio, nonces nuevos encadenados con `protocol.Chain`, verificación de firma/delegación y orden causal. Cada evidencia conserva el digest SHA-256 de la respuesta firmada. El intervalo se proyecta hasta el final de la medición con tiempo monotónico transcurrido y RTT; la hora de pared no se convierte en una referencia confiable. El consumidor aún debe aplicar `Policy.Evaluate` con una allowlist y un quorum explícitos.
 
@@ -94,7 +94,6 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 - Completar pruebas y límites operativos de los adaptadores nativos de solo lectura ya presentes: Linux consulta el estado de disciplina que expone el kernel; Windows consulta el estado del servicio W32Time; macOS permanece `unknown` hasta contar con una señal verificable. Ninguno eleva assurance por inferencia ni modifica el reloj.
 - Vectores oficiales e interoperabilidad independiente de Roughtime; pruebas de NTS en laboratorio, rotación/revocación de claves y gestión autenticada del conjunto de testigos.
 - Composición de producción que seleccione fuentes provisionadas, inyecte el provider, aplique `Policy.Evaluate` y transporte `AcceptedTime` al verificador TUF; hoy existe una prueba de integración de política, no conexión de producción.
-- Persistencia SQLite v3 de `LastAcceptedTrustedTime`
 - Persistencia durable del backoff por testigo Roughtime; actualmente el contador y `retryAt` viven en memoria de cada instancia.
 - Referencia temporal compatible con go-tuf. El Updater oficial actual no recibe este contrato; esta entrega no altera su reloj de referencia ni introduce UnsafeSetRefTime.
 
