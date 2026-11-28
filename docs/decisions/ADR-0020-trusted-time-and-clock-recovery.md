@@ -1,6 +1,6 @@
 # ADR-0020: Fuente de tiempo confiable y recuperación ante relojes incorrectos
 
-- Estado: política aceptada (`trustedtime.Policy`, PR #53); proveedor Roughtime experimental integrado (PR #63); persistencia SQLite v3 de `LastAcceptedTrustedTime` integrada (PR #66). La composición de producción, la provisión autenticada de testigos, backoff durable y la integración efectiva con TUF siguen pendientes.
+- Estado: política aceptada (`trustedtime.Policy`, PR #53); proveedor Roughtime experimental integrado (PR #63); persistencia SQLite v3 de `LastAcceptedTrustedTime` integrada por PR #66 (merge `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`, CI #488 6/6). La composición de producción, la provisión autenticada de testigos, backoff durable y la integración efectiva con TUF siguen pendientes.
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
@@ -145,6 +145,7 @@ La migración no debe convertir fechas de pared antiguas en evidencia temporal c
 - Si se conservan fechas históricas para diagnóstico, deberán quedar marcadas explícitamente como `system/local-untrusted`, sin participar en la aceptación de expiración.
 - El estado `LastAcceptedTrustedTime` queda vacío después de migrar una base v2. Solo se inicializa con la primera muestra nueva que cumpla la política de fuente y assurance seleccionada; PR #66 implementa esta migración sin inferir tiempo histórico.
 - La migración v2→v3 es atómica y cuenta con fixtures de repositorio, roots y generaciones. No consulta `time.Now()` para inventar un valor histórico (PR #66).
+- `LoadLastAcceptedTrustedTime` comprueba integridad y estructura locales, pero no reautentica firmas/nonces ni transforma las observaciones almacenadas en una consulta nueva. El estado recuperado es el último piso aceptado mientras la base vigente permanezca intacta; no demuestra frescura tras reiniciar y no debe volver a pasarse a `Policy.Evaluate` como evidencia recién observada.
 
 ### 8. Pruebas y criterios obligatorios
 
