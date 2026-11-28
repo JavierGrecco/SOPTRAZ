@@ -11,6 +11,7 @@ import (
 type freshBatchTestProvider struct {
 	observations []Evidence
 	err          error
+	delay        time.Duration
 	calls        int
 }
 
@@ -21,6 +22,9 @@ func (provider *freshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evi
 	}
 	if provider.err != nil {
 		return nil, provider.err
+	}
+	if provider.delay > 0 {
+		time.Sleep(provider.delay)
 	}
 	return append([]Evidence(nil), provider.observations...), nil
 }
@@ -91,6 +95,32 @@ func TestObserveFreshBatchCallsProviderOnceAndPreservesProtocolEvidence(t *testi
 	}
 	if len(accepted.Observations) != 3 {
 		t.Fatalf("accepted observations = %d, want 3", len(accepted.Observations))
+	}
+}
+
+func TestFreshBatchIncludesProviderLatencyInConservativeAge(t *testing.T) {
+	policy, observations := freshBatchTestFixture(time.Now().UTC())
+	const providerDelay = 75 * time.Millisecond
+	provider := &freshBatchTestProvider{observations: observations, delay: providerDelay}
+
+	batch, err := ObserveFreshBatch(context.Background(), provider)
+	if err != nil {
+		t.Fatalf("ObserveFreshBatch() error = %v", err)
+	}
+	accepted, err := batch.Evaluate(policy, nil)
+	if err != nil {
+		t.Fatalf("FreshBatch.Evaluate() error = %v", err)
+	}
+
+	intersectionLatest := observations[0].Interval.Latest
+	for _, observation := range observations[1:] {
+		if observation.Interval.Latest.Before(intersectionLatest) {
+			intersectionLatest = observation.Interval.Latest
+		}
+	}
+	const minimumExpectedAge = providerDelay / 2
+	if age := accepted.Interval.Latest.Sub(intersectionLatest); age < minimumExpectedAge {
+		t.Fatalf("conservative age = %s, want at least %s to include provider latency", age, minimumExpectedAge)
 	}
 }
 
