@@ -142,8 +142,12 @@ func TestPolicyRejectsSourceIdentityAndTrustAnchorMismatch(t *testing.T) {
 			edit: func(e *Evidence) { e.Source.KeyID = "unexpected-key" },
 		},
 		{
-			name: "assurance mismatch",
-			edit: func(e *Evidence) { e.Source.Assurance = AssuranceAuthenticated },
+			name: "mechanism and assurance mismatch",
+			edit: func(e *Evidence) {
+				e.Source.Kind = SourceNTS
+				e.Source.Assurance = AssuranceAuthenticated
+				e.Source.KeyID = ""
+			},
 		},
 	}
 	for _, tt := range tests {
