@@ -258,3 +258,42 @@ func TestTrustedTimeV2MigrationDoesNotInventAcceptedTime(t *testing.T) {
 		t.Fatalf("root state after migration = %#v, root rotation was lost", latest)
 	}
 }
+
+func TestTrustedTimeDatabaseGuardsInitialRevisionAndMonotonicity(t *testing.T) {
+	ctx := context.Background()
+	store, _ := openTestStore(t)
+	config, _ := registerTestRepository(t, store)
+	accepted := trustedTimeFixture(0)
+	encoded, err := encodeTrustedTimeState(accepted)
+	if err != nil {
+		t.Fatalf("encodeTrustedTimeState() = %v", err)
+	}
+
+	if _, err := store.db.ExecContext(ctx,
+		"INSERT INTO trusted_time_state "+
+			"(repository_id, revision, interval_earliest, interval_latest, observations_json, observations_sha256) "+
+			"VALUES (?, 2, ?, ?, ?, ?)",
+		config.ID, encoded.earliest, encoded.latest, encoded.observations, encoded.digest,
+	); err == nil {
+		t.Fatal("trusted-time state with initial revision 2 unexpectedly inserted")
+	}
+
+	if _, err := store.CommitTrustedTime(ctx, config.ID, 0, accepted); err != nil {
+		t.Fatalf("CommitTrustedTime() = %v", err)
+	}
+	regressedEarliest, err := formatTrustedTimeBound(accepted.Interval.Earliest.Add(-time.Second))
+	if err != nil {
+		t.Fatalf("format regressed earliest: %v", err)
+	}
+	regressedLatest, err := formatTrustedTimeBound(accepted.Interval.Latest.Add(-time.Second))
+	if err != nil {
+		t.Fatalf("format regressed latest: %v", err)
+	}
+	if _, err := store.db.ExecContext(ctx,
+		"UPDATE trusted_time_state SET revision = revision + 1, interval_earliest = ?, interval_latest = ? "+
+			"WHERE repository_id = ?",
+		regressedEarliest, regressedLatest, config.ID,
+	); err == nil {
+		t.Fatal("direct SQL update regressed the trusted-time high-water")
+	}
+}
