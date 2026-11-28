@@ -131,7 +131,7 @@ func (policy Policy) Validate() error {
 	}
 
 	sourceIDs := make(map[string]struct{}, len(policy.AllowedSources))
-	operators := make(map[string]struct{}, len(policy.AllowedSources))
+	eligibleOperators := make(map[string]struct{}, len(policy.AllowedSources))
 	for _, allowed := range policy.AllowedSources {
 		if err := allowed.Validate(); err != nil {
 			return err
@@ -140,16 +140,18 @@ func (policy Policy) Validate() error {
 			return fmt.Errorf("%w: ID de fuente %q repetido", ErrInvalidPolicy, allowed.ID)
 		}
 		sourceIDs[allowed.ID] = struct{}{}
-		if allowed.OperatorID != "" {
-			operators[allowed.OperatorID] = struct{}{}
+		if allowed.OperatorID != "" &&
+			assuranceRank(allowed.Assurance) >= assuranceRank(policy.MinimumAssurance) {
+			eligibleOperators[allowed.OperatorID] = struct{}{}
 		}
 	}
-	if policy.MinimumIndependentOperators > len(operators) {
+	if policy.MinimumIndependentOperators > len(eligibleOperators) {
 		return fmt.Errorf(
-			"%w: se requieren %d operadores distintos, pero solo hay %d configurados",
+			"%w: se requieren %d operadores con assurance %q, pero solo hay %d configurados",
 			ErrInvalidPolicy,
 			policy.MinimumIndependentOperators,
-			len(operators),
+			policy.MinimumAssurance,
+			len(eligibleOperators),
 		)
 	}
 	return nil
