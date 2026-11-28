@@ -103,10 +103,6 @@ func NewPersistentTUFClient(
 		return nil, fmt.Errorf("%w: MetadataURL: %v", ErrInvalidTUFClientConfig, err)
 	}
 
-	metadataCacheRoot, err := prepareCacheDirectory(clientConfig.MetadataCacheDir)
-	if err != nil {
-		return nil, fmt.Errorf("%w: MetadataCacheDir: %v", ErrInvalidTUFClientConfig, err)
-	}
 	repositoryLock, err := acquirePersistentTUFRepositoryLock(store, repositoryID)
 	if err != nil {
 		return nil, err
@@ -117,6 +113,11 @@ func NewPersistentTUFClient(
 			_ = repositoryLock.Unlock()
 		}
 	}()
+
+	metadataCacheRoot, err := prepareCacheDirectory(clientConfig.MetadataCacheDir)
+	if err != nil {
+		return nil, fmt.Errorf("%w: MetadataCacheDir: %v", ErrInvalidTUFClientConfig, err)
+	}
 	if _, err := cleanupOrphanedTUFStages(metadataCacheRoot, repositoryLock, repositoryID); err != nil {
 		return nil, fmt.Errorf("recuperar stages TUF anteriores: %w", err)
 	}
