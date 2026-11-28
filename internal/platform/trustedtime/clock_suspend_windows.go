@@ -9,10 +9,10 @@ import (
 
 var windowsMonotonicOrigin = time.Now()
 
-// suspendAwareMonotonicNanos uses Go's Windows monotonic source. The Go
-// runtime obtains this from QueryInterruptTimePrecise, whose interrupt-time
-// counter includes standby/hibernation. QueryUnbiasedInterruptTimePrecise is
-// intentionally not used because Windows documents that it excludes sleep.
+// suspendAwareMonotonicNanos uses Go's Windows monotonic source. The runtime
+// reads QueryInterruptTimePrecise, whose interrupt-time counter includes time
+// spent in sleep and hibernation. The unbiased variant is not used because it
+// deliberately excludes that time.
 func suspendAwareMonotonicNanos() (int64, error) {
 	elapsed := time.Since(windowsMonotonicOrigin)
 	if elapsed < 0 {
