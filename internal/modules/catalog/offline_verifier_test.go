@@ -27,6 +27,14 @@ func (provider *offlineVerifierBatchProvider) ObserveBatch(ctx context.Context) 
 	return append([]trustedtime.Evidence(nil), provider.observations...), nil
 }
 
+func (provider *offlineVerifierBatchProvider) ObserveTimedBatch(ctx context.Context) (trustedtime.TimedEvidenceBatch, error) {
+	observations, err := provider.ObserveBatch(ctx)
+	if err != nil {
+		return trustedtime.TimedEvidenceBatch{}, err
+	}
+	return trustedtime.NewTimedEvidenceBatch(observations)
+}
+
 func offlineVerifierTimeFixture(start time.Time) (trustedtime.Policy, []trustedtime.Evidence) {
 	ids := []string{"witness-a", "witness-b", "witness-c"}
 	operators := []string{"operator-a", "operator-b", "operator-c"}
