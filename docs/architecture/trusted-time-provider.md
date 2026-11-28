@@ -1,6 +1,6 @@
 # Contrato de evidencia de tiempo confiable
 
-Estado: política pura de evidencia implementada (PR #53), proveedor Roughtime experimental integrado (PR #63), high-water SQLite v3 integrado (PR #66) y `OfflineCatalogVerifier`/`FreshBatch` integrado (PR #68). La provisión autenticada de testigos y la activación productiva siguen pendientes.
+Estado: `trustedtime.Policy` (PR #53), proveedor Roughtime experimental (PR #63), high-water SQLite v3 (PR #66), `OfflineCatalogVerifier` (PR #68) y contrato de finalización temporal exacta sin doble conteo (PR #70) integrados. La provisión autenticada de testigos, backoff durable y activación productiva siguen pendientes.
 Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
 
 ## Alcance de esta primera entrega
@@ -10,7 +10,7 @@ El paquete internal/platform/trustedtime establece un límite pequeño y sin efe
 - Interval representa un intervalo UTC [Earliest, Latest], no una hora puntual con precisión ficticia.
 - Source identifica de forma estable el proveedor, su operador administrativo, el mecanismo y la clase de garantía declarada.
 - Evidence agrupa el intervalo y su procedencia.
-- TrustedTimeProvider define Observe(context.Context) para muestras individuales; TrustedTimeBatchProvider define ObserveBatch(context.Context) para mediciones de varios testigos, como Roughtime.
+- `TrustedTimeProvider` define `Observe(context.Context)` para muestras individuales; `TrustedTimeBatchProvider` mantiene `ObserveBatch(context.Context)` para consumidores directos. Para alimentar `FreshBatch` se exige además `TimedTrustedTimeBatchProvider`, que declara el instante monotónico de finalización al que ya están proyectados los intervalos.
 - Validate comprueba únicamente invariantes estructurales.
 - Canonical devuelve una copia en UTC y elimina lecturas monotónicas locales antes de serializar o persistir.
 
@@ -59,14 +59,17 @@ El trust store migra v2→v3 y agrega `trusted_time_state` por repositorio. `Com
 
 La migración no transforma `created_at`, `committed_at` ni `activated_at` de v2 en evidencia: el high-water queda vacío hasta que una muestra nueva sea autenticada por el provider y aceptada por `Policy`. El valor recuperado es solo un piso histórico anti-rollback, no una nueva observación, y no demuestra por sí mismo frescura tras reinicio. CI #488 aprobó 6/6 en el head `141fc12038fafc685cae63d9a517283bdf03e9f0`; merge commit `928f974d5c6b41c9b2a48f346cb939f3f2cc2d33`.
 
-### FreshBatch y envejecimiento monotónico suspend-aware (PR #68)
+### FreshBatch y finalización exacta de proveedor (PR #68/#70)
 
-`ObserveFreshBatch(ctx, provider)` obtiene una tanda nueva y la encapsula en un `FreshBatch` opaco, de un solo uso y no reconstruible desde SQLite. La captura monotónica comienza antes de invocar al proveedor; `Evaluate` amplía conservadoramente solo el extremo superior de los intervalos por el tiempo transcurrido hasta su consumo. Si el lote es reutilizado, el contador retrocede, la lectura del reloj falla o la incertidumbre supera `MaximumUncertainty`, la política rechaza el lote. El token no se serializa ni se convierte en evidencia histórica fresca.
+`TimedEvidenceBatch` conserva evidencia canónica junto con un marcador monotónico suspend-aware privado, no serializable. El proveedor debe proyectar los intervalos hasta ese punto. `RoughtimeProvider.ObserveTimedBatch` lo establece después de verificar toda la cadena causal, medir los RTT y proyectar las respuestas hasta el cierre de la tanda. `ObserveBatch()` sigue disponible como wrapper compatible para consumidores directos que no requieren un token temporal fresco.
 
-El contador incluye suspensión del equipo y se selecciona por plataforma: Linux usa `CLOCK_BOOTTIME`, macOS `mach_continuous_time` convertido con `mach_timebase_info`, y Windows reutiliza el contador `_INTERRUPT_TIME` que Go 1.27.4 lee en `nanotime1`. Las plataformas sin una implementación revisada fallan cerradas. El proveedor Roughtime también mide el intercambio y la proyección de sus intervalos con el contador suspend-aware, de modo que una suspensión durante la consulta no desaparece del cálculo de incertidumbre.
+`ObserveFreshBatch(ctx, provider)` exige que el proveedor implemente `TimedTrustedTimeBatchProvider`; una fuente sin marcador explícito se rechaza mediante `ErrUntimedTrustedTimeBatchSource`. No se adivina el instante de finalización al volver de una llamada antigua, porque eso podría volver a sumar una latencia ya incorporada o dejar parte de ella sin contabilizar.
 
-**Límite de la evidencia:** el tiempo monotónico solo mide envejecimiento dentro del mismo arranque/proceso; no es UTC, no autentica por sí mismo a ningún testigo, no sobrevive como ancla a una restauración completa del disco ni sustituye una atestación fresca. La hora de pared no se usa como fallback. La obtención de la tanda puede requerir red; la verificación TUF local que consume el token no la usa.
+`FreshBatch.Evaluate` consume el lote una sola vez y avanza solo el extremo superior por el tiempo monotónico suspend-aware transcurrido **después** de `TimedEvidenceBatch.completedAtNanos`. La latencia de consulta, el RTT y la proyección interna de Roughtime ya pertenecen al intervalo devuelto por el proveedor y no se suman nuevamente. El extremo inferior permanece como límite inferior conservador. Si el marcador está fuera de la llamada, el reloj retrocede/falla o la incertidumbre final excede `MaximumUncertainty`, la evaluación falla cerrada.
 
+El reloj suspend-aware continúa siendo Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time` y Windows `_INTERRUPT_TIME` del runtime Go 1.27.4. Estos contadores sirven para medir envejecimiento durante el mismo arranque; no son UTC, no autentican testigos ni sustituyen evidencia fresca tras reinicio. La adquisición del batch puede usar red; el replay TUF local no.
+
+**Separación todavía pendiente:** la incertidumbre protocolar, la edad máxima admisible de una observación y la deriva de frecuencia del reloj son dimensiones distintas. PR #70 evita doble contabilización, pero aún no introduce un límite de deriva `phi` ni un `MaximumAge` separado. No inventar un ppm predeterminado: primero documentar la fuente/límite de frecuencia por plataforma y la base para provisionarlo o medirlo.
 ### `OfflineCatalogVerifier` integrado (PR #68)
 
 `NewOfflineCatalogVerifier` recibe el `TrustAnchor` independiente, `sqlitetuf.Store`, ID de repositorio, `trustedtime.Policy` y límite explícito de delegaciones. `VerifyDescriptor(ctx, descriptor, freshBatch)` no contiene ni invoca un proveedor: consume un `FreshBatch` adquirido por una capa exterior. Dentro del verificador se adquiere el mismo lock exclusivo del updater online, se lee `LoadOfflineSnapshot`, se contrasta `LastAcceptedTrustedTime` como piso anti-retroceso, se aplica la política, se confirma el nuevo high-water con CAS y se recarga el snapshot para detectar cambios concurrentes.
@@ -105,7 +108,7 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 - `AcceptedTime.ReferenceTime()` devuelve el extremo superior de la intersección. Para TUF se usa ese límite conservador y la expiración debe rechazar `expires <= ReferenceTime`.
 - Al comparar con el último estado aceptado no se permite que el extremo superior retroceda; no se agrega un margen arbitrario. `AcceptedTime.Canonical/Validate` vuelve a comprobar estas invariantes al reconstruir el estado, incluida la intersección y los digests duplicados.
 
-**Límites que siguen vigentes:** `Policy.Evaluate` no verifica firmas de NTS/Roughtime, nonces, frescura protocolar ni independencia real de operadores; solo evalúa evidencia que los proveedores ya autenticaron y que el llamador obtuvo como observaciones nuevas. No debe usarse para revalidar evidencia histórica deserializada como si acabara de llegar. El high-water SQLite v3 conserva procedencia y evita retrocesos mientras la base vigente permanezca intacta, pero no calcula tiempo transcurrido offline, no identifica reinicios ni proporciona un contador monotónico; restaurar una imagen antigua completa del disco también puede retrocederlo. Por eso la persistencia ya está implementada, pero todavía no habilita por sí sola el catálogo TUF ni sustituye la composición de producción de ADR-0020.
+**Límites que siguen vigentes:** `Policy.Evaluate` no verifica firmas de NTS/Roughtime, nonces, frescura protocolar ni independencia real de operadores; solo evalúa evidencia que los proveedores ya autenticaron y que el llamador obtuvo como observaciones nuevas. No debe usarse para revalidar evidencia histórica deserializada como si acabara de llegar. El high-water SQLite v3 conserva procedencia y evita retrocesos mientras la base vigente permanezca intacta, pero no demuestra frescura tras reiniciar ni resiste la restauración de una imagen antigua completa del disco. PR #70 separa correctamente la latencia proyectada por el provider del tiempo posterior al batch, pero aún falta un modelo explícito y documentado de deriva del reloj y edad máxima, sin asumir valores por defecto.
 
 ## Lo que todavía no está implementado
 
@@ -113,6 +116,7 @@ El adaptador Windows está implementado en modo read-only. Usa SCM local con `SC
 - Vectores oficiales e interoperabilidad independiente de Roughtime; pruebas de NTS en laboratorio, rotación/revocación de claves y gestión autenticada del conjunto de testigos.
 - Provisión autenticada de testigos/operadores Roughtime y NTS, vectores oficiales e interoperabilidad independiente, rotación/revocación y actualización autenticada de claves; el proveedor actual sigue siendo experimental.
 - Persistencia durable del backoff por testigo Roughtime; actualmente el contador y `retryAt` viven en memoria de cada instancia.
+- Límite de deriva de frecuencia documentado/configurable (`phi`) y `MaximumAge` independiente de `MaximumUncertainty`; obtener sus valores mediante garantías/documentación de plataforma o provisionamiento verificable, no con una cifra arbitraria.
 - Composition root online que seleccione fuentes provisionadas, obtenga `FreshBatch`, aplique la política y transporte una única `ReferenceTime` al updater TUF mediante una API soportada. No usar `UnsafeSetRefTime`.
 
-PR #68 integra el `OfflineCatalogVerifier` y devuelve `OfflineVerifiedTarget` solo después de consumir un `FreshBatch` nuevo, aplicar la política, persistir el high-water y revalidar metadata/delegaciones. El replay no consulta el repositorio; la obtención del lote puede usar red. El backoff Roughtime sigue siendo volátil y la integración productiva con el updater online continúa pendiente.
+PR #68 integra `OfflineCatalogVerifier` y `OfflineVerifiedTarget`; PR #70 corrige el contrato temporal: Roughtime devuelve `TimedEvidenceBatch` proyectado hasta un marcador monotónico exacto y `FreshBatch` suma únicamente el tiempo posterior. CI #532 aprobó 6/6 sobre head `bb0c1108982f0389db704865e03af77f012027ced`; merge `dd9780ac7f71cf967704865e03af77f012027ced`. El backoff sigue volátil, y la integración productiva con el updater online, la provisión de testigos y el modelo de deriva/antigüedad continúan pendientes.
