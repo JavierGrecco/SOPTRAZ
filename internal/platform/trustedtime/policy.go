@@ -13,6 +13,7 @@ var (
 	ErrTimeSourceNotAllowed           = errors.New("fuente temporal no autorizada")
 	ErrDuplicateTimeSource            = errors.New("fuente temporal duplicada")
 	ErrTimeUncertaintyExceeded        = errors.New("incertidumbre temporal superior al límite")
+	ErrTimeUncertaintyUnspecified     = errors.New("incertidumbre temporal no declarada")
 	ErrInsufficientIndependentSources = errors.New("fuentes temporales independientes insuficientes")
 	ErrInconsistentTimeEvidence       = errors.New("los intervalos temporales no coinciden")
 	ErrTimeRegression                 = errors.New("la evidencia temporal retrocede respecto del último valor aceptado")
@@ -246,7 +247,7 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 	for index, observation := range observations {
 		canonical, err := observation.Canonical()
 		if err != nil {
-			return AcceptedTime{}, fmt.Errorf("%w: observación %d inválida: %w", ErrInvalidPolicy, index, err)
+			return AcceptedTime{}, fmt.Errorf("observación temporal %d inválida: %w", index, err)
 		}
 		sourceID := canonical.Source.ID
 		if _, duplicate := seenSources[sourceID]; duplicate {
@@ -261,6 +262,9 @@ func (policy Policy) Evaluate(observations []Evidence, lastAccepted *AcceptedTim
 		uncertainty, err := canonical.Interval.Uncertainty()
 		if err != nil {
 			return AcceptedTime{}, fmt.Errorf("%w: calcular incertidumbre: %w", ErrInvalidPolicy, err)
+		}
+		if uncertainty == 0 {
+			return AcceptedTime{}, fmt.Errorf("%w: fuente %q informó un intervalo puntual sin incertidumbre", ErrTimeUncertaintyUnspecified, sourceID)
 		}
 		if uncertainty > policy.MaximumUncertainty {
 			return AcceptedTime{}, fmt.Errorf(
