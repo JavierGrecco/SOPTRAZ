@@ -136,10 +136,10 @@ func TestLoadOfflineSnapshotRejectsCorruptRootChain(t *testing.T) {
 func TestLoadOfflineSnapshotRejectsTamperedPersistedDelegationEdges(t *testing.T) {
 	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name          string
-		delegated     []VerifiedRoleMetadata
-		trigger       string
-		mutation      string
+		name      string
+		delegated []VerifiedRoleMetadata
+		trigger   string
+		mutation  string
 	}{
 		{
 			name: "changed parent is detected by the generation manifest",
