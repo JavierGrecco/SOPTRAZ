@@ -132,8 +132,8 @@ func TestOfflineCatalogVerifierBindsFreshTimeAndArtifactDescriptorWithoutReposit
 	if err != nil {
 		t.Fatalf("accepted ReferenceTime(): %v", err)
 	}
-	if !result.ReferenceTime.Equal(expectedReferenceTime) {
-		t.Fatalf("ReferenceTime = %s, want conservative accepted upper bound %s",
+	if result.ReferenceTime.Before(expectedReferenceTime) {
+		t.Fatalf("ReferenceTime = %s, must not precede the provider's accepted upper bound %s",
 			result.ReferenceTime, expectedReferenceTime)
 	}
 	if provider.calls != 1 {
@@ -146,6 +146,10 @@ func TestOfflineCatalogVerifierBindsFreshTimeAndArtifactDescriptorWithoutReposit
 	}
 	if persisted == nil || persisted.Revision != result.TrustedTimeRevision {
 		t.Fatalf("persisted time state = %#v, want revision %d", persisted, result.TrustedTimeRevision)
+	}
+	if !persisted.Accepted.Interval.Latest.Equal(result.ReferenceTime) {
+		t.Fatalf("returned ReferenceTime = %s, want persisted high-water %s",
+			result.ReferenceTime, persisted.Accepted.Interval.Latest)
 	}
 	if got := offlineFixtureRequestCount(fixture); got != requestsBefore {
 		t.Fatalf("offline verification contacted repository metadata server: requests before=%d after=%d", requestsBefore, got)
