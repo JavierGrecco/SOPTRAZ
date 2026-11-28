@@ -5,10 +5,9 @@ import (
 	"fmt"
 )
 
-// TrustedTimeBatchProvider returns one fresh evidence sample per configured
-// source. Each interval must include the provider's protocol-specific
-// acquisition latency and be projected no earlier than the provider's return.
-// Consumers may apply an additional freshness policy after acquisition.
+// TrustedTimeBatchProvider is the compatibility surface for callers that
+// consume evidence directly. A provider must also implement
+// TimedTrustedTimeBatchProvider before its output can be wrapped in FreshBatch.
 type TrustedTimeBatchProvider interface {
 	ObserveBatch(ctx context.Context) ([]Evidence, error)
 }
@@ -38,10 +37,9 @@ func (batch TimedEvidenceBatch) Evidence() []Evidence {
 	return append([]Evidence(nil), batch.observations...)
 }
 
-// TimedTrustedTimeBatchProvider optionally reports the exact monotonic
-// completion point to avoid counting protocol latency twice. Providers that
-// implement only TrustedTimeBatchProvider are timestamped immediately after
-// ObserveBatch returns and must project their intervals through that point.
+// TimedTrustedTimeBatchProvider reports the exact monotonic completion point
+// through which its evidence intervals have already been projected. It is
+// mandatory for any provider used by ObserveFreshBatch.
 type TimedTrustedTimeBatchProvider interface {
 	TrustedTimeBatchProvider
 	ObserveTimedBatch(ctx context.Context) (TimedEvidenceBatch, error)
