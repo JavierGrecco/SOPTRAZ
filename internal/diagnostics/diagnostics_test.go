@@ -581,7 +581,6 @@ func TestGoRuntimeFatalPanicIsCopiedToTextReport(t *testing.T) {
 	}
 }
 
-
 func TestReadRunEndMarkerRequiresFinalStructuredTimestamp(t *testing.T) {
 	timestamp := "2026-11-28T20:00:00Z"
 	testCases := []struct {
