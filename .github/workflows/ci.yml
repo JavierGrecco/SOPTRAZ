@@ -111,3 +111,5 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzNormalizePayloadIsIdempotent -fuzztime=10s -parallel=2 ./internal/audit
       - name: Fuzz bounded TUF delegation graphs
         run: go test -run=^a^ -fuzz=FuzzResolveTargetPathBoundedDelegationGraphs -fuzztime=10s -parallel=2 ./internal/modules/catalog
+      - name: Fuzz canonical SQLite TUF generation graphs
+        run: go test -run=^a^ -fuzz=FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic -fuzztime=10s -parallel=2 ./internal/storage/sqlitetuf
