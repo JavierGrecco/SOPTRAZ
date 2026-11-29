@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/catalog"
 )
 
 func validProcessProfile() ProcessProfile {
@@ -183,5 +185,36 @@ func TestProcessProfileRejectsAggregateArgumentLimit(t *testing.T) {
 	}
 	if err := profile.Validate(); !errors.Is(err, ErrInvalidProcessProfile) {
 		t.Fatalf("aggregate argument bytes error = %v", err)
+	}
+}
+
+
+func TestNewProcessPreflightRejectsMissingOfflineArtifactEvidence(t *testing.T) {
+	if _, err := NewProcessPreflight(validProcessProfile(), catalog.OfflineVerifiedArtifact{}); !errors.Is(err, ErrProcessPreflightUnavailable) {
+		t.Fatalf("NewProcessPreflight() error = %v, want ErrProcessPreflightUnavailable", err)
+	}
+}
+
+func TestNewProcessPreflightValidatesProfileBeforeArtifact(t *testing.T) {
+	profile := validProcessProfile()
+	profile.ExecutionMode = "shell"
+	if _, err := NewProcessPreflight(profile, catalog.OfflineVerifiedArtifact{}); !errors.Is(err, ErrInvalidProcessProfile) {
+		t.Fatalf("NewProcessPreflight() error = %v, want ErrInvalidProcessProfile", err)
+	}
+}
+
+func TestProcessPreflightRejectsZeroValueBeforeLaunch(t *testing.T) {
+	if _, err := (ProcessPreflight{}).RevalidateBeforeLaunch(); !errors.Is(err, ErrProcessPreflightUnavailable) {
+		t.Fatalf("RevalidateBeforeLaunch() error = %v, want ErrProcessPreflightUnavailable", err)
+	}
+}
+
+func TestCloneProcessProfileDetachesMutableFields(t *testing.T) {
+	original := validProcessProfile()
+	cloned := cloneProcessProfile(original)
+	cloned.FixedArguments[0] = "--changed"
+	cloned.AcceptedExitCodes[0] = 7
+	if original.FixedArguments[0] != "--json" || original.AcceptedExitCodes[0] != 0 {
+		t.Fatal("mutating cloned profile changed the original")
 	}
 }
