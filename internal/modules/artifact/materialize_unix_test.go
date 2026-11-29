@@ -136,6 +136,29 @@ func TestPrivateMaterializerHonorsContextCancellation(t *testing.T) {
 	}
 }
 
+func TestPrivateMaterializerDoesNotPublishWhenSourceCancelsContext(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	content := []byte("payload cancelled at the final read")
+	descriptor := currentDescriptor(content)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	source := &cancelAfterReadReader{data: content, cancel: cancel}
+	if _, err := resolver.Materialize(ctx, descriptor, source); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Materialize() error = %v, want context cancellation", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(descriptor.RelativePath))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled final read published an artifact: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(privateStageDir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("cancelled final read left %d staging files", len(entries))
+	}
+}
+
 func TestPrivateMaterializerNeverOverwritesExistingArtifact(t *testing.T) {
 	resolver, _ := newPrivateTestResolver(t)
 	content := []byte("first exact payload")
@@ -282,6 +305,22 @@ func TestCopyContextRejectsReaderWithoutProgress(t *testing.T) {
 	if _, err := copyContext(context.Background(), io.Discard, reader, io.Discard, 1); !errors.Is(err, io.ErrNoProgress) {
 		t.Fatalf("copyContext() error = %v, want ErrNoProgress", err)
 	}
+}
+
+type cancelAfterReadReader struct {
+	data   []byte
+	cancel context.CancelFunc
+	read   bool
+}
+
+func (reader *cancelAfterReadReader) Read(buffer []byte) (int, error) {
+	if reader.read {
+		return 0, io.EOF
+	}
+	reader.read = true
+	read := copy(buffer, reader.data)
+	reader.cancel()
+	return read, io.EOF
 }
 
 type noProgressReader struct{}
