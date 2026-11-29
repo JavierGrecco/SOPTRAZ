@@ -94,7 +94,7 @@ jobs:
         run: node --test scripts/maintenance/prune-branches.test.mjs
 
   fuzz:
-    name: Offline verifier and audit payload fuzzing
+    name: Offline verifier, audit and process output fuzzing
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -115,3 +115,5 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic -fuzztime=10s -parallel=2 ./internal/storage/sqlitetuf
       - name: Fuzz SQLite TUF generation manifest field binding
         run: go test -run=^a^ -fuzz=FuzzGenerationManifestDigestBindsCanonicalFields -fuzztime=5s -parallel=2 ./internal/storage/sqlitetuf
+      - name: Fuzz bounded process output validation
+        run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor

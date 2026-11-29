@@ -1,6 +1,6 @@
 # Perfil de ejecución de procesos externos
 
-**Estado:** contrato declarativo v1 implementado para procesos locales de solo lectura. El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
+**Estado:** contrato declarativo v1 y captura/validación acotada de stdout/stderr implementados para preparar el supervisor. El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
 
 ## Finalidad
 
@@ -30,6 +30,16 @@ soptraz validate process-profile examples/contracts/process-profile.example.json
 ```
 
 El fixture osquery es un ejemplo de estructura y consulta fija; no incluye un binario, no descarga herramientas y no acredita que una release externa esté autorizada.
+
+## Primera pieza de M1.5 — captura y validación de salida
+
+El paquete `internal/modules/supervisor` incorpora una primera primitiva reusable para el futuro runner:
+
+- `OutputCapture` implementa `io.Writer` con un máximo explícito por stream. Retiene como máximo ese número de bytes; cuando llega un byte adicional, descarta el exceso, sigue drenando el pipe y cierra `LimitReached` una sola vez. El runner deberá observar esa señal y terminar el árbol completo del proceso, no solo el proceso padre.
+- `ValidateCapturedOutput` aplica el límite declarado por `ProcessProfile` y valida `none`, `text`, `json` o `jsonl`. JSON/JSONL usa `internal/strictjson`, por lo que rechaza claves duplicadas, UTF-8 inválido, sustitutos Unicode desparejados y valores JSON adicionales.
+- La captura es segura para escritores concurrentes y `Bytes()` entrega una copia desacoplada. La prueba de concurrencia se ejecuta también bajo Race Detector.
+
+Esta pieza **no crea procesos**, no instala artefactos, no concede permisos ni autoriza ejecución. Los límites se aplican al almacenamiento en memoria y la señal de exceso queda preparada para que el futuro supervisor cancele el árbol. El runner multiplataforma continúa pendiente.
 
 ## Puertas pendientes
 
