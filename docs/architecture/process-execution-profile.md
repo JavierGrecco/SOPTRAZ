@@ -1,6 +1,6 @@
 # Perfil de ejecución de procesos externos
 
-**Estado:** contrato declarativo v1 y captura/validación acotada de stdout/stderr implementados por PR #91 (merge `a20b390`; CI del PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
+**Estado:** contrato declarativo v1, captura/validación acotada de stdout/stderr (PR #91) y revalidación de identidad del artefacto (PR #94, merge `e9ddcfe`; CI del PR y post-merge 6/6) implementados. PR #96 estabilizó el fixture de fallback UDP→TCP usado por Race Detector (tests only; CI PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
 
 ## Finalidad
 
@@ -43,7 +43,7 @@ Esta pieza **no crea procesos**, no instala artefactos, no concede permisos ni a
 
 ## Revalidación de identidad antes de ejecutar
 
-El resolver conserva internamente la identidad del archivo que abrió y verificó. `Resolver.Revalidate(previous)` vuelve a abrir el descriptor bajo la misma raíz gestionada, vuelve a comprobar tamaño y SHA-256 y exige que `os.SameFile` confirme que la ruta sigue apuntando al mismo objeto de filesystem. También rechaza resultados fabricados por el llamador o emitidos por otra instancia de resolver. Una sustitución por otro archivo con bytes idénticos se rechaza.
+PR #94 implementa y prueba este preflight. El resolver conserva internamente la identidad del archivo que abrió y verificó. `Resolver.Revalidate(previous)` vuelve a abrir el descriptor bajo la misma raíz gestionada, vuelve a comprobar tamaño y SHA-256 y exige que `os.SameFile` confirme que la ruta sigue apuntando al mismo objeto de filesystem. También rechaza resultados fabricados por el llamador, modificados después de su emisión o emitidos por otra instancia de resolver. Una sustitución por otro archivo con bytes idénticos se rechaza. CI del PR y post-merge aprobaron 6/6 (runs `46289866819` y `46290066105`); la higiene post-merge pasó 14/14 (run `46290066128`).
 
 Esta operación es una **comprobación previa puntual**, no una capacidad de ejecución ni una operación atómica con `CreateProcess`/`execve`. Sigue existiendo una ventana entre su retorno y el inicio del proceso. El futuro runner deberá invocarla inmediatamente antes de crear el proceso y proteger la raíz de artefactos contra escrituras de identidades no confiables. La garantía fuerte de ejecución por handle todavía requiere una solución específica por plataforma; no se debe afirmar que `Revalidate` elimina por sí sola toda carrera TOCTOU.
 
