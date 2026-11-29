@@ -37,6 +37,81 @@ export function decideBranch(branch, {
   return { delete: false, reason: "unmerged or exclusive commits remain" };
 }
 
+const transientNetworkCodes = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+]);
+
+function isTransientNetworkError(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    if (transientNetworkCodes.has(current.code)) return true;
+    if (current instanceof TypeError && /fetch failed|network error/i.test(current.message)) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+function retryAfterMilliseconds(response) {
+  const value = response.headers?.get("retry-after");
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+}
+
+export async function fetchWithRetry(fetchImpl, input, init = {}, {
+  attempts = 3,
+  baseDelayMs = 200,
+  maxDelayMs = 1600,
+  sleep = milliseconds => new Promise(resolveSleep => setTimeout(resolveSleep, milliseconds)),
+} = {}) {
+  if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
+  if (!Number.isInteger(attempts) || attempts < 1) throw new RangeError("attempts must be a positive integer");
+  if (!Number.isFinite(baseDelayMs) || baseDelayMs < 0 ||
+      !Number.isFinite(maxDelayMs) || maxDelayMs < 0) {
+    throw new RangeError("retry delays must be finite, non-negative numbers");
+  }
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    let response;
+    try {
+      response = await fetchImpl(input, init);
+    } catch (error) {
+      if (!isTransientNetworkError(error) || attempt === attempts - 1) throw error;
+      await sleep(Math.min(baseDelayMs * (2 ** attempt), maxDelayMs));
+      continue;
+    }
+
+    const retryableStatus = response.status === 408 ||
+      response.status === 425 ||
+      response.status === 429 ||
+      (response.status >= 500 && response.status <= 599);
+    if (!retryableStatus || attempt === attempts - 1) return response;
+
+    const retryAfter = retryAfterMilliseconds(response);
+    try {
+      await response.body?.cancel();
+    } catch {
+      // The response is discarded before retrying; cancellation is best-effort.
+    }
+    const backoff = Math.min(baseDelayMs * (2 ** attempt), maxDelayMs);
+    await sleep(retryAfter === null ? backoff : Math.min(retryAfter, maxDelayMs));
+  }
+
+  throw new Error("GitHub API retry loop ended unexpectedly");
+}
+
 function branchParam(name) {
   return encodeURIComponent(name);
 }
@@ -55,7 +130,7 @@ async function main() {
   };
 
   async function request(path, options = {}) {
-    const response = await fetch(`${api}${path}`, {
+    const response = await fetchWithRetry(fetch, `${api}${path}`, {
       ...options,
       headers: { ...headers, ...(options.headers || {}) },
     });
