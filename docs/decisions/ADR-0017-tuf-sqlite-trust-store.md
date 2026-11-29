@@ -4,6 +4,7 @@
 - Fecha: 2026-11-28
 - Relacionada: ADR-0011, ADR-0015, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: estado de confianza, metadata TUF autenticada, high-water marks y generaciones del catálogo. No incluye targets ejecutables.
+- Seguridad de rutas: [guía de admisión y límites por sistema operativo](../architecture/sqlite-trust-store-path-security.md).
 
 ## Contexto
 
