@@ -70,6 +70,25 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 9. Mantener el runner bloqueado hasta que exista una estrategia de identidad/launch por plataforma, con garantías contra TOCTOU.
 
 
+### 6.1. Código Windows existente que sirve de referencia (no reutilizable sin adaptar)
+
+El repositorio ya tiene dos piezas relevantes, ambas fuera del materializador:
+
+- `internal/storage/sqlitetuf/truststore_path_windows.go` abre componentes con `FILE_FLAG_OPEN_REPARSE_POINT`, consulta DACL mediante `GetSecurityInfo` sobre el handle y rechaza ACE allow de escritura para SID amplios conocidos. También falla ante DACL nula/no verificable y layouts ACE no soportados. Sus pruebas en `truststore_path_windows_test.go` cubren Everyone Full Control, ancestros escribibles, una ACE create-only y DACL del archivo.
+- `internal/modules/catalog/tufstage_lock_windows.go` abre el archivo de lock con `dwShareMode=0`, `FILE_FLAG_OPEN_REPARSE_POINT` y valida que sea regular, sin reparse point y con un único hard link. Es una referencia válida para exclusión de un lock file.
+
+**No copiar esas funciones directamente al materializador.** La admisión SQLite es una comprobación de ruta puntual: `validateWindowsTrustDirectory` abre con `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`; `prepareTrustStoreFile` permite compartir lectura y escritura y usa `OPEN_ALWAYS`. Eso no impide que un writer preexistente modifique el objeto después de la comprobación ni hace atómica la inspección con la apertura posterior del driver. El lock de staging sí es exclusivo, pero solo protege ese archivo de lock y no el árbol completo ni los handles de los directorios/targets.
+
+La implementación futura debe reutilizar las pruebas y el conocimiento de DACL como referencia, no asumir que resuelven el threat model de instalación. Antes de habilitar Windows debe:
+
+1. Abrir y mantener handles de los ancestros/directorios, rechazar reparse points desde el handle y evitar que la política dependa de una segunda resolución insegura del path.
+2. Crear cada objeto con un security descriptor explícito desde el primer instante; definir una política positiva de SID permitidos para owner/SYSTEM/administradores según el modelo, no limitarse a bloquear una lista corta de grupos conocidos. Rechazar DACL nula, ACE desconocidas/no soportadas o derechos ambiguos.
+3. Determinar cómo impedir writers y delete/rename handles preexistentes; un chequeo DACL puntual no prueba que no haya handles abiertos.
+4. Crear staging exclusivo con sharing compatible solo con el flujo de instalación, retener los handles necesarios y publicar con rename no-replace relativo al handle del directorio destino.
+5. Añadir pruebas Windows reales de reparse/junction, hardlink, DACL heredada, SID de dominio/custom, ACE ordenadas/denegadas, handles incompatibles preexistentes, colisiones de destino, cancelación, fallos de flush y recuperación.
+
+Referencias internas: [validador DACL del trust store](../../internal/storage/sqlitetuf/truststore_path_windows.go), [tests de DACL](../../internal/storage/sqlitetuf/truststore_path_windows_test.go), [lock exclusivo TUF](../../internal/modules/catalog/tufstage_lock_windows.go). La compatibilidad Windows continúa **no disponible** hasta que el nuevo módulo supere su propia revisión y CI; no se acepta como prueba el éxito de los tests de SQLite.
+
 ### 6. Ruta de trabajo Windows (no implementada)
 
 Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación preliminar de las API Win32 documenta una ruta posible, no una aprobación de diseño ni una implementación:
