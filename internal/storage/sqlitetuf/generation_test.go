@@ -10,8 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"unicode/utf8"
 	"time"
+	"unicode/utf8"
 )
 
 func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
@@ -139,7 +139,8 @@ func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 			}
 			indexes[role.Role] = struct{}{}
 			measuredBytes += int64(len(role.Metadata))
-
+		}
+		for _, role := range normalized {
 			for parentIndex, parent := range role.Parents {
 				if !utf8.ValidString(parent) {
 					t.Fatalf("normalized parent name is not valid UTF-8: %q", parent)
@@ -167,6 +168,40 @@ func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 			t.Fatalf("normalization is not idempotent: first bytes=%d second bytes=%d", totalBytes, secondTotal)
 		}
 	})
+}
+
+func TestNormalizeGenerationRolesRejectsInvalidUTF8Names(t *testing.T) {
+	invalidUTF8 := string([]byte{0xff, 0xfe})
+	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		roles []VerifiedRoleMetadata
+	}{
+		{
+			name: "role name",
+			roles: append(generationTestRoles(1, 1, 1), VerifiedRoleMetadata{
+				Role: invalidUTF8, Parents: []string{"targets"}, Version: 1,
+				ExpiresAt: expiration, Metadata: []byte("delegated"),
+			}),
+		},
+		{
+			name: "parent name",
+			roles: append(generationTestRoles(1, 1, 1), VerifiedRoleMetadata{
+				Role: "delegated", Parents: []string{invalidUTF8}, Version: 1,
+				ExpiresAt: expiration, Metadata: []byte("delegated"),
+			}),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, err := normalizeGenerationRoles(test.roles)
+			if !errors.Is(err, ErrInvalidGeneration) {
+				t.Fatalf("normalizeGenerationRoles() error = %v, want ErrInvalidGeneration", err)
+			}
+		})
+	}
 }
 
 func generationTestRoles(timestampVersion, snapshotVersion, targetsVersion int64) []VerifiedRoleMetadata {
