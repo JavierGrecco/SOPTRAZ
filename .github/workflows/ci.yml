@@ -108,4 +108,6 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Fuzz audit payload normalization
-        run: go test -run='^$' -fuzz=FuzzNormalizePayloadIsIdempotent -fuzztime=10s -parallel=2 ./internal/audit
+        run: go test -run='^ -fuzz=FuzzNormalizePayloadIsIdempotent -fuzztime=10s -parallel=2 ./internal/audit
+      - name: Fuzz bounded TUF delegation graphs
+        run: go test -run='^ -fuzz=FuzzResolveTargetPathBoundedDelegationGraphs -fuzztime=10s -parallel=2 ./internal/modules/catalog
