@@ -152,6 +152,20 @@ PR #79 añadió una integración TUF firmada para comparar dos órdenes de deleg
 **Corrección:** el commit `19ffe3e7c70650897f01ccd6272c7c13b4255b28` aplicó únicamente los dos ajustes canónicos que indicó `gofmt`. CI #577 aprobó 6/6 sobre ese head exacto: Windows, macOS ARM64, Ubuntu, Race Detector, fuzzing e higiene. El PR se integró por squash como `9937e52667a2bb8a5158b2bd9794d3f24ebb3ff6`; CI post-squash #578 también aprobó 6/6 sobre `main`. La poda #51 pasó 14/14 tests y retiró la rama del PR #79 tras validar el SHA fusionado. No se modificó código de producción, configuración ni dependencias.
 
 Referencias: [CI #576](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46224855914) · [PR #79](https://github.com/JavierGrecco/SOPTRAZ/pull/79) · [CI #577](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46224909774) · [CI #578](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46225045164) · [Branch hygiene #51](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46225045155).
+### 10. Fuzzing continuo del grafo de delegaciones TUF (PR #84)
+
+PR #84 añadió `FuzzResolveTargetPathBoundedDelegationGraphs` y extendió el job de fuzzing de CI para ejecutar dos campañas independientes de 10 segundos: normalización de payload de auditoría y grafos sintéticos de delegaciones TUF. El generador acota los grafos a seis roles e incluye ciclos/auto-referencias, múltiples padres/roles compartidos, `terminating`, rutas coincidentes/no coincidentes, targets presentes/ausentes y presupuestos variables. Las propiedades comprobadas son ausencia de panic, referencias solo a roles generados, límite de visitas `maxDelegations+1`, errores tipados y correspondencia entre target y rol seleccionado.
+
+**Intentos intermedios y causa raíz:**
+
+- Run #585 (`226ca82ddc34edef76330cb43fe8c9d6076f1260`) no creó jobs. El primer bloque YAML `fuzz` había quedado malformado al escribir los selectores de ejecución; se reescribió el job completo, evitando el carácter `$` y usando una expresión regular deliberadamente no coincidente (`-run=^a^`) para que la campaña ejecute solo el fuzz target.
+- Run #587 (`3e4bf90b0287c1e8f8817499466a9461da924b3e`): el job de fuzzing y las puertas Race/Hygiene aprobaron, pero Windows, macOS y Ubuntu fallaron en `gofmt` por una línea en blanco extra antes de la nueva función fuzz. `go vet` y tests no llegaron a ejecutarse en esas tres plataformas.
+
+**Corrección y resultado:** se retiró exactamente la línea vacía sobrante en `tufdelegation_test.go`. CI #588 aprobó 6/6 sobre el head exacto `4c7790d2f51c90cb0983c34efecfef8d9ef8dff5` (Windows, macOS ARM64, Ubuntu, Race Detector, ambos fuzz targets e higiene). El squash `17bc4dbee2d0e395bbe5a1389672acf72b088ae8` pasó CI #589 6/6 en `main`. En el fuzz post-merge, el target de auditoría ejecutó 54.403 casos; el grafo de delegaciones ejecutó 70.144 casos y generó 47 entradas interesantes nuevas, sin fallos. Branch hygiene #55 aprobó 14/14 tests y retiró solo la rama ya fusionada del PR #84 (`deleted=1, skipped=3`), preservando PR #31 y la rama documental con commits exclusivos.
+
+El fuzz cubre el resolver puro sobre grafos sintéticos; no sustituye las pruebas TUF firmadas ni el fuzz futuro de metadata autenticada y snapshots SQLite. No se modificó código de producción ni dependencias.
+
+Referencias: [Run #585](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46226546503) · [Run #587](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46226788059) · [PR #84](https://github.com/JavierGrecco/SOPTRAZ/pull/84) · [CI #588](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46226897965) · [CI #589](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46227031388) · [Branch hygiene #55](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46227031366).
 ## Contraste con documentación y proyectos expertos
 
 1. La [referencia oficial de módulos Go](https://go.dev/ref/mod#go-mod-tidy) explica que `go mod tidy` agrega requisitos y checksums necesarios, y documenta `-diff` como comprobación de solo lectura que devuelve un código no cero cuando hay diferencias.
