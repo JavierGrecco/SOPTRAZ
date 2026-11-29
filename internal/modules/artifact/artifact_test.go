@@ -349,7 +349,6 @@ func TestResolveRejectsSymlinkedArtifactPath(t *testing.T) {
 	}
 }
 
-
 func TestRevalidateAcceptsTheSameVerifiedFile(t *testing.T) {
 	root := t.TempDir()
 	content := []byte("trusted executable bytes")
