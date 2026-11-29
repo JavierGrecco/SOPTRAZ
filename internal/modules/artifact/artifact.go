@@ -255,6 +255,24 @@ func newResolverWithDiagnostics(root string, platform Platform, maxBytes int64, 
 	}, nil
 }
 
+// MaterializerAvailable reports whether this resolver was opened through
+// the private-root creation/reopen path. Check this before consuming a
+// one-shot trusted-time batch; ordinary read-only resolvers cannot install.
+func (resolver *Resolver) MaterializerAvailable() error {
+	if resolver == nil {
+		return ErrArtifactMaterializerUnavailable
+	}
+	resolver.mu.RLock()
+	defer resolver.mu.RUnlock()
+	if resolver.closed || resolver.root == nil {
+		return ErrResolverClosed
+	}
+	if !resolver.materializeEnabled {
+		return ErrArtifactMaterializerUnavailable
+	}
+	return nil
+}
+
 // Close releases the confined directory handle. It waits for in-flight
 // resolutions, prevents new ones from starting, and is safe to call repeatedly.
 func (resolver *Resolver) Close() error {
