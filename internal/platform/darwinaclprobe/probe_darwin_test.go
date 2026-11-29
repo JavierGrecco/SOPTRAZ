@@ -8,31 +8,55 @@ import (
 	"testing"
 )
 
+func requireACLState(t *testing.T, file *os.File, want State) {
+	t.Helper()
+	got, err := Inspect(file)
+	if err != nil {
+		t.Fatalf("inspect %s ACL property: %v", file.Name(), err)
+	}
+	if got != want {
+		t.Fatalf("%s ACL state = %s, want %s", file.Name(), got, want)
+	}
+}
+
 func TestDescriptorProbeDistinguishesAbsentFromExplicitEmptyACL(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "acl-fixture")
+	dirPath := t.TempDir()
+	dir, err := os.Open(dirPath)
+	if err != nil {
+		t.Fatalf("open temporary directory: %v", err)
+	}
+	defer dir.Close()
+	requireACLState(t, dir, StateAbsent)
+
+	path := filepath.Join(dirPath, "acl-fixture")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatalf("create fresh ACL fixture: %v", err)
 	}
 	defer file.Close()
-
-	state, err := Inspect(file)
-	if err != nil {
-		t.Fatalf("inspect fresh file ACL property: %v", err)
-	}
-	if state != StateAbsent {
-		t.Fatalf("fresh file ACL state = %s, want absent; runner fixture inherited an ACL or platform semantics differ", state)
-	}
+	requireACLState(t, file, StateAbsent)
 
 	if err := setEmptyExtendedACLForTest(file); err != nil {
 		t.Fatalf("attach explicit zero-entry ACL to fixture: %v", err)
 	}
-	state, err = Inspect(file)
+	requireACLState(t, file, StatePresent)
+}
+
+func TestInspectClosedDescriptorFailsClosed(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "closed-acl-probe-*")
 	if err != nil {
-		t.Fatalf("inspect explicit empty ACL property: %v", err)
+		t.Fatalf("create temporary file: %v", err)
 	}
-	if state != StatePresent {
-		t.Fatalf("explicit zero-entry ACL state = %s, want present", state)
+	if err := file.Close(); err != nil {
+		t.Fatalf("close temporary file: %v", err)
+	}
+
+	state, err := Inspect(file)
+	if err == nil {
+		t.Fatal("Inspect on a closed descriptor unexpectedly succeeded")
+	}
+	if state != StateUnknown {
+		t.Fatalf("closed descriptor ACL state = %s, want unknown", state)
 	}
 }
 
