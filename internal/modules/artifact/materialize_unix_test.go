@@ -1,0 +1,263 @@
+//go:build darwin || linux
+
+package artifact
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"testing"
+)
+
+func newPrivateTestResolver(t *testing.T) (*Resolver, string) {
+	t.Helper()
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := NewPrivateResolver(parent, "managed-artifacts")
+	if err != nil {
+		t.Fatalf("NewPrivateResolver() error = %v", err)
+	}
+	root := resolver.rootPath
+	t.Cleanup(func() {
+		if err := resolver.Close(); err != nil {
+			t.Errorf("close private resolver: %v", err)
+		}
+	})
+	return resolver, root
+}
+
+func currentDescriptor(content []byte) Descriptor {
+	descriptor := testDescriptor(content)
+	descriptor.OS = runtime.GOOS
+	descriptor.Architecture = runtime.GOARCH
+	return descriptor
+}
+
+func TestPrivateMaterializerPublishesVerifiedBytes(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	content := []byte("verified artifact payload")
+	descriptor := currentDescriptor(content)
+
+	installed, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content))
+	if err != nil {
+		t.Fatalf("Materialize() error = %v", err)
+	}
+	if installed.Descriptor != descriptor || installed.Size != int64(len(content)) {
+		t.Fatalf("materialized descriptor/size mismatch: %#v", installed)
+	}
+	if installed.Path != filepath.Join(root, filepath.FromSlash(descriptor.RelativePath)) {
+		t.Fatalf("materialized path = %q", installed.Path)
+	}
+	data, err := os.ReadFile(installed.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data, content) {
+		t.Fatalf("published bytes = %q, want %q", data, content)
+	}
+	info, err := os.Stat(installed.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 == 0 || info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("published mode = %o, want private executable mode", info.Mode().Perm())
+	}
+	revalidated, err := resolver.Revalidate(installed)
+	if err != nil {
+		t.Fatalf("Revalidate() after materialization: %v", err)
+	}
+	if !os.SameFile(installed.fileInfo, revalidated.fileInfo) {
+		t.Fatal("materialized file identity changed during revalidation")
+	}
+}
+
+func TestPrivateMaterializerRejectsDigestMismatchAndCleansStaging(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	content := []byte("bytes that do not match descriptor digest")
+	descriptor := currentDescriptor(content)
+	descriptor.SHA256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	if _, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content)); !errors.Is(err, ErrArtifactIntegrity) {
+		t.Fatalf("Materialize() error = %v, want integrity failure", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(descriptor.RelativePath))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed materialization left destination, stat error = %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(privateStageDir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed materialization left %d staging files", len(entries))
+	}
+}
+
+func TestPrivateMaterializerRejectsTruncatedAndOversizedReaders(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "truncated", data: []byte("short")},
+		{name: "oversized", data: []byte("this payload is longer than the signed descriptor")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resolver, root := newPrivateTestResolver(t)
+			descriptor := currentDescriptor([]byte("signed exact payload"))
+			_, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(test.data))
+			if !errors.Is(err, ErrArtifactIntegrity) {
+				t.Fatalf("Materialize() error = %v, want integrity failure", err)
+			}
+			if _, statErr := os.Lstat(filepath.Join(root, filepath.FromSlash(descriptor.RelativePath))); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("failed materialization left destination: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestPrivateMaterializerHonorsContextCancellation(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	content := []byte("payload")
+	descriptor := currentDescriptor(content)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := resolver.Materialize(ctx, descriptor, bytes.NewReader(content)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Materialize() error = %v, want context cancellation", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(descriptor.RelativePath))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled materialization left destination: %v", err)
+	}
+}
+
+func TestPrivateMaterializerNeverOverwritesExistingArtifact(t *testing.T) {
+	resolver, _ := newPrivateTestResolver(t)
+	content := []byte("first exact payload")
+	descriptor := currentDescriptor(content)
+	if _, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content)); err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte("replacement payload")
+	replacementDescriptor := descriptor
+	replacementDescriptor.SHA256 = currentDescriptor(replacement).SHA256
+	replacementDescriptor.SizeBytes = int64(len(replacement))
+	if _, err := resolver.Materialize(context.Background(), replacementDescriptor, bytes.NewReader(replacement)); !errors.Is(err, ErrArtifactAlreadyInstalled) {
+		t.Fatalf("second Materialize() error = %v, want already-installed", err)
+	}
+}
+
+func TestMaterializationRequiresNewlyCreatedPrivateResolver(t *testing.T) {
+	root := t.TempDir()
+	resolver := newTestResolver(t, root, CurrentPlatform())
+	if _, err := resolver.Materialize(context.Background(), currentDescriptor([]byte("payload")), bytes.NewReader([]byte("payload"))); !errors.Is(err, ErrArtifactMaterializerUnavailable) {
+		t.Fatalf("Materialize() on read-only resolver = %v, want unavailable", err)
+	}
+}
+
+func TestPrivateResolverCannotAdoptExistingRoot(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "managed-artifacts")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewPrivateResolver(parent, "managed-artifacts"); !errors.Is(err, ErrManagedRootAlreadyExists) {
+		t.Fatalf("NewPrivateResolver() error = %v, want existing-root rejection", err)
+	}
+}
+
+func TestPrivateResolverCanReopenItsOwnRoot(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	first, err := NewPrivateResolver(parent, "managed-artifacts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := first.rootPath
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenPrivateResolver(root)
+	if err != nil {
+		t.Fatalf("OpenPrivateResolver() error = %v", err)
+	}
+	defer reopened.Close()
+	content := []byte("after restart")
+	descriptor := currentDescriptor(content)
+	if _, err := reopened.Materialize(context.Background(), descriptor, bytes.NewReader(content)); err != nil {
+		t.Fatalf("Materialize() after reopening root: %v", err)
+	}
+}
+
+func TestPrivateMaterializerCleansOrphanedStageFiles(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	stageDir := filepath.Join(root, filepath.FromSlash(privateStageDir))
+	orphan := filepath.Join(stageDir, "stage-recovery-fixture.tmp")
+	if err := os.WriteFile(orphan, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("completed payload")
+	if _, err := resolver.Materialize(context.Background(), currentDescriptor(content), bytes.NewReader(content)); err != nil {
+		t.Fatalf("Materialize() after orphan recovery: %v", err)
+	}
+	if _, err := os.Lstat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("orphan stage file remains, stat error = %v", err)
+	}
+}
+
+func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
+	first, root := newPrivateTestResolver(t)
+	second, err := OpenPrivateResolver(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	content := []byte("one publication only")
+	descriptor := currentDescriptor(content)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	errs := make(chan error, 2)
+	for _, resolver := range []*Resolver{first, second} {
+		go func(resolver *Resolver) {
+			defer wg.Done()
+			_, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content))
+			errs <- err
+		}(resolver)
+	}
+	wg.Wait()
+	close(errs)
+	successes, already := 0, 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			successes++
+		case errors.Is(err, ErrArtifactAlreadyInstalled):
+			already++
+		default:
+			t.Fatalf("unexpected concurrent materialization error: %v", err)
+		}
+	}
+	if successes != 1 || already != 1 {
+		t.Fatalf("successes=%d already-installed=%d, want 1 and 1", successes, already)
+	}
+}
+
+func TestCopyContextRejectsReaderWithoutProgress(t *testing.T) {
+	reader := noProgressReader{}
+	if _, err := copyContext(context.Background(), io.Discard, reader, io.Discard, 1); !errors.Is(err, io.ErrNoProgress) {
+		t.Fatalf("copyContext() error = %v, want ErrNoProgress", err)
+	}
+}
+
+type noProgressReader struct{}
+
+func (noProgressReader) Read([]byte) (int, error) { return 0, nil }
