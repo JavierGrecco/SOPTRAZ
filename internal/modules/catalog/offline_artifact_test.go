@@ -199,3 +199,42 @@ func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
 		t.Fatalf("missing resolver should not consume freshness or commit a time decision: %#v", state)
 	}
 }
+
+
+type offlineInstalledArtifactResolverFunc func(artifact.Descriptor) (artifact.ResolvedArtifact, error)
+
+func (resolver offlineInstalledArtifactResolverFunc) Resolve(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error) {
+	return resolver(descriptor)
+}
+
+func TestOfflineCatalogVerifierRejectsInconsistentLocalResolverResult(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	closeOfflineFixtureOnlineClient(t, fixture)
+	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
+
+	calls := 0
+	resolver := offlineInstalledArtifactResolverFunc(func(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error) {
+		calls++
+		return artifact.ResolvedArtifact{
+			Descriptor: descriptor,
+			Path:       filepath.Join(t.TempDir(), "reported-but-not-verified"),
+			Size:       descriptor.SizeBytes - 1,
+		}, nil
+	})
+	result, err := verifier.VerifyInstalledArtifact(
+		context.Background(),
+		fixture.repository.descriptor,
+		freshBatch,
+		resolver,
+	)
+	if !errors.Is(err, ErrOfflineInstalledArtifactMismatch) {
+		t.Fatalf("VerifyInstalledArtifact() error = %v, want ErrOfflineInstalledArtifactMismatch", err)
+	}
+	if calls != 1 {
+		t.Fatalf("local resolver calls = %d, want 1", calls)
+	}
+	if result.Metadata.Target.Path != "" || result.Installed.Path != "" {
+		t.Fatalf("inconsistent local result leaked a partial artifact: %#v", result)
+	}
+}
