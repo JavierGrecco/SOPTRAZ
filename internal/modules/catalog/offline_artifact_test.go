@@ -81,6 +81,39 @@ func newOfflineInstalledArtifactFreshBatch(t *testing.T) (trustedtime.Policy, tr
 	return policy, batch
 }
 
+func TestOfflineCatalogVerifierRejectsReadOnlyResolverBeforeConsumingFreshBatch(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	closeOfflineFixtureOnlineClient(t, fixture)
+	resolver, err := artifact.NewResolver(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resolver.Close()
+	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
+
+	result, err := verifier.MaterializeVerifiedArtifact(
+		context.Background(),
+		fixture.repository.descriptor,
+		freshBatch,
+		resolver,
+		bytes.NewReader([]byte("signed delegated osquery fixture payload")),
+	)
+	if !errors.Is(err, artifact.ErrArtifactMaterializerUnavailable) {
+		t.Fatalf("MaterializeVerifiedArtifact() error = %v, want materializer unavailable", err)
+	}
+	if result.Metadata().RepositoryID != "" || result.InstalledArtifact().Path != "" {
+		t.Fatalf("read-only resolver returned partial evidence: %#v", result)
+	}
+	state, err := fixture.store.LoadLastAcceptedTrustedTime(context.Background(), "offline-test-repository")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != nil {
+		t.Fatalf("unavailable materializer consumed fresh batch before rejecting: %#v", state)
+	}
+}
+
 func TestOfflineCatalogVerifierMaterializesOnlyTUFBoundBytes(t *testing.T) {
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := createPersistedDelegatedFixture(t)
