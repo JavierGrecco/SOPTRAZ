@@ -24,7 +24,7 @@ static int soptraz_check_acl_volume(int fd) {
 	memset(&attributes, 0, sizeof(attributes));
 	memset(&buffer, 0, sizeof(buffer));
 	attributes.bitmapcount = ATTR_BIT_MAP_COUNT;
-	attributes.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
+	attributes.volattr = ATTR_VOL_CAPABILITIES;
 
 	if (fgetattrlist(fd, &attributes, &buffer, sizeof(buffer), 0) != 0) {
 		return errno != 0 ? errno : EIO;
@@ -91,6 +91,29 @@ static int soptraz_set_empty_extended_acl(int fd) {
 	}
 	return 0;
 }
+
+// Test-only fixture: explicitly remove the ACL property from a temporary
+// object using the public filesec removal marker. This avoids depending on
+// ACL inheritance from the CI runner's temporary directory.
+static int soptraz_remove_acl_for_test(int fd) {
+	filesec_t security = filesec_init();
+	if (security == NULL) {
+		return errno != 0 ? errno : ENOMEM;
+	}
+
+	if (filesec_set_property(security, FILESEC_ACL, _FILESEC_REMOVE_ACL) != 0) {
+		int saved_errno = errno != 0 ? errno : EIO;
+		filesec_free(security);
+		return saved_errno;
+	}
+	int result = fchmodx_np(fd, security);
+	int saved_errno = errno;
+	filesec_free(security);
+	if (result != 0) {
+		return saved_errno != 0 ? saved_errno : EIO;
+	}
+	return 0;
+}
 */
 import "C"
 
@@ -124,6 +147,17 @@ func setEmptyExtendedACLForTest(file *os.File) error {
 		return ErrInvalidFile
 	}
 	result := C.soptraz_set_empty_extended_acl(C.int(file.Fd()))
+	if result != 0 {
+		return syscall.Errno(result)
+	}
+	return nil
+}
+
+func removeACLForTest(file *os.File) error {
+	if file == nil {
+		return ErrInvalidFile
+	}
+	result := C.soptraz_remove_acl_for_test(C.int(file.Fd()))
 	if result != 0 {
 		return syscall.Errno(result)
 	}
