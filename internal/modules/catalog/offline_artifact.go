@@ -12,27 +12,126 @@ import (
 var (
 	ErrOfflineInstalledArtifactResolverUnavailable = errors.New("no hay un resolver local de artefactos")
 	ErrOfflineInstalledArtifactMismatch            = errors.New("el resultado local no coincide con el target autenticado")
+	ErrOfflineVerifiedArtifactUnavailable          = errors.New("la evidencia compuesta del artefacto offline no está disponible")
 )
 
-// InstalledArtifactResolver verifies bytes beneath an application-managed
-// directory. artifact.Resolver is the production implementation.
-type InstalledArtifactResolver interface {
-	Resolve(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error)
+// OfflineVerifiedArtifact is an opaque, point-in-time combination of
+// authenticated TUF metadata and bytes verified by the application-managed
+// artifact resolver. Its private fields prevent callers from fabricating a
+// metadata/path pair and presenting it as catalog-issued evidence.
+//
+// It is not an execution capability. Revalidate returns a second opaque token
+// that keeps the authenticated metadata and the same-file filesystem identity
+// bound together. A future runner must revalidate again immediately before
+// process creation.
+type OfflineVerifiedArtifact struct {
+	metadata  OfflineVerifiedTarget
+	installed artifact.ResolvedArtifact
+	resolver  *artifact.Resolver
 }
 
-// OfflineVerifiedArtifact combines authenticated TUF metadata with a successful
-// point-in-time verification of the installed local bytes. It is not an
-// execution capability: callers must re-open and re-validate the path under the
-// managed root immediately before any future process creation.
-type OfflineVerifiedArtifact struct {
-	Metadata  OfflineVerifiedTarget
-	Installed artifact.ResolvedArtifact
+// RevalidatedOfflineArtifact is an opaque result from a successful second
+// verification. It preserves the TUF provenance and the local artifact
+// identity as one value; it does not grant permission to create a process.
+type RevalidatedOfflineArtifact struct {
+	metadata  OfflineVerifiedTarget
+	installed artifact.ResolvedArtifact
+	resolver  *artifact.Resolver
+}
+
+// Metadata returns a detached value copy of the authenticated TUF evidence.
+func (verified OfflineVerifiedArtifact) Metadata() OfflineVerifiedTarget {
+	return verified.metadata
+}
+
+// InstalledArtifact returns a value copy of the locally resolved artifact.
+// Modifying the returned copy cannot change the opaque evidence retained here.
+func (verified OfflineVerifiedArtifact) InstalledArtifact() artifact.ResolvedArtifact {
+	return verified.installed
+}
+
+// Metadata returns a detached value copy of the authenticated TUF evidence.
+func (verified RevalidatedOfflineArtifact) Metadata() OfflineVerifiedTarget {
+	return verified.metadata
+}
+
+// InstalledArtifact returns a value copy of the revalidated local artifact.
+// Modifying the returned copy cannot change the opaque evidence retained here.
+func (verified RevalidatedOfflineArtifact) InstalledArtifact() artifact.ResolvedArtifact {
+	return verified.installed
+}
+
+// Revalidate reopens the artifact with the same confined resolver, verifies
+// its bytes again and requires the path to identify the exact same filesystem
+// object that was originally resolved. The TUF metadata and local evidence
+// remain bound in the returned opaque value.
+func (verified OfflineVerifiedArtifact) Revalidate() (RevalidatedOfflineArtifact, error) {
+	return revalidateOfflineArtifact(verified.metadata, verified.installed, verified.resolver)
+}
+
+// Revalidate repeats the same-file and digest preflight on an already
+// revalidated value. A future runner should call this immediately before
+// process creation to minimize the remaining path-to-launch race.
+func (verified RevalidatedOfflineArtifact) Revalidate() (RevalidatedOfflineArtifact, error) {
+	return revalidateOfflineArtifact(verified.metadata, verified.installed, verified.resolver)
+}
+
+func revalidateOfflineArtifact(
+	metadata OfflineVerifiedTarget,
+	previous artifact.ResolvedArtifact,
+	resolver *artifact.Resolver,
+) (RevalidatedOfflineArtifact, error) {
+	if resolver == nil {
+		return RevalidatedOfflineArtifact{}, ErrOfflineVerifiedArtifactUnavailable
+	}
+	if err := validateOfflineArtifactBinding(metadata, previous.Descriptor, previous); err != nil {
+		return RevalidatedOfflineArtifact{}, err
+	}
+	current, err := resolver.Revalidate(previous)
+	if err != nil {
+		return RevalidatedOfflineArtifact{}, fmt.Errorf("revalidar identidad y bytes del artefacto instalado: %w", err)
+	}
+	if err := validateOfflineArtifactBinding(metadata, previous.Descriptor, current); err != nil {
+		return RevalidatedOfflineArtifact{}, err
+	}
+	return RevalidatedOfflineArtifact{
+		metadata:  metadata,
+		installed: current,
+		resolver:  resolver,
+	}, nil
+}
+
+func validateOfflineArtifactBinding(
+	metadata OfflineVerifiedTarget,
+	descriptor artifact.Descriptor,
+	installed artifact.ResolvedArtifact,
+) error {
+	if metadata.RepositoryID == "" ||
+		metadata.GenerationID < 1 ||
+		metadata.Root.Version < 1 ||
+		metadata.Root.SHA256 == "" ||
+		metadata.TrustedTimeRevision < 1 ||
+		metadata.ReferenceTime.IsZero() ||
+		metadata.Target.Path == "" ||
+		metadata.Target.Length < 1 ||
+		metadata.Target.SHA256 == "" ||
+		descriptor.Validate() != nil ||
+		metadata.Target.Path != descriptor.RelativePath ||
+		metadata.Target.Length != descriptor.SizeBytes ||
+		metadata.Target.SHA256 != descriptor.SHA256 ||
+		installed.Descriptor != descriptor ||
+		installed.Path == "" ||
+		installed.Size != descriptor.SizeBytes {
+		return ErrOfflineInstalledArtifactMismatch
+	}
+	return nil
 }
 
 // VerifyInstalledArtifact first authenticates the descriptor through the
-// offline TUF replay and then asks the confined local resolver to verify the
-// installed file's platform, path, size and SHA-256. It never downloads,
-// installs or executes anything.
+// offline TUF replay and then asks the concrete confined artifact resolver to
+// verify the installed file's platform, path, size and SHA-256. Requiring the
+// concrete resolver prevents a caller-supplied implementation from minting
+// catalog evidence. This method never downloads, installs or executes anything.
 //
 // VerifyDescriptor commits a newly accepted trusted-time high-water before
 // resolving local bytes. If the file is absent or corrupt, the method returns
@@ -41,7 +140,7 @@ func (verifier *OfflineCatalogVerifier) VerifyInstalledArtifact(
 	ctx context.Context,
 	descriptor artifact.Descriptor,
 	freshBatch trustedtime.FreshBatch,
-	resolver InstalledArtifactResolver,
+	resolver *artifact.Resolver,
 ) (OfflineVerifiedArtifact, error) {
 	if resolver == nil {
 		return OfflineVerifiedArtifact{}, ErrOfflineInstalledArtifactResolverUnavailable
@@ -61,17 +160,13 @@ func (verifier *OfflineCatalogVerifier) VerifyInstalledArtifact(
 	if err := ctx.Err(); err != nil {
 		return OfflineVerifiedArtifact{}, err
 	}
-	if installed.Descriptor != descriptor ||
-		installed.Path == "" ||
-		installed.Size != descriptor.SizeBytes ||
-		installed.Size != metadata.Target.Length ||
-		installed.Descriptor.RelativePath != metadata.Target.Path ||
-		installed.Descriptor.SHA256 != metadata.Target.SHA256 {
-		return OfflineVerifiedArtifact{}, ErrOfflineInstalledArtifactMismatch
+	if err := validateOfflineArtifactBinding(metadata, descriptor, installed); err != nil {
+		return OfflineVerifiedArtifact{}, err
 	}
 
 	return OfflineVerifiedArtifact{
-		Metadata:  metadata,
-		Installed: installed,
+		metadata:  metadata,
+		installed: installed,
+		resolver:  resolver,
 	}, nil
 }
