@@ -29,17 +29,17 @@ const ArtifactDescriptorSchemaVersion = "1.0.0"
 const DefaultMaxArtifactBytes int64 = 512 << 20
 
 var (
-	ErrInvalidDescriptor                 = errors.New("descriptor de artefacto inválido")
-	ErrUnsupportedPlatform               = errors.New("plataforma o arquitectura no compatible")
-	ErrArtifactPath                      = errors.New("ruta de artefacto no permitida")
-	ErrArtifactIntegrity                 = errors.New("integridad del artefacto no válida")
-	ErrArtifactIdentityChanged           = errors.New("el archivo instalado fue sustituido después de verificarse")
-	ErrArtifactNotResolved               = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
-	ErrResolverClosed                    = errors.New("el resolver de artefactos está cerrado")
-	ErrArtifactAlreadyInstalled           = errors.New("ya existe un artefacto en la ruta administrada; no se sobrescribe")
-	ErrArtifactMaterializerUnavailable   = errors.New("la materialización segura de artefactos no está disponible en esta plataforma o filesystem")
-	ErrManagedRootAlreadyExists          = errors.New("la raíz privada de artefactos ya existe; no se adopta una raíz preexistente")
-	ErrManagedRootInvalid                = errors.New("la raíz privada de artefactos no cumple la política de protección")
+	ErrInvalidDescriptor = errors.New("descriptor de artefacto inválido")
+	ErrUnsupportedPlatform = errors.New("plataforma o arquitectura no compatible")
+	ErrArtifactPath = errors.New("ruta de artefacto no permitida")
+	ErrArtifactIntegrity = errors.New("integridad del artefacto no válida")
+	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
+	ErrArtifactNotResolved = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
+	ErrResolverClosed = errors.New("el resolver de artefactos está cerrado")
+	ErrArtifactAlreadyInstalled = errors.New("ya existe un artefacto en la ruta administrada; no se sobrescribe")
+	ErrArtifactMaterializerUnavailable = errors.New("la materialización segura de artefactos no está disponible en esta plataforma o filesystem")
+	ErrManagedRootAlreadyExists = errors.New("la raíz privada de artefactos ya existe; no se adopta una raíz preexistente")
+	ErrManagedRootInvalid = errors.New("la raíz privada de artefactos no cumple la política de protección")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
@@ -193,11 +193,11 @@ type Resolver struct {
 	maxBytes    int64
 	diagnostics DiagnosticRecorder
 
-	mu                 sync.RWMutex
-	closed             bool
-	closeErr           error
+	mu sync.RWMutex
+	closed bool
+	closeErr error
 	materializeEnabled bool
-	materializeMu      sync.Mutex
+	materializeMu sync.Mutex
 }
 
 // DiagnosticRecorder receives security-relevant resolver incidents. Implementations
