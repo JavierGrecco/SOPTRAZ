@@ -41,7 +41,6 @@ var (
 	ErrManagedRootAlreadyExists        = errors.New("la raíz privada de artefactos ya existe; no se adopta una raíz preexistente")
 	ErrManagedRootInvalid              = errors.New("la raíz privada de artefactos no cumple la política de protección")
 )
-)
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
 
