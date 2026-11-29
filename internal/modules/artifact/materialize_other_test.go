@@ -5,6 +5,7 @@ package artifact
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 )
 
@@ -16,7 +17,10 @@ func TestPrivateArtifactMaterializationUnavailableOnUnauditedPlatforms(t *testin
 		t.Fatalf("OpenPrivateResolver() error = %v, want unavailable", err)
 	}
 	resolver := newTestResolver(t, t.TempDir(), CurrentPlatform())
-	if _, err := resolver.Materialize(context.Background(), currentDescriptor([]byte("payload")), nil); !errors.Is(err, ErrArtifactMaterializerUnavailable) {
+	descriptor := testDescriptor([]byte("payload"))
+	descriptor.OS = runtime.GOOS
+	descriptor.Architecture = runtime.GOARCH
+	if _, err := resolver.Materialize(context.Background(), descriptor, nil); !errors.Is(err, ErrArtifactMaterializerUnavailable) {
 		t.Fatalf("Materialize() error = %v, want unavailable", err)
 	}
 }
