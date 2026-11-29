@@ -65,19 +65,36 @@ func NewPrivateResolverWithDiagnostics(parent, leaf string, recorder DiagnosticR
 		}
 		return nil, fmt.Errorf("%w: no se pudo crear la raíz privada", ErrArtifactMaterializerUnavailable)
 	}
+	if err := syncAbsoluteDirectory(canonicalParent); err != nil {
+		removeErr := os.Remove(rootPath)
+		parentSyncErr := syncAbsoluteDirectory(canonicalParent)
+		return nil, errors.Join(
+			fmt.Errorf("%w: fsync del directorio padre de la raíz privada falló", ErrArtifactMaterializerUnavailable),
+			removeErr,
+			parentSyncErr,
+		)
+	}
 
 	resolver, err := newResolverWithDiagnostics(rootPath, CurrentPlatform(), DefaultMaxArtifactBytes, recorder)
 	if err != nil {
-		_ = os.Remove(rootPath)
-		return nil, fmt.Errorf("%w: no se pudo abrir la raíz privada", ErrArtifactMaterializerUnavailable)
+		removeErr := os.Remove(rootPath)
+		parentSyncErr := syncAbsoluteDirectory(canonicalParent)
+		return nil, errors.Join(
+			fmt.Errorf("%w: no se pudo abrir la raíz privada", ErrArtifactMaterializerUnavailable),
+			removeErr,
+			parentSyncErr,
+		)
 	}
 	if err := initializePrivateLayout(resolver); err != nil {
-		_ = resolver.Close()
-		_ = os.Remove(filepath.Join(rootPath, privateStageDir))
-		_ = os.Remove(privateMarkerAbsolute(rootPath))
-		_ = os.Remove(filepath.Join(rootPath, privateInternalDir))
-		_ = os.Remove(rootPath)
-		return nil, err
+		closeErr := resolver.Close()
+		cleanupErr := errors.Join(
+			os.Remove(filepath.Join(rootPath, privateStageDir)),
+			os.Remove(privateMarkerAbsolute(rootPath)),
+			os.Remove(filepath.Join(rootPath, privateInternalDir)),
+			os.Remove(rootPath),
+			syncAbsoluteDirectory(canonicalParent),
+		)
+		return nil, errors.Join(err, closeErr, cleanupErr)
 	}
 	resolver.materializeEnabled = true
 	return resolver, nil
@@ -269,6 +286,9 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	if bytesWritten != descriptor.SizeBytes || hex.EncodeToString(hasher.Sum(nil)) != descriptor.SHA256 {
 		return ResolvedArtifact{}, ErrArtifactIntegrity
 	}
+	if err := ctx.Err(); err != nil {
+		return ResolvedArtifact{}, err
+	}
 	if err := file.Chmod(0o700); err != nil {
 		return ResolvedArtifact{}, fmt.Errorf("%w: no se pudo fijar el modo ejecutable privado", ErrArtifactMaterializerUnavailable)
 	}
@@ -294,6 +314,9 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return ResolvedArtifact{}, fmt.Errorf("%w: el destino cambió antes de publicar", ErrArtifactMaterializerUnavailable)
 	}
+	if err := ctx.Err(); err != nil {
+		return ResolvedArtifact{}, err
+	}
 
 	if err := resolver.root.Rename(stagePath, relativePath); err != nil {
 		return ResolvedArtifact{}, fmt.Errorf("%w: publicación atómica del artefacto falló", ErrArtifactMaterializerUnavailable)
@@ -317,6 +340,9 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	}
 	if err := syncDirectory(resolver.root, pathpkgDir(relativePath)); err != nil {
 		return ResolvedArtifact{}, fmt.Errorf("%w: fsync del directorio destino falló", ErrArtifactMaterializerUnavailable)
+	}
+	if err := ctx.Err(); err != nil {
+		return ResolvedArtifact{}, err
 	}
 	resolved, err := resolver.resolveLocked(descriptor)
 	if err != nil {
@@ -352,6 +378,10 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 				return nil, fmt.Errorf("%w: no se pudo crear un directorio privado", ErrArtifactMaterializerUnavailable)
 			}
 			created = append(created, rel)
+			if err := syncDirectory(resolver.root, pathpkgDir(rel)); err != nil {
+				cleanupCreatedDirectories(resolver.root, created)
+				return nil, fmt.Errorf("%w: fsync del directorio padre recién creado falló", ErrArtifactMaterializerUnavailable)
+			}
 			info, err = resolver.root.Lstat(rel)
 		}
 		if err != nil || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 || !info.IsDir() {
@@ -374,8 +404,20 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 
 func cleanupCreatedDirectories(root *os.Root, directories []string) {
 	for i := len(directories) - 1; i >= 0; i-- {
-		_ = root.Remove(directories[i])
+		relative := directories[i]
+		_ = root.Remove(relative)
+		_ = syncDirectory(root, pathpkgDir(relative))
 	}
+}
+
+func syncAbsoluteDirectory(absolute string) error {
+	directory, err := os.Open(absolute)
+	if err != nil {
+		return err
+	}
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	return errors.Join(syncErr, closeErr)
 }
 
 func createStageFile(root *os.Root) (string, *os.File, error) {
