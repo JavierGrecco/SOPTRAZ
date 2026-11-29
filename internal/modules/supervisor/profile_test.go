@@ -188,7 +188,6 @@ func TestProcessProfileRejectsAggregateArgumentLimit(t *testing.T) {
 	}
 }
 
-
 func TestNewProcessPreflightRejectsMissingOfflineArtifactEvidence(t *testing.T) {
 	if _, err := NewProcessPreflight(validProcessProfile(), catalog.OfflineVerifiedArtifact{}); !errors.Is(err, ErrProcessPreflightUnavailable) {
 		t.Fatalf("NewProcessPreflight() error = %v, want ErrProcessPreflightUnavailable", err)
