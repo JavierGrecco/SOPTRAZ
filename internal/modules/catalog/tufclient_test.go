@@ -21,8 +21,9 @@ import (
 
 type delegatedRepositoryFixture struct {
 	rootJSON        []byte
-	rootSigner      testSigningKey
-	timestampSigner testSigningKey
+	rootSigner        testSigningKey
+	topTargetsSigner  testSigningKey
+	timestampSigner   testSigningKey
 	snapshotSigner  testSigningKey
 	timestampJSON   []byte
 	metadata        map[string][]byte
@@ -161,8 +162,9 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 
 	return delegatedRepositoryFixture{
 		rootJSON:        rootJSON,
-		rootSigner:      rootKey,
-		timestampSigner: timestampKey,
+		rootSigner:       rootKey,
+		topTargetsSigner: topTargetsKey,
+		timestampSigner:  timestampKey,
 		snapshotSigner:  snapshotKey,
 		timestampJSON:   timestampJSON,
 		metadata: map[string][]byte{
