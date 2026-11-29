@@ -13,6 +13,8 @@ var (
 	ErrACLInspectionUnavailable = errors.New("la inspección ACL por descriptor no está disponible en esta compilación")
 	ErrInvalidFile              = errors.New("se requiere un archivo abierto")
 	ErrInvalidACLState          = errors.New("el sistema devolvió un estado ACL desconocido")
+	ErrProtectedTreeUnsafe      = errors.New("el árbol del ejecutable no cumple la política de protección")
+	ErrProtectedTreeUnavailable = errors.New("no se pudo demostrar la protección del árbol del ejecutable")
 )
 
 // State reports whether the descriptor's filesec record contains an ACL
