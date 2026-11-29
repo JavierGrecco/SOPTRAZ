@@ -29,8 +29,8 @@ func TestLaunchIdentityDarwinDevFDExecutableProbe(t *testing.T) {
 	cmd.ExtraFiles = []*os.File{opened}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		if errors.Is(err, syscall.ETXTBSY) {
-			t.Skipf("macOS rejected execution of an open image through /dev/fd with ETXTBSY: %v", err)
+		if errors.Is(err, syscall.ETXTBSY) || errors.Is(err, syscall.EACCES) {
+			t.Skipf("macOS does not support this /dev/fd executable-launch pattern (kernel error: %v)", err)
 		}
 		t.Fatalf("execute inherited descriptor through /dev/fd: %v\noutput: %s", err, output)
 	}
