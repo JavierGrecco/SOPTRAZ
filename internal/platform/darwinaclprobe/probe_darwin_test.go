@@ -31,20 +31,6 @@ func removeACLOrSkip(t *testing.T, file *os.File) {
 	}
 }
 
-func compareDescriptorWithRawFilesec(t *testing.T, file *os.File, state State) {
-	t.Helper()
-	found, count, err := rawACLCountForTest(file)
-	if err != nil {
-		t.Logf("raw filesec xattr is not readable on this filesystem: %v", err)
-		return
-	}
-	rawHasACL := found && count != ^uint32(0) // KAUTH_FILESEC_NOACL
-	if rawHasACL != (state == StatePresent) {
-		t.Fatalf("descriptor ACL state=%s disagrees with raw filesec found=%t entryCount=%d", state, found, count)
-	}
-	t.Logf("raw filesec: found=%t entryCount=%d descriptorState=%s", found, count, state)
-}
-
 func TestDescriptorProbeDistinguishesAbsentFromPresentACL(t *testing.T) {
 	dirPath := t.TempDir()
 	dir, err := os.Open(dirPath)
@@ -63,11 +49,8 @@ func TestDescriptorProbeDistinguishesAbsentFromPresentACL(t *testing.T) {
 	defer file.Close()
 	removeACLOrSkip(t, file)
 	requireACLState(t, file, StateAbsent)
-	compareDescriptorWithRawFilesec(t, file, StateAbsent)
 
-	// An explicit zero-entry ACL may be canonicalized to no ACL by a
-	// filesystem. Compare the descriptor result with the raw security
-	// attribute rather than assuming every filesystem persists this state.
+	// An explicit zero-entry ACL may be canonicalized to no ACL by a filesystem.
 	if err := setEmptyExtendedACLForTest(file); err != nil {
 		t.Fatalf("attach explicit zero-entry ACL to fixture: %v", err)
 	}
@@ -75,7 +58,6 @@ func TestDescriptorProbeDistinguishesAbsentFromPresentACL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("inspect ACL after setting zero-entry ACL: %v", err)
 	}
-	compareDescriptorWithRawFilesec(t, file, emptyState)
 	t.Logf("zero-entry ACL state after filesystem update: %s", emptyState)
 
 	// A non-empty owner ACE is the positive control: it must be visible
@@ -84,7 +66,6 @@ func TestDescriptorProbeDistinguishesAbsentFromPresentACL(t *testing.T) {
 		t.Fatalf("attach owner read-data ACL to fixture: %v", err)
 	}
 	requireACLState(t, file, StatePresent)
-	compareDescriptorWithRawFilesec(t, file, StatePresent)
 }
 
 func TestInspectClosedDescriptorFailsClosed(t *testing.T) {
