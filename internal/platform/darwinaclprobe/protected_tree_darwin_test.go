@@ -103,6 +103,55 @@ func TestValidateProtectedTreeStatRejectsNonExecutableFile(t *testing.T) {
 	}
 }
 
+func TestInspectProtectedDirectoryTreeAcceptsPrivateTemporaryRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := InspectProtectedDirectoryTree(root)
+	if err != nil {
+		t.Fatalf("InspectProtectedDirectoryTree rejected a private root: %v", err)
+	}
+	want, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("InspectProtectedDirectoryTree() = %q, want %q", got, want)
+	}
+}
+
+func TestInspectProtectedDirectoryTreeRejectsGroupWritableRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectProtectedDirectoryTree(root); !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("InspectProtectedDirectoryTree() error = %v, want unsafe", err)
+	}
+}
+
+func TestInspectProtectedDirectoryTreeRejectsExtendedACL(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err := removeACLForTest(dir); err != nil {
+		t.Fatalf("remove inherited ACL: %v", err)
+	}
+	if err := setOwnerReadACLForTest(dir); err != nil {
+		t.Fatalf("set extended ACL: %v", err)
+	}
+	if _, err := InspectProtectedDirectoryTree(root); !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("InspectProtectedDirectoryTree() error = %v, want unsafe", err)
+	}
+}
+
 func TestInspectProtectedTreeAcceptsPrivateTemporaryExecutable(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Chmod(root, 0o700); err != nil {
