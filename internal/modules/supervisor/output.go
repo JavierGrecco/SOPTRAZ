@@ -10,9 +10,9 @@ import (
 )
 
 var (
-	ErrInvalidOutputCaptureLimit = errors.New("límite de captura de salida inválido")
+	ErrInvalidOutputCaptureLimit  = errors.New("límite de captura de salida inválido")
 	ErrProcessOutputLimitExceeded = errors.New("la herramienta superó el límite de salida permitido")
-	ErrInvalidProcessOutput = errors.New("la salida de la herramienta no cumple el formato declarado")
+	ErrInvalidProcessOutput       = errors.New("la salida de la herramienta no cumple el formato declarado")
 )
 
 // OutputCapture is a concurrency-safe, bounded io.Writer for one process stream.
@@ -20,12 +20,12 @@ var (
 // the pipe, and closes LimitReached exactly once when the limit is exceeded.
 // A future runner must cancel the complete process tree when that signal fires.
 type OutputCapture struct {
-	mu          sync.Mutex
-	limit       int64
-	buffer      []byte
-	overflowed  bool
+	mu           sync.Mutex
+	limit        int64
+	buffer       []byte
+	overflowed   bool
 	limitReached chan struct{}
-	signalOnce  sync.Once
+	signalOnce   sync.Once
 }
 
 // NewOutputCapture creates a bounded capture for one stdout or stderr stream.
