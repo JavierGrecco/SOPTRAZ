@@ -22,8 +22,11 @@ type protectedTreeObject struct {
 // following links, verifies owner/mode and ACL-property absence by descriptor,
 // then rechecks that the canonical names still identify the opened objects.
 //
-// It does not authorize or launch a process. Same-UID processes and
-// administrators remain outside this prototype's threat model.
+// This is an inventory/preflight observation, not launch authorization. It
+// cannot detect writable descriptors opened by another principal before the
+// tree was hardened, and it excludes same-UID processes and administrators.
+// A future installer must create artifacts inside the protected tree from
+// the beginning without exposing a writable handle to an untrusted principal.
 func InspectProtectedTree(path string) (string, error) {
 	if strings.TrimSpace(path) == "" ||
 		!filepath.IsAbs(path) ||
