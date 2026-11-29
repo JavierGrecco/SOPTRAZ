@@ -5,13 +5,18 @@ package darwinaclprobe
 /*
 #cgo CFLAGS: -D_DARWIN_C_SOURCE
 #include <errno.h>
+#include <arpa/inet.h>
+#include <membership.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/attr.h>
 #include <sys/fcntl.h>
 #include <sys/acl.h>
+#include <sys/kauth.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 static int soptraz_check_acl_volume(int fd) {
@@ -114,6 +119,98 @@ static int soptraz_remove_acl_for_test(int fd) {
 	}
 	return 0;
 }
+
+// Test-only control: persist a non-empty ACL that grants read-data to the
+// file owner. This confirms the descriptor query detects an actual ACE.
+static int soptraz_set_owner_read_acl_for_test(int fd) {
+	acl_t acl = acl_init(0);
+	if (acl == NULL) {
+		return errno != 0 ? errno : ENOMEM;
+	}
+
+	acl_entry_t entry;
+	if (acl_create_entry(&acl, &entry) != 0) {
+		int saved_errno = errno != 0 ? errno : EIO;
+		acl_free(acl);
+		return saved_errno;
+	}
+
+	uuid_t owner_uuid;
+	if (mbr_uid_to_uuid(getuid(), owner_uuid) != 0) {
+		int saved_errno = errno != 0 ? errno : EIO;
+		acl_free(acl);
+		return saved_errno;
+	}
+
+	acl_permset_t permissions;
+	if (acl_set_tag_type(entry, ACL_EXTENDED_ALLOW) != 0 ||
+	    acl_set_qualifier(entry, owner_uuid) != 0 ||
+	    acl_get_permset(entry, &permissions) != 0 ||
+	    acl_clear_perms(permissions) != 0 ||
+	    acl_add_perm(permissions, ACL_READ_DATA) != 0 ||
+	    acl_set_permset(entry, permissions) != 0) {
+		int saved_errno = errno != 0 ? errno : EIO;
+		acl_free(acl);
+		return saved_errno;
+	}
+
+	int result = acl_set_fd_np(fd, acl, ACL_TYPE_EXTENDED);
+	int saved_errno = errno;
+	acl_free(acl);
+	if (result != 0) {
+		return saved_errno != 0 ? saved_errno : EIO;
+	}
+	return 0;
+}
+
+// Test-only diagnostic: inspect the raw security extended attribute through
+// the same descriptor. The ACL entry count is stored in network byte order.
+static int soptraz_raw_acl_entry_count_for_test(int fd, int *found, uint32_t *entry_count) {
+	ssize_t size = fgetxattr(fd, KAUTH_FILESEC_XATTR, NULL, 0, 0, 0);
+	if (size < 0) {
+		if (errno == ENOATTR || errno == ENOENT) {
+			*found = 0;
+			*entry_count = KAUTH_FILESEC_NOACL;
+			return 0;
+		}
+		return errno != 0 ? errno : EIO;
+	}
+	if ((size_t)size < KAUTH_FILESEC_SIZE(0)) {
+		return EIO;
+	}
+
+	void *buffer = malloc((size_t)size);
+	if (buffer == NULL) {
+		return errno != 0 ? errno : ENOMEM;
+	}
+	ssize_t actual = fgetxattr(fd, KAUTH_FILESEC_XATTR, buffer, (size_t)size, 0, 0);
+	if (actual < 0) {
+		int saved_errno = errno != 0 ? errno : EIO;
+		free(buffer);
+		return saved_errno;
+	}
+	if ((size_t)actual < KAUTH_FILESEC_SIZE(0)) {
+		free(buffer);
+		return EIO;
+	}
+
+	struct kauth_filesec *security = (struct kauth_filesec *)buffer;
+	if (ntohl(security->fsec_magic) != KAUTH_FILESEC_MAGIC) {
+		free(buffer);
+		return EINVAL;
+	}
+	uint32_t count = ntohl(security->fsec_acl.acl_entrycount);
+	if (count != KAUTH_FILESEC_NOACL &&
+	    (count > KAUTH_ACL_MAX_ENTRIES || KAUTH_FILESEC_SIZE(count) > (size_t)actual)) {
+		free(buffer);
+		return EINVAL;
+	}
+
+	*found = 1;
+	*entry_count = count;
+	free(buffer);
+	return 0;
+}
 */
 import "C"
 
@@ -162,4 +259,28 @@ func removeACLForTest(file *os.File) error {
 		return syscall.Errno(result)
 	}
 	return nil
+}
+
+func setOwnerReadACLForTest(file *os.File) error {
+	if file == nil {
+		return ErrInvalidFile
+	}
+	result := C.soptraz_set_owner_read_acl_for_test(C.int(file.Fd()))
+	if result != 0 {
+		return syscall.Errno(result)
+	}
+	return nil
+}
+
+func rawACLCountForTest(file *os.File) (bool, uint32, error) {
+	if file == nil {
+		return false, 0, ErrInvalidFile
+	}
+	var found C.int
+	var count C.uint32_t
+	result := C.soptraz_raw_acl_entry_count_for_test(C.int(file.Fd()), &found, &count)
+	if result != 0 {
+		return false, 0, syscall.Errno(result)
+	}
+	return found != 0, uint32(count), nil
 }
