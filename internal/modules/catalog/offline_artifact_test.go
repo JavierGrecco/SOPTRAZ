@@ -90,7 +90,7 @@ func TestOfflineCatalogVerifierVerifiesInstalledArtifactBytes(t *testing.T) {
 	if result.InstalledArtifact().Descriptor != fixture.repository.descriptor ||
 		result.InstalledArtifact().Size != int64(len(targetBytes)) ||
 		result.InstalledArtifact().Path == "" {
-		t.Fatalf("resolved installed artifact = %#v", result.Installed)
+		t.Fatalf("resolved installed artifact = %#v", result.InstalledArtifact())
 	}
 	if got := offlineFixtureRequestCount(fixture); got != requestsBefore {
 		t.Fatalf("offline verification contacted TUF server: requests before=%d after=%d", requestsBefore, got)
