@@ -38,6 +38,8 @@ var (
 	ErrResolverClosed          = errors.New("el resolver de artefactos está cerrado")
 	ErrArtifactAlreadyInstalled = errors.New("ya existe un artefacto en la ruta administrada; no se sobrescribe")
 	ErrArtifactMaterializerUnavailable = errors.New("la materialización segura de artefactos no está disponible en esta plataforma o filesystem")
+	ErrManagedRootAlreadyExists = errors.New("la raíz privada de artefactos ya existe; no se adopta una raíz preexistente")
+	ErrManagedRootInvalid = errors.New("la raíz privada de artefactos no cumple la política de protección")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
@@ -119,10 +121,14 @@ func ValidateRelativePath(relativePath string) error {
 	if pathpkg.Clean(relativePath) != relativePath {
 		return fmt.Errorf("%w: la ruta contiene segmentos ambiguos", ErrArtifactPath)
 	}
-	for _, part := range strings.Split(relativePath, "/") {
+	parts := strings.Split(relativePath, "/")
+	for _, part := range parts {
 		if part == "" || part == "." || part == ".." || !portablePathComponent(part) {
 			return fmt.Errorf("%w: la ruta contiene un segmento no permitido o no portable", ErrArtifactPath)
 		}
+	}
+	if parts[0] == ".soptraz-internal" {
+		return fmt.Errorf("%w: la ruta usa un directorio interno reservado", ErrArtifactPath)
 	}
 	return nil
 }
@@ -188,8 +194,10 @@ type Resolver struct {
 	diagnostics DiagnosticRecorder
 
 	mu       sync.RWMutex
-	closed   bool
-	closeErr error
+	closed             bool
+	closeErr           error
+	materializeEnabled bool
+	materializeMu      sync.Mutex
 }
 
 // DiagnosticRecorder receives security-relevant resolver incidents. Implementations
