@@ -193,11 +193,11 @@ type Resolver struct {
 	maxBytes    int64
 	diagnostics DiagnosticRecorder
 
-	mu sync.RWMutex
-	closed bool
-	closeErr error
+	mu                 sync.RWMutex
+	closed             bool
+	closeErr           error
 	materializeEnabled bool
-	materializeMu sync.Mutex
+	materializeMu      sync.Mutex
 }
 
 // DiagnosticRecorder receives security-relevant resolver incidents. Implementations
