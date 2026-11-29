@@ -160,7 +160,7 @@ func TestMaterializationRequiresNewlyCreatedPrivateResolver(t *testing.T) {
 	}
 }
 
-func TestPrivateResolverUsesCanonicalParentWhenInputIsSymlink(t *testing.T) {
+func TestPrivateResolverRejectsSymlinkedParent(t *testing.T) {
 	parent := t.TempDir()
 	if err := os.Chmod(parent, 0o700); err != nil {
 		t.Fatal(err)
@@ -169,13 +169,12 @@ func TestPrivateResolverUsesCanonicalParentWhenInputIsSymlink(t *testing.T) {
 	if err := os.Symlink(parent, alias); err != nil {
 		t.Fatal(err)
 	}
-	resolver, err := NewPrivateResolver(alias, "managed-artifacts")
-	if err != nil {
-		t.Fatalf("NewPrivateResolver() through parent alias: %v", err)
+
+	if _, err := NewPrivateResolver(alias, "managed-artifacts"); !errors.Is(err, ErrArtifactMaterializerUnavailable) {
+		t.Fatalf("NewPrivateResolver() through parent alias error = %v, want unavailable", err)
 	}
-	defer resolver.Close()
-	if resolver.rootPath != filepath.Join(parent, "managed-artifacts") {
-		t.Fatalf("private root path = %q, want canonical path under %q", resolver.rootPath, parent)
+	if _, err := os.Lstat(filepath.Join(parent, "managed-artifacts")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rejected parent alias left a managed root behind: %v", err)
 	}
 }
 
