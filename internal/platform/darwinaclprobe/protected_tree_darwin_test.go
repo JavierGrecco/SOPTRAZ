@@ -59,6 +59,26 @@ func TestValidateProtectedTreeStatAcceptsPrivateDirectoryAndExecutable(t *testin
 	}
 }
 
+func TestValidateProtectedTreeStatAcceptsRootOwnedStickyAncestor(t *testing.T) {
+	stat, closeDir := openStatFixture(t, true, 0o700)
+	defer closeDir()
+	stat.Uid = 0
+	stat.Mode |= 0o1077
+	if err := validateProtectedTreeStat(&stat, true); err != nil {
+		t.Fatalf("root-owned sticky ancestor rejected: %v", err)
+	}
+}
+
+func TestValidateProtectedTreeStatRejectsRootOwnedWritableDirectoryWithoutStickyBit(t *testing.T) {
+	stat, closeDir := openStatFixture(t, true, 0o700)
+	defer closeDir()
+	stat.Uid = 0
+	stat.Mode |= 0o0077
+	if err := validateProtectedTreeStat(&stat, true); !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("root-owned writable directory without sticky bit error = %v, want unsafe", err)
+	}
+}
+
 func TestValidateProtectedTreeStatRejectsGroupWritableDirectory(t *testing.T) {
 	stat, closeFile := openStatFixture(t, true, 0o700)
 	defer closeFile()

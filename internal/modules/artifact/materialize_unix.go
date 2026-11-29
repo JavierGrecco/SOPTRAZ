@@ -250,9 +250,7 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	cleanupCreatedDirs := true
 	defer func() {
 		if cleanupCreatedDirs {
-			for i := len(createdDirs) - 1; i >= 0; i-- {
-				_ = resolver.root.Remove(createdDirs[i])
-			}
+			cleanupCreatedDirectories(resolver.root, createdDirs)
 		}
 	}()
 

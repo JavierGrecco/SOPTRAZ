@@ -194,7 +194,12 @@ func validateProtectedTreeStat(stat *unix.Stat_t, directory bool) error {
 		return fmt.Errorf("%w: propietario no confiable", ErrProtectedTreeUnsafe)
 	}
 	if mode&0o022 != 0 {
-		return fmt.Errorf("%w: un componente permite escritura a grupo u otros", ErrProtectedTreeUnsafe)
+		// A root-owned sticky ancestor such as /private/tmp protects each
+		// user's child names from removal or replacement by other UIDs.
+		// The executable and user-owned directories must never use this path.
+		if !directory || stat.Uid != 0 || mode&0o1000 == 0 {
+			return fmt.Errorf("%w: un componente permite escritura a grupo u otros", ErrProtectedTreeUnsafe)
+		}
 	}
 	return nil
 }
