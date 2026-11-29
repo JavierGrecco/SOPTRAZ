@@ -1,7 +1,7 @@
 # Contrato de evidencia de tiempo confiable
 
 Estado: `trustedtime.Policy` (PR #53), proveedor Roughtime experimental (PR #63), high-water SQLite v3 (PR #66), `OfflineCatalogVerifier` (PR #68) y contrato de finalización temporal exacta sin doble conteo (PR #70) integrados. La provisión autenticada de testigos, backoff durable y activación productiva siguen pendientes.
-Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md).
+Relacionado: [ADR-0020](../decisions/ADR-0020-trusted-time-and-clock-recovery.md). Véase también la [investigación de Roughtime/NTS y las puertas de producción](../research/trusted-time-provider-poc.md), que refleja el estado posterior a PR #53/#63/#66/#68/#70.
 
 ## Alcance de esta primera entrega
 
