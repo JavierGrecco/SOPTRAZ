@@ -160,6 +160,25 @@ func TestMaterializationRequiresNewlyCreatedPrivateResolver(t *testing.T) {
 	}
 }
 
+func TestPrivateResolverUsesCanonicalParentWhenInputIsSymlink(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := parent + "-alias"
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := NewPrivateResolver(alias, "managed-artifacts")
+	if err != nil {
+		t.Fatalf("NewPrivateResolver() through parent alias: %v", err)
+	}
+	defer resolver.Close()
+	if resolver.rootPath != filepath.Join(parent, "managed-artifacts") {
+		t.Fatalf("private root path = %q, want canonical path under %q", resolver.rootPath, parent)
+	}
+}
+
 func TestPrivateResolverCannotAdoptExistingRoot(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "managed-artifacts")
