@@ -102,7 +102,9 @@ La primera entrega de M1.5 será una **prueba de identidad de lanzamiento por pl
 ## Referencias primarias
 
 - Linux man-pages: [execveat(2)](https://www.man7.org/linux/man-pages/man2/execveat.2.html).
-- Apple XNU: [execve(2)](https://github.com/apple/darwin-xnu/blob/main/bsd/man/man2/execve.2), [kern_exec.c](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_exec.c) y [Libc unistd.h](https://github.com/apple-oss-distributions/Libc/blob/main/include/unistd.h) (cabecera pública consultada; sin declaración de `fexecve`).
-- Apple: [posix_spawn(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html) y [Secure Coding Guide — Race Conditions](https://developer.apple.com/library/archive/documentation/Security/Conceptual/SecureCodingGuide/Articles/RaceConditions.html).
+- Apple Libc: [unistd.h, declaraciones públicas de execve/execvp y ausencia de fexecve en la cabecera revisada](https://github.com/apple-oss-distributions/Libc/blob/main/include/unistd.h#L2975-L2985).
+- Apple: [posix_spawn(2), path de imagen y file descriptors heredados/file actions](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html#L24-L64).
+- Apple XNU: [execve(2)](https://github.com/apple/darwin-xnu/blob/main/bsd/man/man2/execve.2) y [kern_exec.c, exec_save_path antes de la resolución inicial namei](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_exec.c#L2945-L3005).
+- Apple: [Secure Coding Guide — Race Conditions](https://developer.apple.com/library/archive/documentation/Security/Conceptual/SecureCodingGuide/Articles/RaceConditions.html).
 - Microsoft: [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw), [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew), [Creating and Opening Files](https://learn.microsoft.com/en-us/windows/win32/fileio/creating-and-opening-files).
 - Go 1.27.4: [os/exec](https://pkg.go.dev/os/exec).
