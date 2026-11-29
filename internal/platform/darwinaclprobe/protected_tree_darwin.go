@@ -31,6 +31,16 @@ type protectedTreeObject struct {
 // A future installer must create artifacts inside the protected tree from
 // the beginning without exposing a writable handle to an untrusted principal.
 func InspectProtectedTree(path string) (string, error) {
+	return inspectProtectedPath(path, false)
+}
+
+// InspectProtectedDirectoryTree applies the same descriptor-bound ACL and
+// ownership policy to a managed directory and all of its ancestors.
+func InspectProtectedDirectoryTree(path string) (string, error) {
+	return inspectProtectedPath(path, true)
+}
+
+func inspectProtectedPath(path string, finalDirectory bool) (string, error) {
 	if strings.TrimSpace(path) == "" ||
 		!filepath.IsAbs(path) ||
 		filepath.Clean(path) != path {
@@ -47,7 +57,7 @@ func InspectProtectedTree(path string) (string, error) {
 	}
 	canonical = filepath.Clean(canonical)
 	if canonical == string(filepath.Separator) {
-		return "", fmt.Errorf("%w: la raíz del volumen no es un ejecutable", ErrProtectedTreeUnsafe)
+		return "", fmt.Errorf("%w: no se puede usar la raíz del volumen como raíz gestionada", ErrProtectedTreeUnsafe)
 	}
 
 	relative := strings.TrimPrefix(canonical, string(filepath.Separator))
@@ -102,7 +112,7 @@ func InspectProtectedTree(path string) (string, error) {
 	current := root
 	currentPath := string(filepath.Separator)
 	for index, component := range components {
-		isDirectory := index < len(components)-1
+		isDirectory := index < len(components)-1 || finalDirectory
 		flags := unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 		if isDirectory {
 			flags |= unix.O_DIRECTORY
