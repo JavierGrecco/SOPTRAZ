@@ -223,6 +223,146 @@ func TestNormalizeGenerationRolesRejectsInvalidUTF8Names(t *testing.T) {
 	}
 }
 
+func FuzzGenerationManifestDigestBindsCanonicalFields(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9})
+	f.Add([]byte{0xff, 0, 0x7f, 0x80, 0x01, 0x02})
+
+	f.Fuzz(func(t *testing.T, input []byte) {
+		data := input
+		if len(data) > 256 {
+			data = data[:256]
+		}
+		cursor := 0
+		nextByte := func() byte {
+			if cursor >= len(data) {
+				return 0
+			}
+			value := data[cursor]
+			cursor++
+			return value
+		}
+		nextMetadata := func() []byte {
+			metadata := make([]byte, 1+int(nextByte()%16))
+			for index := range metadata {
+				metadata[index] = nextByte()
+			}
+			return metadata
+		}
+
+		expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
+		offset := (int(nextByte()%25) - 12) * 60 * 60
+		zone := time.FixedZone("manifest-fuzz-zone", offset)
+		roles := generationTestRoles(
+			1+int64(nextByte()%8),
+			1+int64(nextByte()%8),
+			1+int64(nextByte()%8),
+		)
+		for index := range roles {
+			roles[index].Metadata = nextMetadata()
+			roles[index].ExpiresAt = expiration.In(zone)
+		}
+		roles = append(roles,
+			VerifiedRoleMetadata{
+				Role: "parent", Parents: []string{"targets"},
+				Version: 1 + int64(nextByte()%8), ExpiresAt: expiration.In(zone),
+				Metadata: nextMetadata(),
+			},
+			VerifiedRoleMetadata{
+				Role: "child", Parents: []string{"targets", "parent"},
+				Version: 1 + int64(nextByte()%8), ExpiresAt: expiration.In(zone),
+				Metadata: nextMetadata(),
+			},
+		)
+
+		normalized, _, err := normalizeGenerationRoles(roles)
+		if err != nil {
+			t.Fatalf("valid manifest fuzz fixture rejected by normalization: %v", err)
+		}
+		repositoryID := fmt.Sprintf("repo-%02x", nextByte())
+		generationID := 1 + int64(nextByte())
+		parentGenerationID := int64(nextByte())
+		root := RootState{Version: 1 + int64(nextByte()), SHA256: strings.Repeat("a", 64)}
+		digest := generationManifestDigest(repositoryID, generationID, parentGenerationID, root, normalized)
+
+		reordered := cloneGenerationRoles(roles)
+		for left, right := 0, len(reordered)-1; left < right; left, right = left+1, right-1 {
+			reordered[left], reordered[right] = reordered[right], reordered[left]
+		}
+		for index := range reordered {
+			parents := reordered[index].Parents
+			for left, right := 0, len(parents)-1; left < right; left, right = left+1, right-1 {
+				parents[left], parents[right] = parents[right], parents[left]
+			}
+		}
+		canonicalReordered, _, err := normalizeGenerationRoles(reordered)
+		if err != nil {
+			t.Fatalf("normalizing reordered manifest fixture: %v", err)
+		}
+		if reorderedDigest := generationManifestDigest(repositoryID, generationID, parentGenerationID, root, canonicalReordered); reorderedDigest != digest {
+			t.Fatalf("canonical manifest digest depends on input ordering: got %s, want %s", reorderedDigest, digest)
+		}
+
+		assertChanged := func(field string, repository string, generation, parentGeneration int64, changedRoot RootState, changedRoles []VerifiedRoleMetadata) {
+			t.Helper()
+			if changed := generationManifestDigest(repository, generation, parentGeneration, changedRoot, changedRoles); changed == digest {
+				t.Fatalf("manifest digest did not change after modifying %s", field)
+			}
+		}
+		assertChanged("repository identity", repositoryID+"-other", generationID, parentGenerationID, root, normalized)
+		assertChanged("generation ID", repositoryID, generationID+1, parentGenerationID, root, normalized)
+		assertChanged("parent generation ID", repositoryID, generationID, parentGenerationID+1, root, normalized)
+
+		changedRoot := root
+		changedRoot.Version++
+		assertChanged("root version", repositoryID, generationID, parentGenerationID, changedRoot, normalized)
+		changedRoot = root
+		changedRoot.SHA256 = strings.Repeat("b", 64)
+		assertChanged("root SHA-256", repositoryID, generationID, parentGenerationID, changedRoot, normalized)
+
+		childIndex := -1
+		for index := range normalized {
+			if normalized[index].Role == "child" {
+				childIndex = index
+				break
+			}
+		}
+		if childIndex < 0 {
+			t.Fatal("normalized manifest fixture lost its child role")
+		}
+		mutateChild := func() []VerifiedRoleMetadata {
+			changed := cloneGenerationRoles(normalized)
+			return changed
+		}
+
+		changedRoles := mutateChild()
+		changedRoles[childIndex].Role += "-other"
+		assertChanged("role identity", repositoryID, generationID, parentGenerationID, root, changedRoles)
+
+		changedRoles = mutateChild()
+		changedRoles[childIndex].Version++
+		assertChanged("role version", repositoryID, generationID, parentGenerationID, root, changedRoles)
+
+		changedRoles = mutateChild()
+		changedRoles[childIndex].ExpiresAt = changedRoles[childIndex].ExpiresAt.Add(time.Second)
+		assertChanged("role expiry", repositoryID, generationID, parentGenerationID, root, changedRoles)
+
+		changedRoles = mutateChild()
+		changedRoles[childIndex].Metadata[0] ^= 0xff
+		assertChanged("role metadata bytes", repositoryID, generationID, parentGenerationID, root, changedRoles)
+
+		changedRoles = mutateChild()
+		changedRoles[childIndex].Parents = []string{"parent"}
+		assertChanged("delegation parent set", repositoryID, generationID, parentGenerationID, root, changedRoles)
+
+		changedRoles = append(mutateChild(), VerifiedRoleMetadata{
+			Role: "another-role", Parents: []string{"targets"}, Version: 1,
+			ExpiresAt: expiration, Metadata: []byte("extra"),
+		})
+		assertChanged("role set membership", repositoryID, generationID, parentGenerationID, root, changedRoles)
+	})
+}
+
 func generationTestRoles(timestampVersion, snapshotVersion, targetsVersion int64) []VerifiedRoleMetadata {
 	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
 	return []VerifiedRoleMetadata{
