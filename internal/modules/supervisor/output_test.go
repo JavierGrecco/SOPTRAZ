@@ -110,7 +110,7 @@ func TestValidateCapturedOutputAcceptsDeclaredFormats(t *testing.T) {
 	}{
 		{name: "no output", format: "none"},
 		{name: "utf8 text", format: "text", output: []byte("versión disponible\n")},
-		{name: "strict json object", format: "json", output: []byte(`{"version":"5.24.1"}`)},
+		{name: "strict json object", format: "json", output: []byte("{\"version\":\"5.24.1\"}")},
 		{name: "jsonl records with crlf", format: "jsonl", output: []byte("{\"id\":1}\r\n{\"id\":2}\n")},
 		{name: "empty jsonl", format: "jsonl"},
 	}
@@ -134,7 +134,7 @@ func TestValidateCapturedOutputRejectsInvalidFormatsAndPayloads(t *testing.T) {
 	}{
 		{name: "unexpected none output", format: "none", output: []byte("unexpected")},
 		{name: "invalid text utf8", format: "text", output: []byte{0xff, 0xfe}},
-		{name: "duplicate json key", format: "json", output: []byte(`{"role":1,"\u0072ole":2}`)},
+		{name: "duplicate json key", format: "json", output: []byte("{\"role\":1,\"\\u0072ole\":2}")},
 		{name: "multiple json values", format: "json", output: []byte("{} {}")},
 		{name: "invalid jsonl record", format: "jsonl", output: []byte("{\"id\":1}\n{\"id\":}\n")},
 		{name: "unknown format", format: "binary", output: []byte("bytes"), wantErr: ErrInvalidProcessProfile},
