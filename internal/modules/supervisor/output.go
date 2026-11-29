@@ -34,9 +34,13 @@ func NewOutputCapture(limit int64) (*OutputCapture, error) {
 	if limit < 1 || limit > MaxProcessStdoutBytes {
 		return nil, fmt.Errorf("%w: debe estar entre 1 y %d bytes", ErrInvalidOutputCaptureLimit, MaxProcessStdoutBytes)
 	}
+	capacity := limit
+	if capacity > 4096 {
+		capacity = 4096
+	}
 	return &OutputCapture{
 		limit:        limit,
-		buffer:       make([]byte, 0, min(limit, 4096)),
+		buffer:       make([]byte, 0, int(capacity)),
 		limitReached: make(chan struct{}),
 	}, nil
 }
