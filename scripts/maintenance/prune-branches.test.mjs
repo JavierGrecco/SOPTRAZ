@@ -116,18 +116,19 @@ test("retries transient HTTP responses and honors Retry-After", async () => {
     if (calls === 1) {
       return new Response("temporarily unavailable", {
         status: 503,
-        headers: { "retry-after": "0" },
+        headers: { "retry-after": "2" },
       });
     }
     return new Response("ok", { status: 200 });
   }, "https://api.github.test/repo", {}, {
     baseDelayMs: 25,
+    maxDelayMs: 50,
     sleep: async milliseconds => delays.push(milliseconds),
   });
 
   assert.equal(response.status, 200);
   assert.equal(calls, 2);
-  assert.deepEqual(delays, [0]);
+  assert.deepEqual(delays, [2000]);
 });
 
 test("does not retry non-transient client errors", async () => {
