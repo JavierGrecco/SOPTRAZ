@@ -148,9 +148,14 @@ func validatePrivateLayout(resolver *Resolver) error {
 		return fmt.Errorf("%w: raíz privada no verificable: %v", ErrArtifactMaterializerUnavailable, err)
 	}
 	for _, directory := range []string{filepath.Join(resolver.rootPath, privateInternalDir), filepath.Join(resolver.rootPath, filepath.FromSlash(privateStageDir))} {
-		if _, err := protectedtree.InspectDirectory(directory); err != nil {
+		canonicalDirectory, err := protectedtree.InspectDirectory(directory)
+		if err != nil || canonicalDirectory != directory {
 			return fmt.Errorf("%w: directorio interno no verificable: %v", ErrArtifactMaterializerUnavailable, err)
 		}
+	}
+	markerInfo, markerErr := resolver.root.Lstat(privateMarkerPath)
+	if markerErr != nil || markerInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 || !markerInfo.Mode().IsRegular() {
+		return ErrManagedRootInvalid
 	}
 	marker, err := resolver.root.Open(privateMarkerPath)
 	if err != nil {
@@ -278,8 +283,9 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	file = nil
 
 	stageAbsolute := filepath.Join(resolver.rootPath, filepath.FromSlash(stagePath))
-	if _, err := protectedtree.InspectExecutable(stageAbsolute); err != nil {
-		return ResolvedArtifact{}, fmt.Errorf("%w: el staging no cumple la política de protección: %v", ErrArtifactMaterializerUnavailable, err)
+	canonicalStage, inspectErr := protectedtree.InspectExecutable(stageAbsolute)
+	if inspectErr != nil || canonicalStage != stageAbsolute {
+		return ResolvedArtifact{}, fmt.Errorf("%w: el staging no cumple la política de protección: %v", ErrArtifactMaterializerUnavailable, inspectErr)
 	}
 	if _, err := resolver.root.Lstat(relativePath); err == nil {
 		return ResolvedArtifact{}, ErrArtifactAlreadyInstalled
@@ -347,15 +353,18 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 			info, err = resolver.root.Lstat(rel)
 		}
 		if err != nil || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 || !info.IsDir() {
-			return created, fmt.Errorf("%w: directorio destino no válido", ErrArtifactPath)
+			cleanupCreatedDirectories(resolver.root, created)
+			return nil, fmt.Errorf("%w: directorio destino no válido", ErrArtifactPath)
 		}
 		if info.Mode().Perm()&0o077 != 0 {
-			return created, fmt.Errorf("%w: directorio administrado no es privado", ErrArtifactMaterializerUnavailable)
+			cleanupCreatedDirectories(resolver.root, created)
+			return nil, fmt.Errorf("%w: directorio administrado no es privado", ErrArtifactMaterializerUnavailable)
 		}
 		absolute := filepath.Join(resolver.rootPath, rel)
 		canonical, inspectErr := protectedtree.InspectDirectory(absolute)
 		if inspectErr != nil || canonical != absolute {
-			return created, fmt.Errorf("%w: ancestro destino no verificable: %v", ErrArtifactMaterializerUnavailable, inspectErr)
+			cleanupCreatedDirectories(resolver.root, created)
+			return nil, fmt.Errorf("%w: ancestro destino no verificable: %v", ErrArtifactMaterializerUnavailable, inspectErr)
 		}
 	}
 	return created, nil
