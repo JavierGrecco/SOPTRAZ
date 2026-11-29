@@ -1,6 +1,6 @@
 # Perfil de ejecución de procesos externos
 
-**Estado:** contrato declarativo v1 y captura/validación acotada de stdout/stderr implementados para preparar el supervisor. El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
+**Estado:** contrato declarativo v1 y captura/validación acotada de stdout/stderr implementados por PR #91 (merge `a20b390`; CI del PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
 
 ## Finalidad
 
