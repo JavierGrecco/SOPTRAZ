@@ -161,3 +161,31 @@ func TestValidateCapturedOutputEnforcesProfileLimit(t *testing.T) {
 		t.Fatalf("ValidateCapturedOutput() error = %v, want ErrProcessOutputLimitExceeded", err)
 	}
 }
+
+
+func FuzzValidateCapturedOutputDoesNotPanic(f *testing.F) {
+	f.Add([]byte("{}"), uint8(2))
+	f.Add([]byte("{\"role\":1,\"role\":2}"), uint8(2))
+	f.Add([]byte("{\"id\":1}\n{\"id\":2}\n"), uint8(3))
+	f.Add([]byte{0xff, 0xfe}, uint8(1))
+	f.Add([]byte{}, uint8(0))
+
+	f.Fuzz(func(t *testing.T, output []byte, formatChoice uint8) {
+		if int64(len(output)) > MaxProcessStdoutBytes {
+			return
+		}
+		profile := validProcessProfile()
+		profile.MaxStdoutBytes = MaxProcessStdoutBytes
+		switch formatChoice % 4 {
+		case 0:
+			profile.OutputFormat = "none"
+		case 1:
+			profile.OutputFormat = "text"
+		case 2:
+			profile.OutputFormat = "json"
+		case 3:
+			profile.OutputFormat = "jsonl"
+		}
+		_ = ValidateCapturedOutput(profile, output)
+	})
+}
