@@ -282,3 +282,114 @@ func TestResolveTargetPathSupportsSuccinctRoles(t *testing.T) {
 		t.Fatalf("resolved role = %q, want succinct bin %q", resolved.role, roleName)
 	}
 }
+
+func FuzzResolveTargetPathBoundedDelegationGraphs(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{0, 1, 1, 0x10, 0, 1, 1, 0x20})
+	f.Add([]byte{5, 1, 3, 0x11, 0x22, 0x33, 1, 0x14, 0x25, 0x36, 0, 0, 0})
+	f.Add([]byte{3, 0, 3, 0x11, 0x23, 0x30, 1, 0x41, 0x52, 0x63})
+
+	f.Fuzz(func(t *testing.T, input []byte) {
+		data := input
+		if len(data) > 128 {
+			data = data[:128]
+		}
+		cursor := 0
+		nextByte := func() byte {
+			if cursor >= len(data) {
+				return 0
+			}
+			value := data[cursor]
+			cursor++
+			return value
+		}
+
+		const targetPath = "packages/tool/1.0/tool"
+		const matchingPath = "packages/*/*/*"
+		nodeCount := 1 + int(nextByte()%6)
+		roles := make(map[string]*metadata.Metadata[metadata.TargetsType], nodeCount+1)
+
+		buildRole := func() *metadata.Metadata[metadata.TargetsType] {
+			targets := make([]string, 0, 1)
+			if nextByte()&1 != 0 {
+				targets = append(targets, targetPath)
+			}
+			edgeCount := int(nextByte() % byte(nodeCount+1))
+			delegations := make([]metadata.DelegatedRole, 0, edgeCount)
+			seenChildren := make(map[string]struct{}, edgeCount)
+			for edgeIndex := 0; edgeIndex < edgeCount; edgeIndex++ {
+				encoded := nextByte()
+				childIndex := int(encoded>>4) % nodeCount
+				childName := fmt.Sprintf("role-%d", childIndex)
+				if _, exists := seenChildren[childName]; exists {
+					continue
+				}
+				seenChildren[childName] = struct{}{}
+
+				pathPattern := "unrelated/*"
+				if encoded&0x02 != 0 {
+					pathPattern = matchingPath
+				}
+				delegations = append(delegations, metadata.DelegatedRole{
+					Name:        childName,
+					Terminating: encoded&0x01 != 0,
+					Paths:       []string{pathPattern},
+				})
+			}
+			return syntheticTargetsRole(targets, delegations)
+		}
+
+		roles[metadata.TARGETS] = buildRole()
+		for index := 0; index < nodeCount; index++ {
+			roles[fmt.Sprintf("role-%d", index)] = buildRole()
+		}
+		maxDelegations := 1 + int(nextByte()%byte(nodeCount+2))
+		loadCalls := 0
+		loader := func(roleName, parentRole string) (*metadata.Metadata[metadata.TargetsType], error) {
+			loadCalls++
+			role, ok := roles[roleName]
+			if !ok {
+				t.Fatalf("generated graph references unknown role %q from %q", roleName, parentRole)
+				return nil, fmt.Errorf("unknown generated role %q", roleName)
+			}
+			return role, nil
+		}
+
+		resolved, err := resolveTargetPath(targetPath, maxDelegations, loader)
+		if loadCalls > maxDelegations+1 {
+			t.Fatalf("resolver loaded %d roles with maxDelegations=%d; want at most %d",
+				loadCalls, maxDelegations, maxDelegations+1)
+		}
+		if err != nil {
+			if !errors.Is(err, ErrTargetPathNotFound) &&
+				!errors.Is(err, ErrTargetDelegationLimitExceeded) {
+				t.Fatalf("resolver returned an unexpected error class: %v", err)
+			}
+			return
+		}
+		if resolved.target == nil || resolved.role == "" || len(resolved.visited) == 0 {
+			t.Fatalf("resolver returned an incomplete success: %#v", resolved)
+		}
+		if resolved.visited[len(resolved.visited)-1].role != resolved.role {
+			t.Fatalf("resolved role %q is not the final visited role: %#v", resolved.role, resolved.visited)
+		}
+		selectedRole, ok := roles[resolved.role]
+		if !ok {
+			t.Fatalf("resolver selected role %q outside the generated graph", resolved.role)
+		}
+		expectedTarget := selectedRole.Signed.Targets[targetPath]
+		if expectedTarget == nil || !reflect.DeepEqual(resolved.target, expectedTarget) {
+			t.Fatalf("resolved target does not belong to selected role %q", resolved.role)
+		}
+		for _, visit := range resolved.visited {
+			if roles[visit.role] == nil {
+				t.Fatalf("resolver visited role %q outside the generated graph", visit.role)
+			}
+			for _, ancestor := range visit.path {
+				if ancestor == visit.role {
+					t.Fatalf("resolver reported a cycle visit for role %q on path %#v", visit.role, visit.path)
+				}
+			}
+		}
+	})
+}
