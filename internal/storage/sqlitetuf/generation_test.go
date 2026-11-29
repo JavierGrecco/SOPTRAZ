@@ -14,6 +14,25 @@ import (
 	"unicode/utf8"
 )
 
+func generationRoleValuesEqual(left, right []VerifiedRoleMetadata) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		a, b := left[index], right[index]
+		if a.Role != b.Role || a.Version != b.Version || !a.ExpiresAt.Equal(b.ExpiresAt) ||
+			!bytes.Equal(a.Metadata, b.Metadata) || len(a.Parents) != len(b.Parents) {
+			return false
+		}
+		for parentIndex := range a.Parents {
+			if a.Parents[parentIndex] != b.Parents[parentIndex] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 	f.Add([]byte{})
 	f.Add([]byte{0, 5, 1, 1, 0, 1, 0, 0}) // invalid UTF-8 role name
@@ -108,7 +127,7 @@ func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 
 		original := cloneGenerationRoles(roles)
 		normalized, totalBytes, err := normalizeGenerationRoles(roles)
-		if !reflect.DeepEqual(roles, original) {
+		if !generationRoleValuesEqual(roles, original) {
 			t.Fatal("normalizeGenerationRoles mutated its input")
 		}
 		if err != nil {
