@@ -200,10 +200,10 @@ func TestRoughtimeProviderFallsBackToTCPWhenUDPDoesNotRespond(t *testing.T) {
 	recorder := newRTPRecorder()
 	witnesses := make([]RoughtimeWitness, 0, 3)
 	for index := 0; index < 3; index++ {
-		// Reserve a UDP socket and keep it open without reading or replying.
-		// TCP can bind the same numeric port because it has a separate transport
-		// namespace. This guarantees that UDP times out and the provider reaches
-		// the intended TCP fallback, even on busy or race-instrumented CI hosts.
+		// Reserve independent UDP and TCP endpoints. Keep the UDP blackhole
+		// bound without reading or replying while the TCP fixture listens on its
+		// own ephemeral port. Windows can exclude an ephemeral UDP port from the
+		// TCP bindable range, so the transports must not reuse the same port.
 		udpBlackhole, err := net.ListenPacket("udp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatalf("reserve silent UDP endpoint: %v", err)
@@ -213,14 +213,17 @@ func TestRoughtimeProviderFallsBackToTCPWhenUDPDoesNotRespond(t *testing.T) {
 				t.Errorf("close silent UDP endpoint: %v", err)
 			}
 		})
-		witness := newRTPTCPWitnessAt(
+		witness := newRTPTCPWitness(
 			t,
 			fmt.Sprintf("fallback-%d", index),
 			fmt.Sprintf("fallback-operator-%d", index),
 			recorder,
-			udpBlackhole.LocalAddr().String(),
 		)
-		witness.Endpoints[0].Transport = "udp"
+		udpEndpoint := RoughtimeEndpoint{
+			Transport: "udp",
+			Address:   udpBlackhole.LocalAddr().String(),
+		}
+		witness.Endpoints = append([]RoughtimeEndpoint{udpEndpoint}, witness.Endpoints...)
 		witnesses = append(witnesses, witness)
 	}
 	provider, err := NewRoughtimeProvider(RoughtimeProviderConfig{
