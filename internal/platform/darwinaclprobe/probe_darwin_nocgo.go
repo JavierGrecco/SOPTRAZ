@@ -11,3 +11,7 @@ func inspectDescriptor(uintptr) (State, error) {
 func setEmptyExtendedACLForTest(*os.File) error {
 	return ErrACLInspectionUnavailable
 }
+
+func removeACLForTest(*os.File) error {
+	return ErrACLInspectionUnavailable
+}
