@@ -387,6 +387,9 @@ func TestRevalidateRejectsSameByteArtifactReplacement(t *testing.T) {
 	// Keep the original object alive under another name so its filesystem
 	// identity cannot be recycled while the replacement is created.
 	originalPath := path + ".previous"
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatalf("make original artifact replaceable in cross-platform fixture: %v", err)
+	}
 	if err := os.Rename(path, originalPath); err != nil {
 		t.Fatalf("move original artifact aside: %v", err)
 	}
@@ -418,6 +421,9 @@ func TestRevalidateRejectsChangedArtifactBytes(t *testing.T) {
 	previous, err := resolver.Resolve(testDescriptor(content))
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatalf("make artifact writable for tamper fixture: %v", err)
 	}
 	if err := os.WriteFile(path, []byte("tampered executable bytes"), 0o500); err != nil {
 		t.Fatalf("tamper installed artifact: %v", err)
