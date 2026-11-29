@@ -154,6 +154,12 @@ func (verifier *OfflineCatalogVerifier) MaterializeVerifiedArtifact(
 	if ctx == nil {
 		return OfflineVerifiedArtifact{}, fmt.Errorf("%w: contexto ausente", ErrInvalidOfflineCatalogVerifier)
 	}
+	if err := ctx.Err(); err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+	if err := resolver.MaterializerAvailable(); err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("resolver privado no disponible antes de consumir el lote temporal: %w", err)
+	}
 	metadata, err := verifier.VerifyDescriptor(ctx, descriptor, freshBatch)
 	if err != nil {
 		return OfflineVerifiedArtifact{}, err
