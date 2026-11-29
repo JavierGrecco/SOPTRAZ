@@ -64,7 +64,7 @@ func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 		candidates := []string{"targets", "timestamp", "snapshot", "missing-parent"}
 		candidates = append(candidates, nodeNames...)
 
-		for index, name := range nodeNames {
+		for _, name := range nodeNames {
 			version := int64(nextByte() % 4)
 			expiresAt := expiration
 			switch nextByte() % 4 {
