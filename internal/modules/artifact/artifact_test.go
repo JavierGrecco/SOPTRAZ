@@ -348,3 +348,120 @@ func TestResolveRejectsSymlinkedArtifactPath(t *testing.T) {
 		t.Fatalf("Resolve() error = %v, want ErrArtifactPath", err)
 	}
 }
+
+
+func TestRevalidateAcceptsTheSameVerifiedFile(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	resolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+
+	descriptor := testDescriptor(content)
+	first, err := resolver.Resolve(descriptor)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	revalidated, err := resolver.Revalidate(first)
+	if err != nil {
+		t.Fatalf("Revalidate() error = %v", err)
+	}
+	if revalidated.Descriptor != descriptor || revalidated.Path != first.Path || revalidated.Size != first.Size {
+		t.Fatalf("Revalidate() = %#v, want same descriptor/path/size as %#v", revalidated, first)
+	}
+	if !os.SameFile(first.fileInfo, revalidated.fileInfo) {
+		t.Fatal("Revalidate() did not preserve the original filesystem identity")
+	}
+}
+
+func TestRevalidateRejectsSameByteArtifactReplacement(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	path := writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	resolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+
+	previous, err := resolver.Resolve(testDescriptor(content))
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	// Keep the original object alive under another name so its filesystem
+	// identity cannot be recycled while the replacement is created.
+	originalPath := path + ".previous"
+	if err := os.Rename(path, originalPath); err != nil {
+		t.Fatalf("move original artifact aside: %v", err)
+	}
+	if err := os.WriteFile(path, content, 0o500); err != nil {
+		t.Fatalf("write same-byte replacement: %v", err)
+	}
+
+	// A normal Resolve still succeeds because the replacement has the exact
+	// expected size and digest. Revalidate must additionally detect that it
+	// is not the file object that was originally inspected.
+	if _, err := resolver.Resolve(testDescriptor(content)); err != nil {
+		t.Fatalf("Resolve() of same-byte replacement error = %v, want successful digest verification", err)
+	}
+	revalidated, err := resolver.Revalidate(previous)
+	if !errors.Is(err, ErrArtifactIdentityChanged) {
+		t.Fatalf("Revalidate() error = %v, want ErrArtifactIdentityChanged", err)
+	}
+	if revalidated.Path != "" || revalidated.fileInfo != nil {
+		t.Fatalf("failed revalidation leaked a result: %#v", revalidated)
+	}
+}
+
+func TestRevalidateRejectsChangedArtifactBytes(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	path := writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	resolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+
+	previous, err := resolver.Resolve(testDescriptor(content))
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if err := os.WriteFile(path, []byte("tampered executable bytes"), 0o500); err != nil {
+		t.Fatalf("tamper installed artifact: %v", err)
+	}
+
+	if result, err := resolver.Revalidate(previous); !errors.Is(err, ErrArtifactIntegrity) {
+		t.Fatalf("Revalidate() = (%#v, %v), want ErrArtifactIntegrity", result, err)
+	}
+}
+
+func TestRevalidateRejectsResultsNotIssuedByThisResolver(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	firstResolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+	secondResolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+
+	previous, err := firstResolver.Resolve(testDescriptor(content))
+	if err != nil {
+		t.Fatalf("first Resolve() error = %v", err)
+	}
+	if _, err := secondResolver.Revalidate(previous); !errors.Is(err, ErrArtifactNotResolved) {
+		t.Fatalf("Revalidate() with a different resolver error = %v, want ErrArtifactNotResolved", err)
+	}
+	if _, err := firstResolver.Revalidate(ResolvedArtifact{Descriptor: testDescriptor(content), Path: previous.Path, Size: previous.Size}); !errors.Is(err, ErrArtifactNotResolved) {
+		t.Fatalf("Revalidate() with a caller-built result error = %v, want ErrArtifactNotResolved", err)
+	}
+}
+
+func TestRevalidateRejectsUseAfterResolverClose(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	resolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+
+	previous, err := resolver.Resolve(testDescriptor(content))
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if err := resolver.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if _, err := resolver.Revalidate(previous); !errors.Is(err, ErrResolverClosed) {
+		t.Fatalf("Revalidate() after Close() error = %v, want ErrResolverClosed", err)
+	}
+}
