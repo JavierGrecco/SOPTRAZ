@@ -464,3 +464,47 @@ func TestRevalidateRejectsUseAfterResolverClose(t *testing.T) {
 		t.Fatalf("Revalidate() after Close() error = %v, want ErrResolverClosed", err)
 	}
 }
+
+func TestRevalidateRejectsCallerModifiedResolvedArtifact(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("trusted executable bytes")
+	writeArtifact(t, root, "osquery/5.24.1/linux-amd64/osqueryi", content)
+	resolver := newTestResolver(t, root, Platform{OS: "linux", Architecture: "amd64"})
+	previous, err := resolver.Resolve(testDescriptor(content))
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*ResolvedArtifact)
+	}{
+		{
+			name: "descriptor",
+			mutate: func(value *ResolvedArtifact) {
+				value.Descriptor.Version = "5.24.2"
+			},
+		},
+		{
+			name: "path",
+			mutate: func(value *ResolvedArtifact) {
+				value.Path += ".replaced"
+			},
+		},
+		{
+			name: "size",
+			mutate: func(value *ResolvedArtifact) {
+				value.Size++
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			modified := previous
+			test.mutate(&modified)
+			if result, err := resolver.Revalidate(modified); !errors.Is(err, ErrArtifactNotResolved) {
+				t.Fatalf("Revalidate() = (%#v, %v), want ErrArtifactNotResolved", result, err)
+			}
+		})
+	}
+}
