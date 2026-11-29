@@ -82,6 +82,28 @@ func TestInspectDirectoryRejectsSymlinkAlias(t *testing.T) {
 	}
 }
 
+func TestInspectDirectoryReturnsCanonicalTargetForSymlinkAlias(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := root + "-alias"
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	got, err := InspectDirectory(alias)
+	if err != nil {
+		t.Fatalf("InspectDirectory(alias) error = %v", err)
+	}
+	want, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("InspectDirectory(alias) = %q, want canonical %q", got, want)
+	}
+}
+
 func TestInspectDirectoryRejectsFilesystemRoot(t *testing.T) {
 	if _, err := InspectDirectory(string(filepath.Separator)); !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("InspectDirectory(root) error = %v, want unsafe", err)
