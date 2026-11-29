@@ -106,7 +106,7 @@ export async function fetchWithRetry(fetchImpl, input, init = {}, {
       // The response is discarded before retrying; cancellation is best-effort.
     }
     const backoff = Math.min(baseDelayMs * (2 ** attempt), maxDelayMs);
-    await sleep(retryAfter === null ? backoff : Math.min(retryAfter, maxDelayMs));
+    await sleep(retryAfter === null ? backoff : retryAfter);
   }
 
   throw new Error("GitHub API retry loop ended unexpectedly");
