@@ -23,6 +23,9 @@ type protectedTreeObject struct {
 // then rechecks that the canonical names still identify the opened objects.
 //
 // This is an inventory/preflight observation, not launch authorization. It
+// does not prove that path is beneath the application-managed artifact root;
+// callers must obtain it from a previously verified ResolvedArtifact and keep
+// this observation bound to that exact descriptor/hash evidence. It also
 // cannot detect writable descriptors opened by another principal before the
 // tree was hardened, and it excludes same-UID processes and administrators.
 // A future installer must create artifacts inside the protected tree from
