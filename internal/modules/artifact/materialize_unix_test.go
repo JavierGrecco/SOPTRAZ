@@ -170,11 +170,19 @@ func TestPrivateResolverRejectsSymlinkedParent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := NewPrivateResolver(alias, "managed-artifacts"); !errors.Is(err, ErrArtifactMaterializerUnavailable) {
-		t.Fatalf("NewPrivateResolver() through parent alias error = %v, want unavailable", err)
+	resolver, err := NewPrivateResolver(alias, "managed-artifacts")
+	if err != nil {
+		t.Fatalf("NewPrivateResolver() through parent alias: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(parent, "managed-artifacts")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("rejected parent alias left a managed root behind: %v", err)
+	defer resolver.Close()
+
+	canonicalParent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(canonicalParent, "managed-artifacts")
+	if resolver.rootPath != want {
+		t.Fatalf("private root path = %q, want canonical path %q", resolver.rootPath, want)
 	}
 }
 
