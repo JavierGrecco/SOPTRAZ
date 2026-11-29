@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -650,7 +651,7 @@ func normalizeGenerationRoles(roles []VerifiedRoleMetadata) ([]VerifiedRoleMetad
 }
 
 func validateRoleName(role string) error {
-	if role == "" || len(role) > MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." {
+	if role == "" || !utf8.ValidString(role) || len(role) > MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." {
 		return fmt.Errorf("%w: nombre de rol vacío, demasiado largo o no normalizado", ErrInvalidGeneration)
 	}
 	for _, r := range role {
