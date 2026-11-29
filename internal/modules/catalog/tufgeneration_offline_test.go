@@ -229,6 +229,166 @@ func TestReplayOfflineTargetMetadataRevisitsSharedRoleFromEachSignedParent(t *te
 	}
 }
 
+func replaceSnapshotWithOrderedDelegationGraph(
+	t *testing.T,
+	snapshot *sqlitetuf.OfflineSnapshot,
+	fixture persistedDelegatedFixture,
+	firstTerminating bool,
+	includeFirst bool,
+	includeLater bool,
+) {
+	t.Helper()
+
+	expiry := time.Now().UTC().Add(2 * time.Hour)
+	firstSigner := newTestSigningKey(t)
+	laterSigner := newTestSigningKey(t)
+	firstPublicKey, err := metadata.KeyFromPublicKey(firstSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert first delegated key: %v", err)
+	}
+	laterPublicKey, err := metadata.KeyFromPublicKey(laterSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert later delegated key: %v", err)
+	}
+	firstKeyID, err := firstPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate first delegated key ID: %v", err)
+	}
+	laterKeyID, err := laterPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate later delegated key ID: %v", err)
+	}
+
+	const matchingPath = "osquery/*/*/*"
+	topTargets := metadata.Targets(expiry)
+	topTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{
+			firstKeyID: firstPublicKey,
+			laterKeyID: laterPublicKey,
+		},
+		Roles: []metadata.DelegatedRole{
+			{
+				Name: "first", KeyIDs: []string{firstKeyID}, Threshold: 1,
+				Terminating: firstTerminating, Paths: []string{matchingPath},
+			},
+			{
+				Name: "later", KeyIDs: []string{laterKeyID}, Threshold: 1,
+				Paths: []string{matchingPath},
+			},
+		},
+	}
+	topTargetsJSON := signedMetadataBytes(t, topTargets, fixture.repository.topTargetsSigner)
+
+	firstTargets := metadata.Targets(expiry)
+	firstTargetsJSON := signedMetadataBytes(t, firstTargets, firstSigner)
+
+	laterTargets := metadata.Targets(expiry)
+	laterTargets.Signed.Targets[fixture.repository.targetPath] = &metadata.TargetFiles{
+		Length: 1,
+		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(make([]byte, 32))},
+	}
+	laterTargetsJSON := signedMetadataBytes(t, laterTargets, laterSigner)
+
+	snapshotMetadata := metadata.Snapshot(expiry)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "targets.json", topTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "first.json", firstTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "later.json", laterTargetsJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshotMetadata, fixture.repository.snapshotSigner)
+
+	timestampMetadata := metadata.Timestamp(expiry)
+	setMetaFile(t, timestampMetadata.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestampMetadata, fixture.repository.timestampSigner)
+
+	roles := []sqlitetuf.VerifiedRoleMetadata{
+		{
+			Role: metadata.TIMESTAMP, Version: timestampMetadata.Signed.Version,
+			ExpiresAt: timestampMetadata.Signed.Expires, Metadata: timestampJSON,
+		},
+		{
+			Role: metadata.SNAPSHOT, Version: snapshotMetadata.Signed.Version,
+			ExpiresAt: snapshotMetadata.Signed.Expires, Metadata: snapshotJSON,
+		},
+		{
+			Role: metadata.TARGETS, Version: topTargets.Signed.Version,
+			ExpiresAt: topTargets.Signed.Expires, Metadata: topTargetsJSON,
+		},
+	}
+	if includeFirst {
+		roles = append(roles, sqlitetuf.VerifiedRoleMetadata{
+			Role: "first", Parents: []string{metadata.TARGETS},
+			Version: firstTargets.Signed.Version, ExpiresAt: firstTargets.Signed.Expires,
+			Metadata: firstTargetsJSON,
+		})
+	}
+	if includeLater {
+		roles = append(roles, sqlitetuf.VerifiedRoleMetadata{
+			Role: "later", Parents: []string{metadata.TARGETS},
+			Version: laterTargets.Signed.Version, ExpiresAt: laterTargets.Signed.Expires,
+			Metadata: laterTargetsJSON,
+		})
+	}
+	snapshot.Generation.Roles = roles
+}
+
+func TestReplayOfflineTargetMetadataHonorsSignedTerminatingDelegation(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	defer fixture.server.Close()
+	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+	// "later" is present in the signed snapshot and contains the target, but is
+	// intentionally absent from the offline generation. A terminating "first"
+	// role must prevent the resolver from ever requesting that later candidate.
+	replaceSnapshotWithOrderedDelegationGraph(t, &snapshot, fixture, true, true, false)
+
+	fixture.server.Close()
+	fixture.requestsMu.Lock()
+	requestCountBefore := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+
+	_, err := replayOfflineTargetMetadata(
+		snapshot, rootJSON, rootState, time.Now().UTC(), fixture.repository.targetPath, 8,
+	)
+	if err == nil || !errors.Is(err, ErrTargetPathNotFound) {
+		t.Fatalf("replayOfflineTargetMetadata() error = %v, want ErrTargetPathNotFound because terminating delegation stops fallback", err)
+	}
+
+	fixture.requestsMu.Lock()
+	requestCountAfter := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+	if requestCountAfter != requestCountBefore {
+		t.Fatalf("offline terminating replay attempted network activity: requests before=%d after=%d", requestCountBefore, requestCountAfter)
+	}
+}
+
+func TestReplayOfflineTargetMetadataFailsClosedForMissingSignedCandidate(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	defer fixture.server.Close()
+	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+	// The first non-terminating candidate is authenticated by the parent and
+	// listed in the signed snapshot, but its bytes are absent from the local
+	// generation. A later candidate contains the target; offline replay must
+	// nevertheless fail closed rather than skip the missing candidate.
+	replaceSnapshotWithOrderedDelegationGraph(t, &snapshot, fixture, false, false, true)
+
+	fixture.server.Close()
+	fixture.requestsMu.Lock()
+	requestCountBefore := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+
+	_, err := replayOfflineTargetMetadata(
+		snapshot, rootJSON, rootState, time.Now().UTC(), fixture.repository.targetPath, 8,
+	)
+	if err == nil || !errors.Is(err, ErrTargetDelegationUnavailable) {
+		t.Fatalf("replayOfflineTargetMetadata() error = %v, want ErrTargetDelegationUnavailable for missing signed candidate", err)
+	}
+
+	fixture.requestsMu.Lock()
+	requestCountAfter := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+	if requestCountAfter != requestCountBefore {
+		t.Fatalf("offline missing-candidate replay attempted network activity: requests before=%d after=%d", requestCountBefore, requestCountAfter)
+	}
+}
+
 func TestReplayOfflineTargetMetadataMatchesGoTUFWithoutNetwork(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
 	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
