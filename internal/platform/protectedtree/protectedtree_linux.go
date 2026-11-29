@@ -42,6 +42,11 @@ func inspect(path string, finalDirectory bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: no se pudo resolver la ruta real", ErrUnavailable)
 	}
+	canonical, err = filepath.Abs(canonical)
+	if err != nil {
+		return "", fmt.Errorf("%w: no se pudo absolutizar la ruta real", ErrUnavailable)
+	}
+	canonical = filepath.Clean(canonical)
 	if canonical == string(filepath.Separator) {
 		return "", fmt.Errorf("%w: la raíz del volumen no es un árbol privado", ErrUnsafe)
 	}
