@@ -41,6 +41,13 @@ El paquete `internal/modules/supervisor` incorpora una primera primitiva reusabl
 
 Esta pieza **no crea procesos**, no instala artefactos, no concede permisos ni autoriza ejecución. Los límites se aplican al almacenamiento en memoria y la señal de exceso queda preparada para que el futuro supervisor cancele el árbol. El runner multiplataforma continúa pendiente.
 
+## Revalidación de identidad antes de ejecutar
+
+El resolver conserva internamente la identidad del archivo que abrió y verificó. `Resolver.Revalidate(previous)` vuelve a abrir el descriptor bajo la misma raíz gestionada, vuelve a comprobar tamaño y SHA-256 y exige que `os.SameFile` confirme que la ruta sigue apuntando al mismo objeto de filesystem. También rechaza resultados fabricados por el llamador o emitidos por otra instancia de resolver. Una sustitución por otro archivo con bytes idénticos se rechaza.
+
+Esta operación es una **comprobación previa puntual**, no una capacidad de ejecución ni una operación atómica con `CreateProcess`/`execve`. Sigue existiendo una ventana entre su retorno y el inicio del proceso. El futuro runner deberá invocarla inmediatamente antes de crear el proceso y proteger la raíz de artefactos contra escrituras de identidades no confiables. La garantía fuerte de ejecución por handle todavía requiere una solución específica por plataforma; no se debe afirmar que `Revalidate` elimina por sí sola toda carrera TOCTOU.
+
+
 ## Puertas pendientes
 
 1. Cerrar M1.4: bootstrap productivo de TUF, persistencia anti-rollback/offline y política de confianza.
