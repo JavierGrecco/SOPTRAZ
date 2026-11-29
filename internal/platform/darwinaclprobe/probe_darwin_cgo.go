@@ -5,12 +5,52 @@ package darwinaclprobe
 /*
 #cgo CFLAGS: -D_DARWIN_C_SOURCE
 #include <errno.h>
+#include <stdint.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/attr.h>
 #include <sys/fcntl.h>
 #include <sys/acl.h>
+#include <unistd.h>
+
+static int soptraz_check_acl_volume(int fd) {
+	struct attrlist attributes;
+	struct {
+		uint32_t length;
+		vol_capabilities_attr_t capabilities;
+	} buffer;
+
+	memset(&attributes, 0, sizeof(attributes));
+	memset(&buffer, 0, sizeof(buffer));
+	attributes.bitmapcount = ATTR_BIT_MAP_COUNT;
+	attributes.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
+
+	if (fgetattrlist(fd, &attributes, &buffer, sizeof(buffer), 0) != 0) {
+		return errno != 0 ? errno : EIO;
+	}
+	if (buffer.length < sizeof(buffer)) {
+		return EIO;
+	}
+
+	const uint32_t acl_support = VOL_CAP_INT_EXTENDED_SECURITY;
+	const uint32_t valid = buffer.capabilities.valid[VOL_CAPABILITIES_INTERFACES];
+	const uint32_t enabled = buffer.capabilities.capabilities[VOL_CAPABILITIES_INTERFACES];
+	if ((valid & acl_support) == 0) {
+		return EOPNOTSUPP;
+	}
+	if ((enabled & acl_support) == 0) {
+		return EOPNOTSUPP;
+	}
+	return 0;
+}
 
 static int soptraz_acl_property_present(int fd, int *present) {
+	int volume_error = soptraz_check_acl_volume(fd);
+	if (volume_error != 0) {
+		return volume_error;
+	}
+
 	filesec_t security = filesec_init();
 	if (security == NULL) {
 		return errno != 0 ? errno : ENOMEM;
