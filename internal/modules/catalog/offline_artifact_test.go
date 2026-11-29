@@ -49,7 +49,7 @@ func newOfflineInstalledArtifactResolver(
 	return resolver
 }
 
-func newOfflinePrivateArtifactResolver(t *testing.T) *artifact.Resolver {
+func newOfflinePrivateArtifactResolver(t *testing.T) (*artifact.Resolver, string) {
 	t.Helper()
 	parent := t.TempDir()
 	if err := os.Chmod(parent, 0o700); err != nil {
@@ -64,7 +64,7 @@ func newOfflinePrivateArtifactResolver(t *testing.T) *artifact.Resolver {
 			t.Errorf("cerrar resolver privado: %v", err)
 		}
 	})
-	return resolver
+	return resolver, filepath.Join(parent, "managed-artifacts")
 }
 
 func newOfflineInstalledArtifactFreshBatch(t *testing.T) (trustedtime.Policy, trustedtime.FreshBatch) {
@@ -89,7 +89,7 @@ func TestOfflineCatalogVerifierMaterializesOnlyTUFBoundBytes(t *testing.T) {
 	closeOfflineFixtureOnlineClient(t, fixture)
 
 	targetBytes := []byte("signed delegated osquery fixture payload")
-	resolver := newOfflinePrivateArtifactResolver(t)
+	resolver, _ := newOfflinePrivateArtifactResolver(t)
 	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
 	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
@@ -140,7 +140,7 @@ func TestOfflineCatalogVerifierMaterializationFailureKeepsTimeHighWaterButPublis
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := createPersistedDelegatedFixture(t)
 	closeOfflineFixtureOnlineClient(t, fixture)
-	resolver := newOfflinePrivateArtifactResolver(t)
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
 	wrongBytes := []byte("signed delegated osquery fixture payload but modified")
 	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
 	verifier := newOfflineFixtureVerifier(t, fixture, policy)
@@ -158,7 +158,7 @@ func TestOfflineCatalogVerifierMaterializationFailureKeepsTimeHighWaterButPublis
 	if result.Metadata().RepositoryID != "" || result.InstalledArtifact().Path != "" {
 		t.Fatalf("failed materialization returned partial opaque evidence: %#v", result)
 	}
-	targetPath := filepath.Join(resolver.RootPathForTesting(), filepath.FromSlash(fixture.repository.descriptor.RelativePath))
+	targetPath := filepath.Join(rootPath, filepath.FromSlash(fixture.repository.descriptor.RelativePath))
 	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed materialization left a published file: %v", err)
 	}
