@@ -219,4 +219,3 @@ func setOwnerReadACLForTest(file *os.File) error {
 	}
 	return nil
 }
-
