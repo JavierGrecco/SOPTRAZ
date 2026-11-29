@@ -7,10 +7,221 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
+
+func generationRoleValuesEqual(left, right []VerifiedRoleMetadata) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		a, b := left[index], right[index]
+		if a.Role != b.Role || a.Version != b.Version || !a.ExpiresAt.Equal(b.ExpiresAt) ||
+			!bytes.Equal(a.Metadata, b.Metadata) || len(a.Parents) != len(b.Parents) {
+			return false
+		}
+		for parentIndex := range a.Parents {
+			if a.Parents[parentIndex] != b.Parents[parentIndex] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{0, 5, 1, 1, 0, 1, 0, 0}) // invalid UTF-8 role name
+	f.Add([]byte{0, 0, 1, 1, 0, 1, 1, 4}) // self-delegation
+	f.Add([]byte{0, 0, 1, 1, 0, 1, 1, 0}) // valid child delegated by targets
+	f.Add([]byte{3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13})
+
+	f.Fuzz(func(t *testing.T, input []byte) {
+		data := input
+		if len(data) > 512 {
+			data = data[:512]
+		}
+		cursor := 0
+		nextByte := func() byte {
+			if cursor >= len(data) {
+				return 0
+			}
+			value := data[cursor]
+			cursor++
+			return value
+		}
+
+		nodeCount := 1 + int(nextByte()%6)
+		nodeNames := make([]string, nodeCount)
+		for index := range nodeNames {
+			switch nextByte() % 9 {
+			case 0, 8:
+				nodeNames[index] = fmt.Sprintf("delegated-%d", index)
+			case 1:
+				nodeNames[index] = "targets"
+			case 2:
+				nodeNames[index] = "root"
+			case 3:
+				nodeNames[index] = ""
+			case 4:
+				nodeNames[index] = " delegated "
+			case 5:
+				nodeNames[index] = string([]byte{0xff, nextByte()})
+			case 6:
+				nodeNames[index] = strings.Repeat("x", MaxRoleNameLength+1)
+			case 7:
+				nodeNames[index] = "delegated-\x00"
+			}
+		}
+
+		roles := generationTestRoles(1, 1, 1)
+		expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
+		candidates := []string{"targets", "timestamp", "snapshot", "missing-parent"}
+		candidates = append(candidates, nodeNames...)
+
+		for _, name := range nodeNames {
+			version := int64(nextByte() % 4)
+			expiresAt := expiration
+			switch nextByte() % 4 {
+			case 0:
+				expiresAt = time.Time{}
+			case 1:
+				expiresAt = expiration.In(time.FixedZone("fuzz-zone", -3*60*60))
+			}
+
+			metadataLength := 1 + int(nextByte()%16)
+			metadata := make([]byte, metadataLength)
+			for byteIndex := range metadata {
+				metadata[byteIndex] = nextByte()
+			}
+
+			edgeCount := int(nextByte() % byte(nodeCount+3))
+			parents := make([]string, 0, edgeCount)
+			for edgeIndex := 0; edgeIndex < edgeCount; edgeIndex++ {
+				parentIndex := int(nextByte()) % len(candidates)
+				parents = append(parents, candidates[parentIndex])
+			}
+
+			roles = append(roles, VerifiedRoleMetadata{
+				Role:      name,
+				Parents:   parents,
+				Version:   version,
+				ExpiresAt: expiresAt,
+				Metadata:  metadata,
+			})
+		}
+
+		for index := 0; index < 3; index++ {
+			if nextByte()&0x0f == 0 {
+				roles[index].Parents = []string{nodeNames[int(nextByte())%len(nodeNames)]}
+			}
+		}
+		if nextByte()&0x1f == 0 {
+			missingIndex := int(nextByte() % 3)
+			roles = append(roles[:missingIndex], roles[missingIndex+1:]...)
+		}
+
+		original := cloneGenerationRoles(roles)
+		normalized, totalBytes, err := normalizeGenerationRoles(roles)
+		if !generationRoleValuesEqual(roles, original) {
+			t.Fatal("normalizeGenerationRoles mutated its input")
+		}
+		if err != nil {
+			if !errors.Is(err, ErrInvalidGeneration) && !errors.Is(err, ErrGenerationIncomplete) {
+				t.Fatalf("normalizeGenerationRoles returned an unexpected error class: %v", err)
+			}
+			if normalized != nil || totalBytes != 0 {
+				t.Fatalf("failed normalization returned partial output: roles=%d bytes=%d", len(normalized), totalBytes)
+			}
+			return
+		}
+
+		if len(normalized) < 3 || len(normalized) > MaxGenerationRoles {
+			t.Fatalf("successful normalization returned invalid role count %d", len(normalized))
+		}
+		indexes := make(map[string]struct{}, len(normalized))
+		var measuredBytes int64
+		for index, role := range normalized {
+			if !utf8.ValidString(role.Role) {
+				t.Fatalf("normalized role name is not valid UTF-8: %q", role.Role)
+			}
+			if index > 0 && normalized[index-1].Role >= role.Role {
+				t.Fatalf("roles are not in strict canonical order: %q before %q",
+					normalized[index-1].Role, role.Role)
+			}
+			if _, exists := indexes[role.Role]; exists {
+				t.Fatalf("normalized role %q is duplicated", role.Role)
+			}
+			indexes[role.Role] = struct{}{}
+			measuredBytes += int64(len(role.Metadata))
+		}
+		for _, role := range normalized {
+			for parentIndex, parent := range role.Parents {
+				if !utf8.ValidString(parent) {
+					t.Fatalf("normalized parent name is not valid UTF-8: %q", parent)
+				}
+				if parentIndex > 0 && role.Parents[parentIndex-1] >= parent {
+					t.Fatalf("parents of %q are not strictly sorted and unique: %#v", role.Role, role.Parents)
+				}
+				if _, exists := indexes[parent]; !exists {
+					t.Fatalf("normalized role %q references missing parent %q", role.Role, parent)
+				}
+			}
+		}
+		if measuredBytes != totalBytes {
+			t.Fatalf("total metadata bytes = %d, measured %d", totalBytes, measuredBytes)
+		}
+		if err := validateDelegationGraph(normalized); err != nil {
+			t.Fatalf("normalizer returned a cyclic graph: %v", err)
+		}
+
+		normalizedAgain, secondTotal, err := normalizeGenerationRoles(normalized)
+		if err != nil {
+			t.Fatalf("normalizing canonical output a second time: %v", err)
+		}
+		if secondTotal != totalBytes || !reflect.DeepEqual(normalizedAgain, normalized) {
+			t.Fatalf("normalization is not idempotent: first bytes=%d second bytes=%d", totalBytes, secondTotal)
+		}
+	})
+}
+
+func TestNormalizeGenerationRolesRejectsInvalidUTF8Names(t *testing.T) {
+	invalidUTF8 := string([]byte{0xff, 0xfe})
+	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		roles []VerifiedRoleMetadata
+	}{
+		{
+			name: "role name",
+			roles: append(generationTestRoles(1, 1, 1), VerifiedRoleMetadata{
+				Role: invalidUTF8, Parents: []string{"targets"}, Version: 1,
+				ExpiresAt: expiration, Metadata: []byte("delegated"),
+			}),
+		},
+		{
+			name: "parent name",
+			roles: append(generationTestRoles(1, 1, 1), VerifiedRoleMetadata{
+				Role: "delegated", Parents: []string{invalidUTF8}, Version: 1,
+				ExpiresAt: expiration, Metadata: []byte("delegated"),
+			}),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, err := normalizeGenerationRoles(test.roles)
+			if !errors.Is(err, ErrInvalidGeneration) {
+				t.Fatalf("normalizeGenerationRoles() error = %v, want ErrInvalidGeneration", err)
+			}
+		})
+	}
+}
 
 func generationTestRoles(timestampVersion, snapshotVersion, targetsVersion int64) []VerifiedRoleMetadata {
 	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
