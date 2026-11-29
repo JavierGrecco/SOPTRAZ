@@ -2,6 +2,9 @@ package catalog
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
@@ -387,6 +390,229 @@ func TestReplayOfflineTargetMetadataFailsClosedForMissingSignedCandidate(t *test
 	if requestCountAfter != requestCountBefore {
 		t.Fatalf("offline missing-candidate replay attempted network activity: requests before=%d after=%d", requestCountBefore, requestCountAfter)
 	}
+}
+
+func replaceSnapshotWithPathHashPriorityGraph(
+	t *testing.T,
+	snapshot *sqlitetuf.OfflineSnapshot,
+	fixture *persistedDelegatedFixture,
+	hashPrefixFirst bool,
+) string {
+	t.Helper()
+
+	expiry := time.Now().UTC().Add(2 * time.Hour)
+	hashSigner := newTestSigningKey(t)
+	globSigner := newTestSigningKey(t)
+	wrongPrefixSigner := newTestSigningKey(t)
+
+	hashPublicKey, err := metadata.KeyFromPublicKey(hashSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert hash-prefix key: %v", err)
+	}
+	globPublicKey, err := metadata.KeyFromPublicKey(globSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert glob key: %v", err)
+	}
+	wrongPrefixPublicKey, err := metadata.KeyFromPublicKey(wrongPrefixSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert wrong-prefix key: %v", err)
+	}
+	hashKeyID, err := hashPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate hash-prefix key ID: %v", err)
+	}
+	globKeyID, err := globPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate glob key ID: %v", err)
+	}
+	wrongPrefixKeyID, err := wrongPrefixPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate wrong-prefix key ID: %v", err)
+	}
+
+	targetDigest := sha256.Sum256([]byte(fixture.repository.targetPath))
+	targetHashPrefix := hex.EncodeToString(targetDigest[:])[:16]
+	wrongHashPrefix := strings.Repeat("0", len(targetHashPrefix))
+	if wrongHashPrefix == targetHashPrefix {
+		wrongHashPrefix = strings.Repeat("f", len(targetHashPrefix))
+	}
+
+	topTargets := metadata.Targets(expiry)
+	topTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{
+			hashKeyID:        hashPublicKey,
+			globKeyID:        globPublicKey,
+			wrongPrefixKeyID: wrongPrefixPublicKey,
+		},
+		Roles: []metadata.DelegatedRole{
+			{
+				Name: "wrong-prefix", KeyIDs: []string{wrongPrefixKeyID}, Threshold: 1,
+				Terminating: true, PathHashPrefixes: []string{wrongHashPrefix},
+			},
+		},
+	}
+	hashRole := metadata.DelegatedRole{
+		Name: "hash-prefix", KeyIDs: []string{hashKeyID}, Threshold: 1,
+		PathHashPrefixes: []string{targetHashPrefix},
+	}
+	globRole := metadata.DelegatedRole{
+		Name: "glob-path", KeyIDs: []string{globKeyID}, Threshold: 1,
+		Paths: []string{"osquery/*/*/*"},
+	}
+	if hashPrefixFirst {
+		topTargets.Signed.Delegations.Roles = append(topTargets.Signed.Delegations.Roles, hashRole, globRole)
+	} else {
+		topTargets.Signed.Delegations.Roles = append(topTargets.Signed.Delegations.Roles, globRole, hashRole)
+	}
+	topTargetsJSON := signedMetadataBytes(t, topTargets, fixture.repository.topTargetsSigner)
+
+	customBytes, err := json.Marshal(fixture.repository.descriptor)
+	if err != nil {
+		t.Fatalf("marshal artifact descriptor for delegated targets: %v", err)
+	}
+	custom := json.RawMessage(customBytes)
+	targetFiles := &metadata.TargetFiles{
+		Length: fixture.repository.descriptor.SizeBytes,
+		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(targetDigest[:])},
+		Custom: &custom,
+	}
+	hashTargets := metadata.Targets(expiry)
+	hashTargets.Signed.Targets[fixture.repository.targetPath] = targetFiles
+	hashTargetsJSON := signedMetadataBytes(t, hashTargets, hashSigner)
+
+	globTargets := metadata.Targets(expiry)
+	globTargets.Signed.Targets[fixture.repository.targetPath] = targetFiles
+	globTargetsJSON := signedMetadataBytes(t, globTargets, globSigner)
+
+	snapshotMetadata := metadata.Snapshot(expiry)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "targets.json", topTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "hash-prefix.json", hashTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "glob-path.json", globTargetsJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshotMetadata, fixture.repository.snapshotSigner)
+
+	timestampMetadata := metadata.Timestamp(expiry)
+	setMetaFile(t, timestampMetadata.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestampMetadata, fixture.repository.timestampSigner)
+
+	snapshot.Generation.Roles = []sqlitetuf.VerifiedRoleMetadata{
+		{
+			Role: metadata.TIMESTAMP, Version: timestampMetadata.Signed.Version,
+			ExpiresAt: timestampMetadata.Signed.Expires, Metadata: timestampJSON,
+		},
+		{
+			Role: metadata.SNAPSHOT, Version: snapshotMetadata.Signed.Version,
+			ExpiresAt: snapshotMetadata.Signed.Expires, Metadata: snapshotJSON,
+		},
+		{
+			Role: metadata.TARGETS, Version: topTargets.Signed.Version,
+			ExpiresAt: topTargets.Signed.Expires, Metadata: topTargetsJSON,
+		},
+		{
+			Role: "hash-prefix", Parents: []string{metadata.TARGETS},
+			Version: hashTargets.Signed.Version, ExpiresAt: hashTargets.Signed.Expires,
+			Metadata: hashTargetsJSON,
+		},
+		{
+			Role: "glob-path", Parents: []string{metadata.TARGETS},
+			Version: globTargets.Signed.Version, ExpiresAt: globTargets.Signed.Expires,
+			Metadata: globTargetsJSON,
+		},
+	}
+
+	// Keep the offline generation and the independent online test server on
+	// exactly the same signed metadata bytes.
+	fixture.repository.metadata = map[string][]byte{
+		"timestamp.json":   timestampJSON,
+		"snapshot.json":    snapshotJSON,
+		"targets.json":     topTargetsJSON,
+		"hash-prefix.json": hashTargetsJSON,
+		"glob-path.json":   globTargetsJSON,
+	}
+	if hashPrefixFirst {
+		return "hash-prefix"
+	}
+	return "glob-path"
+}
+
+func TestReplayOfflineTargetMetadataMatchesGoTUFPathHashPrefixesAndSignedOrder(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		hashPrefixFirst bool
+	}{
+		{name: "path hash prefix precedes matching glob", hashPrefixFirst: true},
+		{name: "matching glob precedes path hash prefix", hashPrefixFirst: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := createPersistedDelegatedFixture(t)
+			snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+			expectedRole := replaceSnapshotWithPathHashPriorityGraph(t, &snapshot, &fixture, test.hashPrefixFirst)
+
+			onlineServer, onlineRequests, onlineRequestsMu := startDelegatedMetadataServer(t, fixture.repository)
+			onlineClient := newFixtureTUFClient(t, fixture.repository, onlineServer.URL+"/metadata", 8)
+			defer func() {
+				if err := onlineClient.Close(); err != nil {
+					t.Errorf("close online reference TUF client: %v", err)
+				}
+			}()
+
+			officialTarget, err := onlineClient.updater.GetTargetInfo(fixture.repository.targetPath)
+			if err != nil {
+				t.Fatalf("official go-tuf GetTargetInfo(): %v", err)
+			}
+			officialTrusted := onlineClient.updater.GetTrustedMetadataSet()
+			if officialTrusted.Targets[expectedRole] == nil {
+				t.Fatalf("official updater did not select signed first matching role %q; trusted roles: %v",
+					expectedRole, delegatedTrustedRoleNames(officialTrusted.Targets))
+			}
+			if officialTrusted.Targets["wrong-prefix"] != nil {
+				t.Fatal("official updater selected a delegation whose path hash prefix does not match")
+			}
+
+			onlineServer.Close()
+			fixture.server.Close()
+			onlineRequestsMu.Lock()
+			requestCountBefore := len(*onlineRequests)
+			onlineRequestsMu.Unlock()
+
+			result, err := replayOfflineTargetMetadata(
+				snapshot,
+				rootJSON,
+				rootState,
+				time.Now().UTC(),
+				fixture.repository.targetPath,
+				8,
+			)
+			if err != nil {
+				t.Fatalf("offline signed replay: %v", err)
+			}
+			if result.resolution.role != expectedRole {
+				t.Fatalf("offline role = %q, want first signed matching role %q", result.resolution.role, expectedRole)
+			}
+			if !reflect.DeepEqual(result.resolution.target, officialTarget) {
+				t.Fatalf("offline target differs from official updater: got %#v, want %#v",
+					result.resolution.target, officialTarget)
+			}
+			if result.trusted.Targets["wrong-prefix"] != nil {
+				t.Fatal("offline replay authenticated a role with a non-matching path hash prefix")
+			}
+
+			onlineRequestsMu.Lock()
+			requestCountAfter := len(*onlineRequests)
+			onlineRequestsMu.Unlock()
+			if requestCountAfter != requestCountBefore {
+				t.Fatalf("offline replay performed network activity: requests before=%d after=%d",
+					requestCountBefore, requestCountAfter)
+			}
+		})
+	}
+}
+
+func delegatedTrustedRoleNames(roles map[string]*metadata.Metadata[metadata.TargetsType]) []string {
+	names := make([]string, 0, len(roles))
+	for name := range roles {
+		names = append(names, name)
+	}
+	return names
 }
 
 func TestReplayOfflineTargetMetadataMatchesGoTUFWithoutNetwork(t *testing.T) {
