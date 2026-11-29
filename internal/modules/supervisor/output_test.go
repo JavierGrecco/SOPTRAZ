@@ -162,7 +162,6 @@ func TestValidateCapturedOutputEnforcesProfileLimit(t *testing.T) {
 	}
 }
 
-
 func FuzzValidateCapturedOutputDoesNotPanic(f *testing.F) {
 	f.Add([]byte("{}"), uint8(2))
 	f.Add([]byte("{\"role\":1,\"role\":2}"), uint8(2))
