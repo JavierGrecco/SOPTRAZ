@@ -68,20 +68,6 @@ func TestInspectExecutableRejectsHardLink(t *testing.T) {
 	}
 }
 
-func TestInspectDirectoryRejectsSymlinkAlias(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Chmod(root, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	alias := root + "-alias"
-	if err := os.Symlink(root, alias); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := InspectDirectory(alias); !errors.Is(err, ErrUnsafe) {
-		t.Fatalf("InspectDirectory() error = %v, want unsafe", err)
-	}
-}
-
 func TestInspectDirectoryReturnsCanonicalTargetForSymlinkAlias(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Chmod(root, 0o700); err != nil {
