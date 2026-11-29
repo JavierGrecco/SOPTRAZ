@@ -20,15 +20,15 @@ import (
 )
 
 type delegatedRepositoryFixture struct {
-	rootJSON        []byte
-	rootSigner        testSigningKey
-	topTargetsSigner  testSigningKey
-	timestampSigner   testSigningKey
-	snapshotSigner  testSigningKey
-	timestampJSON   []byte
-	metadata        map[string][]byte
-	descriptor      artifact.Descriptor
-	targetPath      string
+	rootJSON         []byte
+	rootSigner       testSigningKey
+	topTargetsSigner testSigningKey
+	timestampSigner  testSigningKey
+	snapshotSigner   testSigningKey
+	timestampJSON    []byte
+	metadata         map[string][]byte
+	descriptor       artifact.Descriptor
+	targetPath       string
 }
 
 func addFixtureRootKey(t *testing.T, root *metadata.Metadata[metadata.RootType], key testSigningKey, role string) {
