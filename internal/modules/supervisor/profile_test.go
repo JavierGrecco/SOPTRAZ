@@ -203,8 +203,9 @@ func TestNewProcessPreflightValidatesProfileBeforeArtifact(t *testing.T) {
 	}
 }
 
-func TestProcessPreflightRejectsZeroValueBeforeLaunch(t *testing.T) {
-	if _, err := (ProcessPreflight{}).RevalidateBeforeLaunch(); !errors.Is(err, ErrProcessPreflightUnavailable) {
+func TestProcessPreflightRejectsMissingEvidenceBeforeLaunch(t *testing.T) {
+	preflight := ProcessPreflight{profile: validProcessProfile()}
+	if _, err := preflight.RevalidateBeforeLaunch(); !errors.Is(err, ErrProcessPreflightUnavailable) {
 		t.Fatalf("RevalidateBeforeLaunch() error = %v, want ErrProcessPreflightUnavailable", err)
 	}
 }
