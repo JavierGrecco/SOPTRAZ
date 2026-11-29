@@ -1,6 +1,6 @@
 # Perfil de ejecución de procesos externos
 
-**Estado:** contrato declarativo v1, captura/validación acotada de stdout/stderr (PR #91) y revalidación de identidad del artefacto (PR #94, merge `e9ddcfe`; CI del PR y post-merge 6/6) implementados. PR #96 estabilizó el fixture de fallback UDP→TCP usado por Race Detector (tests only; CI PR 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
+**Estado:** contrato declarativo v1, captura/validación acotada de stdout/stderr (PR #91) y revalidación de identidad del artefacto (PR #94, merge `e9ddcfe`; CI del PR y post-merge 6/6) implementados. PR #96 estabilizó el fixture de fallback UDP→TCP usado por Race Detector (tests only; CI PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
 
 ## Finalidad
 
