@@ -3,8 +3,10 @@
 package darwinaclprobe
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -19,6 +21,16 @@ func requireACLState(t *testing.T, file *os.File, want State) {
 	}
 }
 
+func removeACLOrSkip(t *testing.T, file *os.File) {
+	t.Helper()
+	if err := removeACLForTest(file); err != nil {
+		if errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.ENOTSUP) {
+			t.Skipf("filesystem cannot create a no-ACL fixture using filesec: %v", err)
+		}
+		t.Fatalf("remove inherited ACL from temporary fixture %s: %v", file.Name(), err)
+	}
+}
+
 func TestDescriptorProbeDistinguishesAbsentFromExplicitEmptyACL(t *testing.T) {
 	dirPath := t.TempDir()
 	dir, err := os.Open(dirPath)
@@ -26,6 +38,7 @@ func TestDescriptorProbeDistinguishesAbsentFromExplicitEmptyACL(t *testing.T) {
 		t.Fatalf("open temporary directory: %v", err)
 	}
 	defer dir.Close()
+	removeACLOrSkip(t, dir)
 	requireACLState(t, dir, StateAbsent)
 
 	path := filepath.Join(dirPath, "acl-fixture")
@@ -34,6 +47,7 @@ func TestDescriptorProbeDistinguishesAbsentFromExplicitEmptyACL(t *testing.T) {
 		t.Fatalf("create fresh ACL fixture: %v", err)
 	}
 	defer file.Close()
+	removeACLOrSkip(t, file)
 	requireACLState(t, file, StateAbsent)
 
 	if err := setEmptyExtendedACLForTest(file); err != nil {
