@@ -146,12 +146,12 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 
 **Costos**
 
-- El replay compartido, el resolver de delegaciones y el binding Artifact v1 ya se componen en PR #68; siguen pendientes más pruebas adversariales del grafo persistido y su operación sobre generaciones incompletas.
+- PR #71 añade pruebas del snapshot SQLite ante tres alteraciones de `generation_role_parents`: reparentado hacia otro rol delegado válido (el manifiesto debe detectar el cambio), eliminación de una arista y ciclo (el loader debe devolver `ErrGenerationCorrupt`). PR #72 restaura el formato canónico de Go 1.27. Esto cubre integridad de almacenamiento, pero no reemplaza el replay TUF firmado ni cierra la matriz adversarial: siguen pendientes varios padres/roles compartidos, candidatos ausentes, prioridad/terminating y generaciones incompletas.
 - SQLite v3 y `LoadOfflineSnapshot` ya están integrados por PR #66; no se debe reintroducir un backfill desde fechas locales. El store no reautentica respuestas Roughtime históricas.
 - Offline no puede validar un target cuyo recorrido delegado no esté incluido en la generación actual.
 - `FreshBatch` envejece su límite superior con contadores monotónicos que incluyen suspensión: Linux `CLOCK_BOOTTIME`, macOS `mach_continuous_time`, Windows `_INTERRUPT_TIME` usado por Go 1.27.4. No es UTC, no autentica testigos y no sustituye evidencia fresca tras reiniciar; sin lote válido se falla cerrado.
 
-## Implementación integrada — PR #68/#70
+## Implementación integrada — PR #68/#70/#71/#72
 
 - `OfflineCatalogVerifier` recibe el `TrustAnchor`, store SQLite, repository ID, policy explícita y un `FreshBatch` ya adquirido. La verificación no tiene dependencia del proveedor ni realiza HTTP/DNS/sockets.
 - `FreshBatch` es opaco y de un solo uso. PR #70 introduce `TimedEvidenceBatch` con un marcador monotónico suspend-aware privado y no serializable; el provider debe proyectar sus intervalos hasta ese instante.
@@ -162,6 +162,8 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 - El target TUF debe contener el descriptor Artifact v1 completo en `custom`; ruta, longitud y SHA-256 se comparan además con el target firmado. El resultado es `OfflineVerifiedTarget`, no una autorización para ejecutar ni una comprobación de bytes locales.
 - CI #526 aprobó 6/6 sobre head `9d9bc0d0224f166e30a8534edfeeeb48b0195672`; merge squash `a1536c8fa21b610ce392bd3bebbef8217d7c3221`. El merge no cambia el esquema SQLite.
 - CI #532/PR #70 aprobó 6/6 sobre head `bb0c1108982f0389db0ae6984cc7b73745db70ad`; merge squash `dd9780ac7f71cf967704865e03af77f012027ced`. El cambio no altera esquema SQLite ni el replay de metadata.
+- PR #71 añade `TestLoadOfflineSnapshotRejectsTamperedPersistedDelegationEdges`: primero verifica una generación correcta, desactiva solo el trigger de inmutabilidad dentro del fixture y luego modifica una fila persistida. Comprueba que un padre alternativo pero válido no evade el digest del manifiesto, que borrar la relación se rechaza y que una relación cíclica produce `ErrGenerationCorrupt`. Merge squash `9d5b894b554ffafdc9b4032c270e7a19bfc314d8`.
+- PR #72 corrige únicamente la alineación `gofmt` del fixture. CI #553 pasó 6/6 sobre head `2603c28d4ad509b44d1ce84dff9ed5bd73a18cef`; CI #555 pasó 6/6 sobre el `main` post-squash `db822895b3e4609650040e23b05ae115796cfe21`. El CI #552 previo detectó el formato antes de ejecutar `go vet`/tests; su causa raíz y resolución se registran en `docs/quality/ci-failure-review.md`. PR #71/#72 no modifican lógica productiva ni esquema SQLite.
 
 ## Plan de implementación y aceptación
 
@@ -170,10 +172,10 @@ El nivel de assurance y las condiciones de disponibilidad offline se informan po
 3. [x] Implementar el resolver offline de delegaciones reutilizando el orden y límites del recorrido online (PR #50/#68); ampliar la matriz adversarial sigue pendiente.
 4. [x] Vincular el descriptor Artifact v1 completo con `custom` firmado y los datos de target TUF (PR #68).
 5. [x] Probar verificación top-level/delegada después de cerrar el cliente y sin tráfico al repositorio (PR #68, CI #526).
-6. Probar fallos por root pin incorrecto, cadena no consecutiva, high-water, generación/root mismatch, rollback/equivocation, timestamp/snapshot/targets/delegación alterados, descriptor discrepante, expiración límite, evidencia temporal atrasada/contradictoria/ausente, rol ausente, ciclo y exceso de delegaciones.
+6. Probar fallos por root pin incorrecto, cadena no consecutiva, high-water, generación/root mismatch, rollback/equivocation, timestamp/snapshot/targets/delegación alterados, descriptor discrepante, expiración límite, evidencia temporal atrasada/contradictoria/ausente, rol ausente, ciclo y exceso de delegaciones. PR #71 cubre solo la integridad estructural del snapshot para reparentado válido, arista ausente y ciclo; el replay criptográfico y temporal de los demás casos continúa pendiente de sus fixtures específicos.
 7. Probar que un delegado candidato ausente no se salta en favor de una delegación posterior.
 8. Demostrar con un test explícito que restaurar una copia antigua integral del mismo SQLite no se detecta sin ancla independiente; documentarlo como limitación, no como éxito de seguridad.
-9. [x] Ejecutar Windows, macOS ARM64 y Ubuntu, Race Detector, fuzzing e higiene; CI #526 aprobó 6/6 sobre el head exacto del PR #68.
+9. [x] Ejecutar Windows, macOS ARM64 y Ubuntu, Race Detector, fuzzing e higiene; CI #526 aprobó 6/6 sobre el head exacto del PR #68; CI #553 y #555 aprobaron 6/6 sobre el fix de formato y el `main` posterior a PR #72.
 10. [x] Verificar que el verificador no descarga, instala ni ejecuta herramientas; M1.5 conserva esa autorización como puerta separada (PR #68).
 
-PR #68 completó el núcleo de replay offline y binding Artifact v1; PR #70 fijó el contrato de finalización temporal exacta, sin doble contabilización de latencia. CI #526 y #532 aprobaron 6/6 sobre sus heads exactos; merges `a1536c8fa21b610ce392bd3bebbef8217d7c3221` y `dd9780ac7f71cf967704865e03af77f012027ced`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, un límite de deriva y edad máxima documentados, la composición temporal del updater online mediante API soportada, bootstrap/threshold/custodia/rotación de root, assurance externo/anti-rollback y revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.
+PR #68 completó el núcleo de replay offline y binding Artifact v1; PR #70 fijó el contrato de finalización temporal exacta, sin doble contabilización de latencia; PR #71/#72 incorporó tres regresiones del grafo persistido y corrigió el formato. CI #526, #532, #553 y #555 aprobaron 6/6 sobre sus heads exactos; merges `a1536c8fa21b610ce392bd3bebbef8217d7c3221`, `dd9780ac7f71cf967704865e03af77f012027ced`, `9d5b894b554ffafdc9b4032c270e7a19bfc314d8` y `db822895b3e4609650040e23b05ae115796cfe21`. M1.4 no se cierra hasta completar la provisión autenticada de testigos, el backoff durable, un límite de deriva y edad máxima documentados, la composición temporal del updater online mediante API soportada, bootstrap/threshold/custodia/rotación de root, assurance externo/anti-rollback y revisión SBOM. El verificador es una primitiva integrada, no una ruta de instalación activada por defecto.
