@@ -479,8 +479,13 @@ func openMaterializeLock(root *os.Root) (*os.File, error) {
 }
 
 func cleanupStaging(root *os.Root) error {
-	entries, err := root.ReadDir(privateStageDir)
+	directory, err := root.Open(privateStageDir)
 	if err != nil {
+		return fmt.Errorf("%w: no se pudo abrir el staging", ErrArtifactMaterializerUnavailable)
+	}
+	entries, readErr := directory.ReadDir(-1)
+	closeErr := directory.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
 		return fmt.Errorf("%w: no se pudo inspeccionar el staging", ErrArtifactMaterializerUnavailable)
 	}
 	for _, entry := range entries {
