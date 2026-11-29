@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideBranch } from "./prune-branches.mjs";
+import { decideBranch, fetchWithRetry } from "./prune-branches.mjs";
 
 const repository = "JavierGrecco/SOPTRAZ";
 const defaultBranch = "main";
@@ -85,4 +85,97 @@ test("keeps branches without an available commit SHA", () => {
     decideBranch({ name: "feat/unknown", protected: false, commit: {} }, context()),
     { delete: false, reason: "branch SHA unavailable" }
   );
+});
+
+
+test("retries a transient GitHub socket failure with bounded backoff", async () => {
+  let calls = 0;
+  const delays = [];
+  const response = await fetchWithRetry(async () => {
+    calls += 1;
+    if (calls === 1) {
+      const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
+      throw new TypeError("fetch failed", { cause });
+    }
+    return new Response("ok", { status: 200 });
+  }, "https://api.github.test/repo", {}, {
+    baseDelayMs: 25,
+    sleep: async milliseconds => delays.push(milliseconds),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [25]);
+});
+
+test("retries transient HTTP responses and honors Retry-After", async () => {
+  let calls = 0;
+  const delays = [];
+  const response = await fetchWithRetry(async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response("temporarily unavailable", {
+        status: 503,
+        headers: { "retry-after": "2" },
+      });
+    }
+    return new Response("ok", { status: 200 });
+  }, "https://api.github.test/repo", {}, {
+    baseDelayMs: 25,
+    maxDelayMs: 50,
+    sleep: async milliseconds => delays.push(milliseconds),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [2000]);
+});
+
+test("does not retry non-transient client errors", async () => {
+  let calls = 0;
+  const response = await fetchWithRetry(async () => {
+    calls += 1;
+    return new Response("forbidden", { status: 403 });
+  }, "https://api.github.test/repo", {}, {
+    sleep: async () => assert.fail("non-transient response must not sleep"),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(calls, 1);
+});
+
+test("stops after the configured number of transient network failures", async () => {
+  let calls = 0;
+  const delays = [];
+  const fetchImpl = async () => {
+    calls += 1;
+    const cause = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+    throw new TypeError("fetch failed", { cause });
+  };
+
+  await assert.rejects(
+    fetchWithRetry(fetchImpl, "https://api.github.test/repo", {}, {
+      attempts: 3,
+      baseDelayMs: 10,
+      sleep: async milliseconds => delays.push(milliseconds),
+    }),
+    /fetch failed/,
+  );
+
+  assert.equal(calls, 3);
+  assert.deepEqual(delays, [10, 20]);
+});
+
+test("does not retry non-network programming errors", async () => {
+  let calls = 0;
+  await assert.rejects(
+    fetchWithRetry(async () => {
+      calls += 1;
+      throw new TypeError("invalid URL");
+    }, "not a URL", {}, {
+      sleep: async () => assert.fail("programming errors must not sleep"),
+    }),
+    /invalid URL/,
+  );
+  assert.equal(calls, 1);
 });
