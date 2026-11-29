@@ -34,7 +34,7 @@ var (
 	ErrArtifactPath            = errors.New("ruta de artefacto no permitida")
 	ErrArtifactIntegrity       = errors.New("integridad del artefacto no válida")
 	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
-	ErrArtifactNotResolved     = errors.New("el resultado no fue emitido por este resolver")
+	ErrArtifactNotResolved     = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
 	ErrResolverClosed          = errors.New("el resolver de artefactos está cerrado")
 )
 
