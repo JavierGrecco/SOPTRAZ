@@ -4,6 +4,7 @@
 - Fecha: 2026-11-28
 - Relacionada: ADR-0015, ADR-0017, ADR-0019, Issue #5 (M1.4), Issue #4 (M1.5).
 - Alcance: establecer la hora de referencia para verificar expiración y frescura de metadata TUF. No cambia la firma de artefactos ni autoriza su ejecución.
+- Investigación y estado actualizado: [Roughtime, NTS, FreshBatch y puertas de producción](../research/trusted-time-provider-poc.md).
 
 ## Contexto
 
