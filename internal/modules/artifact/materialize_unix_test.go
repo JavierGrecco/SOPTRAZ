@@ -160,7 +160,7 @@ func TestMaterializationRequiresNewlyCreatedPrivateResolver(t *testing.T) {
 	}
 }
 
-func TestPrivateResolverRejectsSymlinkedParent(t *testing.T) {
+func TestPrivateResolverUsesCanonicalParentWhenInputIsSymlink(t *testing.T) {
 	parent := t.TempDir()
 	if err := os.Chmod(parent, 0o700); err != nil {
 		t.Fatal(err)
