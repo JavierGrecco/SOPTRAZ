@@ -36,6 +36,8 @@ var (
 	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
 	ErrArtifactNotResolved     = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
 	ErrResolverClosed          = errors.New("el resolver de artefactos está cerrado")
+	ErrArtifactAlreadyInstalled = errors.New("ya existe un artefacto en la ruta administrada; no se sobrescribe")
+	ErrArtifactMaterializerUnavailable = errors.New("la materialización segura de artefactos no está disponible en esta plataforma o filesystem")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
@@ -287,6 +289,12 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 	}
 	resolver.mu.RLock()
 	defer resolver.mu.RUnlock()
+	return resolver.resolveLocked(descriptor)
+}
+
+// resolveLocked performs the same confined lookup while the caller holds
+// resolver.mu.RLock. Materialize uses it before releasing the root handle.
+func (resolver *Resolver) resolveLocked(descriptor Descriptor) (ResolvedArtifact, error) {
 	if resolver.closed || resolver.root == nil {
 		return ResolvedArtifact{}, ErrResolverClosed
 	}
