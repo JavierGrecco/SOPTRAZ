@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -48,6 +49,24 @@ func newOfflineInstalledArtifactResolver(
 	return resolver
 }
 
+func newOfflinePrivateArtifactResolver(t *testing.T) *artifact.Resolver {
+	t.Helper()
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := artifact.NewPrivateResolver(parent, "managed-artifacts")
+	if err != nil {
+		t.Fatalf("NewPrivateResolver() = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := resolver.Close(); err != nil {
+			t.Errorf("cerrar resolver privado: %v", err)
+		}
+	})
+	return resolver
+}
+
 func newOfflineInstalledArtifactFreshBatch(t *testing.T) (trustedtime.Policy, trustedtime.FreshBatch) {
 	t.Helper()
 	policy, observations := offlineVerifierTimeFixture(time.Now().UTC())
@@ -60,6 +79,96 @@ func newOfflineInstalledArtifactFreshBatch(t *testing.T) (trustedtime.Policy, tr
 		t.Fatalf("llamadas al proveedor temporal = %d, want 1", provider.calls)
 	}
 	return policy, batch
+}
+
+
+func TestOfflineCatalogVerifierMaterializesOnlyTUFBoundBytes(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := createPersistedDelegatedFixture(t)
+	requestsBefore := offlineFixtureRequestCount(fixture)
+	closeOfflineFixtureOnlineClient(t, fixture)
+
+	targetBytes := []byte("signed delegated osquery fixture payload")
+	resolver := newOfflinePrivateArtifactResolver(t)
+	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
+
+	result, err := verifier.MaterializeVerifiedArtifact(
+		context.Background(),
+		fixture.repository.descriptor,
+		freshBatch,
+		resolver,
+		bytes.NewReader(targetBytes),
+	)
+	if err != nil {
+		t.Fatalf("MaterializeVerifiedArtifact() = %v", err)
+	}
+	installed := result.InstalledArtifact()
+	if result.Metadata().Target.Path != fixture.repository.targetPath ||
+		installed.Descriptor != fixture.repository.descriptor ||
+		installed.Size != int64(len(targetBytes)) {
+		t.Fatalf("materialized TUF evidence mismatch: metadata=%#v installed=%#v", result.Metadata(), installed)
+	}
+	actual, err := os.ReadFile(installed.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(actual, targetBytes) {
+		t.Fatalf("materialized bytes = %q, want %q", actual, targetBytes)
+	}
+	state, err := fixture.store.LoadLastAcceptedTrustedTime(context.Background(), "offline-test-repository")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state == nil || state.Revision != result.Metadata().TrustedTimeRevision {
+		t.Fatalf("trusted-time state = %#v, want revision %d", state, result.Metadata().TrustedTimeRevision)
+	}
+	if got := offlineFixtureRequestCount(fixture); got != requestsBefore {
+		t.Fatalf("offline materialization contacted TUF server: before=%d after=%d", requestsBefore, got)
+	}
+	revalidated, err := result.Revalidate()
+	if err != nil {
+		t.Fatalf("revalidate materialized token: %v", err)
+	}
+	if revalidated.InstalledArtifact().Path != installed.Path ||
+		revalidated.Metadata().Target.SHA256 != fixture.repository.descriptor.SHA256 {
+		t.Fatalf("revalidated token lost TUF/artifact binding: %#v", revalidated)
+	}
+}
+
+func TestOfflineCatalogVerifierMaterializationFailureKeepsTimeHighWaterButPublishesNothing(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := createPersistedDelegatedFixture(t)
+	closeOfflineFixtureOnlineClient(t, fixture)
+	resolver := newOfflinePrivateArtifactResolver(t)
+	wrongBytes := []byte("signed delegated osquery fixture payload but modified")
+	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
+	verifier := newOfflineFixtureVerifier(t, fixture, policy)
+
+	result, err := verifier.MaterializeVerifiedArtifact(
+		context.Background(),
+		fixture.repository.descriptor,
+		freshBatch,
+		resolver,
+		bytes.NewReader(wrongBytes),
+	)
+	if !errors.Is(err, artifact.ErrArtifactIntegrity) {
+		t.Fatalf("MaterializeVerifiedArtifact() error = %v, want artifact integrity failure", err)
+	}
+	if result.Metadata().RepositoryID != "" || result.InstalledArtifact().Path != "" {
+		t.Fatalf("failed materialization returned partial opaque evidence: %#v", result)
+	}
+	targetPath := filepath.Join(resolver.RootPathForTesting(), filepath.FromSlash(fixture.repository.descriptor.RelativePath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed materialization left a published file: %v", err)
+	}
+	state, err := fixture.store.LoadLastAcceptedTrustedTime(context.Background(), "offline-test-repository")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state == nil || state.Revision != 1 {
+		t.Fatalf("trusted-time high-water after failed materialization = %#v, want committed revision 1", state)
+	}
 }
 
 func TestOfflineCatalogVerifierVerifiesInstalledArtifactBytes(t *testing.T) {
