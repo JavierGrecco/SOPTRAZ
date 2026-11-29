@@ -130,7 +130,13 @@ func initializePrivateLayout(resolver *Resolver) error {
 	if err := validatePrivateLayout(resolver); err != nil {
 		return err
 	}
-	return syncDirectory(resolver.root, privateInternalDir)
+	if err := syncDirectory(resolver.root, privateInternalDir); err != nil {
+		return fmt.Errorf("%w: fsync del directorio interno falló", ErrArtifactMaterializerUnavailable)
+	}
+	if err := syncDirectory(resolver.root, "."); err != nil {
+		return fmt.Errorf("%w: fsync de la raíz privada falló", ErrArtifactMaterializerUnavailable)
+	}
+	return nil
 }
 
 func validatePrivateLayout(resolver *Resolver) error {
@@ -240,7 +246,9 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	stageOwned := true
 	defer func() {
 		if stageOwned {
-			_ = file.Close()
+			if file != nil {
+				_ = file.Close()
+			}
 			_ = resolver.root.Remove(stagePath)
 			_ = syncDirectory(resolver.root, privateStageDir)
 		}
@@ -332,7 +340,8 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 		info, err := resolver.root.Lstat(rel)
 		if errors.Is(err, fs.ErrNotExist) {
 			if err := resolver.root.Mkdir(rel, 0o700); err != nil {
-				return created, fmt.Errorf("%w: no se pudo crear un directorio privado", ErrArtifactMaterializerUnavailable)
+				cleanupCreatedDirectories(resolver.root, created)
+				return nil, fmt.Errorf("%w: no se pudo crear un directorio privado", ErrArtifactMaterializerUnavailable)
 			}
 			created = append(created, rel)
 			info, err = resolver.root.Lstat(rel)
@@ -350,6 +359,12 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 		}
 	}
 	return created, nil
+}
+
+func cleanupCreatedDirectories(root *os.Root, directories []string) {
+	for i := len(directories) - 1; i >= 0; i-- {
+		_ = root.Remove(directories[i])
+	}
 }
 
 func createStageFile(root *os.Root) (string, *os.File, error) {
