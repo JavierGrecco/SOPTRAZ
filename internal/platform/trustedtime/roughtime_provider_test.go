@@ -182,10 +182,10 @@ func newRTPTCPWitness(t *testing.T, id, operator string, recorder *rtpRecorder) 
 	return newRTPTCPWitnessAt(t, id, operator, recorder, "127.0.0.1:0")
 }
 
-// newRTPTCPWitnessAt lets transport-fallback tests reserve the UDP and TCP
-// sockets on the same numeric port. A bound, silent UDP socket makes the
-// no-response condition deterministic instead of depending on an unbound
-// UDP port that an unrelated process could occupy.
+// newRTPTCPWitnessAt starts the TCP fixture at an explicitly selected
+// address. Transport-fallback tests should reserve their UDP and TCP sockets
+// independently: Windows can exclude a UDP ephemeral port from its TCP bind
+// range, even though the protocols use separate socket namespaces.
 func newRTPTCPWitnessAt(t *testing.T, id, operator string, recorder *rtpRecorder, address string) RoughtimeWitness {
 	t.Helper()
 	_, root, err := ed25519.GenerateKey(rand.Reader)
