@@ -161,12 +161,12 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 	timestampJSON := signedMetadataBytes(t, timestamp, timestampKey)
 
 	return delegatedRepositoryFixture{
-		rootJSON:        rootJSON,
+		rootJSON:         rootJSON,
 		rootSigner:       rootKey,
 		topTargetsSigner: topTargetsKey,
 		timestampSigner:  timestampKey,
-		snapshotSigner:  snapshotKey,
-		timestampJSON:   timestampJSON,
+		snapshotSigner:   snapshotKey,
+		timestampJSON:    timestampJSON,
 		metadata: map[string][]byte{
 			"timestamp.json": timestampJSON,
 			"snapshot.json":  snapshotJSON,
