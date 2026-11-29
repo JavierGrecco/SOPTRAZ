@@ -66,13 +66,14 @@ func InspectProtectedTree(path string) (string, error) {
 		return "", ErrProtectedTreeUnavailable
 	}
 
-	opened := []protectedTreeObject{}
+	opened := []protectedTreeObject{{
+		path: string(filepath.Separator),
+		file: root,
+	}}
 	closeOpened := func() {
 		for i := len(opened) - 1; i >= 0; i-- {
 			_ = opened[i].file.Close()
 		}
-		// The root descriptor is appended to opened after its checks, so it is
-		// closed exactly once by this loop.
 	}
 	defer closeOpened()
 
@@ -90,11 +91,7 @@ func InspectProtectedTree(path string) (string, error) {
 	if err := requireNoExtendedACL(root); err != nil {
 		return "", err
 	}
-	opened = append(opened, protectedTreeObject{
-		path: string(filepath.Separator),
-		file: root,
-		info: rootInfo,
-	})
+	opened[0].info = rootInfo
 
 	current := root
 	currentPath := string(filepath.Separator)
