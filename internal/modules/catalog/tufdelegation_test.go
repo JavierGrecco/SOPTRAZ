@@ -283,7 +283,6 @@ func TestResolveTargetPathSupportsSuccinctRoles(t *testing.T) {
 	}
 }
 
-
 func FuzzResolveTargetPathBoundedDelegationGraphs(f *testing.F) {
 	f.Add([]byte{})
 	f.Add([]byte{0, 1, 1, 0x10, 0, 1, 1, 0x20})
