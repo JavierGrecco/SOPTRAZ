@@ -169,8 +169,11 @@ type ResolvedArtifact struct {
 	// and digest. resolver binds the result to the Resolver that produced it.
 	// Both fields are intentionally unexported so callers cannot manufacture
 	// an execution-preflight result from serialized or caller-supplied data.
-	fileInfo os.FileInfo
-	resolver *Resolver
+	descriptor Descriptor
+	path       string
+	size       int64
+	fileInfo   os.FileInfo
+	resolver   *Resolver
 }
 
 // Resolver verifies artifacts under one application-managed directory.
@@ -371,6 +374,9 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 		Descriptor: descriptor,
 		Path:       filepath.Join(resolver.rootPath, relativePath),
 		Size:       bytesRead,
+		descriptor: descriptor,
+		path:       filepath.Join(resolver.rootPath, relativePath),
+		size:       bytesRead,
 		fileInfo:   finalOpenedInfo,
 		resolver:   resolver,
 	}, nil
@@ -388,11 +394,12 @@ func (resolver *Resolver) Revalidate(previous ResolvedArtifact) (ResolvedArtifac
 	if resolver == nil {
 		return ResolvedArtifact{}, fmt.Errorf("resolver de artefactos no inicializado")
 	}
-	if previous.resolver != resolver || previous.fileInfo == nil || previous.Path == "" {
+	if previous.resolver != resolver || previous.fileInfo == nil || previous.Path == "" ||
+		previous.Descriptor != previous.descriptor || previous.Path != previous.path || previous.Size != previous.size {
 		return ResolvedArtifact{}, ErrArtifactNotResolved
 	}
 
-	current, err := resolver.Resolve(previous.Descriptor)
+	current, err := resolver.Resolve(previous.descriptor)
 	if err != nil {
 		return ResolvedArtifact{}, err
 	}
