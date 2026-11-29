@@ -107,6 +107,68 @@ func TestInspectProtectedTreeAcceptsPrivateTemporaryExecutable(t *testing.T) {
 	}
 }
 
+func TestInspectProtectedTreeRejectsGroupWritableAncestor(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(root, "tool")
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := InspectProtectedTree(executable)
+	if !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("InspectProtectedTree error = %v, want unsafe for a group-writable ancestor", err)
+	}
+}
+
+func TestInspectProtectedTreeRejectsExtendedACLOnAncestor(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err := removeACLForTest(dir); err != nil {
+		t.Fatalf("remove fixture directory ACL: %v", err)
+	}
+	if err := setOwnerReadACLForTest(dir); err != nil {
+		t.Fatalf("set fixture directory ACL: %v", err)
+	}
+
+	executable := filepath.Join(root, "tool")
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, err = InspectProtectedTree(executable)
+	if !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("InspectProtectedTree error = %v, want unsafe for an ancestor ACL", err)
+	}
+}
+
+func TestInspectProtectedTreeRejectsHardLinkedExecutable(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(root, "tool")
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(executable, filepath.Join(root, "tool-alias")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := InspectProtectedTree(executable)
+	if !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("InspectProtectedTree error = %v, want unsafe for a hard-linked executable", err)
+	}
+}
+
 func TestInspectProtectedTreeRejectsExtendedACLOnExecutable(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Chmod(root, 0o700); err != nil {
