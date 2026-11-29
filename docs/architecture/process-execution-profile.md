@@ -1,6 +1,6 @@
 # Perfil de ejecución de procesos externos
 
-**Estado:** contrato declarativo v1, captura/validación acotada de stdout/stderr (PR #91) y revalidación de identidad del artefacto (PR #94, merge `e9ddcfe`; CI del PR y post-merge 6/6) implementados. PR #96 estabilizó el fixture de fallback UDP→TCP usado por Race Detector (tests only; CI PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
+**Estado:** contrato declarativo v1, captura/validación acotada de stdout/stderr (PR #91), revalidación de identidad del artefacto (PR #94) y transferencia opaca de evidencia al supervisor (PR #98, merge `94832dc`; CI del PR y post-merge 6/6) implementados. PR #96 estabilizó el fixture de fallback UDP→TCP usado por Race Detector (tests only; CI PR y post-merge 6/6). El runner multiplataforma todavía no existe y ningún perfil puede iniciar un proceso.
 
 ## Finalidad
 
@@ -45,11 +45,11 @@ Esta pieza **no crea procesos**, no instala artefactos, no concede permisos ni a
 
 PR #94 implementa y prueba este preflight. El resolver conserva internamente la identidad del archivo que abrió y verificó. `Resolver.Revalidate(previous)` vuelve a abrir el descriptor bajo la misma raíz gestionada, vuelve a comprobar tamaño y SHA-256 y exige que `os.SameFile` confirme que la ruta sigue apuntando al mismo objeto de filesystem. También rechaza resultados fabricados por el llamador, modificados después de su emisión o emitidos por otra instancia de resolver. Una sustitución por otro archivo con bytes idénticos se rechaza. CI del PR y post-merge aprobaron 6/6 (runs `46289866819` y `46290066105`); la higiene post-merge pasó 14/14 (run `46290066128`).
 
-La composición entre catálogo y supervisor ahora conserva el vínculo de extremo a extremo:
+PR #98 implementa y prueba la composición entre catálogo y supervisor, conservando el vínculo de extremo a extremo (CI PR y post-merge 6/6; runs `46293260236` y `46293494503`):
 
-- `OfflineVerifiedArtifact` es opaco: no expone campos que un caller pueda reconstruir y solo se emite después del replay TUF más la resolución con el `artifact.Resolver` concreto.
+- `OfflineVerifiedArtifact` es opaco: no expone campos que un caller pueda reconstruir y solo se emite después del replay TUF más la resolución con el `*artifact.Resolver` concreto; `VerifyInstalledArtifact` ya no acepta implementaciones intercambiables que puedan fabricar una ruta o un resultado local.
 - `OfflineVerifiedArtifact.Revalidate()` vuelve a comprobar bytes e identidad del mismo objeto y devuelve `RevalidatedOfflineArtifact`, otro valor opaco que mantiene metadata TUF, descriptor y archivo local juntos.
-- `supervisor.NewProcessPreflight(profile, verified)` valida el perfil read-only y su coincidencia exacta con artifactId/version y plataforma, y consume ese token compuesto para obtener un `ProcessPreflight` opaco.
+- `supervisor.NewProcessPreflight(profile, verified)` valida el perfil read-only y su coincidencia exacta con artifactId/version y plataforma, revalida el token y devuelve un `ProcessPreflight` opaco.
 - `ProcessPreflight.RevalidateBeforeLaunch()` permite al futuro runner repetir la comprobación justo antes del inicio y devuelve un nuevo preflight ligado a la misma evidencia. No crea el proceso, no contiene una ruta configurable ni otorga permiso de ejecución.
 
 Los getters entregan copias por valor; mutar una copia no altera los tokens privados que conservan el resolver, la metadata ni la identidad del archivo. La ruta sigue siendo evidencia puntual y no un handle de ejecución estable.
