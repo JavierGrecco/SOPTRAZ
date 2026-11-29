@@ -159,6 +159,46 @@ func TestPrivateMaterializerDoesNotPublishWhenSourceCancelsContext(t *testing.T)
 	}
 }
 
+func TestPrivateMaterializerRollsBackWhenContextCancelsDuringCopy(t *testing.T) {
+	resolver, root := newPrivateTestResolver(t)
+	content := []byte("partial payload that must not be published")
+	descriptor := currentDescriptor(content)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	reader := &cancelAfterFirstRead{data: content, cancel: cancel}
+	if _, err := resolver.Materialize(ctx, descriptor, reader); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Materialize() error = %v, want context cancellation", err)
+	}
+	targetPath := filepath.Join(root, filepath.FromSlash(descriptor.RelativePath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled copy left a published artifact: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(privateStageDir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("cancelled copy left %d staging files", len(entries))
+	}
+}
+
+type cancelAfterFirstRead struct {
+	data   []byte
+	cancel context.CancelFunc
+	done   bool
+}
+
+func (reader *cancelAfterFirstRead) Read(buffer []byte) (int, error) {
+	if reader.done {
+		return 0, io.EOF
+	}
+	reader.done = true
+	count := copy(buffer, reader.data)
+	reader.cancel()
+	return count, nil
+}
+
 func TestPrivateMaterializerNeverOverwritesExistingArtifact(t *testing.T) {
 	resolver, _ := newPrivateTestResolver(t)
 	content := []byte("first exact payload")
