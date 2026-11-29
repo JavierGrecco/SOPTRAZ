@@ -48,9 +48,11 @@ func NewPrivateResolverWithDiagnostics(parent, leaf string, recorder DiagnosticR
 	}
 	absoluteParent = filepath.Clean(absoluteParent)
 	canonicalParent, err := protectedtree.InspectDirectory(absoluteParent)
-	if err != nil || canonicalParent != absoluteParent {
+	if err != nil {
 		return nil, fmt.Errorf("%w: el directorio padre no es verificable: %v", ErrArtifactMaterializerUnavailable, err)
 	}
+	// Use the descriptor inspector's canonical path, never continue through a
+	// caller-provided symlink alias when creating the managed root.
 	rootPath := filepath.Join(canonicalParent, leaf)
 	if _, err := os.Lstat(rootPath); err == nil {
 		return nil, ErrManagedRootAlreadyExists
