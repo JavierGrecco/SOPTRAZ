@@ -106,6 +106,129 @@ func loadPersistedFixtureSnapshot(t *testing.T, fixture persistedDelegatedFixtur
 	return snapshot, rootJSON, rootState
 }
 
+func replaceSnapshotWithSharedDelegationGraph(t *testing.T, snapshot *sqlitetuf.OfflineSnapshot, fixture persistedDelegatedFixture) {
+	t.Helper()
+
+	expiry := time.Now().UTC().Add(2 * time.Hour)
+	leftSigner := newTestSigningKey(t)
+	rightSigner := newTestSigningKey(t)
+	sharedSigner := newTestSigningKey(t)
+
+	leftPublicKey, err := metadata.KeyFromPublicKey(leftSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert left delegation public key: %v", err)
+	}
+	rightPublicKey, err := metadata.KeyFromPublicKey(rightSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert right delegation public key: %v", err)
+	}
+	sharedPublicKey, err := metadata.KeyFromPublicKey(sharedSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert shared delegation public key: %v", err)
+	}
+	leftKeyID, err := leftPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate left delegation key ID: %v", err)
+	}
+	rightKeyID, err := rightPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate right delegation key ID: %v", err)
+	}
+	sharedKeyID, err := sharedPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate shared delegation key ID: %v", err)
+	}
+
+	const matchingPath = "osquery/*/*/*"
+	topTargets := metadata.Targets(expiry)
+	topTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{
+			leftKeyID:  leftPublicKey,
+			rightKeyID: rightPublicKey,
+		},
+		Roles: []metadata.DelegatedRole{
+			{Name: "left", KeyIDs: []string{leftKeyID}, Threshold: 1, Paths: []string{matchingPath}},
+			{Name: "right", KeyIDs: []string{rightKeyID}, Threshold: 1, Paths: []string{matchingPath}},
+		},
+	}
+	topTargetsJSON := signedMetadataBytes(t, topTargets, fixture.repository.topTargetsSigner)
+
+	leftTargets := metadata.Targets(expiry)
+	leftTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{sharedKeyID: sharedPublicKey},
+		Roles: []metadata.DelegatedRole{{
+			Name: "shared", KeyIDs: []string{sharedKeyID}, Threshold: 1, Paths: []string{matchingPath},
+		}},
+	}
+	leftTargetsJSON := signedMetadataBytes(t, leftTargets, leftSigner)
+
+	rightTargets := metadata.Targets(expiry)
+	rightTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{sharedKeyID: sharedPublicKey},
+		Roles: []metadata.DelegatedRole{{
+			Name: "shared", KeyIDs: []string{sharedKeyID}, Threshold: 1, Paths: []string{matchingPath},
+		}},
+	}
+	rightTargetsJSON := signedMetadataBytes(t, rightTargets, rightSigner)
+
+	// The shared role intentionally contains no target. The offline resolver
+	// must authenticate the same metadata through both parents before it can
+	// conclude that this path is absent.
+	sharedTargets := metadata.Targets(expiry)
+	sharedTargetsJSON := signedMetadataBytes(t, sharedTargets, sharedSigner)
+
+	snapshotMetadata := metadata.Snapshot(expiry)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "targets.json", topTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "left.json", leftTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "right.json", rightTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "shared.json", sharedTargetsJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshotMetadata, fixture.repository.snapshotSigner)
+
+	timestampMetadata := metadata.Timestamp(expiry)
+	setMetaFile(t, timestampMetadata.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestampMetadata, fixture.repository.timestampSigner)
+
+	snapshot.Generation.Roles = []sqlitetuf.VerifiedRoleMetadata{
+		{Role: metadata.TIMESTAMP, Version: timestampMetadata.Signed.Version, ExpiresAt: timestampMetadata.Signed.Expires, Metadata: timestampJSON},
+		{Role: metadata.SNAPSHOT, Version: snapshotMetadata.Signed.Version, ExpiresAt: snapshotMetadata.Signed.Expires, Metadata: snapshotJSON},
+		{Role: metadata.TARGETS, Version: topTargets.Signed.Version, ExpiresAt: topTargets.Signed.Expires, Metadata: topTargetsJSON},
+		{Role: "left", Parents: []string{metadata.TARGETS}, Version: leftTargets.Signed.Version, ExpiresAt: leftTargets.Signed.Expires, Metadata: leftTargetsJSON},
+		{Role: "right", Parents: []string{metadata.TARGETS}, Version: rightTargets.Signed.Version, ExpiresAt: rightTargets.Signed.Expires, Metadata: rightTargetsJSON},
+		{Role: "shared", Parents: []string{"left", "right"}, Version: sharedTargets.Signed.Version, ExpiresAt: sharedTargets.Signed.Expires, Metadata: sharedTargetsJSON},
+	}
+}
+
+func TestReplayOfflineTargetMetadataRevisitsSharedRoleFromEachSignedParent(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	defer fixture.server.Close()
+	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+	replaceSnapshotWithSharedDelegationGraph(t, &snapshot, fixture)
+
+	fixture.server.Close()
+	fixture.requestsMu.Lock()
+	requestCountBefore := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+
+	_, err := replayOfflineTargetMetadata(
+		snapshot,
+		rootJSON,
+		rootState,
+		time.Now().UTC(),
+		fixture.repository.targetPath,
+		8,
+	)
+	if err == nil || !errors.Is(err, ErrTargetPathNotFound) {
+		t.Fatalf("replayOfflineTargetMetadata() error = %v, want ErrTargetPathNotFound after visiting the shared role through both parents", err)
+	}
+
+	fixture.requestsMu.Lock()
+	requestCountAfter := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+	if requestCountAfter != requestCountBefore {
+		t.Fatalf("offline multi-parent replay attempted network activity: requests before=%d after=%d", requestCountBefore, requestCountAfter)
+	}
+}
+
 func TestReplayOfflineTargetMetadataMatchesGoTUFWithoutNetwork(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
 	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
