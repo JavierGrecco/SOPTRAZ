@@ -127,23 +127,28 @@ func TestValidateCapturedOutputAcceptsDeclaredFormats(t *testing.T) {
 
 func TestValidateCapturedOutputRejectsInvalidFormatsAndPayloads(t *testing.T) {
 	tests := []struct {
-		name   string
-		format string
-		output []byte
+		name    string
+		format  string
+		output  []byte
+		wantErr error
 	}{
 		{name: "unexpected none output", format: "none", output: []byte("unexpected")},
 		{name: "invalid text utf8", format: "text", output: []byte{0xff, 0xfe}},
 		{name: "duplicate json key", format: "json", output: []byte(`{"role":1,"\u0072ole":2}`)},
 		{name: "multiple json values", format: "json", output: []byte("{} {}")},
 		{name: "invalid jsonl record", format: "jsonl", output: []byte("{\"id\":1}\n{\"id\":}\n")},
-		{name: "unknown format", format: "binary", output: []byte("bytes")},
+		{name: "unknown format", format: "binary", output: []byte("bytes"), wantErr: ErrInvalidProcessProfile},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			profile := validProcessProfile()
 			profile.OutputFormat = test.format
-			if err := ValidateCapturedOutput(profile, test.output); !errors.Is(err, ErrInvalidProcessOutput) {
-				t.Fatalf("ValidateCapturedOutput() error = %v, want ErrInvalidProcessOutput", err)
+			wantErr := test.wantErr
+			if wantErr == nil {
+				wantErr = ErrInvalidProcessOutput
+			}
+			if err := ValidateCapturedOutput(profile, test.output); !errors.Is(err, wantErr) {
+				t.Fatalf("ValidateCapturedOutput() error = %v, want %v", err, wantErr)
 			}
 		})
 	}
