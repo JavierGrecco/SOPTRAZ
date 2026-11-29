@@ -107,10 +107,10 @@ func TestOfflineCatalogVerifierVerifiesInstalledArtifactBytes(t *testing.T) {
 func TestOfflineCatalogVerifierReturnsNoPartialArtifactWhenLocalResolutionFails(t *testing.T) {
 	requireLinuxAMD64ArtifactResolver(t)
 	tests := []struct {
-		name        string
-		contents    []byte
-		createFile  bool
-		wantErr     error
+		name       string
+		contents   []byte
+		createFile bool
+		wantErr    error
 	}{
 		{
 			name:       "installed file is missing",
