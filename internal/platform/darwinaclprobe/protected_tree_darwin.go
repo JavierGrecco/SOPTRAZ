@@ -71,7 +71,8 @@ func InspectProtectedTree(path string) (string, error) {
 		for i := len(opened) - 1; i >= 0; i-- {
 			_ = opened[i].file.Close()
 		}
-		_ = root.Close()
+		// The root descriptor is appended to opened after its checks, so it is
+		// closed exactly once by this loop.
 	}
 	defer closeOpened()
 
