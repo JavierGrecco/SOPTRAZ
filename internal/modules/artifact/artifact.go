@@ -29,13 +29,13 @@ const ArtifactDescriptorSchemaVersion = "1.0.0"
 const DefaultMaxArtifactBytes int64 = 512 << 20
 
 var (
-	ErrInvalidDescriptor   = errors.New("descriptor de artefacto inválido")
-	ErrUnsupportedPlatform = errors.New("plataforma o arquitectura no compatible")
-	ErrArtifactPath             = errors.New("ruta de artefacto no permitida")
-	ErrArtifactIntegrity        = errors.New("integridad del artefacto no válida")
+	ErrInvalidDescriptor       = errors.New("descriptor de artefacto inválido")
+	ErrUnsupportedPlatform     = errors.New("plataforma o arquitectura no compatible")
+	ErrArtifactPath            = errors.New("ruta de artefacto no permitida")
+	ErrArtifactIntegrity       = errors.New("integridad del artefacto no válida")
 	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
-	ErrArtifactNotResolved      = errors.New("el resultado no fue emitido por este resolver")
-	ErrResolverClosed           = errors.New("el resolver de artefactos está cerrado")
+	ErrArtifactNotResolved     = errors.New("el resultado no fue emitido por este resolver")
+	ErrResolverClosed          = errors.New("el resolver de artefactos está cerrado")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
