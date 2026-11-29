@@ -615,6 +615,216 @@ func delegatedTrustedRoleNames(roles map[string]*metadata.Metadata[metadata.Targ
 	return names
 }
 
+func replaceSnapshotWithNestedDelegationGraph(
+	t *testing.T,
+	snapshot *sqlitetuf.OfflineSnapshot,
+	fixture *persistedDelegatedFixture,
+) {
+	t.Helper()
+
+	expiry := time.Now().UTC().Add(2 * time.Hour)
+	teamSigner := newTestSigningKey(t)
+	leafSigner := newTestSigningKey(t)
+
+	teamPublicKey, err := metadata.KeyFromPublicKey(teamSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert team delegation key: %v", err)
+	}
+	leafPublicKey, err := metadata.KeyFromPublicKey(leafSigner.private.Public())
+	if err != nil {
+		t.Fatalf("convert leaf delegation key: %v", err)
+	}
+	teamKeyID, err := teamPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate team delegation key ID: %v", err)
+	}
+	leafKeyID, err := leafPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate leaf delegation key ID: %v", err)
+	}
+
+	const matchingPath = "osquery/*/*/*"
+	topTargets := metadata.Targets(expiry)
+	topTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{
+			teamKeyID: teamPublicKey,
+		},
+		Roles: []metadata.DelegatedRole{{
+			Name: "team", KeyIDs: []string{teamKeyID}, Threshold: 1,
+			Paths: []string{matchingPath},
+		}},
+	}
+	topTargetsJSON := signedMetadataBytes(t, topTargets, fixture.repository.topTargetsSigner)
+
+	teamTargets := metadata.Targets(expiry)
+	teamTargets.Signed.Delegations = &metadata.Delegations{
+		Keys: map[string]*metadata.Key{
+			leafKeyID: leafPublicKey,
+		},
+		Roles: []metadata.DelegatedRole{{
+			Name: "osquery", KeyIDs: []string{leafKeyID}, Threshold: 1,
+			Paths: []string{matchingPath},
+		}},
+	}
+	teamTargetsJSON := signedMetadataBytes(t, teamTargets, teamSigner)
+
+	digest, err := hex.DecodeString(fixture.repository.descriptor.SHA256)
+	if err != nil {
+		t.Fatalf("decode fixture descriptor SHA-256: %v", err)
+	}
+	customBytes, err := json.Marshal(fixture.repository.descriptor)
+	if err != nil {
+		t.Fatalf("marshal nested target descriptor: %v", err)
+	}
+	custom := json.RawMessage(customBytes)
+	leafTargets := metadata.Targets(expiry)
+	leafTargets.Signed.Targets[fixture.repository.targetPath] = &metadata.TargetFiles{
+		Length: fixture.repository.descriptor.SizeBytes,
+		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(digest)},
+		Custom: &custom,
+	}
+	leafTargetsJSON := signedMetadataBytes(t, leafTargets, leafSigner)
+
+	snapshotMetadata := metadata.Snapshot(expiry)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "targets.json", topTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "team.json", teamTargetsJSON)
+	setMetaFile(t, snapshotMetadata.Signed.Meta, "osquery.json", leafTargetsJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshotMetadata, fixture.repository.snapshotSigner)
+
+	timestampMetadata := metadata.Timestamp(expiry)
+	setMetaFile(t, timestampMetadata.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestampMetadata, fixture.repository.timestampSigner)
+
+	snapshot.Generation.Roles = []sqlitetuf.VerifiedRoleMetadata{
+		{
+			Role: metadata.TIMESTAMP, Version: timestampMetadata.Signed.Version,
+			ExpiresAt: timestampMetadata.Signed.Expires, Metadata: timestampJSON,
+		},
+		{
+			Role: metadata.SNAPSHOT, Version: snapshotMetadata.Signed.Version,
+			ExpiresAt: snapshotMetadata.Signed.Expires, Metadata: snapshotJSON,
+		},
+		{
+			Role: metadata.TARGETS, Version: topTargets.Signed.Version,
+			ExpiresAt: topTargets.Signed.Expires, Metadata: topTargetsJSON,
+		},
+		{
+			Role: "team", Parents: []string{metadata.TARGETS},
+			Version: teamTargets.Signed.Version, ExpiresAt: teamTargets.Signed.Expires,
+			Metadata: teamTargetsJSON,
+		},
+		{
+			Role: "osquery", Parents: []string{"team"},
+			Version: leafTargets.Signed.Version, ExpiresAt: leafTargets.Signed.Expires,
+			Metadata: leafTargetsJSON,
+		},
+	}
+
+	fixture.repository.metadata = map[string][]byte{
+		"timestamp.json": timestampJSON,
+		"snapshot.json":  snapshotJSON,
+		"targets.json":   topTargetsJSON,
+		"team.json":      teamTargetsJSON,
+		"osquery.json":   leafTargetsJSON,
+	}
+}
+
+func TestReplayOfflineTargetMetadataMatchesGoTUFWithNestedDelegations(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+	replaceSnapshotWithNestedDelegationGraph(t, &snapshot, &fixture)
+
+	onlineServer, onlineRequests, onlineRequestsMu := startDelegatedMetadataServer(t, fixture.repository)
+	onlineClient := newFixtureTUFClient(t, fixture.repository, onlineServer.URL+"/metadata", 8)
+	defer func() {
+		if err := onlineClient.Close(); err != nil {
+			t.Errorf("close nested online TUF client: %v", err)
+		}
+	}()
+
+	officialTarget, err := onlineClient.updater.GetTargetInfo(fixture.repository.targetPath)
+	if err != nil {
+		t.Fatalf("official go-tuf GetTargetInfo() for nested delegation: %v", err)
+	}
+	officialTrusted := onlineClient.updater.GetTrustedMetadataSet()
+	if officialTrusted.Targets["team"] == nil || officialTrusted.Targets["osquery"] == nil {
+		t.Fatalf("official updater did not retain the complete nested delegation chain: roles=%v",
+			delegatedTrustedRoleNames(officialTrusted.Targets))
+	}
+
+	onlineServer.Close()
+	fixture.server.Close()
+	onlineRequestsMu.Lock()
+	requestCountBefore := len(*onlineRequests)
+	onlineRequestsMu.Unlock()
+
+	result, err := replayOfflineTargetMetadata(
+		snapshot,
+		rootJSON,
+		rootState,
+		time.Now().UTC(),
+		fixture.repository.targetPath,
+		2,
+	)
+	if err != nil {
+		t.Fatalf("offline replay with exact nested delegation budget: %v", err)
+	}
+	if result.resolution.role != "osquery" {
+		t.Fatalf("offline resolved role = %q, want leaf role osquery", result.resolution.role)
+	}
+	if !reflect.DeepEqual(result.resolution.target, officialTarget) {
+		t.Fatalf("offline nested target differs from official updater: got %#v, want %#v",
+			result.resolution.target, officialTarget)
+	}
+	wantVisited := []string{metadata.TARGETS, "team", "osquery"}
+	gotVisited := make([]string, 0, len(result.resolution.visited))
+	for _, visit := range result.resolution.visited {
+		gotVisited = append(gotVisited, visit.role)
+	}
+	if !reflect.DeepEqual(gotVisited, wantVisited) {
+		t.Fatalf("offline nested delegation walk = %#v, want %#v", gotVisited, wantVisited)
+	}
+
+	onlineRequestsMu.Lock()
+	requestCountAfter := len(*onlineRequests)
+	onlineRequestsMu.Unlock()
+	if requestCountAfter != requestCountBefore {
+		t.Fatalf("offline nested replay performed network activity: requests before=%d after=%d",
+			requestCountBefore, requestCountAfter)
+	}
+}
+
+func TestReplayOfflineTargetMetadataFailsWhenNestedDelegationBudgetIsTooSmall(t *testing.T) {
+	fixture := createPersistedDelegatedFixture(t)
+	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
+	replaceSnapshotWithNestedDelegationGraph(t, &snapshot, &fixture)
+
+	fixture.server.Close()
+	fixture.requestsMu.Lock()
+	requestCountBefore := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+
+	_, err := replayOfflineTargetMetadata(
+		snapshot,
+		rootJSON,
+		rootState,
+		time.Now().UTC(),
+		fixture.repository.targetPath,
+		1,
+	)
+	if !errors.Is(err, ErrTargetDelegationLimitExceeded) {
+		t.Fatalf("offline nested replay error = %v, want ErrTargetDelegationLimitExceeded", err)
+	}
+
+	fixture.requestsMu.Lock()
+	requestCountAfter := len(*fixture.requests)
+	fixture.requestsMu.Unlock()
+	if requestCountAfter != requestCountBefore {
+		t.Fatalf("offline depth-limit check performed network activity: requests before=%d after=%d",
+			requestCountBefore, requestCountAfter)
+	}
+}
+
 func TestReplayOfflineTargetMetadataMatchesGoTUFWithoutNetwork(t *testing.T) {
 	fixture := createPersistedDelegatedFixture(t)
 	snapshot, rootJSON, rootState := loadPersistedFixtureSnapshot(t, fixture)
