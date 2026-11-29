@@ -27,7 +27,7 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 - El leaf debe ser un componente portable y no debe existir. No se adopta, corrige ni endurece una raíz preexistente.
 - La raíz se crea con permisos de propietario, se sincroniza su directorio padre y se inicializa con un marcador privado, un directorio interno y staging.
 - `OpenPrivateResolver` solo reabre raíces creadas por el flujo anterior; revalida marcador, directorios, ancestros, permisos y ACL antes de habilitar materialización.
-- No se amplía la confianza por encontrar un marcador válido dentro de una carpeta arbitraria: el árbol completo vuelve a inspeccionarse.
+- No se amplía la confianza por encontrar un marcador válido dentro de una carpeta arbitraria: la raíz, sus ancestros y los directorios internos reservados vuelven a inspeccionarse; los componentes del destino se inspeccionan al materializar.
 
 ### 3. Staging, publicación y durabilidad
 
@@ -38,14 +38,15 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 - La escritura del archivo se sincroniza; también se sincronizan el padre de la raíz al crearla, el padre de cada directorio intermedio nuevo, el staging y el directorio destino. Un fallo de sync impide emitir evidencia.
 - Los destinos presentes se rechazan. La serialización evita que dos instancias cooperantes publiquen el mismo target; los procesos con el mismo UID y los administradores quedan fuera del modelo de amenaza.
 - Al iniciar una operación bajo lock se inspecciona y limpia staging huérfano. La recuperación no adopta ni publica archivos incompletos.
+- Si una transacción falla después de crear directorios destino, la limpieza se realiza de abajo hacia arriba y sincroniza el directorio padre de cada entrada retirada; una limpieza incompleta solo puede dejar directorios privados vacíos, que se vuelven a validar en el siguiente intento.
 - El contexto se comprueba entre lecturas, al terminar la copia, antes de renombrar y después de sincronizar la publicación. Si se cancela después del rename, se intenta retirar únicamente el inode publicado por esa operación y sincronizar el directorio. Un `io.Reader` genérico puede bloquear dentro de `Read`; el consumidor debe proporcionar una fuente cuya propia operación de lectura respete la cancelación si necesita interrumpir una lectura bloqueada.
 
 ### 4. Límites por plataforma
 
 | Plataforma | Política propuesta |
 |---|---|
-| Linux | Descriptor walk con `openat(O_NOFOLLOW)`, verificación de identidad, propietario/modos y rechazo de ACL POSIX no vacías/no verificables. Solo ext4, XFS, Btrfs, tmpfs y overlayfs; otros filesystems quedan unavailable. |
-| macOS | Inspección por descriptor de árbol y ACL mediante el probe Darwin. Requiere CGO y una interfaz ACL verificable; builds sin CGO o volúmenes no compatibles quedan unavailable. |
+| Linux | Descriptor walk con `openat(O_NOFOLLOW)`, verificación de identidad, propietario/modos y rechazo de ACL POSIX no vacías/no verificables. Solo ext4, XFS, Btrfs, tmpfs y overlayfs; otros filesystems quedan unavailable. Se admite un ancestro root-owned con sticky bit (por ejemplo `/tmp`), pero no un directorio escribible por grupo/otros sin esa protección. |
+| macOS | Inspección por descriptor de árbol y ACL mediante el probe Darwin. Requiere CGO y una interfaz ACL verificable; builds sin CGO o volúmenes no compatibles quedan unavailable. Se admite el ancestro root-owned con sticky bit (por ejemplo `/private/tmp`); los directorios de usuario y el ejecutable no pueden ser group/other-writable. |
 | Windows | `ErrArtifactMaterializerUnavailable` hasta implementar y auditar comprobación DACL, reparse points, handles sin share-write/delete y publicación realmente no-replace. No se degrada a comprobaciones path-based. |
 | Otros | Fail-closed: capacidad no disponible. |
 
@@ -59,7 +60,7 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 ## Pruebas y aceptación
 
 1. Crear raíz nueva y rechazar raíz preexistente; verificar alias de padre y uso exclusivo de la ruta canónica.
-2. Rechazar filesystem desconocido, ACL no inspeccionable, symlinks/reparse points y ancestros con permisos inseguros.
+2. Rechazar filesystem desconocido, ACL no inspeccionable, symlinks/reparse points que aparezcan durante el recorrido descriptor-relative y ancestros con permisos inseguros; un alias simbólico de entrada solo se acepta después de resolverlo a una ruta canónica y volver a inspeccionarla sin seguir enlaces.
 3. Aceptar solo bytes de tamaño y SHA-256 exactos; no publicar en truncado, exceso, digest incorrecto o lector sin progreso.
 4. Cancelar antes de la copia, durante la copia y al devolver los últimos bytes; no dejar destino ni staging temporal.
 5. Probar no sobrescritura, recuperación de staging huérfano y concurrencia entre dos resolvers.
@@ -67,6 +68,17 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 7. Verificar que una falla de bytes no emita token parcial y conserve el high-water temporal ya aceptado.
 8. Ejecutar Windows, macOS y Ubuntu, Race Detector, fuzzing e higiene en el SHA exacto final del PR.
 9. Mantener el runner bloqueado hasta que exista una estrategia de identidad/launch por plataforma, con garantías contra TOCTOU.
+
+
+### 6. Ruta de trabajo Windows (no implementada)
+
+Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación preliminar de las API Win32 documenta una ruta posible, no una aprobación de diseño ni una implementación:
+
+- Crear la raíz, los directorios y cada archivo con un descriptor de seguridad explícito mediante `SECURITY_ATTRIBUTES`; no confiar en el DACL heredado por defecto. Microsoft documenta que el descriptor se aplica al crear, no al renombrar/mover; también indica que el volumen debe soportar seguridad de archivos. [CreateFileW](https://learn.microsoft.com/en-us/windows/desktop/api/fileapi/nf-fileapi-createfilew), [seguridad de archivos](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights), [SECURITY_ATTRIBUTES](https://learn.microsoft.com/en-us/windows/win32/api/wtypesbase/ns-wtypesbase-security_attributes).
+- Recorrer cada componente mediante handles, abrir puntos de reanálisis sin seguirlos con `FILE_FLAG_OPEN_REPARSE_POINT`, y consultar owner/DACL por handle con `GetSecurityInfo` y acceso `READ_CONTROL`. Rechazar DACL ausente, no verificable o con ACE que concedan escritura a principales fuera de la política. [GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo).
+- Crear staging de forma exclusiva con un DACL privado desde el primer byte y abrir handles sin compartir escritura/borrado; si hay handles incompatibles preexistentes, fallar cerrado en vez de asumir que un ACL posterior los revoca.
+- Publicar mediante `SetFileInformationByHandle(FileRenameInfo)`, con `ReplaceIfExists=FALSE` y `RootDirectory` apuntando al handle del directorio destino. El destino debe permanecer en el mismo volumen y el nombre relativo debe ser un componente ya validado. [SetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle), [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info).
+- Antes de habilitar capacidad, verificar que el volumen implemente realmente las garantías de seguridad requeridas y probar junctions/reparse points, hardlinks, herencia DACL, handles de escritura/borrado preexistentes, rename no-replace, cancelación y recuperación. Filesystems sin soporte comprobable siguen unavailable.
 
 ## Consecuencias
 
