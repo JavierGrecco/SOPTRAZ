@@ -77,6 +77,24 @@ func TestValidateProtectedTreeStatRejectsHardLinkedExecutable(t *testing.T) {
 	}
 }
 
+func TestValidateProtectedTreeStatRejectsSetIDExecutable(t *testing.T) {
+	stat, closeFile := openStatFixture(t, false, 0o700)
+	defer closeFile()
+	stat.Mode |= 0o4000
+	if err := validateProtectedTreeStat(&stat, false); !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("setuid executable error = %v, want unsafe", err)
+	}
+}
+
+func TestValidateProtectedTreeStatRejectsUntrustedOwner(t *testing.T) {
+	stat, closeFile := openStatFixture(t, false, 0o700)
+	defer closeFile()
+	stat.Uid = ^uint32(0)
+	if err := validateProtectedTreeStat(&stat, false); !errors.Is(err, ErrProtectedTreeUnsafe) {
+		t.Fatalf("untrusted owner error = %v, want unsafe", err)
+	}
+}
+
 func TestValidateProtectedTreeStatRejectsNonExecutableFile(t *testing.T) {
 	stat, closeFile := openStatFixture(t, false, 0o600)
 	defer closeFile()
