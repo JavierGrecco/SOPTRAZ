@@ -4,7 +4,6 @@ package supervisor
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 )
 
