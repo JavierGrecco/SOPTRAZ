@@ -132,3 +132,83 @@ func TestLoadOfflineSnapshotRejectsCorruptRootChain(t *testing.T) {
 		t.Fatalf("LoadOfflineSnapshot() error = %v, want ErrCorruptTrustStore", err)
 	}
 }
+
+func TestLoadOfflineSnapshotRejectsTamperedPersistedDelegationEdges(t *testing.T) {
+	expiration := time.Date(2035, time.March, 20, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		delegated []VerifiedRoleMetadata
+		trigger string
+		mutation string
+	}{
+		{
+			name: "changed parent is detected by the generation manifest",
+			delegated: []VerifiedRoleMetadata{
+				{
+					Role: "osquery", Parents: []string{"targets"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-osquery-v1"),
+				},
+				{
+					Role: "first", Parents: []string{"targets"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-first-v1"),
+				},
+			},
+			trigger:  "generation_parents_no_update",
+			mutation: "UPDATE generation_role_parents SET parent_role = 'first' WHERE repository_id = ? AND generation_id = ? AND child_role = 'osquery'",
+		},
+		{
+			name: "deleted parent is detected as an incomplete delegation graph",
+			delegated: []VerifiedRoleMetadata{{
+				Role: "osquery", Parents: []string{"targets"}, Version: 1,
+				ExpiresAt: expiration, Metadata: []byte("delegated-osquery-v1"),
+			}},
+			trigger:  "generation_parents_no_delete",
+			mutation: "DELETE FROM generation_role_parents WHERE repository_id = ? AND generation_id = ? AND child_role = 'osquery'",
+		},
+		{
+			name: "cycle introduced through persisted parents is rejected",
+			delegated: []VerifiedRoleMetadata{
+				{
+					Role: "first", Parents: []string{"targets"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-first-v1"),
+				},
+				{
+					Role: "second", Parents: []string{"first"}, Version: 1,
+					ExpiresAt: expiration, Metadata: []byte("delegated-second-v1"),
+				},
+			},
+			trigger:  "generation_parents_no_update",
+			mutation: "UPDATE generation_role_parents SET parent_role = 'second' WHERE repository_id = ? AND generation_id = ? AND child_role = 'first'",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			store, _, anchor := openGenerationTestStore(t)
+			roles := append(generationTestRoles(4, 7, 9), test.delegated...)
+			generation, err := store.CommitGeneration(ctx, "soptraz-tools", 0, anchor, roles)
+			if err != nil {
+				t.Fatalf("CommitGeneration() fixture error = %v", err)
+			}
+			if _, err := store.LoadOfflineSnapshot(ctx, "soptraz-tools"); err != nil {
+				t.Fatalf("LoadOfflineSnapshot() rejected valid fixture: %v", err)
+			}
+
+			if _, err := store.db.ExecContext(ctx, "DROP TRIGGER "+test.trigger); err != nil {
+				t.Fatalf("drop immutability trigger for corruption fixture: %v", err)
+			}
+			result, err := store.db.ExecContext(ctx, test.mutation, "soptraz-tools", generation.ID)
+			if err != nil {
+				t.Fatalf("tamper persisted delegation edge: %v", err)
+			}
+			if affected, err := result.RowsAffected(); err != nil || affected != 1 {
+				t.Fatalf("tampered delegation rows = %d, error = %v; want exactly one row", affected, err)
+			}
+
+			if _, err := store.LoadOfflineSnapshot(ctx, "soptraz-tools"); !errors.Is(err, ErrGenerationCorrupt) {
+				t.Fatalf("LoadOfflineSnapshot() after persisted delegation tampering = %v, want ErrGenerationCorrupt", err)
+			}
+		})
+	}
+}
