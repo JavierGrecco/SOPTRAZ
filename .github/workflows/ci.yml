@@ -113,3 +113,5 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzResolveTargetPathBoundedDelegationGraphs -fuzztime=10s -parallel=2 ./internal/modules/catalog
       - name: Fuzz canonical SQLite TUF generation graphs
         run: go test -run=^a^ -fuzz=FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic -fuzztime=10s -parallel=2 ./internal/storage/sqlitetuf
+      - name: Fuzz SQLite TUF generation manifest field binding
+        run: go test -run=^a^ -fuzz=FuzzGenerationManifestDigestBindsCanonicalFields -fuzztime=5s -parallel=2 ./internal/storage/sqlitetuf
