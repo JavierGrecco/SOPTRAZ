@@ -42,8 +42,8 @@ func inspect(path string, finalDirectory bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: no se pudo resolver la ruta real", ErrUnavailable)
 	}
-	if canonical != path || canonical == string(filepath.Separator) {
-		return "", fmt.Errorf("%w: ruta con alias simbólico o raíz no permitida", ErrUnsafe)
+	if canonical == string(filepath.Separator) {
+		return "", fmt.Errorf("%w: la raíz del volumen no es un árbol privado", ErrUnsafe)
 	}
 
 	relative := strings.TrimPrefix(canonical, string(filepath.Separator))
