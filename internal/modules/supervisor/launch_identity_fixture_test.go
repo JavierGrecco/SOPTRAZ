@@ -12,7 +12,7 @@ import (
 
 const (
 	launchIdentityChildEnv = "SOPTRAZ_LAUNCH_IDENTITY_CHILD"
-	launchIdentityMarker  = "SOPTRAZ_LAUNCH_IDENTITY_MARKER"
+	launchIdentityMarker   = "SOPTRAZ_LAUNCH_IDENTITY_MARKER"
 )
 
 // TestLaunchIdentityFixtureHelper is both an ordinary no-op test in the
