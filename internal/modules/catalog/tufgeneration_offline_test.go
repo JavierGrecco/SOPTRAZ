@@ -522,9 +522,9 @@ func replaceSnapshotWithPathHashPriorityGraph(
 	// Keep the offline generation and the independent online test server on
 	// exactly the same signed metadata bytes.
 	fixture.repository.metadata = map[string][]byte{
-		"timestamp.json":  timestampJSON,
-		"snapshot.json":   snapshotJSON,
-		"targets.json":    topTargetsJSON,
+		"timestamp.json":   timestampJSON,
+		"snapshot.json":    snapshotJSON,
+		"targets.json":     topTargetsJSON,
 		"hash-prefix.json": hashTargetsJSON,
 		"glob-path.json":   globTargetsJSON,
 	}
@@ -536,7 +536,7 @@ func replaceSnapshotWithPathHashPriorityGraph(
 
 func TestReplayOfflineTargetMetadataMatchesGoTUFPathHashPrefixesAndSignedOrder(t *testing.T) {
 	for _, test := range []struct {
-		name           string
+		name            string
 		hashPrefixFirst bool
 	}{
 		{name: "path hash prefix precedes matching glob", hashPrefixFirst: true},
