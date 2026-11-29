@@ -3,6 +3,7 @@
 package darwinaclprobe
 
 import (
+	"errors"
 	"os"
 	"testing"
 )
@@ -15,7 +16,7 @@ func TestDarwinWithoutCGOACLProbeFailsClosed(t *testing.T) {
 	defer file.Close()
 
 	state, err := Inspect(file)
-	if state != StateUnknown || err != ErrACLInspectionUnavailable {
+	if state != StateUnknown || !errors.Is(err, ErrACLInspectionUnavailable) {
 		t.Fatalf("Inspect without cgo = (%s, %v), want (unknown, unavailable)", state, err)
 	}
 }
