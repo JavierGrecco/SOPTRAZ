@@ -31,9 +31,11 @@ const DefaultMaxArtifactBytes int64 = 512 << 20
 var (
 	ErrInvalidDescriptor   = errors.New("descriptor de artefacto inválido")
 	ErrUnsupportedPlatform = errors.New("plataforma o arquitectura no compatible")
-	ErrArtifactPath        = errors.New("ruta de artefacto no permitida")
-	ErrArtifactIntegrity   = errors.New("integridad del artefacto no válida")
-	ErrResolverClosed      = errors.New("el resolver de artefactos está cerrado")
+	ErrArtifactPath             = errors.New("ruta de artefacto no permitida")
+	ErrArtifactIntegrity        = errors.New("integridad del artefacto no válida")
+	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
+	ErrArtifactNotResolved      = errors.New("el resultado no fue emitido por este resolver")
+	ErrResolverClosed           = errors.New("el resolver de artefactos está cerrado")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
@@ -162,6 +164,13 @@ type ResolvedArtifact struct {
 	Descriptor Descriptor
 	Path       string
 	Size       int64
+
+	// fileInfo preserves the identity of the opened file, not merely its path
+	// and digest. resolver binds the result to the Resolver that produced it.
+	// Both fields are intentionally unexported so callers cannot manufacture
+	// an execution-preflight result from serialized or caller-supplied data.
+	fileInfo os.FileInfo
+	resolver *Resolver
 }
 
 // Resolver verifies artifacts under one application-managed directory.
@@ -362,7 +371,36 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 		Descriptor: descriptor,
 		Path:       filepath.Join(resolver.rootPath, relativePath),
 		Size:       bytesRead,
+		fileInfo:   finalOpenedInfo,
+		resolver:   resolver,
 	}, nil
+}
+
+// Revalidate reopens and rehashes a previously resolved artifact immediately
+// before a future caller uses its path. In addition to descriptor bytes, it
+// requires the path to still identify the exact same filesystem object that
+// Resolve originally inspected. A same-byte replacement is rejected.
+//
+// This is a point-in-time preflight, not an atomic execute-by-handle primitive:
+// callers must still protect the managed directory against untrusted writes
+// and minimize the gap between Revalidate and process creation.
+func (resolver *Resolver) Revalidate(previous ResolvedArtifact) (ResolvedArtifact, error) {
+	if resolver == nil {
+		return ResolvedArtifact{}, fmt.Errorf("resolver de artefactos no inicializado")
+	}
+	if previous.resolver != resolver || previous.fileInfo == nil || previous.Path == "" {
+		return ResolvedArtifact{}, ErrArtifactNotResolved
+	}
+
+	current, err := resolver.Resolve(previous.Descriptor)
+	if err != nil {
+		return ResolvedArtifact{}, err
+	}
+	if current.Path != previous.Path || !os.SameFile(previous.fileInfo, current.fileInfo) {
+		resolver.recordIncident(previous.Descriptor, "artifact.identity_changed", "La ruta ya no identifica el mismo archivo que fue verificado previamente.")
+		return ResolvedArtifact{}, ErrArtifactIdentityChanged
+	}
+	return current, nil
 }
 
 // Root confines lookup and open operations beneath the held directory handle.
