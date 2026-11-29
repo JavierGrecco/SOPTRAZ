@@ -136,6 +136,15 @@ PR #71 añadió tres casos de prueba para corrupción de las relaciones delegada
 
 Referencias: [CI #552](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204330924) · [PR #72](https://github.com/JavierGrecco/SOPTRAZ/pull/72) · [CI #553](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204465911) · [CI #555](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204595153).
 
+### 8. Fallo transitorio de Branch hygiene #48 y resiliencia de la API
+
+El workflow separado **Branch hygiene** (#48, `46205734674`, sobre `main` `0eaae329fd07467657a6e3ef55e892adcc5779e9`) pasó sus nueve tests de política y comenzó el inventario. Conservó correctamente la rama por defecto, la rama con PR abierto y la rama documental con commits exclusivos. Al consultar `GET /compare/...`, GitHub cerró la conexión HTTPS: `TypeError: fetch failed`, causa `UND_ERR_SOCKET: other side closed`. El job abortó con código 1. No fue una decisión de borrado ni una violación de las reglas de poda; no se registraron borrados posteriores al error.
+
+**Corrección integrada en PR #78:** `fetchWithRetry` añade tres intentos, backoff exponencial acotado para fallos de transporte y respeto literal de `Retry-After`; reintenta códigos de red conocidos y estados 408/425/429/5xx, pero no errores permanentes 403/404 ni errores de programación. Las respuestas transitorias descartadas se cancelan best-effort. El DELETE permite 404 como estado idempotente si una solicitud anterior borró la rama pero se perdió la respuesta; las comprobaciones de SHA vivo, protección y PR abierta siguen ejecutándose antes de borrar. Cinco tests nuevos se sumaron a los nueve existentes: 14/14.
+
+PR #78 pasó 6/6 sobre su head final `10f977af304b90b17f33728a1eba6c8d21967797` (CI #568) y se integró como `be9a0ff6595da0ce661b0b94ce051c09261d8a96`. El CI posterior al squash de `main` (#571) también pasó 6/6. La ejecución posterior de Branch hygiene #49 (`46206644030`) pasó y finalizó `deleted=2, skipped=4`: eliminó la rama de PR #78 ya fusionada (SHA exacto) y `test/offline-terminating-delegation` (sin commits ahead); conservó `fix/tuf-crash-stage-recovery` por PR #31 abierto y `docs/offline-verifier-status` por commits exclusivos. La política no se debilitó.
+
+Referencias: [Branch hygiene #48](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46205734674) · [PR #78](https://github.com/JavierGrecco/SOPTRAZ/pull/78) · [CI #568](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46206423082) · [CI #571](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46206644031) · [Branch hygiene #49](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46206644030).
 ## Contraste con documentación y proyectos expertos
 
 1. La [referencia oficial de módulos Go](https://go.dev/ref/mod#go-mod-tidy) explica que `go mod tidy` agrega requisitos y checksums necesarios, y documenta `-diff` como comprobación de solo lectura que devuelve un código no cero cuando hay diferencias.
