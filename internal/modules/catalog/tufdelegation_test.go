@@ -350,7 +350,8 @@ func FuzzResolveTargetPathBoundedDelegationGraphs(f *testing.F) {
 			loadCalls++
 			role, ok := roles[roleName]
 			if !ok {
-				return nil, fmt.Errorf("generated graph references unknown role %q from %q", roleName, parentRole)
+				t.Fatalf("generated graph references unknown role %q from %q", roleName, parentRole)
+				return nil, fmt.Errorf("unknown generated role %q", roleName)
 			}
 			return role, nil
 		}
@@ -362,8 +363,7 @@ func FuzzResolveTargetPathBoundedDelegationGraphs(f *testing.F) {
 		}
 		if err != nil {
 			if !errors.Is(err, ErrTargetPathNotFound) &&
-				!errors.Is(err, ErrTargetDelegationLimitExceeded) &&
-				!errors.Is(err, ErrTargetDelegationUnavailable) {
+				!errors.Is(err, ErrTargetDelegationLimitExceeded) {
 				t.Fatalf("resolver returned an unexpected error class: %v", err)
 			}
 			return
@@ -374,7 +374,11 @@ func FuzzResolveTargetPathBoundedDelegationGraphs(f *testing.F) {
 		if resolved.visited[len(resolved.visited)-1].role != resolved.role {
 			t.Fatalf("resolved role %q is not the final visited role: %#v", resolved.role, resolved.visited)
 		}
-		expectedTarget := roles[resolved.role].Signed.Targets[targetPath]
+		selectedRole, ok := roles[resolved.role]
+		if !ok {
+			t.Fatalf("resolver selected role %q outside the generated graph", resolved.role)
+		}
+		expectedTarget := selectedRole.Signed.Targets[targetPath]
 		if expectedTarget == nil || !reflect.DeepEqual(resolved.target, expectedTarget) {
 			t.Fatalf("resolved target does not belong to selected role %q", resolved.role)
 		}
