@@ -179,6 +179,14 @@ func newRTPRecorder() *rtpRecorder {
 }
 
 func newRTPTCPWitness(t *testing.T, id, operator string, recorder *rtpRecorder) RoughtimeWitness {
+	return newRTPTCPWitnessAt(t, id, operator, recorder, "127.0.0.1:0")
+}
+
+// newRTPTCPWitnessAt lets transport-fallback tests reserve the UDP and TCP
+// sockets on the same numeric port. A bound, silent UDP socket makes the
+// no-response condition deterministic instead of depending on an unbound
+// UDP port that an unrelated process could occupy.
+func newRTPTCPWitnessAt(t *testing.T, id, operator string, recorder *rtpRecorder, address string) RoughtimeWitness {
 	t.Helper()
 	_, root, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -188,7 +196,7 @@ func newRTPTCPWitness(t *testing.T, id, operator string, recorder *rtpRecorder) 
 	if err != nil {
 		t.Fatalf("generate TCP Roughtime online key: %v", err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatalf("listen TCP Roughtime server: %v", err)
 	}
