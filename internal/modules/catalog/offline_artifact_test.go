@@ -219,7 +219,6 @@ func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
 	}
 }
 
-
 func TestValidateOfflineArtifactBindingRejectsMismatchedEvidence(t *testing.T) {
 	descriptor := artifact.Descriptor{
 		SchemaVersion: artifact.ArtifactDescriptorSchemaVersion,
