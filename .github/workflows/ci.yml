@@ -61,6 +61,9 @@ jobs:
           fi
       - name: Vet
         run: go vet ./...
+      - name: Verbose Darwin ACL descriptor probe
+        if: runner.os == 'macOS'
+        run: go test -v -count=1 ./internal/platform/darwinaclprobe
       - name: Test
         run: go test -count=1 ./...
 
