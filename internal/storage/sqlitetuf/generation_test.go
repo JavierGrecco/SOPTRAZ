@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 	"time"
 )
 
@@ -145,6 +146,9 @@ func FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic(f *testing.F) {
 				}
 				if parentIndex > 0 && role.Parents[parentIndex-1] >= parent {
 					t.Fatalf("parents of %q are not strictly sorted and unique: %#v", role.Role, role.Parents)
+				}
+				if _, exists := indexes[parent]; !exists {
+					t.Fatalf("normalized role %q references missing parent %q", role.Role, parent)
 				}
 			}
 		}
