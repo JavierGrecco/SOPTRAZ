@@ -45,6 +45,15 @@ Esta pieza **no crea procesos**, no instala artefactos, no concede permisos ni a
 
 PR #94 implementa y prueba este preflight. El resolver conserva internamente la identidad del archivo que abrió y verificó. `Resolver.Revalidate(previous)` vuelve a abrir el descriptor bajo la misma raíz gestionada, vuelve a comprobar tamaño y SHA-256 y exige que `os.SameFile` confirme que la ruta sigue apuntando al mismo objeto de filesystem. También rechaza resultados fabricados por el llamador, modificados después de su emisión o emitidos por otra instancia de resolver. Una sustitución por otro archivo con bytes idénticos se rechaza. CI del PR y post-merge aprobaron 6/6 (runs `46289866819` y `46290066105`); la higiene post-merge pasó 14/14 (run `46290066128`).
 
+La composición entre catálogo y supervisor ahora conserva el vínculo de extremo a extremo:
+
+- `OfflineVerifiedArtifact` es opaco: no expone campos que un caller pueda reconstruir y solo se emite después del replay TUF más la resolución con el `artifact.Resolver` concreto.
+- `OfflineVerifiedArtifact.Revalidate()` vuelve a comprobar bytes e identidad del mismo objeto y devuelve `RevalidatedOfflineArtifact`, otro valor opaco que mantiene metadata TUF, descriptor y archivo local juntos.
+- `supervisor.NewProcessPreflight(profile, verified)` valida el perfil read-only y su coincidencia exacta con artifactId/version y plataforma, y consume ese token compuesto para obtener un `ProcessPreflight` opaco.
+- `ProcessPreflight.RevalidateBeforeLaunch()` permite al futuro runner repetir la comprobación justo antes del inicio y devuelve un nuevo preflight ligado a la misma evidencia. No crea el proceso, no contiene una ruta configurable ni otorga permiso de ejecución.
+
+Los getters entregan copias por valor; mutar una copia no altera los tokens privados que conservan el resolver, la metadata ni la identidad del archivo. La ruta sigue siendo evidencia puntual y no un handle de ejecución estable.
+
 Esta operación es una **comprobación previa puntual**, no una capacidad de ejecución ni una operación atómica con `CreateProcess`/`execve`. Sigue existiendo una ventana entre su retorno y el inicio del proceso. El futuro runner deberá invocarla inmediatamente antes de crear el proceso y proteger la raíz de artefactos contra escrituras de identidades no confiables. La garantía fuerte de ejecución por handle todavía requiere una solución específica por plataforma; no se debe afirmar que `Revalidate` elimina por sí sola toda carrera TOCTOU.
 
 

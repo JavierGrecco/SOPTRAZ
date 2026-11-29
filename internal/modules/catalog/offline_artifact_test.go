@@ -82,15 +82,15 @@ func TestOfflineCatalogVerifierVerifiesInstalledArtifactBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyInstalledArtifact() = %v", err)
 	}
-	if result.Metadata.Target.Path != fixture.repository.targetPath ||
-		result.Metadata.Target.Length != fixture.repository.descriptor.SizeBytes ||
-		result.Metadata.Target.SHA256 != fixture.repository.descriptor.SHA256 {
-		t.Fatalf("authenticated metadata = %#v, does not match fixture descriptor", result.Metadata.Target)
+	if result.Metadata().Target.Path != fixture.repository.targetPath ||
+		result.Metadata().Target.Length != fixture.repository.descriptor.SizeBytes ||
+		result.Metadata().Target.SHA256 != fixture.repository.descriptor.SHA256 {
+		t.Fatalf("authenticated metadata = %#v, does not match fixture descriptor", result.Metadata().Target)
 	}
-	if result.Installed.Descriptor != fixture.repository.descriptor ||
-		result.Installed.Size != int64(len(targetBytes)) ||
-		result.Installed.Path == "" {
-		t.Fatalf("resolved installed artifact = %#v", result.Installed)
+	if result.InstalledArtifact().Descriptor != fixture.repository.descriptor ||
+		result.InstalledArtifact().Size != int64(len(targetBytes)) ||
+		result.InstalledArtifact().Path == "" {
+		t.Fatalf("resolved installed artifact = %#v", result.InstalledArtifact())
 	}
 	if got := offlineFixtureRequestCount(fixture); got != requestsBefore {
 		t.Fatalf("offline verification contacted TUF server: requests before=%d after=%d", requestsBefore, got)
@@ -99,8 +99,28 @@ func TestOfflineCatalogVerifierVerifiesInstalledArtifactBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadLastAcceptedTrustedTime() = %v", err)
 	}
-	if state == nil || state.Revision != result.Metadata.TrustedTimeRevision {
-		t.Fatalf("trusted-time state = %#v, want revision %d", state, result.Metadata.TrustedTimeRevision)
+	if state == nil || state.Revision != result.Metadata().TrustedTimeRevision {
+		t.Fatalf("trusted-time state = %#v, want revision %d", state, result.Metadata().TrustedTimeRevision)
+	}
+
+	// The opaque value carries both proof layers and can revalidate them as
+	// one unit. Mutating a getter's returned copy does not alter that value.
+	installedCopy := result.InstalledArtifact()
+	installedCopy.Path = filepath.Join(t.TempDir(), "caller-modified-copy")
+	metadataCopy := result.Metadata()
+	metadataCopy.Target.Path = "caller-modified-target"
+	revalidated, err := result.Revalidate()
+	if err != nil {
+		t.Fatalf("OfflineVerifiedArtifact.Revalidate() = %v", err)
+	}
+	if revalidated.Metadata().Target.Path != fixture.repository.targetPath ||
+		revalidated.InstalledArtifact().Descriptor != fixture.repository.descriptor ||
+		revalidated.InstalledArtifact().Path != result.InstalledArtifact().Path {
+		t.Fatalf("revalidated evidence lost its TUF/local binding: metadata=%#v installed=%#v",
+			revalidated.Metadata(), revalidated.InstalledArtifact())
+	}
+	if _, err := revalidated.Revalidate(); err != nil {
+		t.Fatalf("RevalidatedOfflineArtifact.Revalidate() = %v", err)
 	}
 }
 
@@ -149,10 +169,10 @@ func TestOfflineCatalogVerifierReturnsNoPartialArtifactWhenLocalResolutionFails(
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("VerifyInstalledArtifact() error = %v, want %v", err, test.wantErr)
 			}
-			if result.Metadata.Target.Path != "" ||
-				result.Metadata.RepositoryID != "" ||
-				result.Installed.Path != "" ||
-				result.Installed.Size != 0 {
+			if result.Metadata().Target.Path != "" ||
+				result.Metadata().RepositoryID != "" ||
+				result.InstalledArtifact().Path != "" ||
+				result.InstalledArtifact().Size != 0 {
 				t.Fatalf("failed local resolution leaked partial verified result: %#v", result)
 			}
 			if got := offlineFixtureRequestCount(fixture); got != requestsBefore {
@@ -187,7 +207,7 @@ func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
 	if !errors.Is(err, ErrOfflineInstalledArtifactResolverUnavailable) {
 		t.Fatalf("VerifyInstalledArtifact() error = %v, want resolver unavailable", err)
 	}
-	if result.Metadata.Target.Path != "" || result.Installed.Path != "" {
+	if result.Metadata().Target.Path != "" || result.InstalledArtifact().Path != "" {
 		t.Fatalf("missing resolver returned a partial result: %#v", result)
 	}
 	state, stateErr := fixture.store.LoadLastAcceptedTrustedTime(context.Background(), "offline-test-repository")
@@ -199,40 +219,121 @@ func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
 	}
 }
 
-type offlineInstalledArtifactResolverFunc func(artifact.Descriptor) (artifact.ResolvedArtifact, error)
+func TestValidateOfflineArtifactBindingRejectsMismatchedEvidence(t *testing.T) {
+	descriptor := artifact.Descriptor{
+		SchemaVersion: artifact.ArtifactDescriptorSchemaVersion,
+		ID:            "soptraz.test-tool",
+		Version:       "1.2.3",
+		OS:            "linux",
+		Architecture:  "amd64",
+		RelativePath:  "tools/test-tool/1.2.3/linux-amd64/test-tool",
+		SHA256:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		SizeBytes:     12,
+		License:       "Apache-2.0",
+		SourceURI:     "https://example.invalid/test-tool",
+	}
+	metadata := OfflineVerifiedTarget{
+		Target:              VerifiedTarget{Path: descriptor.RelativePath, Length: descriptor.SizeBytes, SHA256: descriptor.SHA256},
+		RepositoryID:        "test-repository",
+		GenerationID:        1,
+		Root:                TrustState{Version: 1, SHA256: descriptor.SHA256},
+		TrustedTimeRevision: 1,
+		ReferenceTime:       time.Now().UTC(),
+	}
+	installed := artifact.ResolvedArtifact{
+		Descriptor: descriptor,
+		Path:       filepath.Join(t.TempDir(), "test-tool"),
+		Size:       descriptor.SizeBytes,
+	}
+	if err := validateOfflineArtifactBinding(metadata, descriptor, installed); err != nil {
+		t.Fatalf("validateOfflineArtifactBinding() error = %v", err)
+	}
 
-func (resolver offlineInstalledArtifactResolverFunc) Resolve(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error) {
-	return resolver(descriptor)
+	tests := []struct {
+		name   string
+		mutate func(*OfflineVerifiedTarget, *artifact.Descriptor, *artifact.ResolvedArtifact)
+	}{
+		{
+			name: "TUF path changed",
+			mutate: func(metadata *OfflineVerifiedTarget, _ *artifact.Descriptor, _ *artifact.ResolvedArtifact) {
+				metadata.Target.Path += ".tampered"
+			},
+		},
+		{
+			name: "TUF digest changed",
+			mutate: func(metadata *OfflineVerifiedTarget, _ *artifact.Descriptor, _ *artifact.ResolvedArtifact) {
+				metadata.Target.SHA256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+			},
+		},
+		{
+			name: "installed descriptor changed",
+			mutate: func(_ *OfflineVerifiedTarget, _ *artifact.Descriptor, installed *artifact.ResolvedArtifact) {
+				installed.Descriptor.Version = "9.9.9"
+			},
+		},
+		{
+			name: "installed path missing",
+			mutate: func(_ *OfflineVerifiedTarget, _ *artifact.Descriptor, installed *artifact.ResolvedArtifact) {
+				installed.Path = ""
+			},
+		},
+		{
+			name: "installed size changed",
+			mutate: func(_ *OfflineVerifiedTarget, _ *artifact.Descriptor, installed *artifact.ResolvedArtifact) {
+				installed.Size--
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			mutatedMetadata := metadata
+			mutatedDescriptor := descriptor
+			mutatedInstalled := installed
+			test.mutate(&mutatedMetadata, &mutatedDescriptor, &mutatedInstalled)
+			if err := validateOfflineArtifactBinding(mutatedMetadata, mutatedDescriptor, mutatedInstalled); !errors.Is(err, ErrOfflineInstalledArtifactMismatch) {
+				t.Fatalf("validateOfflineArtifactBinding() error = %v, want ErrOfflineInstalledArtifactMismatch", err)
+			}
+		})
+	}
 }
 
-func TestOfflineCatalogVerifierRejectsInconsistentLocalResolverResult(t *testing.T) {
+func TestOfflineVerifiedArtifactRevalidateRejectsSameByteReplacement(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
 	fixture := createPersistedDelegatedFixture(t)
 	closeOfflineFixtureOnlineClient(t, fixture)
+
+	targetBytes := []byte("signed delegated osquery fixture payload")
+	resolver := newOfflineInstalledArtifactResolver(t, fixture.repository.descriptor, targetBytes, true)
 	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
 	verifier := newOfflineFixtureVerifier(t, fixture, policy)
 
-	calls := 0
-	resolver := offlineInstalledArtifactResolverFunc(func(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error) {
-		calls++
-		return artifact.ResolvedArtifact{
-			Descriptor: descriptor,
-			Path:       filepath.Join(t.TempDir(), "reported-but-not-verified"),
-			Size:       descriptor.SizeBytes - 1,
-		}, nil
-	})
-	result, err := verifier.VerifyInstalledArtifact(
+	verified, err := verifier.VerifyInstalledArtifact(
 		context.Background(),
 		fixture.repository.descriptor,
 		freshBatch,
 		resolver,
 	)
-	if !errors.Is(err, ErrOfflineInstalledArtifactMismatch) {
-		t.Fatalf("VerifyInstalledArtifact() error = %v, want ErrOfflineInstalledArtifactMismatch", err)
+	if err != nil {
+		t.Fatalf("VerifyInstalledArtifact() = %v", err)
 	}
-	if calls != 1 {
-		t.Fatalf("local resolver calls = %d, want 1", calls)
+	original := verified.InstalledArtifact()
+	path := original.Path
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatalf("make original artifact replaceable in fixture: %v", err)
 	}
-	if result.Metadata.Target.Path != "" || result.Installed.Path != "" {
-		t.Fatalf("inconsistent local result leaked a partial artifact: %#v", result)
+	if err := os.Rename(path, path+".previous"); err != nil {
+		t.Fatalf("move original artifact aside: %v", err)
+	}
+	if err := os.WriteFile(path, targetBytes, 0o500); err != nil {
+		t.Fatalf("write same-byte replacement: %v", err)
+	}
+
+	// The replacement still has the authenticated descriptor's exact bytes,
+	// size and digest. Identity revalidation must reject the new file object.
+	if _, err := resolver.Resolve(fixture.repository.descriptor); err != nil {
+		t.Fatalf("Resolve() of same-byte replacement error = %v", err)
+	}
+	if result, err := verified.Revalidate(); !errors.Is(err, artifact.ErrArtifactIdentityChanged) {
+		t.Fatalf("OfflineVerifiedArtifact.Revalidate() = (%#v, %v), want ErrArtifactIdentityChanged", result, err)
 	}
 }
