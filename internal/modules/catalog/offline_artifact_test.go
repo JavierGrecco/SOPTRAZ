@@ -81,7 +81,6 @@ func newOfflineInstalledArtifactFreshBatch(t *testing.T) (trustedtime.Policy, tr
 	return policy, batch
 }
 
-
 func TestOfflineCatalogVerifierMaterializesOnlyTUFBoundBytes(t *testing.T) {
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := createPersistedDelegatedFixture(t)
