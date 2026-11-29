@@ -237,7 +237,7 @@ async function main() {
       continue;
     }
 
-    await request(`/git/refs/heads/${branchParam(name)}`, { method: "DELETE" });
+    await request(`/git/refs/heads/${branchParam(name)}`, { method: "DELETE", allow404: true });
     console.log(`DELETED ${name} (${decision.reason})`);
     deleted += 1;
   }
