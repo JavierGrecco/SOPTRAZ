@@ -1,6 +1,6 @@
 # Plan director: estrategia de entrega e integraciones
 
-**Fecha de corte:** 2026-11-28  
+**Fecha de corte:** 2026-11-29  
 **Propósito:** convertir el roadmap técnico de SOPTRAZ en una secuencia de entregas comprobables, evitando tanto el endurecimiento indefinido de la infraestructura como la incorporación prematura de herramientas externas.
 
 ## 1. Decisión ejecutiva
@@ -19,7 +19,7 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 
 ## 2. Foto real del repositorio al corte
 
-- Rama principal: `main`, commit `19c8fa1464beb9fee99534901c4d995fbc5622f9` (29-11-2026 UTC).
+- Rama principal: `main`, commit `17bc4dbee2d0e395bbe5a1389672acf72b088ae8` (29-11-2026 UTC).
 - Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
 - PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 60 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas, incluido el verificador offline (#68), el contrato temporal (#70), las regresiones SQLite (#71/#72), los roles compartidos/`terminating`/candidato ausente (#75/#76), `path_hash_prefixes` y orden firmado (#79), delegación anidada/límite de profundidad (#82) y fuzzing continuo del resolver (#84); no hacer merge masivo.
 - Las integraciones PR #63, #64, #65, #66, #68 y #70 aprobaron 6/6; PR #72 pasó 6/6 y `main` post-squash #555. PR #75/#76 pasaron en sus heads y `main` (#560–#563); PR #78 en #568/#571; PR #79 en #577/#578; PR #82 en #582/#583; PR #84 en #588/#589. PR #71/#72/#75/#76/#79/#82/#84 solo amplían pruebas/fixtures y CI, sin cambiar lógica productiva. Las podas #49–#55 pasaron 14/14 tests y retiraron solo ramas integradas.
