@@ -200,7 +200,6 @@ func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
 	}
 }
 
-
 type offlineInstalledArtifactResolverFunc func(artifact.Descriptor) (artifact.ResolvedArtifact, error)
 
 func (resolver offlineInstalledArtifactResolverFunc) Resolve(descriptor artifact.Descriptor) (artifact.ResolvedArtifact, error) {
