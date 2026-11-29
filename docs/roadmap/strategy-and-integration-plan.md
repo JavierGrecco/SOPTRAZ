@@ -19,10 +19,10 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 
 ## 2. Foto real del repositorio al corte
 
-- Rama principal: `main`, commit `dd9780ac7f71cf967704865e03af77f012027ced` (28-11-2026).
+- Rama principal: `main`, commit `db822895b3e4609650040e23b05ae115796cfe21` (28-11-2026).
 - Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
-- PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 47 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas, incluido el verificador offline (#68) y el contrato temporal exacto (#70); no hacer merge masivo.
-- Las integraciones recientes PR #63, #64, #65, #66, #68 y #70 aprobaron 6/6 cada una en Windows, macOS ARM64, Ubuntu, Race Detector, fuzzing e higiene sobre sus heads exactos. Sus merges están registrados en `docs/roadmap/active-work.md`.
+- PR #31 sigue abierto, draft y divergente: 185 commits exclusivos, 50 commits detrás de `main` y 51 archivos modificados. Varias capacidades históricas ya fueron rescatadas, incluido el verificador offline (#68), el contrato temporal exacto (#70) y las regresiones SQLite del grafo delegado (#71/#72); no hacer merge masivo.
+- Las integraciones recientes PR #63, #64, #65, #66, #68 y #70 aprobaron 6/6 cada una; PR #72 también pasó 6/6 en su head exacto y el squash actual de `main` pasó CI #555 6/6. PR #71 aporta pruebas únicamente, sin lógica productiva. La causa de formato de su primer squash quedó registrada y corregida mediante PR #72 en `docs/quality/ci-failure-review.md`.
 - PR #31 no se integra en bloque. CI verde en una cabeza histórica no valida el diff frente al `main` actual; cada rescate residual requiere un PR acotado y tests propios.
 
 ### 2.1 Qué existe en main
@@ -31,12 +31,12 @@ El mapa de integraciones se prepara en paralelo, pero ninguna integración obtie
 - Auditoría append-only con hash chain y persistencia SQLite.
 - Primitivas de checkpoint Ed25519 y ECDSA P-256; no equivalen todavía a una custodia/enrolamiento de claves de producción.
 - Descriptor de artefactos y resolver local confinado, que verifica plataforma, ruta, tamaño y hash. No descarga ni ejecuta binarios.
-- Cliente TUF oficial para resolver targets/delegaciones online, root-chain y generaciones persistentes, staging aislado, snapshot SQLite consistente, replay offline y high-water temporal SQLite v3. PR #68 integra `OfflineCatalogVerifier`, `FreshBatch` y binding Artifact v1. PR #70 exige un marcador monotónico exacto de finalización del provider y elimina el doble conteo de latencia; siguen pendientes la activación productiva y las fuentes temporales de producción.
+- Cliente TUF oficial para resolver targets/delegaciones online, root-chain y generaciones persistentes, staging aislado, snapshot SQLite consistente, replay offline y high-water temporal SQLite v3. PR #68 integra `OfflineCatalogVerifier`, `FreshBatch` y binding Artifact v1. PR #70 exige un marcador monotónico exacto de finalización del provider y elimina el doble conteo de latencia. PR #71 añade regresiones SQLite para reparentado válido, borrado de arista y ciclo; PR #72 normaliza su formato Go 1.27. La verificación autentica metadata/descriptor, no bytes locales, y siguen pendientes la activación productiva y las fuentes temporales de producción.
 - Perfil inicial de dispositivo Windows de solo lectura, con evidencia y estados `unknown` explícitos.
 
 ### 2.2 Qué no debe darse por terminado
 
-- M1.4: además del high-water SQLite v3, PR #68 ya integra `OfflineCatalogVerifier` y PR #70 corrige el contrato temporal: el proveedor proyecta sus intervalos hasta `TimedEvidenceBatch.completedAtNanos`, y `FreshBatch` suma solo el tiempo posterior. El resultado autentica metadata/descriptor, no bytes locales; `artifact.Resolver` debe verificar el archivo antes de cualquier uso. Faltan testigos/operadores de producción provisionados por canal autenticado, backoff durable, vectores/interoperabilidad, rotación/revocación, integración temporal del updater online mediante API soportada, NTS y bootstrap/threshold/custodia de root. Queda por especificar un límite de deriva de frecuencia y un `MaximumAge` independiente de la incertidumbre protocolar, sin fijar valores arbitrarios. Restaurar un backup completo antiguo puede retroceder el high-water local; falta un ancla externa/hardware para una garantía más fuerte.
+- M1.4: además del high-water SQLite v3, PR #68 integra `OfflineCatalogVerifier` y PR #70 corrige el contrato temporal. PR #71/#72 cubre tres alteraciones reales de `generation_role_parents` a nivel de snapshot; aún falta la matriz completa del replay firmado (varios padres, candidato ausente, prioridad/terminating y comparación online/offline). El resultado offline autentica metadata/descriptor, no bytes locales; `artifact.Resolver` debe verificar el archivo antes de cualquier uso. Faltan testigos/operadores de producción provisionados por canal autenticado, backoff durable, vectores/interoperabilidad, rotación/revocación, integración temporal del updater online mediante API soportada, NTS y bootstrap/threshold/custodia de root. Queda por especificar un límite de deriva de frecuencia y un `MaximumAge` independiente de la incertidumbre protocolar, sin fijar valores arbitrarios. Restaurar un backup completo antiguo puede retroceder el high-water local; falta un ancla externa/hardware para una garantía más fuerte.
 - M1.5: supervisor de procesos, ejecución sin shell, argumentos tipados, aislamiento, cancelación, límites y auditoría.
 - La integración del logger en PR #31 no constituye telemetría automática global: se inicializa en la CLI y los módulos reciben el registrador mediante inyección explícita.
 - No hay todavía una aplicación de escritorio Field funcional ni una UI Wails/React en el árbol principal.
@@ -100,7 +100,7 @@ No instalar Node, pnpm, Wails ni Python como requisitos globales antes de que su
 - definir el bootstrap del root por un canal autenticado e independiente; no aceptar como confiable una root descargada sin pin;
 - definir threshold, custodios, rotación, revocación y respuesta ante compromiso. No guardar claves privadas de producción en el repositorio;
 - preservar la persistencia transaccional ya implementada, y documentar que el store local no resuelve por sí solo la reversión de un backup completo del mismo disco;
-- consumir `OfflineCatalogVerifier` ya integrado por PR #68 con `FreshBatch` nuevo, root bootstrap y generación persistida; ampliar pruebas adversariales de delegaciones, roles faltantes/terminating, expiración y cero tráfico al repositorio;
+- consumir `OfflineCatalogVerifier` ya integrado por PR #68 con `FreshBatch` nuevo, root bootstrap y generación persistida; PR #71/#72 ya prueba corrupción de aristas persistidas (reparentado hacia un padre delegado válido, eliminación y ciclo); ampliar pruebas de replay firmado con varios padres/roles compartidos, candidatos ausentes, prioridad/terminating, expiración y cero tráfico al repositorio;
 - cubrir con fixtures deterministas rotación consecutiva, thresholds, firmas inválidas, expiración, rollback/freeze, consistent snapshots, delegaciones, caché corrupta, reinicio, corte de red y recuperación;
 - revisar dependencias transitivas, avisos, licencias y SBOM.
 
