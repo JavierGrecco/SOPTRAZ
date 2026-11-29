@@ -173,7 +173,6 @@ func TestOfflineCatalogVerifierReturnsNoPartialArtifactWhenLocalResolutionFails(
 }
 
 func TestOfflineCatalogVerifierRequiresLocalArtifactResolver(t *testing.T) {
-	requireLinuxAMD64ArtifactResolver(t)
 	fixture := createPersistedDelegatedFixture(t)
 	closeOfflineFixtureOnlineClient(t, fixture)
 	policy, freshBatch := newOfflineInstalledArtifactFreshBatch(t)
