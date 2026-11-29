@@ -128,6 +128,14 @@ El run #14 fue introducido por una corrección de integración nuestra: el blob 
 
 **Corrección permanente:** se restauró el archivo completo desde el commit anterior, que conservaba el ledger, y se aplicaron únicamente los imports necesarios en 8d677f5. El run #15 validó esa restauración en Windows, macOS, Ubuntu y Race Detector. Para evitar repetirlo, las correcciones deben operar sobre el archivo completo recuperado, inspeccionar el diff y comprobar la presencia de definiciones críticas antes de crear el commit.
 
+### 6. Alineación gofmt tras el squash de regresiones SQLite (CI #552)
+
+PR #71 añadió tres casos de prueba para corrupción de las relaciones delegadas persistidas. El merge squash `9d5b894b554ffafdc9b4032c270e7a19bfc314d8` dejó los campos del struct de casos sin la alineación que aplica `gofmt` de Go 1.27.4. El CI #552, sobre ese SHA exacto de `main`, falló en Windows, macOS y Ubuntu durante la puerta de formato, antes de ejecutar `go vet` o `go test`. Race Detector, fuzzing e higiene de ramas sí aprobaron; no se atribuye a un fallo funcional de SQLite ni de las assertions.
+
+**Corrección:** PR #72 hizo únicamente el ajuste de alineación del struct. El CI #553 aprobó 6/6 sobre el head exacto `2603c28d4ad509b44d1ce84dff9ed5bd73a18cef` (Windows, macOS ARM64, Ubuntu, Race Detector, fuzzing e higiene). Después del squash, el CI #555 también aprobó 6/6 sobre el `main` resultante `db822895b3e4609650040e23b05ae115796cfe21`. Por lo tanto, el fallo quedó corregido y verificado tanto en el head del PR correctivo como en el commit integrado. El run #549 no se usa como evidencia para el head final de PR #71; se conserva la evidencia específica de #552, #553 y #555.
+
+Referencias: [CI #552](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204330924) · [PR #72](https://github.com/JavierGrecco/SOPTRAZ/pull/72) · [CI #553](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204465911) · [CI #555](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46204595153).
+
 ## Contraste con documentación y proyectos expertos
 
 1. La [referencia oficial de módulos Go](https://go.dev/ref/mod#go-mod-tidy) explica que `go mod tidy` agrega requisitos y checksums necesarios, y documenta `-diff` como comprobación de solo lectura que devuelve un código no cero cuando hay diferencias.
