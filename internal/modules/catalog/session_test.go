@@ -372,6 +372,9 @@ func TestMetadataSessionVerifiesSignedArtifactDescriptor(t *testing.T) {
 	if target.Path != fixture.targetPath || target.Length != int64(len(fixture.targetBytes)) || target.SHA256 != fixture.targetSHA256 {
 		t.Fatalf("unexpected verified target: %#v", target)
 	}
+	if len(target.hashes) != 2 || target.hashes[0].algorithm != "sha256" || target.hashes[1].algorithm != "sha512" {
+		t.Fatalf("verified target did not retain the complete signed TUF hash set: %#v", target.hashes)
+	}
 }
 
 func TestMetadataSessionRejectsArtifactDescriptorFieldMismatches(t *testing.T) {
