@@ -126,12 +126,12 @@ func verifiedTargetFromMetadata(targetPath string, target *metadata.TargetFiles)
 // is handed to the private materializer. It reports a mismatch before the
 // materializer can publish the completed staging file.
 type verifiedTargetReader struct {
-	source     io.Reader
-	length     int64
-	hashes     []verifiedTargetHash
-	hashers    []hash.Hash
-	read       int64
-	finalized  bool
+	source    io.Reader
+	length    int64
+	hashes    []verifiedTargetHash
+	hashers   []hash.Hash
+	read      int64
+	finalized bool
 }
 
 func newVerifiedTargetReader(source io.Reader, target VerifiedTarget) (io.Reader, error) {
