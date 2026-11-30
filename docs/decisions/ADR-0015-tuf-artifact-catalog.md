@@ -18,7 +18,7 @@ Field es offline-first. La confianza no puede depender de descargar una clave ju
 
 ## Decisión
 
-1. La base del catálogo será github.com/theupdateframework/go-tuf/v2, versión evaluada v2.5.0, licencia Apache-2.0 y mínimo Go 1.27. Se descarta github.com/theupdateframework/go-tuf v0.x: su proyecto la declara legacy/deprecada y sin futuras correcciones.
+1. La base del catálogo será github.com/theupdateframework/go-tuf/v2, versión evaluada v2.6.0, licencia Apache-2.0 y mínimo Go 1.27. Se descarta github.com/theupdateframework/go-tuf v0.x: su proyecto la declara legacy/deprecada y sin futuras correcciones.
 2. La raíz root.json se incorporará como trust anchor fijado por la versión de SOPTRAZ o se instalará mediante enrolamiento explícito verificado fuera de banda. No se descargará una raíz desconocida con Trust-On-First-Use.
 3. El repositorio usará roles root, timestamp, snapshot y targets; cuando aporte separación de privilegios, delegará targets por proveedor, familia o plataforma. La raíz tendrá umbral y claves custodiadas offline; claves de publicación delegadas tendrán privilegios mínimos. No se almacenarán claves privadas en repo, base Field, logs ni paquetes.
 4. El catálogo vinculará target, versión, plataforma, licencia, tamaño y SHA-256. El descriptor artifact v1 seguirá siendo el contrato de aplicación y estará embebido íntegramente en `targets.custom`, cubierto por la firma TUF. SOPTRAZ exigirá coincidencia exacta del descriptor con el custom firmado y con ruta, longitud y SHA-256 del target. La metadata custom se decodificará con el contrato estricto (sin claves duplicadas, campos desconocidos ni escapes Unicode inválidos). El resolver os.Root verificará nuevamente el artefacto local.
@@ -34,7 +34,7 @@ Field es offline-first. La confianza no puede depender de descargar una clave ju
 - La primera capa online SOPTRAZ usa `updater.Updater` y `GetTargetInfo` oficiales para resolver delegaciones; limita el fetcher, bloquea redirects y serializa el Updater. Cada refresh crea una instancia nueva porque go-tuf permite un único refresh por instancia; un refresh fallido invalida el Updater en memoria. Las pruebas de integración usan un repositorio TUF de laboratorio y no descargan el binario target.
 - Esta integración todavía requiere un `TrustAnchor` entregado externamente. No representa bootstrap de root de producción, persistencia anti-rollback completa ni soporte offline de producción.
 - La integración añade dependencias transitivas relevantes, incluida Sigstore; se revisarán SBOM, licencias y avisos en cada actualización.
-- go-tuf/v2.5.0 es reciente (publicado 2026-11-25): la adopción queda condicionada a pruebas de seguridad y matriz Windows/macOS/Linux.
+- go-tuf/v2.6.0 fue publicado el 2026-11-27. Incorpora el arreglo de caché delegada del upstream [PR #810](https://github.com/theupdateframework/go-tuf/pull/810), rechaza roles delegados vacíos o que colisionen case-insensitive con roles top-level ([GHSA-h95j-g597-frvp](https://github.com/theupdateframework/go-tuf/security/advisories/GHSA-h95j-g597-frvp)) y expone `metadata.ValidateDelegatedRoleName` para que los consumidores apliquen el mismo contrato. La adopción queda condicionada a CI Windows/macOS/Linux y regresiones propias.
 - La cache offline, el trust anchor y el anti-rollback local son parte del modelo de seguridad; no se resuelven solo con guardar root.json.
 - El descriptor artifact v1 no se convierte en launcher ni en permiso de ejecución.
 
@@ -43,6 +43,8 @@ Field es offline-first. La confianza no puede depender de descargar una clave ju
 - Root bootstrap no confiable/TOFU rechazado; root fijado válido aceptado.
 - Rotación root N a N+1 con firmas anteriores y nuevas; salto de versión y clave no autorizada rechazados.
 - Umbral de firma, firmas duplicadas, firma alterada y algoritmos no admitidos rechazados.
+- Roles delegados vacíos y nombres que colisionan case-insensitive con `root`, `timestamp`, `snapshot` o `targets` rechazados tanto en el updater como en el replay offline de SOPTRAZ.
+- Roles bajo `succinct_roles` deben pertenecer a un bin válido y usar un sufijo hexadecimal canónico.
 - Timestamp, snapshot o targets expirados; rollback y metadata inconsistente rechazados.
 - Descriptor artifact v1 completo firmado en `targets.custom`; ID, versión, SO, arquitectura, licencia, source URI, ruta, tamaño y SHA-256 deben coincidir con el target.
 - Hash y longitud de descriptor/binario verificados en todas las plataformas.
