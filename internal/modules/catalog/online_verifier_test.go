@@ -9,6 +9,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 	"github.com/JavierGrecco/SOPTRAZ/internal/storage/sqlitetuf"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
 func newOnlineVerifierFixture(
