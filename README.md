@@ -43,6 +43,8 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 **Decisión propuesta para M1.5:** [ADR-0022 — materialización privada de artefactos verificados por TUF](docs/decisions/ADR-0022-private-artifact-materialization.md). Se mantiene en revisión hasta integrar PR #109 y cerrar sus puertas multiplataforma.
 
+**Integridad de targets:** la revisión de PR #109 conserva y verifica todo el conjunto de hashes declarado en TUF (sha256/sha512) antes de publicar un target. El SHA-256 de Artifact v1 es una condición adicional, no un sustituto de los otros hashes firmados.
+
 ## Continuidad y estado operativo
 
 El estado resumido de arriba no sustituye la cola de implementación. Para conocer exactamente qué se está haciendo, qué ya pasó, qué falló, en qué rama continuar y qué pruebas faltan, empezá por la **[guía de trabajo activo y continuidad](docs/roadmap/active-work.md)**. Es la única lista operativa de M1.4/M1.5: cuando una etapa se integra con sus pruebas y CI verde en el SHA exacto, se retira de pendientes y queda en el historial de hitos.

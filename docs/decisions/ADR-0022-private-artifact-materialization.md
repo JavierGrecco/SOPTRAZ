@@ -9,7 +9,7 @@
 
 El resolver existente podía validar un archivo instalado bajo una raíz confinada, pero no podía demostrar que esa raíz se hubiera protegido desde el primer byte. Aplicar `chmod` o ACL después de encontrar una carpeta preexistente no revoca handles de escritura que otros procesos ya hubieran abierto.
 
-La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF autenticado, bytes que coinciden exactamente con su tamaño y SHA-256, y objeto de filesystem que permanece bajo una raíz privada. La emisión de evidencia no debe ocurrir mientras exista un writer del staging ni antes de revalidar la identidad del archivo publicado.
+La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF autenticado, bytes que coinciden exactamente con su tamaño, SHA-256 de Artifact v1 y **todos los hashes declarados por el target TUF** (sha256/sha512), y objeto de filesystem que permanece bajo una raíz privada. La emisión de evidencia no debe ocurrir mientras exista un writer del staging ni antes de revalidar la identidad del archivo publicado.
 
 ## Decisión propuesta
 
@@ -17,7 +17,9 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 
 - `OfflineCatalogVerifier.MaterializeVerifiedArtifact` recibe un descriptor Artifact autenticado por el replay offline TUF y un stream de bytes.
 - Antes de consumir el `FreshBatch` temporal, exige que el resolver tenga capacidad de materialización privada. Un resolver de solo lectura se rechaza sin avanzar el high-water.
-- La copia solo se acepta si el número de bytes coincide exactamente con `SizeBytes` y el SHA-256 calculado durante la escritura coincide con el descriptor autenticado.
+- `VerifiedTarget` conserva una copia privada del conjunto completo de hashes del target autenticado. Se aceptan únicamente `sha256` (32 bytes) y `sha512` (64 bytes), los algoritmos que verifica go-tuf v2.5.0; un algoritmo desconocido o un digest con longitud incorrecta invalida el target. La ausencia de SHA-256 también se rechaza porque Artifact v1 lo exige.
+- Antes de escribir el staging, el catálogo envuelve la fuente con un lector que calcula todos los hashes TUF durante la copia. Solo permite alcanzar EOF válido cuando la longitud es exacta y cada digest coincide; cualquier mismatch se propaga como error antes de que el materializador publique. El materializador vuelve a calcular SHA-256 contra el descriptor Artifact v1. La evidencia privada de hash no se expone ni se pierde al copiar `VerifiedTarget` dentro de `OfflineVerifiedTarget`.
+- Cualquier futura ruta online debe descargar con `updater.Updater.DownloadTarget` (que aplica `TargetFiles.VerifyLengthHashes`) o usar el mismo verificador de hash completo; no basta comprobar únicamente el SHA-256 del descriptor.
 - El high-water temporal ya aceptado no se revierte si luego falla la copia local. Esa política evita que un fallo de disco o una cancelación conviertan metadata temporalmente aceptada en una oportunidad de replay. El método devuelve error y no emite evidencia parcial.
 - `OfflineVerifiedArtifact` sigue siendo opaco. Solo se emite después de revalidar la ruta, el descriptor y la identidad del mismo objeto de filesystem; sus getters entregan copias. `Revalidate()` es una comprobación puntual y no una autorización de ejecución.
 
@@ -61,7 +63,7 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 
 1. Crear raíz nueva y rechazar raíz preexistente; verificar alias de padre y uso exclusivo de la ruta canónica.
 2. Rechazar filesystem desconocido, ACL no inspeccionable, symlinks/reparse points que aparezcan durante el recorrido descriptor-relative y ancestros con permisos inseguros; un alias simbólico de entrada solo se acepta después de resolverlo a una ruta canónica y volver a inspeccionarla sin seguir enlaces.
-3. Aceptar solo bytes de tamaño y SHA-256 exactos; no publicar en truncado, exceso, digest incorrecto o lector sin progreso.
+3. Aceptar solo bytes de tamaño, SHA-256 Artifact v1 y todos los hashes TUF firmados (sha256/sha512) exactos; probar hash secundario incorrecto y algoritmo desconocido; no publicar en truncado, exceso, digest incorrecto o lector sin progreso.
 4. Cancelar antes de la copia, durante la copia y al devolver los últimos bytes; no dejar destino ni staging temporal.
 5. Probar no sobrescritura, recuperación de staging huérfano y concurrencia entre dos resolvers.
 6. Verificar que un resolver read-only sea rechazado antes de consumir `FreshBatch`.
