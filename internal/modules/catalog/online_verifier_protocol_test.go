@@ -309,7 +309,6 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 	}
 }
 
-
 func TestOnlineCatalogVerifierPersistsOnlyValidRootRotationPrefix(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeOnlineProtocolRepository(t, fixture)
