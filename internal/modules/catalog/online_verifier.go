@@ -770,7 +770,7 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 			if roleName == metadata.ROOT || roleName == metadata.TIMESTAMP || roleName == metadata.SNAPSHOT {
 				return nil, fmt.Errorf("rol reservado %q", roleName)
 			}
-			if err := validateReplayRoleName(roleName); err != nil {
+			if err := validateDelegatedRoleName(roleName); err != nil {
 				return nil, err
 			}
 			if existing := result.roleValues[roleName]; existing != nil {
@@ -816,7 +816,7 @@ func (verifier *OnlineCatalogVerifier) downloadMetadataRole(
 	maxLength int64,
 	version string,
 ) ([]byte, error) {
-	if err := validateReplayRoleName(roleName); err != nil {
+	if err := validateDelegatedRoleName(roleName); err != nil {
 		return nil, err
 	}
 	filename := url.PathEscape(roleName) + ".json"
