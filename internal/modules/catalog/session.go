@@ -139,9 +139,9 @@ func newVerifiedTargetReader(source io.Reader, target VerifiedTarget) (io.Reader
 		return nil, ErrInvalidTarget
 	}
 	reader := &verifiedTargetReader{
-		source: source,
-		length: target.Length,
-		hashes: make([]verifiedTargetHash, len(target.hashes)),
+		source:  source,
+		length:  target.Length,
+		hashes:  make([]verifiedTargetHash, len(target.hashes)),
 		hashers: make([]hash.Hash, len(target.hashes)),
 	}
 	seen := make(map[string]struct{}, len(target.hashes))
