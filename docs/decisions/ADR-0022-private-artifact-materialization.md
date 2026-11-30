@@ -9,7 +9,7 @@
 
 El resolver existente podía validar un archivo instalado bajo una raíz confinada, pero no podía demostrar que esa raíz se hubiera protegido desde el primer byte. Aplicar `chmod` o ACL después de encontrar una carpeta preexistente no revoca handles de escritura que otros procesos ya hubieran abierto.
 
-La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF autenticado, bytes que coinciden exactamente con su tamaño, SHA-256 de Artifact v1 y **todos los hashes declarados por el target TUF** (sha256/sha512), y objeto de filesystem que permanece bajo una raíz privada. La emisión de evidencia no debe ocurrir mientras exista un writer del staging ni antes de revalidar la identidad del archivo publicado.
+La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u online), bytes que coinciden exactamente con su tamaño, SHA-256 de Artifact v1 y **todos los hashes declarados por el target TUF** (sha256/sha512), y objeto de filesystem que permanece bajo una raíz privada. La emisión de evidencia no debe ocurrir mientras exista un writer del staging ni antes de revalidar la identidad del archivo publicado.
 
 ## Decisión propuesta
 
@@ -20,7 +20,9 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 - `VerifiedTarget` conserva una copia privada del conjunto completo de hashes del target autenticado. Se aceptan únicamente `sha256` (32 bytes) y `sha512` (64 bytes), los algoritmos que verifica go-tuf v2.5.0; un algoritmo desconocido o un digest con longitud incorrecta invalida el target. La ausencia de SHA-256 también se rechaza porque Artifact v1 lo exige.
 - Antes de escribir el staging, el catálogo envuelve la fuente con un lector que calcula todos los hashes TUF durante la copia. Solo permite alcanzar EOF válido cuando la longitud es exacta y cada digest coincide; cualquier mismatch se propaga como error antes de que el materializador publique. El materializador vuelve a calcular SHA-256 contra el descriptor Artifact v1. La evidencia privada de hash no se expone ni se pierde al copiar `VerifiedTarget` dentro de `OfflineVerifiedTarget`.
 - La verificación de un target ya instalado también debe respetar el hash set completo. `artifact.Resolver.ResolveWithHashes` y `RevalidateWithHashes` reciben una copia de los hashes autenticados y los calculan sobre el mismo handle abierto que se usa para comprobar tamaño, SHA-256, identidad y `os.SameFile`. `OfflineCatalogVerifier.VerifyInstalledArtifact`, `MaterializeVerifiedArtifact` y `OfflineVerifiedArtifact.Revalidate()` usan esas rutas; un digest secundario incorrecto impide emitir o renovar evidencia opaca.
-- Cualquier futura ruta online debe descargar con `updater.Updater.DownloadTarget` (que aplica `TargetFiles.VerifyLengthHashes`) o usar el mismo verificador de hash completo; no basta comprobar únicamente el SHA-256 del descriptor.
+- La ruta online está implementada en `TUFClient.DownloadAndMaterializeTarget`: `GetTargetInfo` resuelve el objeto exacto tras delegaciones autenticadas; un fetcher HTTP temporal aplica el contexto del llamador, allowlist de origen/ruta, redirects bloqueados, límites de tamaño y reintentos acotados. La llamada oficial `updater.Updater.DownloadTarget` aplica `TargetFiles.VerifyLengthHashes`; la caché de targets se deshabilita solo durante esa llamada, sin desactivar la caché de metadata. El stream se vuelve a verificar contra el hash set autenticado y el descriptor Artifact v1 antes de materializarlo en privado.
+- go-tuf v2.5.0 devuelve el contenido de `DownloadTarget` como `[]byte`, por lo que el pico de memoria de la descarga queda limitado por `MaxTargetBytes` (512 MiB). La API del updater no ofrece actualmente streaming de target hacia un `io.Writer`; no se reemplaza su verificación por una descarga paralela propia.
+- La referencia temporal del updater online (`TrustedMetadata.RefTime`) proviene del reloj local. Esta ruta todavía no obtiene un `FreshBatch` ni enlaza el `TrustedTimeRevision` persistido del verificador offline; por ello la evidencia online no es permiso de ejecución y no puede saltarse el gate temporal de M1.4.
 - El high-water temporal ya aceptado no se revierte si luego falla la copia local. Esa política evita que un fallo de disco o una cancelación conviertan metadata temporalmente aceptada en una oportunidad de replay. El método devuelve error y no emite evidencia parcial.
 - `OfflineVerifiedArtifact` sigue siendo opaco. Solo se emite después de revalidar la ruta, el descriptor y la identidad del mismo objeto de filesystem; sus getters entregan copias. `Revalidate()` es una comprobación puntual y no una autorización de ejecución.
 
@@ -71,7 +73,10 @@ La siguiente frontera de M1.5 necesita unir tres evidencias: descriptor TUF aute
 6. Verificar que un resolver read-only sea rechazado antes de consumir `FreshBatch`.
 7. Verificar que una falla de bytes no emita token parcial y conserve el high-water temporal ya aceptado.
 8. Ejecutar Windows, macOS y Ubuntu, Race Detector, fuzzing e higiene en el SHA exacto final del PR.
-9. Mantener el runner bloqueado hasta que exista una estrategia de identidad/launch por plataforma, con garantías contra TOCTOU.
+9. Cancelar durante la descarga de metadata delegada y durante el cuerpo del target; comprobar que no se publica target ni quedan staging o target-cache entries.
+10. Comprobar que la metadata delegada permanece cacheada, pero el target binario no se escribe en `LocalTargetsDir`.
+11. Comprobar que `TUFMaterializedArtifact.Revalidate(ctx)` re-resuelve metadata actual, compara el conjunto completo de hashes y revalida `SameFile`.
+12. Mantener el runner bloqueado hasta que exista una estrategia de identidad/launch por plataforma, tiempo confiable online y garantías contra TOCTOU.
 
 
 ### 6.1. Código Windows existente que sirve de referencia (no reutilizable sin adaptar)
@@ -116,7 +121,9 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - Linux solo admite los filesystems enumerados y requiere que la consulta ACL sea verificable.
 - macOS requiere CGO y soporte de su probe ACL.
 - Un reader bloqueado debe ser cancelable por su propia fuente.
-- No hay descarga, composition root de instalación, runner ni ejecución.
+- La descarga online de metadata delegada y targets está disponible a través de `TUFClient.DownloadAndMaterializeTarget`; no existe todavía un composition root de instalación ni runner, y no se crea ni ejecuta ningún proceso.
+- El fetcher contextual conserva cancelación en metadata delegada y cuerpo de target. Un target cancelado no deja binario en la caché normal, staging residual ni publicación parcial. `TUFClient.Close` cierra conexiones HTTP inactivas.
+- La ruta online todavía depende de `TrustedMetadata.RefTime` local y no se debe elevar a preflight ejecutable hasta unirla con la política de tiempo confiable y high-water de M1.4.
 
 ## Referencias
 
