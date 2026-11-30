@@ -71,10 +71,10 @@ func makeOnlineProtocolRepository(t *testing.T, fixture delegatedRepositoryFixtu
 			3: rootV3,
 		},
 		metadata: map[string][]byte{
-			"timestamp.json":   append([]byte(nil), fixture.metadata["timestamp.json"]...),
-			"1.snapshot.json":  append([]byte(nil), fixture.metadata["snapshot.json"]...),
-			"1.targets.json":   append([]byte(nil), fixture.metadata["targets.json"]...),
-			"1.osquery.json":   append([]byte(nil), fixture.metadata["osquery.json"]...),
+			"timestamp.json":  append([]byte(nil), fixture.metadata["timestamp.json"]...),
+			"1.snapshot.json": append([]byte(nil), fixture.metadata["snapshot.json"]...),
+			"1.targets.json":  append([]byte(nil), fixture.metadata["targets.json"]...),
+			"1.osquery.json":  append([]byte(nil), fixture.metadata["osquery.json"]...),
 		},
 	}
 }
