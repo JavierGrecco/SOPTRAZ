@@ -3,6 +3,9 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -111,6 +114,47 @@ func TestOfflineCatalogVerifierRejectsReadOnlyResolverBeforeConsumingFreshBatch(
 	}
 	if state != nil {
 		t.Fatalf("unavailable materializer consumed fresh batch before rejecting: %#v", state)
+	}
+}
+
+func TestPrivateMaterializerRejectsSecondaryTUFHashMismatchBeforePublication(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := makeDelegatedRepositoryFixture(t)
+	payload := []byte("signed delegated osquery fixture payload")
+	sha256Digest := sha256.Sum256(payload)
+	if got := hex.EncodeToString(sha256Digest[:]); got != fixture.descriptor.SHA256 {
+		t.Fatalf("fixture SHA-256 = %s, descriptor says %s", got, fixture.descriptor.SHA256)
+	}
+	sha512Digest := sha512.Sum512(payload)
+	badSHA512 := append([]byte(nil), sha512Digest[:]...)
+	badSHA512[0] ^= 0xff
+	target := VerifiedTarget{
+		Path:   fixture.descriptor.RelativePath,
+		Length: fixture.descriptor.SizeBytes,
+		SHA256: fixture.descriptor.SHA256,
+		hashes: []verifiedTargetHash{
+			{algorithm: "sha256", digest: append([]byte(nil), sha256Digest[:]...)},
+			{algorithm: "sha512", digest: badSHA512},
+		},
+	}
+	source, err := newVerifiedTargetReader(bytes.NewReader(payload), target)
+	if err != nil {
+		t.Fatalf("newVerifiedTargetReader() = %v", err)
+	}
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
+	if _, err := resolver.Materialize(context.Background(), fixture.descriptor, source); !errors.Is(err, ErrTargetHashMismatch) {
+		t.Fatalf("Materialize() error = %v, want secondary TUF hash mismatch", err)
+	}
+	targetPath := filepath.Join(rootPath, filepath.FromSlash(fixture.descriptor.RelativePath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("secondary TUF hash mismatch published a target: %v", err)
+	}
+	stageEntries, err := os.ReadDir(filepath.Join(rootPath, filepath.FromSlash(privateStageDir)))
+	if err != nil {
+		t.Fatalf("read staging directory after hash mismatch: %v", err)
+	}
+	if len(stageEntries) != 0 {
+		t.Fatalf("secondary TUF hash mismatch left %d staging files", len(stageEntries))
 	}
 }
 
