@@ -46,6 +46,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 - **Base operativa local:** CLI Go, perfil de dispositivo de solo lectura, contratos, acciones, intervenciones, auditoría, checkpoints y diagnósticos locales.
 - **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
+- **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
 - **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
 
@@ -62,12 +63,13 @@ El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI d
 
 ### Límite de seguridad actual
 
-**SOPTRAZ no ejecuta comandos ni binarios.** No hay runner, shell, resolución por `PATH` ni autorización de lanzamiento. La descarga y materialización propuestas en el PR #109 solo preparan bytes verificados dentro de una raíz privada; no instalan ni ejecutan programas en el sistema.
+**SOPTRAZ no ejecuta comandos ni binarios.** No hay runner, shell, resolución por `PATH` ni autorización de lanzamiento. La descarga y materialización propuestas en el PR #109 guardan bytes verificados dentro de una raíz privada; no lanzan esos binarios, instalan servicios ni realizan reparaciones en el host.
 
 ## Continuidad y estado operativo
 
 El README presenta el producto y resume su estado; no es el historial de desarrollo. La [guía de trabajo activo y continuidad](docs/roadmap/active-work.md) es la única lista operativa: indica qué está terminado, qué está en curso, la rama vigente, los SHA validados, los fallos conocidos y el siguiente paso. Los [ADR](docs/decisions/README.md) conservan las decisiones técnicas y sus motivos.
 
+## Diagnóstico local del reloj
 
 La CLI permite consultar las señales horarias que expone el sistema operativo:
 
@@ -99,8 +101,6 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 - [Estrategia de integración](docs/architecture/integration-strategy.md)
 - [Contratos ejecutables](docs/contracts/README.md)
 - [Calidad y pruebas](docs/quality/testing-strategy.md)
-- [Revisión de fallos de CI](docs/quality/ci-failure-review.md)
-- [Checkpoint firmado y exportación Field → Hub](docs/architecture/audit-checkpoint-design.md)
 - [Roadmap](docs/roadmap/README.md)
 - [Registro de decisiones](docs/decisions/README.md)
 - [Contribución](CONTRIBUTING.md)
