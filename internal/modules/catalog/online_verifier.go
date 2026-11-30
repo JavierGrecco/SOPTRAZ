@@ -816,10 +816,17 @@ func (verifier *OnlineCatalogVerifier) downloadTopLevelMetadataRole(
 	maxLength int64,
 	version string,
 ) ([]byte, error) {
-	if roleName != metadata.SNAPSHOT && roleName != metadata.TARGETS {
-		return nil, fmt.Errorf("rol top-level no permitido para descarga %q", roleName)
+	if err := validateTopLevelMetadataRoleName(roleName); err != nil {
+		return nil, err
 	}
 	return verifier.downloadMetadataRoleFile(fetcher, roleName, maxLength, version)
+}
+
+func validateTopLevelMetadataRoleName(roleName string) error {
+	if roleName != metadata.SNAPSHOT && roleName != metadata.TARGETS {
+		return fmt.Errorf("rol top-level no permitido para descarga %q", roleName)
+	}
+	return nil
 }
 
 func (verifier *OnlineCatalogVerifier) downloadMetadataRole(
