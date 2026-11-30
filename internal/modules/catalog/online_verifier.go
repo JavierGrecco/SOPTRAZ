@@ -417,8 +417,8 @@ func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
 	if err := verifier.store.RegisterRepository(ctx, sqlitetuf.RepositoryConfig{
 		ID:            verifier.repositoryID,
 		MetadataURL:   verifier.metadataURL,
-		AnchorVersion: verifier.anchorBootstrapVersion(),
-		AnchorSHA256:  verifier.anchorBootstrapSHA256(),
+		AnchorVersion: verifier.bootstrapState.Version,
+		AnchorSHA256:  verifier.bootstrapState.SHA256,
 	}); err != nil {
 		return onlineMetadataVerification{}, fmt.Errorf("%w: validar identidad persistida del repositorio: %w", ErrOnlineCatalogVerification, err)
 	}
