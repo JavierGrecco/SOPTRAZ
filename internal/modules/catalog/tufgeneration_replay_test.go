@@ -236,3 +236,30 @@ func TestReplayVerifiedGenerationRejectsMissingParentAndCycles(t *testing.T) {
 		t.Fatalf("cyclic graph error = %v, want ErrGenerationReplay", err)
 	}
 }
+
+func TestValidateReplayRoleNameRejectsReservedTopLevelNames(t *testing.T) {
+	reserved := []string{
+		"root", "Root", "ROOT",
+		"timestamp", "Timestamp", "TIMESTAMP",
+		"snapshot", "Snapshot", "SNAPSHOT",
+		"targets", "Targets", "TARGETS",
+		"",
+	}
+	for _, role := range reserved {
+		t.Run(role, func(t *testing.T) {
+			if err := validateReplayRoleName(role); err == nil {
+				t.Fatalf("validateReplayRoleName(%q) unexpectedly succeeded", role)
+			}
+		})
+	}
+}
+
+func TestValidateReplayRoleNameAcceptsOrdinaryDelegatedNames(t *testing.T) {
+	for _, role := range []string{"osquery", "team-a", "soptraz.windows"} {
+		t.Run(role, func(t *testing.T) {
+			if err := validateReplayRoleName(role); err != nil {
+				t.Fatalf("validateReplayRoleName(%q) error = %v", role, err)
+			}
+		})
+	}
+}
