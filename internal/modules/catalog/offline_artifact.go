@@ -219,7 +219,7 @@ func (verifier *OfflineCatalogVerifier) VerifyInstalledArtifact(
 		return OfflineVerifiedArtifact{}, err
 	}
 
-	installed, err := resolver.Resolve(descriptor)
+	installed, err := resolver.ResolveWithHashes(descriptor, metadata.Target.contentHashes())
 	if err != nil {
 		return OfflineVerifiedArtifact{}, fmt.Errorf("verificar bytes locales del target autenticado: %w", err)
 	}
