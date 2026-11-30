@@ -8,7 +8,6 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -239,10 +238,11 @@ func TestOnlineProcessArtifactBindingEndToEndKeepsTrustedTimeGate(t *testing.T) 
 		t.Fatalf("NewPinnedTrustAnchor() = %v", err)
 	}
 	cacheRoot := t.TempDir()
+	targetCacheDir := filepath.Join(cacheRoot, "targets")
 	client, err := catalog.NewTUFClient(anchor, catalog.TUFClientConfig{
 		MetadataURL:               server.URL + "/metadata",
 		MetadataCacheDir:          filepath.Join(cacheRoot, "metadata"),
-		TargetCacheDir:            filepath.Join(cacheRoot, "targets"),
+		TargetCacheDir:            targetCacheDir,
 		RequestTimeout:            3 * time.Second,
 		RetryCount:                1,
 		MaxRootRotations:          4,
@@ -301,7 +301,7 @@ func TestOnlineProcessArtifactBindingEndToEndKeepsTrustedTimeGate(t *testing.T) 
 		t.Fatal("revalidation changed the binding or lost its trusted-time gate")
 	}
 
-	cacheEntries, err := os.ReadDir(clientTargetCachePath(client))
+	cacheEntries, err := os.ReadDir(targetCacheDir)
 	if err != nil {
 		t.Fatalf("read target cache: %v", err)
 	}
@@ -310,6 +310,3 @@ func TestOnlineProcessArtifactBindingEndToEndKeepsTrustedTimeGate(t *testing.T) 
 	}
 }
 
-func clientTargetCachePath(client *catalog.TUFClient) string {
-	return filepath.Join(filepath.Dir(filepath.Dir(os.TempDir())), "unused") + fmt.Sprint(client != nil)
-}
