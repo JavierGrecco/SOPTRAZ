@@ -239,7 +239,7 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeOnlineProtocolRepository(t, fixture)
 	snapshot := append([]byte(nil), repository.metadata["1.snapshot.json"]...)
-	signatureKey := bytes.Index(snapshot, []byte("\"signature\""))
+	signatureKey := bytes.Index(snapshot, []byte("\"sig\""))
 	if signatureKey < 0 {
 		t.Fatal("snapshot fixture does not contain a signature field")
 	}
