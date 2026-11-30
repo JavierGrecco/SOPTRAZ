@@ -363,7 +363,13 @@ func replayRoleSizeLimit(role string) int64 {
 }
 
 func validateReplayRoleName(role string) error {
-	if role == "" || len(role) > sqlitetuf.MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." || !utf8.ValidString(role) {
+	// Keep offline replay aligned with the official go-tuf validator. In
+	// particular, delegated roles must not collide with top-level metadata
+	// filenames on case-insensitive filesystems.
+	if err := metadata.ValidateDelegatedRoleName(role); err != nil {
+		return fmt.Errorf("nombre de rol delegado no permitido: %w", err)
+	}
+	if len(role) > sqlitetuf.MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." || !utf8.ValidString(role) {
 		return fmt.Errorf("nombre de rol vacío, no normalizado o fuera de límite")
 	}
 	for _, character := range role {
