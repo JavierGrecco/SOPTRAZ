@@ -157,7 +157,7 @@ func TestOnlineCatalogVerifierRejectsMetadataExpiredAtFreshBatchReference(t *tes
 
 func TestOnlineCatalogVerifierRejectsTrustedTimeRegression(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
-	verifier, store, _, repositoryID := newOnlineVerifierFixture(t, fixture)
+	verifier, store, repositoryID := newOnlineVerifierFixture(t, fixture)
 	firstBatch := newOnlineVerifierFreshBatch(t, time.Now().UTC())
 	if _, err := verifier.VerifyDescriptor(context.Background(), fixture.descriptor, firstBatch); err != nil {
 		t.Fatalf("initial VerifyDescriptor(): %v", err)
