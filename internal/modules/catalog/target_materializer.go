@@ -103,7 +103,7 @@ func (verified TUFMaterializedArtifact) Revalidate(ctx context.Context) (TUFMate
 // go-tuf updater, downloads the exact authenticated target with the caller's
 // context, and sends the verified bytes directly to the private artifact
 // resolver. Target caching is disabled for this one DownloadTarget call, while
-// authenticated metadata caching remains enabled. go-tuf v2.5.0 exposes target
+// authenticated metadata caching remains enabled. go-tuf v2.6.0 exposes target
 // downloads as a bounded []byte, so peak memory is bounded by MaxTargetBytes;
 // the materializer itself still writes to disk incrementally.
 func (client *TUFClient) DownloadAndMaterializeTarget(
