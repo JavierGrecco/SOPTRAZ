@@ -3,6 +3,7 @@ package catalog
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -65,6 +66,7 @@ func makeTUFRepositoryFixture(t *testing.T, timestampExpiry time.Time) tufReposi
 	targetPath := "osquery/5.24.1/linux-amd64/osqueryi"
 	targetBytes := []byte("trusted osquery fixture payload")
 	targetDigest := sha256.Sum256(targetBytes)
+	targetSHA512 := sha512.Sum512(targetBytes)
 	descriptor := artifact.Descriptor{
 		SchemaVersion: artifact.ArtifactDescriptorSchemaVersion,
 		ID:            "soptraz.osquery",
@@ -85,7 +87,10 @@ func makeTUFRepositoryFixture(t *testing.T, timestampExpiry time.Time) tufReposi
 	targets := metadata.Targets(expiry)
 	targets.Signed.Targets[targetPath] = &metadata.TargetFiles{
 		Length: int64(len(targetBytes)),
-		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(targetDigest[:])},
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(targetDigest[:]),
+			"sha512": metadata.HexBytes(targetSHA512[:]),
+		},
 		Custom: &custom,
 	}
 	if _, err := targets.Sign(targetsKey.signer); err != nil {
