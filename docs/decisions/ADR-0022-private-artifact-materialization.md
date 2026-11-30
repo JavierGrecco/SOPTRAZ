@@ -93,7 +93,7 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 17. Verificar root pin y dos rotaciones consecutivas, timestamp, snapshot, top targets y roles delegados con `trustedmetadata` al ReferenceTime aceptado; con `consistent_snapshot=true`, exigir nombres versionados de metadata y target con prefijo SHA-256 prioritario; preservar el rollback high-water de generaciones TUF.
 18. Alterar `snapshot.Signed.Version` manteniendo longitud y JSON válido; exigir rechazo por parent-hash, high-water temporal fail-forward y ausencia de nueva generación.
 19. Entregar una cadena root con prefijo válido seguido de una root no autorizada; persistir exclusivamente el prefijo válido, fallar la operación completa y no emitir generación ni token.
-18. Vincular `TrustedOnlineMaterializedArtifact` al perfil read-only del supervisor, exigir un nuevo FreshBatch por revalidación, mantener `LaunchAuthorized() == false` y no crear `ProcessPreflight` offline ni procesos.
+20. Vincular `TrustedOnlineMaterializedArtifact` al perfil read-only del supervisor, exigir un nuevo FreshBatch por revalidación, mantener `LaunchAuthorized() == false` y no crear `ProcessPreflight` offline ni procesos.
 
 
 ### 6.1. Código Windows existente que sirve de referencia (no reutilizable sin adaptar)
@@ -149,6 +149,7 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - CI #767: integración end-to-end del binding supervisor con FreshBatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46343041063).
 - CI #777: consistent snapshot, rotaciones root v2→v3, metadata versionada, hash-prefix SHA-256 y rechazo de parent-hash mismatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46345258179).
 - CI #780: recuperación del prefijo válido de rotaciones root; v2 se conserva, v3 no autorizada se rechaza, high-water se mantiene y no hay generación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46346364583).
+- La cabeza posterior `1d39dad` contiene únicamente documentación y el test de recuperación; la sincronización con `main` se realiza en un merge commit aparte. No considerar #780 como validación del nuevo SHA reconciliado: exigir CI completo sobre esa cabeza antes de salir de draft.
 
 ## Referencias
 
