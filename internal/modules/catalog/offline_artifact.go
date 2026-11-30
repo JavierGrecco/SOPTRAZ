@@ -168,7 +168,11 @@ func (verifier *OfflineCatalogVerifier) MaterializeVerifiedArtifact(
 		return OfflineVerifiedArtifact{}, err
 	}
 
-	installed, err := resolver.Materialize(ctx, descriptor, source)
+	verifiedSource, err := newVerifiedTargetReader(source, metadata.Target)
+	if err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("preparar verificación de todos los hashes TUF: %w", err)
+	}
+	installed, err := resolver.Materialize(ctx, descriptor, verifiedSource)
 	if err != nil {
 		return OfflineVerifiedArtifact{}, fmt.Errorf("materializar bytes del target TUF autenticado: %w", err)
 	}
