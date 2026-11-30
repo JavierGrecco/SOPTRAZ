@@ -25,8 +25,8 @@ import (
 var (
 	ErrInvalidOnlineCatalogVerifier = errors.New("configuración del verificador TUF online inválida")
 	ErrOnlineTrustedTimeUnavailable = errors.New("no se pudo aceptar tiempo confiable para TUF online")
-	ErrOnlineCatalogVerification   = errors.New("no se pudo verificar el catálogo TUF online")
-	ErrOnlineTargetChanged         = errors.New("el target TUF online cambió desde la materialización")
+	ErrOnlineCatalogVerification    = errors.New("no se pudo verificar el catálogo TUF online")
+	ErrOnlineTargetChanged          = errors.New("el target TUF online cambió desde la materialización")
 )
 
 // OnlineCatalogVerifierConfig composes a pinned TUF root, durable repository
@@ -47,22 +47,22 @@ type OnlineCatalogVerifierConfig struct {
 // operation holds the repository OS lock so root/time/generation state cannot
 // be mixed with another SOPTRAZ writer.
 type OnlineCatalogVerifier struct {
-	anchor         *TrustAnchor
-	store          *sqlitetuf.Store
-	repositoryID   string
-	metadataURL    string
-	metadataBaseURL string
-	targetsURL     string
+	anchor            *TrustAnchor
+	store             *sqlitetuf.Store
+	repositoryID      string
+	metadataURL       string
+	metadataBaseURL   string
+	targetsURL        string
 	bootstrapRootJSON []byte
-	bootstrapState sqlitetuf.RootState
-	requestTimeout time.Duration
-	retryCount     uint
-	retryInterval  time.Duration
-	maxRootRotate  int64
-	maxDelegations int
-	timePolicy     trustedtime.Policy
-	httpClient     *http.Client
-	diagnostics    TUFDiagnosticRecorder
+	bootstrapState    sqlitetuf.RootState
+	requestTimeout    time.Duration
+	retryCount        uint
+	retryInterval     time.Duration
+	maxRootRotate     int64
+	maxDelegations    int
+	timePolicy        trustedtime.Policy
+	httpClient        *http.Client
+	diagnostics       TUFDiagnosticRecorder
 }
 
 // TrustedOnlineProvenance identifies the durable trust state and the exact
@@ -158,10 +158,10 @@ func (verified TrustedOnlineMaterializedArtifact) Revalidate(
 }
 
 type onlineMetadataVerification struct {
-	targetFiles *metadata.TargetFiles
-	target      VerifiedTarget
-	provenance  TrustedOnlineProvenance
-	fetcher     *contextBoundTUFHttpFetcher
+	targetFiles        *metadata.TargetFiles
+	target             VerifiedTarget
+	provenance         TrustedOnlineProvenance
+	fetcher            *contextBoundTUFHttpFetcher
 	consistentSnapshot bool
 }
 
@@ -255,20 +255,20 @@ func NewOnlineCatalogVerifier(config OnlineCatalogVerifierConfig) (*OnlineCatalo
 	}
 
 	return &OnlineCatalogVerifier{
-		anchor:         config.Anchor,
-		store:          config.Store,
-		repositoryID:   config.RepositoryID,
-		metadataURL:      config.TUF.MetadataURL,
-		metadataBaseURL:  strings.TrimRight(config.TUF.MetadataURL, "/"),
-		targetsURL:       strings.TrimRight(targetsURL, "/"),
+		anchor:            config.Anchor,
+		store:             config.Store,
+		repositoryID:      config.RepositoryID,
+		metadataURL:       config.TUF.MetadataURL,
+		metadataBaseURL:   strings.TrimRight(config.TUF.MetadataURL, "/"),
+		targetsURL:        strings.TrimRight(targetsURL, "/"),
 		bootstrapRootJSON: append([]byte(nil), bootstrapJSON...),
-		bootstrapState:   bootstrapState,
-		requestTimeout: requestTimeout,
-		retryCount:     retryCount,
-		retryInterval:  config.TUF.RetryInterval,
-		maxRootRotate:  maxRootRotations,
-		maxDelegations: maxDelegations,
-		timePolicy:     cloneOfflineTimePolicy(config.TimePolicy),
+		bootstrapState:    sqlitetuf.RootState{Version: bootstrapState.Version, SHA256: bootstrapState.SHA256},
+		requestTimeout:    requestTimeout,
+		retryCount:        retryCount,
+		retryInterval:     config.TUF.RetryInterval,
+		maxRootRotate:     maxRootRotations,
+		maxDelegations:    maxDelegations,
+		timePolicy:        cloneOfflineTimePolicy(config.TimePolicy),
 		httpClient: &http.Client{
 			Timeout: requestTimeout,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -601,7 +601,7 @@ func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
 	if err != nil {
 		return onlineMetadataVerification{}, err
 	}
-	replayed, err := replayVerifiedGeneration(finalRootJSON, TrustState{
+	replayed, err := replayVerifiedGeneration(finalRootJSON, sqlitetuf.RootState{
 		Version: finalRootState.Version,
 		SHA256:  finalRootState.SHA256,
 	}, referenceTime, roles, verifier.maxDelegations)
@@ -630,8 +630,8 @@ func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
 	targetFiles := trustedResolution.target
 	targetFiles.Path = descriptor.RelativePath
 	return onlineMetadataVerification{
-		targetFiles: targetFiles,
-		target:      cloneVerifiedTarget(verifiedTarget),
+		targetFiles:        targetFiles,
+		target:             cloneVerifiedTarget(verifiedTarget),
 		consistentSnapshot: trusted.Root.Signed.ConsistentSnapshot,
 		provenance: TrustedOnlineProvenance{
 			RepositoryID:        verifier.repositoryID,
