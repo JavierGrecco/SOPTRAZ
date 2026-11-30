@@ -26,11 +26,11 @@ var (
 // official go-tuf updater was downloaded, hash-checked, privately materialized
 // and rebound to the same filesystem object. It is not an execution capability.
 type TUFMaterializedArtifact struct {
-	client    *TUFClient
-	resolver  *artifact.Resolver
-	target    VerifiedTarget
+	client     *TUFClient
+	resolver   *artifact.Resolver
+	target     VerifiedTarget
 	descriptor artifact.Descriptor
-	installed artifact.ResolvedArtifact
+	installed  artifact.ResolvedArtifact
 }
 
 // Metadata returns a detached copy of the authenticated target information.
@@ -95,7 +95,7 @@ func (verified TUFMaterializedArtifact) Revalidate(ctx context.Context) (TUFMate
 		resolver:   verified.resolver,
 		target:     cloneVerifiedTarget(current),
 		descriptor: verified.descriptor,
-		installed: installed,
+		installed:  installed,
 	}, nil
 }
 
@@ -185,7 +185,7 @@ func (client *TUFClient) DownloadAndMaterializeTarget(
 		resolver:   resolver,
 		target:     cloneVerifiedTarget(verified),
 		descriptor: descriptor,
-		installed: revalidated,
+		installed:  revalidated,
 	}, nil
 }
 
