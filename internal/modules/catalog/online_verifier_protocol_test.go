@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -238,30 +237,29 @@ func TestOnlineCatalogVerifierFollowsConsistentSnapshotAndTwoRootRotations(t *te
 func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeOnlineProtocolRepository(t, fixture)
-	snapshot := append([]byte(nil), repository.metadata["1.snapshot.json"]...)
-	versionKey := bytes.Index(snapshot, []byte("\"version\""))
-	if versionKey < 0 {
-		t.Fatal("snapshot fixture does not contain a version field")
+	snapshot, err := metadata.Snapshot().FromBytes(repository.metadata["1.snapshot.json"])
+	if err != nil {
+		t.Fatalf("parse signed snapshot fixture: %v", err)
 	}
-	colon := bytes.IndexByte(snapshot[versionKey:], ':')
-	if colon < 0 {
-		t.Fatal("snapshot version field has no value separator")
+	snapshot.Signed.Version = 2
+	tamperedSnapshot, err := snapshot.ToBytes(false)
+	if err != nil {
+		t.Fatalf("marshal same-length altered snapshot: %v", err)
 	}
-	valueStart := versionKey + colon + 1
-	for valueStart < len(snapshot) && (snapshot[valueStart] == ' ' || snapshot[valueStart] == '\t') {
-		valueStart++
+	if len(tamperedSnapshot) != len(repository.metadata["1.snapshot.json"]) {
+		t.Fatalf("tampered snapshot changed its byte length: before=%d after=%d",
+			len(repository.metadata["1.snapshot.json"]), len(tamperedSnapshot))
 	}
-	if valueStart >= len(snapshot) || snapshot[valueStart] < '0' || snapshot[valueStart] > '9' {
-		t.Fatal("snapshot version value is not an unsigned integer")
-	}
-	snapshot[valueStart] = '2'
-	if len(snapshot) != len(repository.metadata["1.snapshot.json"]) {
-		t.Fatal("tampered snapshot changed its byte length")
-	}
-	if _, err := metadata.Snapshot().FromBytes(snapshot); err != nil {
+	parsedTampered, err := metadata.Snapshot().FromBytes(tamperedSnapshot)
+	if err != nil {
 		t.Fatalf("tampered snapshot should remain parseable: %v", err)
 	}
-	repository.metadata["1.snapshot.json"] = snapshot
+	if parsedTampered.Signed.Version != 2 ||
+		parsedTampered.Signed.Meta["osquery.json"].Version != 1 {
+		t.Fatalf("tampered snapshot changed unexpected fields: version=%d delegated=%#v",
+			parsedTampered.Signed.Version, parsedTampered.Signed.Meta["osquery.json"])
+	}
+	repository.metadata["1.snapshot.json"] = tamperedSnapshot
 
 	server, _, _ := startOnlineProtocolRepository(t, repository)
 	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
