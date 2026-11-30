@@ -179,7 +179,7 @@ func (verifier *OfflineCatalogVerifier) MaterializeVerifiedArtifact(
 	if err := validateOfflineArtifactBinding(metadata, descriptor, installed); err != nil {
 		return OfflineVerifiedArtifact{}, err
 	}
-	revalidated, err := resolver.Revalidate(installed)
+	revalidated, err := resolver.RevalidateWithHashes(installed, metadata.Target.contentHashes())
 	if err != nil {
 		return OfflineVerifiedArtifact{}, fmt.Errorf("revalidar artefacto publicado: %w", err)
 	}
