@@ -308,3 +308,63 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 		t.Fatalf("LoadActiveGeneration() after rejected snapshot = %v, want no generation", loadErr)
 	}
 }
+
+
+func TestOnlineCatalogVerifierPersistsOnlyValidRootRotationPrefix(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	repository := makeOnlineProtocolRepository(t, fixture)
+	untrustedRootSigner := newTestSigningKey(t)
+	repository.roots[3] = makeOnlineProtocolRoot(
+		t,
+		3,
+		true,
+		[]testSigningKey{untrustedRootSigner},
+		fixture,
+	)
+	server, requests, requestsMu := startOnlineProtocolRepository(t, repository)
+	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
+
+	_, err := verifier.VerifyDescriptor(
+		context.Background(),
+		fixture.descriptor,
+		newOnlineVerifierFreshBatch(t, time.Now().UTC()),
+	)
+	if err == nil || !errors.Is(err, ErrOnlineCatalogVerification) {
+		t.Fatalf("VerifyDescriptor() with invalid root v3 = %v, want ErrOnlineCatalogVerification", err)
+	}
+
+	records, latest, loadErr := store.LoadRootChain(context.Background(), repositoryID)
+	if loadErr != nil {
+		t.Fatalf("LoadRootChain(): %v", loadErr)
+	}
+	if len(records) != 1 || records[0].Version != 2 || latest.Version != 2 {
+		t.Fatalf("persisted roots after invalid v3 = %#v latest=%#v, want only valid v2", records, latest)
+	}
+
+	persisted, loadErr := store.LoadLastAcceptedTrustedTime(context.Background(), repositoryID)
+	if loadErr != nil {
+		t.Fatalf("LoadLastAcceptedTrustedTime(): %v", loadErr)
+	}
+	if persisted == nil || persisted.Revision != 1 {
+		t.Fatalf("trusted-time high-water after invalid root = %#v, want accepted revision 1", persisted)
+	}
+	if _, loadErr := store.LoadActiveGeneration(context.Background(), repositoryID); !errors.Is(loadErr, sqlitetuf.ErrGenerationNotFound) {
+		t.Fatalf("LoadActiveGeneration() after invalid root = %v, want no generation", loadErr)
+	}
+
+	requestsMu.Lock()
+	gotRequests := append([]string(nil), (*requests)...)
+	requestsMu.Unlock()
+	for _, required := range []string{"/metadata/2.root.json", "/metadata/3.root.json", "/metadata/4.root.json"} {
+		found := false
+		for _, got := range gotRequests {
+			if got == required {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing sequential root request %q; requests = %v", required, gotRequests)
+		}
+	}
+}
