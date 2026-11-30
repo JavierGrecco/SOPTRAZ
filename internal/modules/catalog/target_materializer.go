@@ -72,7 +72,7 @@ func (verified TUFMaterializedArtifact) Revalidate(ctx context.Context) (TUFMate
 	}
 	defer restoreFetcher()
 
-	current, _, err := client.resolveDescriptorLocked(verified.descriptor)
+	current, _, err := client.resolveDescriptorLocked(ctx, verified.descriptor)
 	if err != nil {
 		return TUFMaterializedArtifact{}, err
 	}
@@ -143,7 +143,7 @@ func (client *TUFClient) DownloadAndMaterializeTarget(
 	}
 	defer restoreFetcher()
 
-	verified, target, err := client.resolveDescriptorLocked(descriptor)
+	verified, target, err := client.resolveDescriptorLocked(ctx, descriptor)
 	if err != nil {
 		return TUFMaterializedArtifact{}, err
 	}
