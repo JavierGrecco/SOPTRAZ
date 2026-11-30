@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -183,8 +182,8 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 			"targets.json":   topTargetsJSON,
 			"osquery.json":   delegatedTargetsJSON,
 		},
-		descriptor: descriptor,
-		targetPath: targetPath,
+		descriptor:  descriptor,
+		targetPath:  targetPath,
 		targetBytes: append([]byte(nil), targetBytes...),
 	}
 }
