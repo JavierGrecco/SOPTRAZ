@@ -494,28 +494,62 @@ func writeAll(destination io.Writer, data []byte) error {
 }
 
 func openMaterializeLock(root *os.Root) (*os.File, error) {
+	if root == nil {
+		return nil, ErrArtifactMaterializerUnavailable
+	}
 	lockPath := filepath.FromSlash(privateLockPath)
-	if info, err := root.Lstat(lockPath); err == nil {
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-			return nil, ErrArtifactMaterializerUnavailable
+
+	// The lock file is created lazily for roots that were opened from disk.
+	// Two independent Resolver handles can both observe ENOENT, so creation
+	// must be exclusive and EEXIST must transition to an ordinary open rather
+	// than treating the losing creator as a materialization failure.
+	for attempt := 0; attempt < 8; attempt++ {
+		pathInfo, statErr := root.Lstat(lockPath)
+		var lockFile *os.File
+		switch {
+		case errors.Is(statErr, fs.ErrNotExist):
+			lockFile, statErr = root.OpenFile(lockPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+			if errors.Is(statErr, fs.ErrExist) {
+				continue
+			}
+			if statErr != nil {
+				return nil, fmt.Errorf("%w: no se pudo crear el lock exclusivo de instalación: %v", ErrArtifactMaterializerUnavailable, statErr)
+			}
+		case statErr != nil:
+			return nil, fmt.Errorf("%w: no se pudo inspeccionar el lock de instalación: %v", ErrArtifactMaterializerUnavailable, statErr)
+		default:
+			if !pathInfo.Mode().IsRegular() || pathInfo.Mode().Perm()&0o077 != 0 {
+				return nil, ErrArtifactMaterializerUnavailable
+			}
+			lockFile, statErr = root.OpenFile(lockPath, os.O_RDWR, 0)
+			if errors.Is(statErr, fs.ErrNotExist) {
+				continue
+			}
+			if statErr != nil {
+				return nil, fmt.Errorf("%w: no se pudo abrir el lock de instalación: %v", ErrArtifactMaterializerUnavailable, statErr)
+			}
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrArtifactMaterializerUnavailable
+
+		openedInfo, openedErr := lockFile.Stat()
+		currentPathInfo, pathErr := root.Lstat(lockPath)
+		if openedErr != nil || pathErr != nil ||
+			!openedInfo.Mode().IsRegular() || openedInfo.Mode().Perm()&0o077 != 0 ||
+			!currentPathInfo.Mode().IsRegular() || currentPathInfo.Mode().Perm()&0o077 != 0 ||
+			!os.SameFile(openedInfo, currentPathInfo) {
+			_ = lockFile.Close()
+			if errors.Is(pathErr, fs.ErrNotExist) {
+				continue
+			}
+			return nil, fmt.Errorf("%w: el lock de instalación cambió durante su apertura", ErrArtifactMaterializerUnavailable)
+		}
+
+		if err := unix.Flock(int(lockFile.Fd()), unix.LOCK_EX); err != nil {
+			_ = lockFile.Close()
+			return nil, fmt.Errorf("%w: no se pudo adquirir el lock de instalación: %v", ErrArtifactMaterializerUnavailable, err)
+		}
+		return lockFile, nil
 	}
-	lockFile, err := root.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("%w: no se pudo abrir el lock de instalación", ErrArtifactMaterializerUnavailable)
-	}
-	info, err := lockFile.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		_ = lockFile.Close()
-		return nil, ErrArtifactMaterializerUnavailable
-	}
-	if err := unix.Flock(int(lockFile.Fd()), unix.LOCK_EX); err != nil {
-		_ = lockFile.Close()
-		return nil, fmt.Errorf("%w: no se pudo adquirir el lock de instalación", ErrArtifactMaterializerUnavailable)
-	}
-	return lockFile, nil
+	return nil, fmt.Errorf("%w: el lock de instalación cambió repetidamente durante su apertura", ErrArtifactMaterializerUnavailable)
 }
 
 func cleanupStaging(root *os.Root) error {
