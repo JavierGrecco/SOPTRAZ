@@ -285,7 +285,7 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 
 	server, _, _ := startOnlineProtocolRepository(t, repository)
 	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
-	_, err := verifier.VerifyDescriptor(
+	_, err = verifier.VerifyDescriptor(
 		context.Background(),
 		fixture.descriptor,
 		newOnlineVerifierFreshBatch(t, time.Now().UTC()),
