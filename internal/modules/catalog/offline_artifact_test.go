@@ -149,7 +149,7 @@ func TestPrivateMaterializerRejectsSecondaryTUFHashMismatchBeforePublication(t *
 	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("secondary TUF hash mismatch published a target: %v", err)
 	}
-	stageEntries, err := os.ReadDir(filepath.Join(rootPath, filepath.FromSlash(privateStageDir)))
+	stageEntries, err := os.ReadDir(filepath.Join(rootPath, ".soptraz-internal", "staging"))
 	if err != nil {
 		t.Fatalf("read staging directory after hash mismatch: %v", err)
 	}
