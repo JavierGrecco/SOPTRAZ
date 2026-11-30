@@ -168,8 +168,17 @@ func replayVerifiedGeneration(
 	var totalBytes int64
 
 	for _, role := range roles {
-		if err := validateReplayRoleName(role.Role); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrGenerationReplay, err)
+		var roleValidationErr error
+		switch role.Role {
+		case metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS:
+			roleValidationErr = validateReplayRoleName(role.Role)
+		case metadata.ROOT:
+			return nil, fmt.Errorf("%w: root pertenece a root-chain, no a generation roles", ErrGenerationReplay)
+		default:
+			roleValidationErr = validateDelegatedRoleName(role.Role)
+		}
+		if roleValidationErr != nil {
+			return nil, fmt.Errorf("%w: %w", ErrGenerationReplay, roleValidationErr)
 		}
 		if _, exists := roleBytes[role.Role]; exists {
 			return nil, fmt.Errorf("%w: rol duplicado %q", ErrGenerationReplay, role.Role)
@@ -190,8 +199,14 @@ func replayVerifiedGeneration(
 		parents := append([]string(nil), role.Parents...)
 		sort.Strings(parents)
 		for index, parent := range parents {
-			if err := validateReplayRoleName(parent); err != nil {
-				return nil, fmt.Errorf("%w: delegador de %q: %w", ErrGenerationReplay, role.Role, err)
+			var parentValidationErr error
+			if parent == metadata.TARGETS {
+				parentValidationErr = validateReplayRoleName(parent)
+			} else {
+				parentValidationErr = validateDelegatedRoleName(parent)
+			}
+			if parentValidationErr != nil {
+				return nil, fmt.Errorf("%w: delegador de %q: %w", ErrGenerationReplay, role.Role, parentValidationErr)
 			}
 			if parent == role.Role || (index > 0 && parents[index-1] == parent) {
 				return nil, fmt.Errorf("%w: delegación propia o duplicada en %q", ErrGenerationReplay, role.Role)
@@ -363,13 +378,7 @@ func replayRoleSizeLimit(role string) int64 {
 }
 
 func validateReplayRoleName(role string) error {
-	// Keep offline replay aligned with the official go-tuf validator. In
-	// particular, delegated roles must not collide with top-level metadata
-	// filenames on case-insensitive filesystems.
-	if err := metadata.ValidateDelegatedRoleName(role); err != nil {
-		return fmt.Errorf("nombre de rol delegado no permitido: %w", err)
-	}
-	if len(role) > sqlitetuf.MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." || !utf8.ValidString(role) {
+	if role == "" || len(role) > sqlitetuf.MaxRoleNameLength || role != strings.TrimSpace(role) || role == "." || role == ".." || !utf8.ValidString(role) {
 		return fmt.Errorf("nombre de rol vacío, no normalizado o fuera de límite")
 	}
 	for _, character := range role {
@@ -378,4 +387,13 @@ func validateReplayRoleName(role string) error {
 		}
 	}
 	return nil
+}
+
+// validateDelegatedRoleName adds the official TUF restriction to SOPTRAZ's
+// generic portable role-name checks. Top-level roles are validated separately.
+func validateDelegatedRoleName(role string) error {
+	if err := metadata.ValidateDelegatedRoleName(role); err != nil {
+		return fmt.Errorf("nombre de rol delegado no permitido: %w", err)
+	}
+	return validateReplayRoleName(role)
 }
