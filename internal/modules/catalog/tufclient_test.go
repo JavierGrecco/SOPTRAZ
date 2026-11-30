@@ -444,6 +444,77 @@ func TestTUFClientTargetDownloadCancellationAbortsDelegatedMetadataFetch(t *test
 	}
 }
 
+func TestTUFClientTargetDownloadCancellationAbortsTargetBodyRead(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := makeDelegatedRepositoryFixture(t)
+	targetStarted := make(chan struct{})
+	server, _, _ := startDelegatedMetadataServerWithHandler(t, fixture, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/metadata/targets/"+fixture.targetPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("test server response does not support flushing")
+			return
+		}
+		_, _ = w.Write(fixture.targetBytes[:len(fixture.targetBytes)/2])
+		flusher.Flush()
+		close(targetStarted)
+		<-r.Context().Done()
+	})
+	client := newFixtureTUFClient(t, fixture, server.URL+"/metadata", 4)
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close TUF client: %v", err)
+		}
+	})
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := client.DownloadAndMaterializeTarget(ctx, fixture.descriptor, resolver)
+		result <- err
+	}()
+	select {
+	case <-targetStarted:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("target body download did not start")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("DownloadAndMaterializeTarget() after target-read cancel = %v, want context.Canceled", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("target body read did not stop after context cancellation")
+	}
+
+	targetPath := filepath.Join(rootPath, filepath.FromSlash(fixture.targetPath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("canceled target body read published a target: %v", err)
+	}
+	stageEntries, err := os.ReadDir(filepath.Join(rootPath, ".soptraz-internal", "staging"))
+	if err != nil {
+		t.Fatalf("read staging after target download cancellation: %v", err)
+	}
+	if len(stageEntries) != 0 {
+		t.Fatalf("canceled target body read left %d staging entries", len(stageEntries))
+	}
+	cacheEntries, err := os.ReadDir(client.config.LocalTargetsDir)
+	if err != nil {
+		t.Fatalf("read target cache after cancellation: %v", err)
+	}
+	if len(cacheEntries) != 0 {
+		t.Fatalf("canceled target download left %d target-cache entries", len(cacheEntries))
+	}
+}
+
 func TestTUFClientRejectsDownloadedTargetHashMismatchBeforeMaterialization(t *testing.T) {
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := makeDelegatedRepositoryFixture(t)
