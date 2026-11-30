@@ -24,6 +24,7 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 - go-tuf v2.5.0 devuelve el contenido de `DownloadTarget` como `[]byte`, por lo que el pico de memoria de la descarga queda limitado por `MaxTargetBytes` (512 MiB). La API del updater no ofrece actualmente streaming de target hacia un `io.Writer`; no se reemplaza su verificación por una descarga paralela propia.
 - La referencia temporal del updater online (`TrustedMetadata.RefTime`) proviene del reloj local. Esta ruta todavía no obtiene un `FreshBatch` ni enlaza el `TrustedTimeRevision` persistido del verificador offline; por ello la evidencia online no es permiso de ejecución y no puede saltarse el gate temporal de M1.4.
 - `supervisor.OnlineProcessArtifactBinding` enlaza el token online con un perfil read-only y contrasta ID, versión, SO/arquitectura, ruta, longitud y SHA-256; `Revalidate(ctx)` vuelve a consultar metadata y revalida el hash set y `SameFile`. Expone explícitamente `RequiresTrustedTimeValidation() == true`. Es un binding separado del `ProcessPreflight` offline; no es un permiso de lanzamiento ni se puede usar para ejecutar antes de integrar `FreshBatch`/high-water online.
+- El test end-to-end de supervisor genera un root fijado, timestamp/snapshot/targets y rol delegado firmados, descarga un target sha256+sha512, lo materializa en raíz privada, crea `OnlineProcessArtifactBinding`, revalida metadata/bytes y comprueba que el binario no aparece en la target cache. El test no crea procesos y comprueba que el binding mantiene `RequiresTrustedTimeValidation()`.
 - El high-water temporal ya aceptado no se revierte si luego falla la copia local. Esa política evita que un fallo de disco o una cancelación conviertan metadata temporalmente aceptada en una oportunidad de replay. El método devuelve error y no emite evidencia parcial.
 - `OfflineVerifiedArtifact` sigue siendo opaco. Solo se emite después de revalidar la ruta, el descriptor y la identidad del mismo objeto de filesystem; sus getters entregan copias. `Revalidate()` es una comprobación puntual y no una autorización de ejecución.
 
@@ -79,6 +80,8 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 11. Comprobar que `TUFMaterializedArtifact.Revalidate(ctx)` re-resuelve metadata actual, compara el conjunto completo de hashes y revalida `SameFile`.
 12. Mantener el runner bloqueado hasta que exista una estrategia de identidad/launch por plataforma, tiempo confiable online y garantías contra TOCTOU.
 13. Validar que el binding supervisor online rechace perfiles con artifactId/versión o target path/length/hash no coincidentes, preserve la revalidación contextual y mantenga explícito el gate de tiempo confiable; no debe crear `ProcessPreflight` offline ni lanzar procesos.
+14. Ejecutar el test end-to-end de root fijado → delegación firmada → descarga → materialización privada → binding supervisor → revalidación; confirmar que no persiste el binario en `LocalTargetsDir` y que no se emite permiso de ejecución.
+15. Correr dos resolvers abiertos sobre la misma raíz y materializar concurrentemente; exactamente uno publica y el otro informa `ErrArtifactAlreadyInstalled`, sin errores espurios al crear el lock.
 
 
 ### 6.1. Código Windows existente que sirve de referencia (no reutilizable sin adaptar)
@@ -126,6 +129,7 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - La descarga online de metadata delegada y targets está disponible a través de `TUFClient.DownloadAndMaterializeTarget`; no existe todavía un composition root de instalación ni runner, y no se crea ni ejecuta ningún proceso.
 - El fetcher contextual conserva cancelación en metadata delegada y cuerpo de target. Un target cancelado no deja binario en la caché normal, staging residual ni publicación parcial. `TUFClient.Close` cierra conexiones HTTP inactivas.
 - La ruta online todavía depende de `TrustedMetadata.RefTime` local y no se debe elevar a preflight ejecutable hasta unirla con la política de tiempo confiable y high-water de M1.4.
+- La apertura del lock de materialización usa creación exclusiva o apertura existente, reintenta la colisión de creación y comprueba `SameFile`; cubre la carrera entre dos instancias de Resolver que se observó en CI macOS #750 y volvió a pasar en #755.
 
 ## Referencias
 
