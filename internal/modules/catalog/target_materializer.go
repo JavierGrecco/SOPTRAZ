@@ -173,9 +173,9 @@ func (client *TUFClient) DownloadAndMaterializeTarget(
 	if err != nil {
 		return TUFMaterializedArtifact{}, fmt.Errorf("materializar target TUF en raíz privada: %w", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return TUFMaterializedArtifact{}, err
-	}
+	// Materialize has completed its own cancellation checks and publication
+	// rollback. A cancellation observed after it returns must not turn a
+	// successfully published artifact into an error without its evidence token.
 	revalidated, err := resolver.RevalidateWithHashes(installed, verified.contentHashes())
 	if err != nil {
 		return TUFMaterializedArtifact{}, fmt.Errorf("revalidar target TUF publicado: %w", err)
