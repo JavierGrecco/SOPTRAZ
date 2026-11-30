@@ -118,6 +118,7 @@ func TestOfflineCatalogVerifierRejectsReadOnlyResolverBeforeConsumingFreshBatch(
 }
 
 func TestArtifactResolverChecksAdditionalTUFHashesDuringResolveAndRevalidate(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
 	fixture := makeDelegatedRepositoryFixture(t)
 	payload := []byte("signed delegated osquery fixture payload")
 	sha512Digest := sha512.Sum512(payload)
