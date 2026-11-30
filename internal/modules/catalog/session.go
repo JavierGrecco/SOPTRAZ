@@ -122,6 +122,17 @@ func verifiedTargetFromMetadata(targetPath string, target *metadata.TargetFiles)
 	return verified, nil
 }
 
+func (target VerifiedTarget) contentHashes() []artifact.ContentHash {
+	hashes := make([]artifact.ContentHash, len(target.hashes))
+	for index, expected := range target.hashes {
+		hashes[index] = artifact.ContentHash{
+			Algorithm: expected.algorithm,
+			Digest:    append([]byte(nil), expected.digest...),
+		}
+	}
+	return hashes
+}
+
 // verifiedTargetReader computes every signed digest over the exact stream that
 // is handed to the private materializer. It reports a mismatch before the
 // materializer can publish the completed staging file.
