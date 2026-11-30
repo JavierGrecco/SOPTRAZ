@@ -190,7 +190,6 @@ func TestOnlineCatalogVerifierRejectsMissingFreshBatch(t *testing.T) {
 	}
 }
 
-
 func TestValidateTopLevelMetadataRoleName(t *testing.T) {
 	for _, role := range []string{metadata.SNAPSHOT, metadata.TARGETS} {
 		t.Run(role, func(t *testing.T) {
