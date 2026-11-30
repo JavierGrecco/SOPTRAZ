@@ -304,7 +304,7 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 	if persisted == nil || persisted.Revision != 1 {
 		t.Fatalf("trusted-time high-water after rejected snapshot = %#v, want revision 1", persisted)
 	}
-	if _, loadErr := store.LoadActiveGeneration(context.Background(), repositoryID); !errors.Is(loadErr, sqlitetuf.ErrGenerationNotFound) {
+	if _, loadErr = store.LoadActiveGeneration(context.Background(), repositoryID); !errors.Is(loadErr, sqlitetuf.ErrGenerationNotFound) {
 		t.Fatalf("LoadActiveGeneration() after rejected snapshot = %v, want no generation", loadErr)
 	}
 }
