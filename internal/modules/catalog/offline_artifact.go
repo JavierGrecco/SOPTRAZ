@@ -88,7 +88,7 @@ func revalidateOfflineArtifact(
 	if err := validateOfflineArtifactBinding(metadata, previous.Descriptor, previous); err != nil {
 		return RevalidatedOfflineArtifact{}, err
 	}
-	current, err := resolver.Revalidate(previous)
+	current, err := resolver.RevalidateWithHashes(previous, metadata.Target.contentHashes())
 	if err != nil {
 		return RevalidatedOfflineArtifact{}, fmt.Errorf("revalidar identidad y bytes del artefacto instalado: %w", err)
 	}
