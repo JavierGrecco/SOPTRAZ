@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -381,19 +382,7 @@ func TestTUFClientTargetDownloadCancellationAbortsDelegatedMetadataFetch(t *test
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := makeDelegatedRepositoryFixture(t)
 	requestStarted := make(chan struct{})
-	server, _, _ := startDelegatedMetadataServerWithHandler(t, fixture, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/metadata/targets/"+fixture.targetPath {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Length", fmt.Sprint(len(fixture.targetBytes)))
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(fixture.targetBytes)
-	})
-	// A second server handler intercepts the delegated metadata request while
-	// allowing the target response above to remain deterministic.
-	server.Close()
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/metadata/osquery.json" {
 			close(requestStarted)
 			<-r.Context().Done()
