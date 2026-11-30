@@ -31,7 +31,7 @@ var (
 
 // OnlineCatalogVerifierConfig composes a pinned TUF root, durable repository
 // trust store, explicit trusted-time policy and bounded repository endpoints.
-// It intentionally does not construct go-tuf's Updater: v2.5.0 exposes only
+// It intentionally does not construct go-tuf's Updater: v2.6.0 exposes only
 // UnsafeSetRefTime on Updater, which its API documents for tests only.
 type OnlineCatalogVerifierConfig struct {
 	Anchor       *TrustAnchor
