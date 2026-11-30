@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 func newOnlineVerifierFixture(
 	t *testing.T,
 	fixture delegatedRepositoryFixture,
-) (*OnlineCatalogVerifier, *sqlitetuf.Store, *httptest.Server, string) {
+) (*OnlineCatalogVerifier, *sqlitetuf.Store, string) {
 	t.Helper()
 	server, _, _ := startDelegatedMetadataServer(t, fixture)
 	store, err := sqlitetuf.Open(context.Background(), filepath.Join(t.TempDir(), "online-trust.sqlite"))
@@ -59,7 +58,7 @@ func newOnlineVerifierFixture(
 			t.Errorf("close online trust store: %v", err)
 		}
 	})
-	return verifier, store, server, repositoryID
+	return verifier, store, repositoryID
 }
 
 func newOnlineVerifierFreshBatch(t *testing.T, start time.Time) trustedtime.FreshBatch {
@@ -78,7 +77,7 @@ func newOnlineVerifierFreshBatch(t *testing.T, start time.Time) trustedtime.Fres
 
 func TestOnlineCatalogVerifierUsesFreshBatchAndPersistsTrustedProvenance(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
-	verifier, store, server, repositoryID := newOnlineVerifierFixture(t, fixture)
+	verifier, store, repositoryID := newOnlineVerifierFixture(t, fixture)
 	batch := newOnlineVerifierFreshBatch(t, time.Now().UTC())
 
 	verified, err := verifier.VerifyDescriptor(context.Background(), fixture.descriptor, batch)
@@ -127,17 +126,11 @@ func TestOnlineCatalogVerifierUsesFreshBatchAndPersistsTrustedProvenance(t *test
 		}
 	}
 
-	// The metadata-only operation must not download or cache a target binary.
-	cacheEntries, err := filepath.Glob(filepath.Join(t.TempDir(), "unused"))
-	if err != nil || len(cacheEntries) != 0 {
-		t.Fatalf("unexpected test cache glob: %v (%v)", cacheEntries, err)
-	}
-	_ = server
 }
 
 func TestOnlineCatalogVerifierRejectsMetadataExpiredAtFreshBatchReference(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
-	verifier, store, _, repositoryID := newOnlineVerifierFixture(t, fixture)
+	verifier, store, repositoryID := newOnlineVerifierFixture(t, fixture)
 
 	// The repository metadata expires roughly one day from the machine's
 	// current time. A valid but future-dated authenticated batch proves that
@@ -190,7 +183,7 @@ func TestOnlineCatalogVerifierRejectsTrustedTimeRegression(t *testing.T) {
 
 func TestOnlineCatalogVerifierRejectsMissingFreshBatch(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
-	verifier, _, _, _ := newOnlineVerifierFixture(t, fixture)
+	verifier, _, _ := newOnlineVerifierFixture(t, fixture)
 	if _, err := verifier.VerifyDescriptor(context.Background(), fixture.descriptor, trustedtime.FreshBatch{}); !errors.Is(err, trustedtime.ErrInvalidFreshBatch) {
 		t.Fatalf("VerifyDescriptor() without a FreshBatch = %v, want ErrInvalidFreshBatch", err)
 	}
