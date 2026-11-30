@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -10,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -30,6 +33,7 @@ type delegatedRepositoryFixture struct {
 	metadata         map[string][]byte
 	descriptor       artifact.Descriptor
 	targetPath       string
+	targetBytes      []byte
 }
 
 func addFixtureRootKey(t *testing.T, root *metadata.Metadata[metadata.RootType], key testSigningKey, role string) {
@@ -180,10 +184,19 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 		},
 		descriptor: descriptor,
 		targetPath: targetPath,
+		targetBytes: append([]byte(nil), targetBytes...),
 	}
 }
 
 func startDelegatedMetadataServer(t *testing.T, fixture delegatedRepositoryFixture) (*httptest.Server, *[]string, *sync.Mutex) {
+	return startDelegatedMetadataServerWithHandler(t, fixture, nil)
+}
+
+func startDelegatedMetadataServerWithHandler(
+	t *testing.T,
+	fixture delegatedRepositoryFixture,
+	targetHandler http.HandlerFunc,
+) (*httptest.Server, *[]string, *sync.Mutex) {
 	t.Helper()
 	var requests []string
 	var requestsMu sync.Mutex
@@ -192,6 +205,21 @@ func startDelegatedMetadataServer(t *testing.T, fixture delegatedRepositoryFixtu
 		requests = append(requests, r.URL.Path)
 		requestsMu.Unlock()
 
+		if strings.HasPrefix(r.URL.Path, "/metadata/targets/") {
+			if targetHandler != nil {
+				targetHandler(w, r)
+				return
+			}
+			relative := strings.TrimPrefix(r.URL.Path, "/metadata/targets/")
+			if relative != fixture.targetPath {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(fixture.targetBytes)
+			return
+		}
 		if !strings.HasPrefix(r.URL.Path, "/metadata/") {
 			http.NotFound(w, r)
 			return
@@ -274,6 +302,191 @@ func TestTUFClientResolvesAndVerifiesDelegatedArtifactTarget(t *testing.T) {
 	}
 	if _, err := client.ResolveDescriptor(fixture.descriptor); err != nil {
 		t.Fatalf("ResolveDescriptor() after Refresh() error = %v", err)
+	}
+}
+
+func TestTUFClientDownloadsAndMaterializesTargetWithoutLeavingTargetCache(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := makeDelegatedRepositoryFixture(t)
+	server, requests, requestsMu := startDelegatedMetadataServer(t, fixture)
+	client := newFixtureTUFClient(t, fixture, server.URL+"/metadata", 4)
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close TUF client: %v", err)
+		}
+	})
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
+
+	verified, err := client.DownloadAndMaterializeTarget(
+		context.Background(),
+		fixture.descriptor,
+		resolver,
+	)
+	if err != nil {
+		t.Fatalf("DownloadAndMaterializeTarget() = %v", err)
+	}
+	if verified.Metadata().Path != fixture.targetPath ||
+		verified.Metadata().SHA256 != fixture.descriptor.SHA256 ||
+		len(verified.Metadata().hashes) != 2 {
+		t.Fatalf("TUF materialization lost authenticated metadata: %#v", verified.Metadata())
+	}
+	installed := verified.InstalledArtifact()
+	if installed.Descriptor != fixture.descriptor || installed.Size != int64(len(fixture.targetBytes)) {
+		t.Fatalf("unexpected installed artifact: %#v", installed)
+	}
+	actual, err := os.ReadFile(installed.Path)
+	if err != nil {
+		t.Fatalf("read materialized target: %v", err)
+	}
+	if !bytes.Equal(actual, fixture.targetBytes) {
+		t.Fatalf("materialized bytes = %q, want %q", actual, fixture.targetBytes)
+	}
+	verifiedAgain, err := verified.Revalidate(context.Background())
+	if err != nil {
+		t.Fatalf("revalidate materialized TUF target: %v", err)
+	}
+	if verifiedAgain.InstalledArtifact().Path != installed.Path {
+		t.Fatalf("revalidation changed artifact path: %#v", verifiedAgain.InstalledArtifact())
+	}
+
+	// go-tuf must not leave a second, less-controlled copy in its target cache.
+	cacheEntries, err := os.ReadDir(client.config.LocalTargetsDir)
+	if err != nil {
+		t.Fatalf("read target cache directory: %v", err)
+	}
+	if len(cacheEntries) != 0 {
+		t.Fatalf("go-tuf left %d target-cache entries: %v", len(cacheEntries), cacheEntries)
+	}
+	stageEntries, err := os.ReadDir(filepath.Join(rootPath, ".soptraz-internal", "staging"))
+	if err != nil {
+		t.Fatalf("read private staging directory: %v", err)
+	}
+	if len(stageEntries) != 0 {
+		t.Fatalf("successful materialization left %d staging entries", len(stageEntries))
+	}
+
+	requestsMu.Lock()
+	defer requestsMu.Unlock()
+	foundDelegation, foundTarget := false, false
+	for _, requestPath := range *requests {
+		foundDelegation = foundDelegation || requestPath == "/metadata/osquery.json"
+		foundTarget = foundTarget || requestPath == "/metadata/targets/"+fixture.targetPath
+	}
+	if !foundDelegation || !foundTarget {
+		t.Fatalf("expected delegated metadata and exact target fetch; requests = %v", *requests)
+	}
+}
+
+func TestTUFClientTargetDownloadCancellationAbortsDelegatedMetadataFetch(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := makeDelegatedRepositoryFixture(t)
+	requestStarted := make(chan struct{})
+	server, _, _ := startDelegatedMetadataServerWithHandler(t, fixture, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/metadata/targets/"+fixture.targetPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(fixture.targetBytes)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(fixture.targetBytes)
+	})
+	// A second server handler intercepts the delegated metadata request while
+	// allowing the target response above to remain deterministic.
+	server.Close()
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/metadata/osquery.json" {
+			close(requestStarted)
+			<-r.Context().Done()
+			return
+		}
+		if r.URL.Path == "/metadata/targets/"+fixture.targetPath {
+			w.Header().Set("Content-Length", fmt.Sprint(len(fixture.targetBytes)))
+			_, _ = w.Write(fixture.targetBytes)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/metadata/")
+		raw, ok := fixture.metadata[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(raw)
+	}))
+	t.Cleanup(server.Close)
+	client := newFixtureTUFClient(t, fixture, server.URL+"/metadata", 4)
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close TUF client: %v", err)
+		}
+	})
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := client.DownloadAndMaterializeTarget(ctx, fixture.descriptor, resolver)
+		result <- err
+	}()
+	select {
+	case <-requestStarted:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("delegated metadata request did not start")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("DownloadAndMaterializeTarget() after cancel = %v, want context.Canceled", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("target resolution did not stop after context cancellation")
+	}
+
+	targetPath := filepath.Join(rootPath, filepath.FromSlash(fixture.targetPath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("canceled delegated metadata fetch published a target: %v", err)
+	}
+	stageEntries, err := os.ReadDir(filepath.Join(rootPath, ".soptraz-internal", "staging"))
+	if err != nil {
+		t.Fatalf("read staging after cancellation: %v", err)
+	}
+	if len(stageEntries) != 0 {
+		t.Fatalf("canceled delegated metadata fetch left %d staging entries", len(stageEntries))
+	}
+}
+
+func TestTUFClientRejectsDownloadedTargetHashMismatchBeforeMaterialization(t *testing.T) {
+	requireLinuxAMD64ArtifactResolver(t)
+	fixture := makeDelegatedRepositoryFixture(t)
+	fixture.targetBytes = append([]byte(nil), fixture.targetBytes...)
+	fixture.targetBytes[0] ^= 0xff
+	server, _, _ := startDelegatedMetadataServer(t, fixture)
+	client := newFixtureTUFClient(t, fixture, server.URL+"/metadata", 4)
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close TUF client: %v", err)
+		}
+	})
+	resolver, rootPath := newOfflinePrivateArtifactResolver(t)
+
+	result, err := client.DownloadAndMaterializeTarget(context.Background(), fixture.descriptor, resolver)
+	if err == nil {
+		t.Fatal("DownloadAndMaterializeTarget() accepted bytes with a TUF hash mismatch")
+	}
+	if result.InstalledArtifact().Path != "" || result.Metadata().Path != "" {
+		t.Fatalf("failed download returned partial evidence: %#v", result)
+	}
+	targetPath := filepath.Join(rootPath, filepath.FromSlash(fixture.targetPath))
+	if _, err := os.Lstat(targetPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("hash-mismatched download published a target: %v", err)
+	}
+	cacheEntries, err := os.ReadDir(client.config.LocalTargetsDir)
+	if err != nil {
+		t.Fatalf("read target cache directory: %v", err)
+	}
+	if len(cacheEntries) != 0 {
+		t.Fatalf("failed download left %d target-cache entries", len(cacheEntries))
 	}
 }
 
