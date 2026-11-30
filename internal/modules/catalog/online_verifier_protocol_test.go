@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -177,6 +178,27 @@ func TestOnlineCatalogVerifierFollowsConsistentSnapshotAndTwoRootRotations(t *te
 	repository := makeOnlineProtocolRepository(t, fixture)
 	server, requests, requestsMu := startOnlineProtocolRepository(t, repository)
 	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
+
+	delegated, err := metadata.Targets().FromBytes(repository.metadata["1.osquery.json"])
+	if err != nil {
+		t.Fatalf("parse delegated target metadata: %v", err)
+	}
+	targetFiles := delegated.Signed.Targets[fixture.targetPath]
+	if targetFiles == nil {
+		t.Fatal("signed delegated target fixture is missing")
+	}
+	targetURL, err := verifier.targetURL(fixture.targetPath, targetFiles, true)
+	if err != nil {
+		t.Fatalf("build consistent-snapshot target URL: %v", err)
+	}
+	expectedTargetURL := server.URL + "/metadata/targets/osquery/5.24.1/linux-amd64/" +
+		hex.EncodeToString(targetFiles.Hashes["sha256"]) + ".osqueryi"
+	if targetURL != expectedTargetURL {
+		t.Fatalf("consistent-snapshot target URL = %q, want SHA-256-prefixed %q", targetURL, expectedTargetURL)
+	}
+	if got := selectOnlineTargetHashAlgorithm(targetFiles.Hashes); got != "sha256" {
+		t.Fatalf("consistent-snapshot hash algorithm = %q, want sha256 before sha512", got)
+	}
 
 	verified, err := verifier.VerifyDescriptor(
 		context.Background(),
