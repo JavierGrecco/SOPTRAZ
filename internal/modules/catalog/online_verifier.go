@@ -719,7 +719,7 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 	if consistent {
 		snapshotVersion = strconv.FormatInt(snapshotMeta.Version, 10)
 	}
-	snapshotBytes, err := verifier.downloadMetadataRole(fetcher, metadata.SNAPSHOT, snapshotLimit, snapshotVersion)
+	snapshotBytes, err := verifier.downloadTopLevelMetadataRole(fetcher, metadata.SNAPSHOT, snapshotLimit, snapshotVersion)
 	if err != nil {
 		return result, fmt.Errorf("%w: descargar snapshot: %w", ErrOnlineCatalogVerification, err)
 	}
@@ -739,7 +739,7 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 	if consistent {
 		targetsVersion = strconv.FormatInt(targetsMeta.Version, 10)
 	}
-	topTargetsBytes, err := verifier.downloadMetadataRole(fetcher, metadata.TARGETS, targetsLimit, targetsVersion)
+	topTargetsBytes, err := verifier.downloadTopLevelMetadataRole(fetcher, metadata.TARGETS, targetsLimit, targetsVersion)
 	if err != nil {
 		return result, fmt.Errorf("%w: descargar targets top-level: %w", ErrOnlineCatalogVerification, err)
 	}
@@ -810,6 +810,18 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 	return result, nil
 }
 
+func (verifier *OnlineCatalogVerifier) downloadTopLevelMetadataRole(
+	fetcher *contextBoundTUFHttpFetcher,
+	roleName string,
+	maxLength int64,
+	version string,
+) ([]byte, error) {
+	if roleName != metadata.SNAPSHOT && roleName != metadata.TARGETS {
+		return nil, fmt.Errorf("rol top-level no permitido para descarga %q", roleName)
+	}
+	return verifier.downloadMetadataRoleFile(fetcher, roleName, maxLength, version)
+}
+
 func (verifier *OnlineCatalogVerifier) downloadMetadataRole(
 	fetcher *contextBoundTUFHttpFetcher,
 	roleName string,
@@ -819,6 +831,15 @@ func (verifier *OnlineCatalogVerifier) downloadMetadataRole(
 	if err := validateDelegatedRoleName(roleName); err != nil {
 		return nil, err
 	}
+	return verifier.downloadMetadataRoleFile(fetcher, roleName, maxLength, version)
+}
+
+func (verifier *OnlineCatalogVerifier) downloadMetadataRoleFile(
+	fetcher *contextBoundTUFHttpFetcher,
+	roleName string,
+	maxLength int64,
+	version string,
+) ([]byte, error) {
 	filename := url.PathEscape(roleName) + ".json"
 	if version != "" {
 		filename = version + "." + filename
