@@ -24,7 +24,7 @@ var ErrMetadataExpiredAtOrBefore = errors.New("metadata TUF vencida o en el lím
 // to every top-level role and every delegated role used to resolve targetPath.
 // It uses go-tuf's own fixed RefTime for this refresh; it never reads the
 // process wall clock a second time. The updater has already authenticated the
-// roles and parent signatures. This extra guard closes go-tuf v2.5.0's exact
+// roles and parent signatures. This extra guard closes go-tuf v2.6.0's exact
 // equality boundary (its IsExpired method uses After, not After-or-equal).
 func validateTrustedTargetMetadataExpiry(
 	trusted trustedmetadata.TrustedMetadata,
@@ -85,7 +85,7 @@ func validateTrustedTargetMetadataExpiry(
 }
 
 // rejectMetadataExpiryAtOrBefore applies SOPTRAZ's conservative expiry rule.
-// go-tuf v2.5.0 treats equality as not expired (referenceTime.After(expires));
+// go-tuf v2.6.0 treats equality as not expired (referenceTime.After(expires));
 // ADR-0020 requires expires <= the upper bound of the accepted time interval
 // to be rejected. Keep this guard immediately before each go-tuf Update call.
 func rejectMetadataExpiryAtOrBefore(role string, expiresAt, referenceTime time.Time) error {
