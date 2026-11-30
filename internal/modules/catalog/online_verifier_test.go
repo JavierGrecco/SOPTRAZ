@@ -188,3 +188,21 @@ func TestOnlineCatalogVerifierRejectsMissingFreshBatch(t *testing.T) {
 		t.Fatalf("VerifyDescriptor() without a FreshBatch = %v, want ErrInvalidFreshBatch", err)
 	}
 }
+
+
+func TestValidateTopLevelMetadataRoleName(t *testing.T) {
+	for _, role := range []string{metadata.SNAPSHOT, metadata.TARGETS} {
+		t.Run(role, func(t *testing.T) {
+			if err := validateTopLevelMetadataRoleName(role); err != nil {
+				t.Fatalf("validateTopLevelMetadataRoleName(%q) error = %v", role, err)
+			}
+		})
+	}
+	for _, role := range []string{"", metadata.ROOT, metadata.TIMESTAMP, "snapshot/child", "osquery"} {
+		t.Run("reject_"+role, func(t *testing.T) {
+			if err := validateTopLevelMetadataRoleName(role); err == nil {
+				t.Fatalf("validateTopLevelMetadataRoleName(%q) unexpectedly succeeded", role)
+			}
+		})
+	}
+}
