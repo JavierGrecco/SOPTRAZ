@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-11-30  
-**Estado global:** SOPTRAZ sigue en desarrollo. El núcleo del verificador offline M1.4 ya está integrado, pero no está aceptado para producción porque faltan provisión de confianza, orquestación y garantías externas. La primera pieza de materialización privada de M1.5 está en revisión en PR #109 (draft), no integrada en `main`: incorpora descarga y publicación privada de targets TUF, pero no ejecuta procesos. Windows permanece fail-closed.
+**Estado global:** SOPTRAZ sigue en desarrollo. El núcleo del verificador offline M1.4 ya está integrado, pero no está aceptado para producción porque faltan provisión de confianza, orquestación y garantías externas. La primera pieza de materialización privada de M1.5 está en revisión en PR #109 (draft), no integrada en `main`: incorpora descarga y publicación privada de targets TUF, pero no ejecuta procesos. Windows permanece fail-closed. La actualización de go-tuf v2.6.0 y la alineación del replay offline están propuestas en PR #113, aún no integrado.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -22,7 +22,7 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 ### Rama estable
 
-- **main (corte 2026-11-30):** HEAD `eb2a462f77d14b71dd905331060ed180a519379f` (PR #110, solo documentación; CI post-merge #782 aprobó 6/6 y Branch hygiene #81 aprobó). La lógica productiva más reciente de M1.5 sigue siendo PR #98 (`94832dc`); PR #105/#107 son probes de laboratorio y PR #109 continúa sin integrar. El commit `b9431da` retiró `protectedtree_linux.go` porque aún no tenía revisión independiente. No hay runner ni ejecución de procesos.
+- **main (corte 2026-11-30):** HEAD `b84dd633104c1d496335aca22ae5bb564ad3b719` (PR #111, documentación; CI #785 aprobó 6/6). La dependencia actualmente integrada en este corte aún es go-tuf v2.5.0; PR #113 propone actualizarla a v2.6.0 y alinear el replay offline. La lógica productiva más reciente de M1.5 sigue siendo PR #98 (`94832dc`); PR #105/#107 son probes de laboratorio y PR #109 continúa sin integrar. El commit `b9431da` retiró `protectedtree_linux.go` porque aún no tenía revisión independiente. No hay runner ni ejecución de procesos.
 - PR #49 integró el snapshot SQLite consistente para lectura offline; por sí solo no autentica firmas ni habilita verificación offline.
 - PR #50 quedó integrado en `main` y CI #429 aprobó 6/6. Incluye replay criptográfico compartido, resolución canónica de delegaciones, rechazo de metadata en la frontera exacta `expires <= referenceTime` y la primitiva interna `replayOfflineTargetMetadata` sin red.
 - PR #51 integró esta guía de continuidad.
@@ -40,11 +40,13 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #109 — descarga y materialización privada de targets TUF](https://github.com/JavierGrecco/SOPTRAZ/pull/109) | Abierto en draft sobre `feat/private-artifact-materializer`; comparación contra `main`: 120 commits adelante / 0 detrás; 34 archivos (+5.745/−85). Merge commit de sincronización: `0d485f090bdd21505cb8fe65e90b1770afa39724`. CI #783 aprobó 6/6 sobre ese commit de sincronización; la cabeza actual `5b7cfdc92a0467efb7696185d310dcb58a2873fe` pasó CI #784 6/6 (Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene). No hay revisiones independientes registradas. | Mantener draft hasta revisión de seguridad independiente. Completar roles TUF de borde y composition root; revisar límites Linux/macOS y diseñar Windows DACL/handles/no-replace. Cerrar identidad/TOCTOU antes de cualquier runner. `TrustedOnlineProcessArtifactBinding` mantiene `LaunchAuthorized() == false`. No habilitar shell, PATH ni ejecución. |
+| [PR #109 — descarga y materialización privada de targets TUF](https://github.com/JavierGrecco/SOPTRAZ/pull/109) | Abierto en draft sobre `feat/private-artifact-materializer`; comparación contra `main`: 123 commits adelante / 0 detrás; 32 archivos (+5.704/−59). Merge commit de sincronización con `main` `b84dd63`: `9cc7ae85fc3ded0cd0187fedffca2fd5ccd694f3`. CI #788 aprobó 6/6 sobre la cabeza actual (Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene). La rama conserva go-tuf v2.5.0 hasta sincronizar la actualización de PR #113. No hay revisiones independientes registradas. | Mantener draft hasta revisión de seguridad independiente. Completar roles TUF de borde y composition root; revisar límites Linux/macOS y diseñar Windows DACL/handles/no-replace. Cerrar identidad/TOCTOU antes de cualquier runner. `TrustedOnlineProcessArtifactBinding` mantiene `LaunchAuthorized() == false`. No habilitar shell, PATH ni ejecución. |
+
+| [PR #113 — actualizar go-tuf a v2.6.0 y alinear replay offline](https://github.com/JavierGrecco/SOPTRAZ/pull/113) | Rama `fix/tuf-v2.6.0-security-hardening`, basada en `main` `b84dd63`. Actualiza módulo/checksums; integra el validador upstream `metadata.ValidateDelegatedRoleName` en el replay y añade regresiones de roles reservados. CI pendiente al abrir el PR. | Mantener el cambio separado de #109; exigir CI Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. Después sincronizar #109 desde `main`. |
 | [PR #31 — recuperación y diagnósticos históricos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | **Cerrado como supersedido** el 2026-11-29; head histórico `90028e81a6a392d8285f3218ce0854cb9370cfbf`; 185 commits exclusivos, 51 archivos históricos. Al corte de `main` `eb2a462`, la rama está 86 commits detrás. Las implementaciones funcionales relevantes ya se integraron en versiones posteriores; la documentación útil y la evidencia CI se recuperaron en PR #102. | Conservar `fix/tuf-crash-stage-recovery` como archivo de auditoría. No reabrir, fusionar en bloque ni cherry-pickear commits antiguos. |
 | **main** | `eb2a462` — PR #110 actualizó README y continuidad; CI post-merge #782 aprobó 6/6. Mantiene el probe macOS de PR #107 y no incluye el inspector Linux compartido ni el materializador privado. | Única base para nuevas tareas; no trasladar código desde #109 sin cerrar sus puertas. |
 
-Inventario verificado al 2026-11-30: cuatro ramas. `main` está en `eb2a462`; `feat/private-artifact-materializer` contiene PR #109, con 120 commits exclusivos y 0 detrás de `main`; el merge-base sigue siendo `eb2a462` y la sincronización se realizó mediante el merge commit; `docs/offline-verifier-status` conserva 7 commits exclusivos y está 40 detrás; `fix/tuf-crash-stage-recovery` conserva 185 commits exclusivos y está 86 detrás. PR #109 es el único PR abierto y permanece en draft; PR #31 está cerrado como supersedido. Las dos ramas históricas no deben usarse como base. Todo desarrollo nuevo parte de `main` actualizado.
+Inventario verificado al 2026-11-30: cinco ramas. `main` está en `b84dd63`; `feat/private-artifact-materializer` contiene PR #109, con 123 commits exclusivos y 0 detrás; `fix/tuf-v2.6.0-security-hardening` contiene el trabajo del PR #113; `docs/offline-verifier-status` conserva 7 commits exclusivos y está 40 detrás; `fix/tuf-crash-stage-recovery` conserva 185 commits exclusivos y está 86 detrás. Los dos PR abiertos son #109 (draft) y #113 (actualización de dependencia); PR #31 está cerrado como supersedido. Las dos ramas históricas no deben usarse como base. Todo desarrollo nuevo parte de `main` actualizado.
 
 **Advertencia sobre PR #31:** el PR se cerró como supersedido después de comparar los 51 archivos con `main`. El código de diagnósticos, trust store/locks, tiempo, Roughtime, persistencia y root capture está superado por versiones integradas. Las investigaciones técnicas exclusivas y la evidencia histórica de CI se reescribieron contra el estado vigente y quedaron integradas en PR #102. La rama se conserva por sus commits exclusivos, únicamente para auditoría; no recuperar código ni cherry-pickear commits.
 
@@ -149,7 +151,7 @@ Los resultados históricos solo validan el SHA indicado. PR #66/#68/#70 se integ
 
 ## 3. Objetivo inmediato: terminar M1.4 sin debilitar TUF
 
-M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supervisor de procesos. La implementación debe usar go-tuf v2.5.0 como autoridad criptográfica, mantener el modo estricto y no introducir un verificador de firmas propio.
+M1.4 entrega un catálogo de artefactos autenticado; no un instalador ni un supervisor de procesos. La implementación debe usar go-tuf v2.6.0 como autoridad criptográfica, mantener el modo estricto y no introducir un verificador de firmas propio.
 
 **Hito integrado — PR #50:** `replayVerifiedGeneration` comparte el replay criptográfico de root, timestamp, snapshot, targets y roles delegados; `resolveTargetPath` usa el recorrido de go-tuf; `replayOfflineTargetMetadata` autentica las delegaciones desde `OfflineSnapshot`, sin red y sin confiar en `Parents`. Se aplica `expires <= referenceTime` de forma conservadora a metadata top-level y delegada. El commit integrado es `7a095c827e6312fa369da7702e8ecea8282b0924`; CI #429 pasó 6/6. PR #68 compone esta primitiva en el `OfflineCatalogVerifier` de metadata/descriptor; véase el hito PR #68.
 
@@ -214,7 +216,7 @@ Al retirarla, agregar un registro de una línea en “Hitos integrados” con fe
 
 ## 5. Hitos integrados que ya no deben repetirse
 
-- **Cliente online oficial y resolución delegada:** PR #8. TUFClient usa go-tuf v2.5.0, descriptor artifact v1, fetcher acotado y serialización dentro del proceso; no descarga ni ejecuta binarios.
+- **Cliente online oficial y resolución delegada:** PR #8. TUFClient usa go-tuf v2.6.0, descriptor artifact v1, fetcher acotado y serialización dentro del proceso; no descarga ni ejecuta binarios.
 - **Root trust store:** PRs #22 y #23. Root bootstrap/origen, cadena consecutiva verificada y persistencia; las rotaciones aceptadas sobreviven al reinicio.
 - **Generaciones y high-water:** PR #25. SQLite v2, metadata inmutable por rol, manifiesto, relaciones, versiones y generación activa.
 - **Captura y commit de metadata:** PR #27. Bytes de caché comparados con el updater oficial, replay con trustedmetadata y activación transaccional.
@@ -300,6 +302,7 @@ No es requisito disponer de gh; revisar PR/CI desde GitHub web o la integración
 ## 7. Límite de seguridad que debe conservar cada desarrollador
 
 - El repositorio SQLite y su caché son datos no confiables hasta el replay criptográfico.
+- Los roles delegados deben validarse con `metadata.ValidateDelegatedRoleName`: rechazar nombre vacío y colisiones case-insensitive con `root`, `snapshot`, `timestamp` o `targets`.
 - Root final solo es confiable después de reproducir la cadena desde el pin bootstrap independiente.
 - El campo Parents guardado no reemplaza las declaraciones firmadas de delegación.
 - Una generación completa no implica que incluya todos los roles del repositorio.
