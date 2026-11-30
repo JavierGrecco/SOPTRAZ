@@ -51,7 +51,10 @@ type OnlineCatalogVerifier struct {
 	store          *sqlitetuf.Store
 	repositoryID   string
 	metadataURL    string
+	metadataBaseURL string
 	targetsURL     string
+	bootstrapRootJSON []byte
+	bootstrapState sqlitetuf.RootState
 	requestTimeout time.Duration
 	retryCount     uint
 	retryInterval  time.Duration
@@ -159,6 +162,7 @@ type onlineMetadataVerification struct {
 	target      VerifiedTarget
 	provenance  TrustedOnlineProvenance
 	fetcher     *contextBoundTUFHttpFetcher
+	consistentSnapshot bool
 }
 
 type onlineFetchedMetadata struct {
@@ -254,8 +258,11 @@ func NewOnlineCatalogVerifier(config OnlineCatalogVerifierConfig) (*OnlineCatalo
 		anchor:         config.Anchor,
 		store:          config.Store,
 		repositoryID:   config.RepositoryID,
-		metadataURL:    strings.TrimRight(config.TUF.MetadataURL, "/"),
-		targetsURL:     strings.TrimRight(targetsURL, "/"),
+		metadataURL:      config.TUF.MetadataURL,
+		metadataBaseURL:  strings.TrimRight(config.TUF.MetadataURL, "/"),
+		targetsURL:       strings.TrimRight(targetsURL, "/"),
+		bootstrapRootJSON: append([]byte(nil), bootstrapJSON...),
+		bootstrapState:   bootstrapState,
 		requestTimeout: requestTimeout,
 		retryCount:     retryCount,
 		retryInterval:  config.TUF.RetryInterval,
@@ -363,7 +370,7 @@ func (verifier *OnlineCatalogVerifier) DownloadAndMaterializeTarget(
 	if err != nil {
 		return TrustedOnlineMaterializedArtifact{}, err
 	}
-	targetURL, err := verifier.targetURL(descriptor.RelativePath, verification.targetFiles, verification.target.RootConsistentSnapshot)
+	targetURL, err := verifier.targetURL(descriptor.RelativePath, verification.targetFiles, verification.consistentSnapshot)
 	if err != nil {
 		return TrustedOnlineMaterializedArtifact{}, err
 	}
@@ -420,13 +427,9 @@ func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
 	if err != nil {
 		return onlineMetadataVerification{}, fmt.Errorf("%w: cargar root-chain persistida: %w", ErrOnlineCatalogVerification, err)
 	}
-	bootstrapJSON, bootstrapState, err := verifier.anchor.initialRootSnapshot()
-	if err != nil {
-		return onlineMetadataVerification{}, fmt.Errorf("%w: recuperar bootstrap root: %w", ErrOnlineCatalogVerification, err)
-	}
 	latestRootJSON, replayedRoot, err := replayStoredRootChain(
-		bootstrapJSON,
-		TrustState{Version: bootstrapState.Version, SHA256: bootstrapState.SHA256},
+		verifier.bootstrapRootJSON,
+		TrustState{Version: verifier.bootstrapState.Version, SHA256: verifier.bootstrapState.SHA256},
 		rootRecords,
 	)
 	if err != nil {
@@ -629,6 +632,7 @@ func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
 	return onlineMetadataVerification{
 		targetFiles: targetFiles,
 		target:      cloneVerifiedTarget(verifiedTarget),
+		consistentSnapshot: trusted.Root.Signed.ConsistentSnapshot,
 		provenance: TrustedOnlineProvenance{
 			RepositoryID:        verifier.repositoryID,
 			GenerationID:        generation.ID,
@@ -668,7 +672,7 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 			return result, fmt.Errorf("%w: se agotó la secuencia de versiones root", ErrOnlineCatalogVerification)
 		}
 		nextVersion := latestRootState.Version + offset
-		rawURL := verifier.metadataURL + "/" + strconv.FormatInt(nextVersion, 10) + ".root.json"
+		rawURL := verifier.metadataBaseURL + "/" + strconv.FormatInt(nextVersion, 10) + ".root.json"
 		data, fetchErr := fetcher.DownloadFile(rawURL, MaxRootMetadataBytes, 0)
 		if fetchErr != nil {
 			var httpErr *metadata.ErrDownloadHTTP
@@ -685,12 +689,9 @@ func (verifier *OnlineCatalogVerifier) fetchRepositoryMetadata(
 			version:  nextVersion,
 			metadata: append([]byte(nil), data...),
 		})
-		if offset == verifier.maxRootRotate {
-			return result, fmt.Errorf("%w: se alcanzó el límite de rotaciones root sin observar un 404 final", ErrOnlineCatalogVerification)
-		}
 	}
 
-	timestampBytes, err := fetcher.DownloadFile(verifier.metadataURL+"/timestamp.json", MaxTimestampMetadataBytes, 0)
+	timestampBytes, err := fetcher.DownloadFile(verifier.metadataBaseURL+"/timestamp.json", MaxTimestampMetadataBytes, 0)
 	if err != nil {
 		return result, fmt.Errorf("%w: descargar timestamp: %w", ErrOnlineCatalogVerification, err)
 	}
@@ -822,7 +823,7 @@ func (verifier *OnlineCatalogVerifier) downloadMetadataRole(
 	if version != "" {
 		filename = version + "." + filename
 	}
-	return fetcher.DownloadFile(verifier.metadataURL+"/"+filename, maxLength, 0)
+	return fetcher.DownloadFile(verifier.metadataBaseURL+"/"+filename, maxLength, 0)
 }
 
 func tufMetaDownloadLimit(info *metadata.MetaFiles, fallback int64) (int64, error) {
