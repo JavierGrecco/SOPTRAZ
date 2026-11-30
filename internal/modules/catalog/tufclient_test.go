@@ -3,6 +3,7 @@ package catalog
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -110,6 +111,7 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 	targetPath := "osquery/5.24.1/linux-amd64/osqueryi"
 	targetBytes := []byte("signed delegated osquery fixture payload")
 	targetDigest := sha256.Sum256(targetBytes)
+	targetSHA512 := sha512.Sum512(targetBytes)
 	descriptor := artifact.Descriptor{
 		SchemaVersion: artifact.ArtifactDescriptorSchemaVersion,
 		ID:            "soptraz.osquery",
@@ -131,7 +133,10 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 	delegatedTargets := metadata.Targets(expiry)
 	delegatedTargets.Signed.Targets[targetPath] = &metadata.TargetFiles{
 		Length: int64(len(targetBytes)),
-		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(targetDigest[:])},
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(targetDigest[:]),
+			"sha512": metadata.HexBytes(targetSHA512[:]),
+		},
 		Custom: &custom,
 	}
 	delegatedTargetsJSON := signedMetadataBytes(t, delegatedTargets, delegatedTargetsKey)
