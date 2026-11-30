@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
