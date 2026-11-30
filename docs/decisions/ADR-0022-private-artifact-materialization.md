@@ -149,7 +149,7 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - CI #767: integración end-to-end del binding supervisor con FreshBatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46343041063).
 - CI #777: consistent snapshot, rotaciones root v2→v3, metadata versionada, hash-prefix SHA-256 y rechazo de parent-hash mismatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46345258179).
 - CI #780: recuperación del prefijo válido de rotaciones root; v2 se conserva, v3 no autorizada se rechaza, high-water se mantiene y no hay generación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46346364583).
-- La cabeza posterior `1d39dad` contiene únicamente documentación y el test de recuperación; la sincronización con `main` se realiza en un merge commit aparte. No considerar #780 como validación del nuevo SHA reconciliado: exigir CI completo sobre esa cabeza antes de salir de draft.
+- La cabeza `0d485f090bdd21505cb8fe65e90b1770afa39724` sincroniza la rama con `main` `eb2a462` mediante merge commit. CI #783 aprobó 6/6 sobre ese SHA en Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. El PR sigue en draft hasta revisión de seguridad independiente y aceptación explícita de los límites por plataforma.
 
 ## Referencias
 
