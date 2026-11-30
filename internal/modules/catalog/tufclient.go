@@ -356,22 +356,33 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 
 	client.mu.Lock()
 	defer client.mu.Unlock()
-	verified, _, err := client.resolveDescriptorLocked(descriptor)
+	verified, _, err := client.resolveDescriptorLocked(context.Background(), descriptor)
 	return verified, err
 }
 
 // resolveDescriptorLocked must be called with client.mu held. It returns the
 // exact target entry authenticated by go-tuf so callers can safely download it
-// without resolving a second, potentially different metadata view.
+// without resolving a second, potentially different metadata view. The context
+// also bounds the durable generation commit after delegated metadata resolves.
 func (client *TUFClient) resolveDescriptorLocked(
+	ctx context.Context,
 	descriptor artifact.Descriptor,
 ) (VerifiedTarget, *metadata.TargetFiles, error) {
+	if ctx == nil {
+		return VerifiedTarget{}, nil, ErrTUFTargetDownloadUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return VerifiedTarget{}, nil, err
+	}
 	if client.updater == nil || client.config == nil {
 		return VerifiedTarget{}, nil, ErrTUFClientUnavailable
 	}
 	target, err := client.updater.GetTargetInfo(descriptor.RelativePath)
 	if err != nil {
 		return VerifiedTarget{}, nil, fmt.Errorf("resolver de metadata TUF para %q: %w", descriptor.RelativePath, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return VerifiedTarget{}, nil, err
 	}
 	trusted := client.updater.GetTrustedMetadataSet()
 	if err := validateTrustedTargetMetadataExpiry(trusted, descriptor.RelativePath, client.config.MaxDelegations); err != nil {
@@ -392,8 +403,8 @@ func (client *TUFClient) resolveDescriptorLocked(
 	}
 	client.resolvedTargets[descriptor.RelativePath] = struct{}{}
 	if client.persistence != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		_, persistErr := client.commitVerifiedGenerationLocked(ctx)
+		persistCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_, persistErr := client.commitVerifiedGenerationLocked(persistCtx)
 		cancel()
 		if persistErr != nil {
 			delete(client.resolvedTargets, descriptor.RelativePath)
@@ -698,6 +709,9 @@ func (client *TUFClient) Close() error {
 	defer client.mu.Unlock()
 	client.updater = nil
 	client.resolvedTargets = make(map[string]struct{})
+	if client.httpClient != nil {
+		client.httpClient.CloseIdleConnections()
+	}
 
 	result := client.discardPersistentMetadataStage()
 	if client.persistence != nil && client.persistence.repositoryLock != nil {
