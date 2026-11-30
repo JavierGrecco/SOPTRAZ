@@ -310,4 +310,3 @@ func TestOnlineProcessArtifactBindingEndToEndKeepsTrustedTimeGate(t *testing.T) 
 		t.Fatalf("online supervisor binding left %d binary target cache entries", len(cacheEntries))
 	}
 }
-
