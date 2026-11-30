@@ -239,27 +239,22 @@ func TestOnlineCatalogVerifierRejectsConsistentSnapshotParentHashMismatch(t *tes
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeOnlineProtocolRepository(t, fixture)
 	snapshot := append([]byte(nil), repository.metadata["1.snapshot.json"]...)
-	signatureKey := bytes.Index(snapshot, []byte("\"sig\""))
-	if signatureKey < 0 {
-		t.Fatal("snapshot fixture does not contain a signature field")
+	versionKey := bytes.Index(snapshot, []byte("\"version\""))
+	if versionKey < 0 {
+		t.Fatal("snapshot fixture does not contain a version field")
 	}
-	colon := bytes.IndexByte(snapshot[signatureKey:], ':')
+	colon := bytes.IndexByte(snapshot[versionKey:], ':')
 	if colon < 0 {
-		t.Fatal("snapshot signature field has no value separator")
+		t.Fatal("snapshot version field has no value separator")
 	}
-	valueStart := signatureKey + colon + 1
+	valueStart := versionKey + colon + 1
 	for valueStart < len(snapshot) && (snapshot[valueStart] == ' ' || snapshot[valueStart] == '\t') {
 		valueStart++
 	}
-	if valueStart >= len(snapshot) || snapshot[valueStart] != '"' || valueStart+1 >= len(snapshot) {
-		t.Fatal("snapshot signature value is not a JSON string")
+	if valueStart >= len(snapshot) || snapshot[valueStart] < '0' || snapshot[valueStart] > '9' {
+		t.Fatal("snapshot version value is not an unsigned integer")
 	}
-	digestByte := valueStart + 1
-	if snapshot[digestByte] == '0' {
-		snapshot[digestByte] = '1'
-	} else {
-		snapshot[digestByte] = '0'
-	}
+	snapshot[valueStart] = '2'
 	if len(snapshot) != len(repository.metadata["1.snapshot.json"]) {
 		t.Fatal("tampered snapshot changed its byte length")
 	}
