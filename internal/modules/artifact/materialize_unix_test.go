@@ -286,6 +286,46 @@ func TestPrivateResolverCanReopenItsOwnRoot(t *testing.T) {
 	}
 }
 
+func TestOpenPrivateResolverRejectsNonPrivateManagedDirectories(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		relative string
+	}{
+		{name: "root", relative: "."},
+		{name: "internal", relative: privateInternalDir},
+		{name: "staging", relative: privateStageDir},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			if err := os.Chmod(parent, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			created, err := NewPrivateResolver(parent, "managed-artifacts")
+			if err != nil {
+				t.Fatalf("NewPrivateResolver(): %v", err)
+			}
+			root := created.rootPath
+			if err := created.Close(); err != nil {
+				t.Fatalf("Close(): %v", err)
+			}
+
+			managedPath := root
+			if test.relative != "." {
+				managedPath = filepath.Join(root, filepath.FromSlash(test.relative))
+			}
+			if err := os.Chmod(managedPath, 0o755); err != nil {
+				t.Fatalf("Chmod(%q): %v", test.relative, err)
+			}
+			if reopened, err := OpenPrivateResolver(root); err == nil {
+				_ = reopened.Close()
+				t.Fatalf("OpenPrivateResolver() accepted %s directory with mode 0755", test.name)
+			} else if !errors.Is(err, ErrManagedRootInvalid) {
+				t.Fatalf("OpenPrivateResolver() error = %v, want ErrManagedRootInvalid", err)
+			}
+		})
+	}
+}
+
 func TestPrivateMaterializerCleansOrphanedStageFiles(t *testing.T) {
 	resolver, root := newPrivateTestResolver(t)
 	stageDir := filepath.Join(root, filepath.FromSlash(privateStageDir))

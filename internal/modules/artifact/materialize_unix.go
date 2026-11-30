@@ -166,10 +166,24 @@ func validatePrivateLayout(resolver *Resolver) error {
 	if err != nil || canonical != resolver.rootPath {
 		return fmt.Errorf("%w: raíz privada no verificable: %v", ErrArtifactMaterializerUnavailable, err)
 	}
-	for _, directory := range []string{filepath.Join(resolver.rootPath, privateInternalDir), filepath.Join(resolver.rootPath, filepath.FromSlash(privateStageDir))} {
-		canonicalDirectory, err := protectedtree.InspectDirectory(directory)
-		if err != nil || canonicalDirectory != directory {
-			return fmt.Errorf("%w: directorio interno no verificable: %v", ErrArtifactMaterializerUnavailable, err)
+	privateDirectories := []struct {
+		relative string
+		absolute string
+	}{
+		{relative: ".", absolute: resolver.rootPath},
+		{relative: privateInternalDir, absolute: filepath.Join(resolver.rootPath, privateInternalDir)},
+		{relative: privateStageDir, absolute: filepath.Join(resolver.rootPath, filepath.FromSlash(privateStageDir))},
+	}
+	for _, directory := range privateDirectories {
+		info, statErr := resolver.root.Lstat(directory.relative)
+		if statErr != nil || !info.IsDir() ||
+			info.Mode().Perm() != 0o700 ||
+			info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+			return fmt.Errorf("%w: el directorio %q no conserva permisos privados 0700", ErrManagedRootInvalid, directory.relative)
+		}
+		canonicalDirectory, inspectErr := protectedtree.InspectDirectory(directory.absolute)
+		if inspectErr != nil || canonicalDirectory != directory.absolute {
+			return fmt.Errorf("%w: directorio interno no verificable: %v", ErrArtifactMaterializerUnavailable, inspectErr)
 		}
 	}
 	markerInfo, markerErr := resolver.root.Lstat(privateMarkerPath)

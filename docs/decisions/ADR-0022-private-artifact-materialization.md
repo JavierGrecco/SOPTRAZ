@@ -40,7 +40,7 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 - `NewPrivateResolver(parent, leaf)` inspecciona el padre antes de crear el destino. El inspector resuelve cualquier alias simbólico a su ruta canónica y luego recorre la ruta real por descriptores sin seguir symlinks durante la apertura.
 - El leaf debe ser un componente portable y no debe existir. No se adopta, corrige ni endurece una raíz preexistente.
 - La raíz se crea con permisos de propietario, se sincroniza su directorio padre y se inicializa con un marcador privado, un directorio interno y staging.
-- `OpenPrivateResolver` solo reabre raíces creadas por el flujo anterior; revalida marcador, directorios, ancestros, permisos y ACL antes de habilitar materialización.
+- `OpenPrivateResolver` solo reabre raíces creadas por el flujo anterior; revalida marcador, directorios, ancestros, permisos y ACL antes de habilitar materialización. La raíz, `.soptraz-internal` y `staging` deben conservar modo exacto `0700`, sin bits especiales ni permisos de lectura/listado para grupo u otros.
 - No se amplía la confianza por encontrar un marcador válido dentro de una carpeta arbitraria: la raíz, sus ancestros y los directorios internos reservados vuelven a inspeccionarse; los componentes del destino se inspeccionan al materializar.
 
 ### 3. Staging, publicación y durabilidad
