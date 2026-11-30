@@ -31,6 +31,7 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 - Un segundo test end-to-end genera evidencia temporal Roughtime atestada de tres operadores, verifica con `OnlineCatalogVerifier`, materializa target y crea `TrustedOnlineProcessArtifactBinding`; una segunda y tercera FreshBatch vuelven a verificar high-water/metadata/archivo. El test comprueba revisiones crecientes, identidad estable y `LaunchAuthorized() == false`.
 - Las pruebas de protocolo online construyen un repositorio con `consistent_snapshot=true` y dos rotaciones root v2→v3 firmadas por la raíz anterior y por la nueva; verifican las solicitudes `2.root.json`, `3.root.json`, `4.root.json` (404), `1.snapshot.json`, `1.targets.json` y `1.osquery.json`, y la URL de target con hash SHA-256 prefijado aunque haya también SHA-512.
 - Otra prueba modifica solo `snapshot.Signed.Version`, conserva el tamaño exacto y comprueba que el JSON sigue siendo parseable. El parent `timestamp` tiene hash/longitud del snapshot original: la verificación debe fallar en la etapa snapshot, conservar el high-water temporal ya aceptado y no crear generación TUF.
+- Una prueba de recuperación entrega root v2 firmada por la raíz bootstrap y root v3 parseable pero firmada por una clave no autorizada. La operación falla; se persiste solamente el prefijo válido v2, la cadena no incorpora v3, el high-water temporal aceptado permanece y no se guarda una generación TUF.
 - El high-water temporal ya aceptado no se revierte si luego falla la copia local. Esa política evita que un fallo de disco o una cancelación conviertan metadata temporalmente aceptada en una oportunidad de replay. El método devuelve error y no emite evidencia parcial.
 - `OfflineVerifiedArtifact` sigue siendo opaco. Solo se emite después de revalidar la ruta, el descriptor y la identidad del mismo objeto de filesystem; sus getters entregan copias. `Revalidate()` es una comprobación puntual y no una autorización de ejecución.
 
@@ -91,6 +92,7 @@ La frontera de M1.5 une tres evidencias: descriptor TUF autenticado (offline u o
 16. Verificar metadata online usando FreshBatch posterior a la descarga, rechazar expiración frente a un ReferenceTime autenticado futuro, persistir high-water por CAS y rechazar retrocesos sin cambiar la revisión.
 17. Verificar root pin y dos rotaciones consecutivas, timestamp, snapshot, top targets y roles delegados con `trustedmetadata` al ReferenceTime aceptado; con `consistent_snapshot=true`, exigir nombres versionados de metadata y target con prefijo SHA-256 prioritario; preservar el rollback high-water de generaciones TUF.
 18. Alterar `snapshot.Signed.Version` manteniendo longitud y JSON válido; exigir rechazo por parent-hash, high-water temporal fail-forward y ausencia de nueva generación.
+19. Entregar una cadena root con prefijo válido seguido de una root no autorizada; persistir exclusivamente el prefijo válido, fallar la operación completa y no emitir generación ni token.
 18. Vincular `TrustedOnlineMaterializedArtifact` al perfil read-only del supervisor, exigir un nuevo FreshBatch por revalidación, mantener `LaunchAuthorized() == false` y no crear `ProcessPreflight` offline ni procesos.
 
 
@@ -146,6 +148,7 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - CI #763: `OnlineCatalogVerifier`, FreshBatch/high-water, expiry adelantada y regresión temporal — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46342491077).
 - CI #767: integración end-to-end del binding supervisor con FreshBatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46343041063).
 - CI #777: consistent snapshot, rotaciones root v2→v3, metadata versionada, hash-prefix SHA-256 y rechazo de parent-hash mismatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46345258179).
+- CI #780: recuperación del prefijo válido de rotaciones root; v2 se conserva, v3 no autorizada se rechaza, high-water se mantiene y no hay generación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46346364583).
 
 ## Referencias
 
