@@ -117,6 +117,35 @@ func TestOfflineCatalogVerifierRejectsReadOnlyResolverBeforeConsumingFreshBatch(
 	}
 }
 
+func TestArtifactResolverChecksAdditionalTUFHashesDuringResolveAndRevalidate(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	payload := []byte("signed delegated osquery fixture payload")
+	sha512Digest := sha512.Sum512(payload)
+	resolver := newOfflineInstalledArtifactResolver(t, fixture.descriptor, payload, true)
+
+	expected := []artifact.ContentHash{{
+		Algorithm: "sha512",
+		Digest:    append([]byte(nil), sha512Digest[:]...),
+	}}
+	resolved, err := resolver.ResolveWithHashes(fixture.descriptor, expected)
+	if err != nil {
+		t.Fatalf("ResolveWithHashes() with matching SHA-512 = %v", err)
+	}
+	if _, err := resolver.RevalidateWithHashes(resolved, expected); err != nil {
+		t.Fatalf("RevalidateWithHashes() with matching SHA-512 = %v", err)
+	}
+
+	badDigest := append([]byte(nil), sha512Digest[:]...)
+	badDigest[0] ^= 0xff
+	mismatched := []artifact.ContentHash{{Algorithm: "sha512", Digest: badDigest}}
+	if _, err := resolver.ResolveWithHashes(fixture.descriptor, mismatched); !errors.Is(err, artifact.ErrArtifactIntegrity) {
+		t.Fatalf("ResolveWithHashes() with mismatched SHA-512 = %v, want ErrArtifactIntegrity", err)
+	}
+	if _, err := resolver.RevalidateWithHashes(resolved, mismatched); !errors.Is(err, artifact.ErrArtifactIntegrity) {
+		t.Fatalf("RevalidateWithHashes() with mismatched SHA-512 = %v, want ErrArtifactIntegrity", err)
+	}
+}
+
 func TestPrivateMaterializerRejectsSecondaryTUFHashMismatchBeforePublication(t *testing.T) {
 	requireLinuxAMD64ArtifactResolver(t)
 	fixture := makeDelegatedRepositoryFixture(t)
