@@ -1,12 +1,14 @@
 package catalog
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -287,6 +289,74 @@ func applyValidMetadataChain(t *testing.T, session *MetadataSession, fixture tuf
 	}
 	if err := session.UpdateTargets(fixture.targetsJSON); err != nil {
 		t.Fatalf("UpdateTargets() error = %v", err)
+	}
+}
+
+func TestVerifiedTargetReaderChecksAllTUFHashes(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	sha512Digest := sha512.Sum512(payload)
+	target := VerifiedTarget{
+		Path:   "tools/example",
+		Length: int64(len(payload)),
+		SHA256: hex.EncodeToString(sha256Digest[:]),
+		hashes: []verifiedTargetHash{
+			{algorithm: "sha256", digest: append([]byte(nil), sha256Digest[:]...)},
+			{algorithm: "sha512", digest: append([]byte(nil), sha512Digest[:]...)},
+		},
+	}
+
+	reader, err := newVerifiedTargetReader(bytes.NewReader(payload), target)
+	if err != nil {
+		t.Fatalf("newVerifiedTargetReader() = %v", err)
+	}
+	actual, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read target with valid SHA-256 and SHA-512 = %v", err)
+	}
+	if !bytes.Equal(actual, payload) {
+		t.Fatalf("verified bytes = %q, want %q", actual, payload)
+	}
+
+	badSHA512 := append([]byte(nil), sha512Digest[:]...)
+	badSHA512[0] ^= 0xff
+	target.hashes[1].digest = badSHA512
+	reader, err = newVerifiedTargetReader(bytes.NewReader(payload), target)
+	if err != nil {
+		t.Fatalf("newVerifiedTargetReader() with signed hash set = %v", err)
+	}
+	if _, err := io.ReadAll(reader); !errors.Is(err, ErrTargetHashMismatch) {
+		t.Fatalf("read target with mismatched secondary SHA-512 = %v, want ErrTargetHashMismatch", err)
+	}
+}
+
+func TestVerifiedTargetMetadataRejectsUnsupportedHashAlgorithm(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	_, err := verifiedTargetFromMetadata("tools/example", &metadata.TargetFiles{
+		Length: int64(len(payload)),
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(sha256Digest[:]),
+			"md5":    metadata.HexBytes(make([]byte, 16)),
+		},
+	})
+	if !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("verifiedTargetFromMetadata() error = %v, want ErrInvalidTarget", err)
+	}
+}
+
+func TestVerifiedTargetMetadataRejectsMalformedSHA512(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	_, err := verifiedTargetFromMetadata("tools/example", &metadata.TargetFiles{
+		Length: int64(len(payload)),
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(sha256Digest[:]),
+			"sha512": metadata.HexBytes(make([]byte, 32)),
+		},
+	})
+	if !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("verifiedTargetFromMetadata() error = %v, want ErrInvalidTarget", err)
 	}
 }
 
