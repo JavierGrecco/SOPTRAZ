@@ -2,11 +2,16 @@ package catalog
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
+	"sort"
 	"sync"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
@@ -32,6 +37,7 @@ var (
 	ErrTargetNotFound           = errors.New("target TUF no encontrado")
 	ErrInvalidTargetDescriptor  = errors.New("descriptor artifact v1 inválido en metadata TUF")
 	ErrTargetDescriptorMismatch = errors.New("descriptor artifact v1 no coincide con el target TUF")
+	ErrTargetHashMismatch       = errors.New("los bytes del target no coinciden con todos los hashes TUF firmados")
 )
 
 type metadataPhase uint8
@@ -52,12 +58,162 @@ type MetadataSession struct {
 	failure error
 }
 
-// VerifiedTarget contains only the target path, byte length and SHA-256
-// authenticated by the complete root/timestamp/snapshot/targets chain.
+// verifiedTargetHash preserves each digest authenticated by TUF. Artifact v1
+// currently requires SHA-256, while TUF may additionally require SHA-512.
+type verifiedTargetHash struct {
+	algorithm string
+	digest    []byte
+}
+
+// VerifiedTarget exposes the artifact v1 binding while retaining the complete
+// signed TUF hash set privately for byte-stream verification during materialization.
 type VerifiedTarget struct {
 	Path   string
 	Length int64
 	SHA256 string
+	hashes []verifiedTargetHash
+}
+
+// verifiedTargetFromMetadata validates and detaches every target hash supported
+// by go-tuf v2.5.0. Unknown algorithms are rejected rather than silently ignored.
+func verifiedTargetFromMetadata(targetPath string, target *metadata.TargetFiles) (VerifiedTarget, error) {
+	if target == nil {
+		return VerifiedTarget{}, ErrTargetNotFound
+	}
+	if target.Length <= 0 || target.Length > MaxTargetBytes {
+		return VerifiedTarget{}, fmt.Errorf("%w: longitud fuera del límite", ErrInvalidTarget)
+	}
+	if len(target.Hashes) == 0 {
+		return VerifiedTarget{}, fmt.Errorf("%w: no se declararon hashes TUF", ErrInvalidTarget)
+	}
+
+	algorithms := make([]string, 0, len(target.Hashes))
+	for algorithm := range target.Hashes {
+		algorithms = append(algorithms, algorithm)
+	}
+	sort.Strings(algorithms)
+
+	verified := VerifiedTarget{Path: targetPath, Length: target.Length}
+	for _, algorithm := range algorithms {
+		digest := target.Hashes[algorithm]
+		var expectedLength int
+		switch algorithm {
+		case "sha256":
+			expectedLength = sha256.Size
+		case "sha512":
+			expectedLength = sha512.Size
+		default:
+			return VerifiedTarget{}, fmt.Errorf("%w: algoritmo hash TUF no soportado %q", ErrInvalidTarget, algorithm)
+		}
+		if len(digest) != expectedLength {
+			return VerifiedTarget{}, fmt.Errorf("%w: digest %s tiene longitud %d, se esperaba %d", ErrInvalidTarget, algorithm, len(digest), expectedLength)
+		}
+		verified.hashes = append(verified.hashes, verifiedTargetHash{
+			algorithm: algorithm,
+			digest:    append([]byte(nil), digest...),
+		})
+		if algorithm == "sha256" {
+			verified.SHA256 = hex.EncodeToString(digest)
+		}
+	}
+	if verified.SHA256 == "" {
+		return VerifiedTarget{}, fmt.Errorf("%w: se requiere SHA-256 para el descriptor artifact v1", ErrInvalidTarget)
+	}
+	return verified, nil
+}
+
+// verifiedTargetReader computes every signed digest over the exact stream that
+// is handed to the private materializer. It reports a mismatch before the
+// materializer can publish the completed staging file.
+type verifiedTargetReader struct {
+	source     io.Reader
+	length     int64
+	hashes     []verifiedTargetHash
+	hashers    []hash.Hash
+	read       int64
+	finalized  bool
+}
+
+func newVerifiedTargetReader(source io.Reader, target VerifiedTarget) (io.Reader, error) {
+	if source == nil || target.Length <= 0 || len(target.hashes) == 0 {
+		return nil, ErrInvalidTarget
+	}
+	reader := &verifiedTargetReader{
+		source: source,
+		length: target.Length,
+		hashes: make([]verifiedTargetHash, len(target.hashes)),
+		hashers: make([]hash.Hash, len(target.hashes)),
+	}
+	seen := make(map[string]struct{}, len(target.hashes))
+	sha256Value := ""
+	for index, expected := range target.hashes {
+		if _, exists := seen[expected.algorithm]; exists {
+			return nil, ErrInvalidTarget
+		}
+		seen[expected.algorithm] = struct{}{}
+		reader.hashes[index] = verifiedTargetHash{
+			algorithm: expected.algorithm,
+			digest:    append([]byte(nil), expected.digest...),
+		}
+		switch expected.algorithm {
+		case "sha256":
+			if len(expected.digest) != sha256.Size {
+				return nil, ErrInvalidTarget
+			}
+			reader.hashers[index] = sha256.New()
+			sha256Value = hex.EncodeToString(expected.digest)
+		case "sha512":
+			if len(expected.digest) != sha512.Size {
+				return nil, ErrInvalidTarget
+			}
+			reader.hashers[index] = sha512.New()
+		default:
+			return nil, ErrInvalidTarget
+		}
+	}
+	if sha256Value == "" || sha256Value != target.SHA256 {
+		return nil, ErrInvalidTarget
+	}
+	return reader, nil
+}
+
+func (reader *verifiedTargetReader) Read(buffer []byte) (int, error) {
+	if reader == nil || reader.source == nil {
+		return 0, ErrInvalidTarget
+	}
+	if reader.finalized {
+		return 0, io.EOF
+	}
+	count, readErr := reader.source.Read(buffer)
+	if count < 0 || count > len(buffer) {
+		reader.finalized = true
+		return 0, ErrInvalidTarget
+	}
+	if count > 0 {
+		reader.read += int64(count)
+		if reader.read > reader.length {
+			reader.finalized = true
+			return count, ErrTargetHashMismatch
+		}
+		for _, hasher := range reader.hashers {
+			if _, err := hasher.Write(buffer[:count]); err != nil {
+				reader.finalized = true
+				return count, err
+			}
+		}
+	}
+	if readErr == io.EOF {
+		reader.finalized = true
+		if reader.read != reader.length {
+			return count, ErrTargetHashMismatch
+		}
+		for index, expected := range reader.hashes {
+			if !hmac.Equal(reader.hashers[index].Sum(nil), expected.digest) {
+				return count, ErrTargetHashMismatch
+			}
+		}
+	}
+	return count, readErr
 }
 
 func (session *MetadataSession) UpdateTimestamp(raw []byte) error {
@@ -155,18 +311,11 @@ func (session *MetadataSession) targetLocked(targetPath string) (VerifiedTarget,
 	if target == nil {
 		return VerifiedTarget{}, nil, ErrTargetNotFound
 	}
-	if target.Length <= 0 || target.Length > MaxTargetBytes {
-		return VerifiedTarget{}, nil, fmt.Errorf("%w: longitud fuera del límite", ErrInvalidTarget)
+	verified, err := verifiedTargetFromMetadata(targetPath, target)
+	if err != nil {
+		return VerifiedTarget{}, nil, err
 	}
-	digest, ok := target.Hashes["sha256"]
-	if !ok || len(digest) != sha256.Size {
-		return VerifiedTarget{}, nil, fmt.Errorf("%w: se requiere un SHA-256 de 32 bytes", ErrInvalidTarget)
-	}
-	return VerifiedTarget{
-		Path:   targetPath,
-		Length: target.Length,
-		SHA256: hex.EncodeToString(digest),
-	}, target, nil
+	return verified, target, nil
 }
 
 // Target returns an artifact entry only after timestamp, snapshot and top-level
@@ -197,17 +346,9 @@ func verifySignedArtifactTarget(targetPath string, target *metadata.TargetFiles,
 	if target == nil {
 		return VerifiedTarget{}, ErrTargetNotFound
 	}
-	if target.Length <= 0 || target.Length > MaxTargetBytes {
-		return VerifiedTarget{}, fmt.Errorf("%w: longitud fuera del límite", ErrInvalidTarget)
-	}
-	digest, ok := target.Hashes["sha256"]
-	if !ok || len(digest) != sha256.Size {
-		return VerifiedTarget{}, fmt.Errorf("%w: se requiere un SHA-256 de 32 bytes", ErrInvalidTarget)
-	}
-	verified := VerifiedTarget{
-		Path:   targetPath,
-		Length: target.Length,
-		SHA256: hex.EncodeToString(digest),
+	verified, err := verifiedTargetFromMetadata(targetPath, target)
+	if err != nil {
+		return VerifiedTarget{}, err
 	}
 	if target.Custom == nil {
 		return VerifiedTarget{}, fmt.Errorf("%w: el target no publica custom artifact v1", ErrInvalidTargetDescriptor)
