@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/catalog"
+	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 )
 
 func validTrustedOnlineProcessBindingEvidence(
@@ -119,10 +121,10 @@ func TestValidateTrustedOnlineProcessArtifactMatchRejectsProfileAndArtifactMisma
 
 func TestNewTrustedOnlineProcessArtifactBindingRejectsMissingOpaqueToken(t *testing.T) {
 	if _, err := NewTrustedOnlineProcessArtifactBinding(
-		t.Context(),
+		context.Background(),
 		validProcessProfile(),
 		catalog.TrustedOnlineMaterializedArtifact{},
-		trustedOnlineEmptyFreshBatch(),
+		trustedtime.FreshBatch{},
 	); !errors.Is(err, ErrProcessPreflightUnavailable) {
 		t.Fatalf("NewTrustedOnlineProcessArtifactBinding() = %v, want ErrProcessPreflightUnavailable", err)
 	}
