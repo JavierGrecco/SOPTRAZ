@@ -179,6 +179,9 @@ func TestOfflineCatalogVerifierMaterializesOnlyTUFBoundBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MaterializeVerifiedArtifact() = %v", err)
 	}
+	if len(result.Metadata().Target.hashes) != 2 {
+		t.Fatalf("offline verifier lost the complete TUF hash set before materialization: %#v", result.Metadata().Target.hashes)
+	}
 	installed := result.InstalledArtifact()
 	if result.Metadata().Target.Path != fixture.repository.targetPath ||
 		installed.Descriptor != fixture.repository.descriptor ||
