@@ -57,7 +57,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. La cabeza actual es `57347e0326b2266268c877c7f5e04d579d8e36ad`, siete commits detrás de `main`; no hay CI asociada a ese SHA. La última CI consultada (#873, run [46572689099](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46572689099)) pasó 6/6 sobre un head anterior. Los tests del helper no prueban las puertas DACL/traversal/File ID/share modes/durabilidad ni habilitan materialización Windows.
+El PR sigue en borrador y necesita revisión de seguridad independiente. Se sincronizó mediante merge de dos padres en `8c096f0bda675de59d5af161dc2d6dfb372beada` (head previo `57347e...` + main `70deb9...`): quedó 0 commits detrás, con 42 archivos de cambio y mergeable=true. La CI #46660544641 aprobó 6/6 sobre esta cabeza exacta. Esa CI valida código y tests, no sustituye las puertas DACL/traversal/File ID/share modes/durabilidad ni habilita materialización Windows.
 
 
 ### Diagnósticos nativos Field disponibles en main
