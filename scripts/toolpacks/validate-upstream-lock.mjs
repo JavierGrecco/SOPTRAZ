@@ -70,7 +70,7 @@ export function validateUpstreamLock(lock) {
   }
 
   const allowedHosts = new Set(Array.isArray(policy?.allowHosts) ? policy.allowHosts : []);
-  if (!allowedHosts.has("github.com") || !allowedHosts.has("downloads.sourceforge.net")) {
+  if (!allowedHosts.has("github.com") || !allowedHosts.has("raw.githubusercontent.com") || !allowedHosts.has("downloads.sourceforge.net")) {
     errors.push("allowHosts must include the exact official GitHub and SourceForge download hosts");
   }
   const redirectSuffixes = new Set(Array.isArray(policy?.allowedRedirectHostSuffixes)
@@ -79,7 +79,7 @@ export function validateUpstreamLock(lock) {
   if (!redirectSuffixes.has(".dl.sourceforge.net")) {
     errors.push("SourceForge HTTPS mirror suffix must be explicitly allowlisted for controlled redirects");
   }
-  if ([...allowedHosts].some(host => !["github.com", "downloads.sourceforge.net"].includes(host))) {
+  if ([...allowedHosts].some(host => !["github.com", "raw.githubusercontent.com", "downloads.sourceforge.net"].includes(host))) {
     errors.push("allowHosts contains an origin outside the initial upstream allowlist");
   }
   if ([...redirectSuffixes].some(suffix => suffix !== ".dl.sourceforge.net")) {
@@ -134,7 +134,7 @@ export function validateUpstreamLock(lock) {
         errors.push(`${assetLabel} must be an object`);
         continue;
       }
-      requireString(asset.assetId, `${assetLabel}.assetId`, errors, /^[a-z0-9][a-z0-9.-]{1,79}$/);
+      requireString(asset.assetId, `${assetLabel}.assetId`, errors, /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/);
       requireString(asset.fileName, `${assetLabel}.fileName`, errors, /^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$/);
       requireString(asset.sha256, `${assetLabel}.sha256`, errors, sha256Pattern);
       if (assetIds.has(asset.assetId)) errors.push(`${assetLabel}.assetId is duplicated`);
@@ -256,7 +256,7 @@ export function validateUpstreamLock(lock) {
           errors.push("smartmontools signature URL and file name must match the locked signature asset");
         }
         const keyUrl = requireHttpsUrl(verification.publicKeyUrl, `${label}.sourceVerification.publicKeyUrl`, allowedHosts, errors);
-        if (keyUrl && keyUrl.pathname !== "/smartmontools/smartmontools/blob/main/doc/old/SmartmontoolsSigningKey_2021.txt") {
+        if (keyUrl && keyUrl.hostname !== "raw.githubusercontent.com" || keyUrl.pathname !== "/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt") {
           errors.push("smartmontools signing key must come from the pinned upstream key document");
         }
       }
