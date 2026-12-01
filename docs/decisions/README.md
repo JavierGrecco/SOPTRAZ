@@ -24,5 +24,6 @@ Las decisiones aceptadas se mantienen aquí. Una ADR registra contexto, alternat
 | ADR-0019 | Verificación offline explícita del catálogo TUF | Aceptada como arquitectura; implementación pendiente |
 | ADR-0020 | Fuente de tiempo confiable y recuperación ante relojes incorrectos | Aceptada como política de arquitectura; implementación pendiente |
 | ADR-0021 | Diagnóstico read-only del reloj del sistema operativo, separado de evidencia confiable | Aceptada como política; adaptadores pendientes |
+| ADR-0022 | Materialización privada TUF, publicación no-replace y política fail-closed por plataforma | Linux/macOS implementado con CI #870; Windows diseñado, aún bloqueado |
 
 Pendiente: licencia de distribución, cifrado local, firmas de releases, packaging Python, sincronización e identidad antes de implementar esas funciones.

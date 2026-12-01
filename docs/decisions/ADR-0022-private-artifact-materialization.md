@@ -306,3 +306,52 @@ Los tests de `materialize_unix_test.go` prueban dos invariantes: (1) con un dest
 El soporte de materialización sigue siendo Linux/macOS y condicionado al probe de cada filesystem/ACL. Un filesystem no compatible no recibe una publicación alternativa degradada: la operación falla cerrada. Windows continúa devolviendo `ErrArtifactMaterializerUnavailable` hasta implementar y revisar DACL, reparse points, handles y una primitiva de publicación no-replace equivalente. La CI general de Windows no implica que materializar esté habilitado allí.
 
 Este cierre corrige la carrera entre el chequeo previo y la publicación para destinos preexistentes; no amplía el threat model frente a procesos del mismo UID o administradores, que permanece explícitamente fuera del aislamiento que ofrece la raíz privada.
+
+
+## Diseño de seguridad para materialización Windows — propuesta bloqueada
+
+**Estado: diseño por validar; materializador todavía deshabilitado.** La existencia de APIs en `golang.org/x/sys/windows v0.50.0` no equivale a que SOPTRAZ ya haya probado sus semánticas en los filesystems soportados. No se habilita Windows hasta completar implementación, pruebas nativas, recuperación y revisión independiente.
+
+### 1. Recorrido de directorios y reparse points
+
+- Abrir la raíz elegida inicialmente con `CreateFile` solicitando `READ_CONTROL`, lectura de atributos y recorrido de directorio, con `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT`. No compartir escritura ni borrado mientras el handle esté vivo. Validar que sea directorio, que no tenga `FILE_ATTRIBUTE_REPARSE_POINT`, y conservar identidad de volumen + File ID.
+- Para cada componente descendiente, evaluar `NtCreateFile` relativo al handle del padre (`OBJECT_ATTRIBUTES.RootDirectory`), un solo componente por llamada, `OBJ_DONT_REPARSE`, `FILE_OPEN_REPARSE_POINT` y `FILE_DIRECTORY_FILE` cuando corresponda. Volver a consultar atributos y tag por handle y rechazar cualquier reparse point, junction, mount point, symlink, dispositivo o tipo inesperado. No resolver rutas descendientes concatenadas contra el directorio de trabajo.
+- Retener handles de directorios durante cada operación. Comparar File ID y volumen cuando se vuelva a inspeccionar un componente; no confiar solo en la ruta canónica textual ni en `os.SameFile` si el adaptador no puede demostrar identidad estable.
+- `OBJ_DONT_REPARSE` y `FILE_OPEN_REPARSE_POINT` cumplen funciones distintas: el primero impide continuar una resolución que intente atravesar un reparse point; el segundo permite abrir el propio objeto final para inspeccionarlo. El diseño debe probar ambos en cada componente.
+
+### 2. Política DACL y propietario
+
+El perfil inicial propuesto es **NTFS local** con DACL explícita y protegida para la raíz administrada. Al crearla, derivar el SID del usuario del token del proceso (no de una variable de entorno ni del nombre de cuenta); establecerlo como owner. La DACL del árbol administrado debe permitir control completo únicamente al SID propietario, LocalSystem y Builtin Administrators, con herencia de objeto/contenedor para archivos y subdirectorios. Marcar la DACL de la raíz como protegida contra herencia externa.
+
+Al abrir o reabrir:
+- Consultar owner y DACL mediante `GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION)`; nunca consultar por ruta después de abrir el handle.
+- Rechazar DACL ausente/null (que sería permisiva), ACE desconocidas/condicionales/objetos, ACE heredadas desde fuera de la raíz, SID no permitido con permiso de escritura/creación/borrado, `WRITE_DAC`, `WRITE_OWNER` o `DELETE`, y cualquier configuración ambigua.
+- Verificar el owner esperado y el conjunto permitido de ACEs; comprobar que los descendientes solo hereden el perfil protegido de la raíz y no incorporen permisos de escritura externos.
+- La ACL no pretende aislar procesos del mismo usuario ni administradores locales: ambos quedan explícitamente fuera del threat model del materializador. No prometer protección frente a quien puede tomar ownership, habilitar privilegios o modificar el kernel.
+
+### 3. Creación exclusiva, staging y handles
+
+Crear cada subdirectorio respecto del handle del padre con disposición `FILE_CREATE`, descriptor de seguridad aplicado en la creación y apertura de reparse point para inspección. Una colisión no se adopta: se vuelve a abrir solo mediante el flujo completo de validación. Crear el staging con nombre aleatorio, disposición exclusiva y DACL heredada de la raíz. Abrir el archivo de staging con `DELETE | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL`, share modes mínimos (sin compartir write/delete), y mantener el mismo handle desde escritura hasta publicación. Verificar longitud y todos los hashes TUF antes de cambiar el nombre; vaciar el contenido al dispositivo y cerrar el writer antes de publicar.
+
+### 4. Publicación no-replace
+
+Usar `SetFileInformationByHandle(sourceHandle, FileRenameInfoEx, ...)` con `Flags = 0` (no incluir `FILE_RENAME_REPLACE_IF_EXISTS`), `RootDirectory` apuntando al handle retenido del directorio de destino y solo el nombre relativo final. La especificación de protocolo establece que, si no está el flag de reemplazo, el renombrado debe fallar cuando ya exista el destino. Convertir el resultado de colisión a `ErrArtifactAlreadyInstalled`; no hacer `Lstat` + rename, `MoveFileEx(REPLACE_EXISTING)`, ni ningún fallback que pueda sustituir el archivo existente.
+
+Antes de mover, demostrar que origen y destino pertenecen al mismo volumen y filesystem admitido. Mantener abiertos los handles de origen y ambos directorios durante la operación; comparar identidad del artefacto por handle antes y después. Probar la semántica en NTFS en las versiones de Windows que SOPTRAZ declare soportadas y verificar el caso de destino creado en la ventana de carrera.
+
+### 5. Durabilidad y recuperación
+
+`FlushFileBuffers` confirma el vaciado de buffers del archivo abierto; no demuestra por sí solo la persistencia del cambio de nombre ni equivale a `fsync` de directorio en Unix. No declarar equivalencia de durabilidad hasta comprobar el comportamiento documentado de NTFS, la opción write-through disponible para las operaciones elegidas y los resultados de pruebas de corte/reinicio. La aceptación requiere, como mínimo, pruebas de interrupción entre escritura, flush, rename, actualización del registro y cierre; después de reiniciar, el resolver debe encontrar el artefacto antiguo completo o el nuevo completo, nunca un archivo parcial aceptado.
+
+Si la plataforma/filesystem no permite probar la garantía requerida, devolver `ErrArtifactMaterializerUnavailable`. La primera implementación Windows puede permanecer deshabilitada incluso si el rename exclusivo ya pasa sus tests: DACL, reparse points, identidad y recuperación son puertas separadas.
+
+### 6. Criterios verificables para habilitar Windows
+
+1. Tests nativos de creación relativa por handle y rechazo de symlink, junction, mount point y reparse point en cada nivel.
+2. Tests de DACL: owner equivocado, DACL null/ausente, ACE amplia a Users/Authenticated Users/Everyone, ACE heredada no permitida, permisos WRITE_DAC/WRITE_OWNER/DELETE, y aceptación del perfil exacto de usuario + SYSTEM + Administrators.
+3. Tests de share modes: escritura, borrado, renombrado y cambio de ACL concurrentes deben fallar mientras se retienen los handles protegidos.
+4. Tests de `FileRenameInfoEx` con y sin destino, destino concurrente, destino directorio, volumen distinto, filesystem no admitido y códigos de error; jamás reemplazar.
+5. Tests de identidad por volumen/File ID para detectar sustitución de handle/ruta.
+6. Pruebas de recuperación en NTFS y revisión de seguridad Windows independiente. Hasta completar todo: `ErrArtifactMaterializerUnavailable`.
+
+Referencias primarias: [`NtCreateFile`](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntcreatefile), [`GetSecurityInfo`](https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo), [`FILE_RENAME_INFORMATION_EX`](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/4217551b-d2c0-42cb-9dc1-69a716cf6d0c), [`FILE_RENAME_INFO`](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info), [`FlushFileBuffers`](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers).
