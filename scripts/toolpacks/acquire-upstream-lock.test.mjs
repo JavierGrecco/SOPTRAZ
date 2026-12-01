@@ -91,7 +91,7 @@ test("rejects redirects to hosts outside the exact redirect allowlist", async ()
       /fuera de la lista permitida/
     );
     assert.equal(calls, 1);
-    assert.deepEqual(await readdir(outputDirectory), []);
+    assert.deepEqual(await readdir(join(outputDirectory, "soptraz.osquery")), []);
   });
 });
 
