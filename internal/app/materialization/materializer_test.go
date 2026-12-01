@@ -291,7 +291,6 @@ func TestMaterializerComposesOneDiagnosticsLoggerAcrossOnlineTUFAndPrivateResolv
 	}
 }
 
-
 func TestMaterializerReopensSamePrivateRootAfterRestart(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("private materialization is deliberately unavailable on this platform")
