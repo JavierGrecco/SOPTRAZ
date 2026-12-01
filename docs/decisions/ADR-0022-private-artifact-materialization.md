@@ -280,3 +280,29 @@ Revisar esta decisión cuando exista una versión publicada de go-tuf con interf
 - pruebas adversariales y benchmarks de memoria con targets cercanos al máximo en Windows, macOS y Linux.
 
 Hasta cerrar esa puerta, **el límite de 512 MiB no debe presentarse como streaming ni como cota de memoria del proceso**. Esta limitación no habilita un camino alternativo que omita la verificación oficial TUF.
+
+
+## Publicación atómica sin reemplazo — 2026-12-01
+
+### Hallazgo
+
+La implementación anterior combinaba una comprobación `Lstat` del destino con `os.Root.Rename`. Esa secuencia no constituía una garantía atómica de no reemplazo: `Root.Rename` sigue la semántica de `os.Rename`, que puede sustituir un archivo regular de destino. Un escritor que creara el destino después de la comprobación y antes del rename podía perder su archivo. Una comprobación doble y el `flock` entre instancias SOPTRAZ no convertían esa secuencia en una operación kernel-level no-replace.
+
+Referencias de API: [Go `os.Root.Rename`](https://pkg.go.dev/os#Root.Rename), [Linux `renameat2(2)`](https://man7.org/linux/man-pages/man2/renameat2.2.html) y [macOS `renameatx_np(2)`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/renameatx_np.2.html).
+
+### Implementación vigente
+
+`renamePrivateNoReplace` abre los directorios origen y destino mediante el `os.Root` retenido por el resolver. Comprueba que cada descriptor sea un directorio privado, que su ruta sea canónica y que `Lstat` identifique el mismo objeto que el descriptor abierto. La publicación se hace relativa a esos descriptores:
+
+- Linux: `unix.Renameat2(..., unix.RENAME_NOREPLACE)`.
+- macOS: `unix.RenameatxNp(..., unix.RENAME_EXCL)`.
+
+Ambas operaciones rechazan atómicamente cualquier entrada de destino ya existente. `EEXIST` se traduce a `ErrArtifactAlreadyInstalled`; si el filesystem/kernel no soporta la operación exclusiva o devuelve otro error, SOPTRAZ falla cerrado como `ErrArtifactMaterializerUnavailable`. **No existe fallback a `os.Root.Rename` ni a un patrón Lstat+rename.**
+
+Los tests de `materialize_unix_test.go` prueban dos invariantes: (1) con un destino preexistente, el origen sigue presente y los bytes del destino no cambian; (2) con destino ausente, el origen se mueve al destino con el contenido exacto. CI #870 validó ambas plataformas Unix además de la matriz Windows, Race Detector, cinco suites de fuzzing e higiene.
+
+### Límite y plataforma
+
+El soporte de materialización sigue siendo Linux/macOS y condicionado al probe de cada filesystem/ACL. Un filesystem no compatible no recibe una publicación alternativa degradada: la operación falla cerrada. Windows continúa devolviendo `ErrArtifactMaterializerUnavailable` hasta implementar y revisar DACL, reparse points, handles y una primitiva de publicación no-replace equivalente. La CI general de Windows no implica que materializar esté habilitado allí.
+
+Este cierre corrige la carrera entre el chequeo previo y la publicación para destinos preexistentes; no amplía el threat model frente a procesos del mismo UID o administradores, que permanece explícitamente fuera del aislamiento que ofrece la raíz privada.
