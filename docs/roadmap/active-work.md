@@ -116,7 +116,7 @@ La guía es investigación y roadmap, no un inventario de binarios ya integrados
 
 La primera capa de integración no ejecuta GNU ddrescue: valida un plan de caso declarado por el técnico y devuelve `blocked` o `review_required`. En el estado actual, un resultado `review_required` significa que no se encontraron contradicciones en los datos aportados; **no significa que el disco y el destino hayan sido identificados por hardware ni que el rescate esté autorizado**.
 
-- Modo `new`: evita colisión de identidades declaradas, imagen/mapfile fuera del destino, rutas iguales al origen, colisión con `mapfile.bak`, sobrescritura de archivos existentes y espacio declarado inferior a la capacidad del origen más 64 MiB.
+- Modo `new`: evita colisión de identidades declaradas, imagen/mapfile fuera del destino, rutas iguales al origen, colisión con `mapfile.bak`, sobrescritura de archivos existentes y espacio declarado inferior a la capacidad del origen más `max(1 GiB, 1 % de la capacidad)` como reserva preliminar.
 - Modo `resume`: exige que coincidan los identificadores de origen y destino declarados en el registro previo, que existan imagen y mapfile regulares y que el mapfile no esté vacío. El contenido se marca sin verificar; todavía falta analizarlo con `ddrescuelog` y vincularlo al hash de la imagen y a la identidad real del origen.
 - La salida no revela los IDs aportados y declara `native_identity_verified=false`, `free_space_verified=false`, `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`.
 - La apertura real del disco en solo lectura, la identidad nativa, el montaje del destino, la capacidad/espacio medidos, la distribución firmada de ddrescue y la cancelación/auditoría están pendientes.
