@@ -312,7 +312,6 @@ func finite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
-
 // Linux exposes these read-only facts as local kernel and distribution files.
 // Other systems still report their Go-native OS and architecture until their
 // dedicated, command-free version adapters are added.

@@ -172,7 +172,6 @@ func formatBytes(value uint64) string {
 	return fmt.Sprintf("%d B", value)
 }
 
-
 func operatingSystemLabel(value string) string {
 	switch value {
 	case "windows":
