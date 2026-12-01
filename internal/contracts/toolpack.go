@@ -102,7 +102,7 @@ func validateToolPackManifest(document any) error {
 // policy. It rejects absolute paths, traversal, empty segments and Windows
 // device names even when the manifest is validated on another operating system.
 func validateToolPackTargetPath(targetPath string) error {
-	if targetPath == "" || strings.Contains(targetPath, `\\`) || strings.HasPrefix(targetPath, "/") || path.Clean(targetPath) != targetPath {
+	if targetPath == "" || strings.Contains(targetPath, "\\") || strings.HasPrefix(targetPath, "/") || path.Clean(targetPath) != targetPath {
 		return fmt.Errorf("targetPath no es una ruta relativa canónica: %q", targetPath)
 	}
 	for _, segment := range strings.Split(targetPath, "/") {
