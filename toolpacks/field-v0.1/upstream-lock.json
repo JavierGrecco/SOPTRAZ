@@ -9,10 +9,13 @@
       "github.com",
       "downloads.sourceforge.net"
     ],
-    "redirects": "forbidden",
+    "redirects": "manual-https-allowlist-with-rehash",
     "checksum": "sha256",
     "noRuntimeDownloadOnTechnicianMachine": true,
-    "executionEnabled": false
+    "executionEnabled": false,
+    "allowedRedirectHostSuffixes": [
+      ".dl.sourceforge.net"
+    ]
   },
   "tools": [
     {
