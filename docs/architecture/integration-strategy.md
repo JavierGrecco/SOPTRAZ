@@ -3,6 +3,8 @@
 **Actualizado:** 2026-12-01  
 **Decisión:** SOPTRAZ debe aprovechar motores y utilidades existentes; no construir sustitutos propios cuando una herramienta madura ya resuelve el problema.
 
+**Modelo operativo Field:** [cómo se catalogan, adaptan, ejecutan y auditan herramientas externas](field-tool-integration-model.md).
+
 ## Estado real: incorporado no significa candidato
 
 ### Integrado en `main`
