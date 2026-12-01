@@ -137,6 +137,23 @@ func TestValidateAcceptsCheckpointExample(t *testing.T) {
 	}
 }
 
+func TestValidateAcceptsToolPackManifestExample(t *testing.T) {
+	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "tool-pack-manifest.example.json")
+	raw, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatalf("read Tool Pack example: %v", err)
+	}
+	path := writeTempJSON(t, string(raw))
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"validate", "tool-pack", path}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Contrato tool-pack válido") {
+		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
 func TestValidateAcceptsArtifactDescriptorExample(t *testing.T) {
 	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "artifact-descriptor.example.json")
 	raw, err := os.ReadFile(examplePath)
