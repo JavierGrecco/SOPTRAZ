@@ -1,7 +1,7 @@
 # Modelo operativo de integración de herramientas Field
 
 **Estado:** diseño de implementación; no declara herramientas externas como ejecutables dentro de SOPTRAZ.  
-**Documento relacionado:** [estrategia de integración](integration-strategy.md).  
+**Documentos relacionados:** [estrategia de integración](integration-strategy.md), [paquetes offline](offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md).  
 **Objetivo:** hacer que Field resuelva problemas cotidianos reutilizando software probado y concentrando el desarrollo propio en la orquestación, seguridad, evidencia y experiencia técnica.
 
 ## 1. Principio de producto
@@ -24,7 +24,7 @@ No copiar motores completos para luego mantener dos versiones del mismo algoritm
 |---|---|---|---|
 | Inventario y contexto | Qué equipo es, SO/build, software, servicios, procesos, red local, dispositivos | osquery + APIs nativas complementarias | ficha técnica con cobertura y datos faltantes |
 | Almacenamiento | Disco lento, degradación, SMART, NVMe, espacio y volúmenes | smartmontools + APIs nativas de volúmenes | estado de salud, atributos, errores y límites de acceso |
-| Red | Sin conectividad, DNS, ruta, latencia, pérdida o bajo throughput | APIs nativas + MTR + iperf3; Wireshark/TShark solo a demanda | separar enlace local, gateway, DNS, ruta, peer y rendimiento |
+| Red | Sin conectividad, DNS, ruta, latencia, pérdida o bajo throughput | APIs nativas + MTR + iperf2; Wireshark/TShark solo a demanda | separar enlace local, gateway, DNS, ruta, peer y rendimiento |
 | Windows avanzado | Inicio, procesos, handles, archivos bloqueados, conexiones y firmas | Sysinternals seleccionadas, sin redistribución | abrir la herramienta adecuada con contexto y guía |
 | Recuperación | Equipo que no inicia, partición o datos dañados | Ventoy + SystemRescue + Rescuezilla | procedimiento/medio de rescate separado de la app |
 | Intervención e informe | Diagnóstico repetible, prueba de hipótesis y entrega al cliente | SOPTRAZ | timeline, hallazgos, evidencias, recomendaciones e informe |
@@ -98,7 +98,11 @@ Sí implementar cuando corresponda:
 - workflow de intervención, evidencia, auditoría, reporte y UX;
 - compatibilidad, permisos y recuperación alrededor de cada integración.
 
-## 7. Condición de “integrada”
+## 7. Distribución offline completa
+
+La entrega no se considera completa si la aplicación solo sabe descargar los binarios. Field debe recibir Core + Tool Pack por plataforma, con dependencias, perfiles, licencias, fuentes necesarias, SBOM, documentación y actualizaciones importables por USB. El uso sin Internet después de reiniciar requiere resolver [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121); no se reemplazará la evidencia temporal TUF con el reloj local.
+
+## 8. Condición de “integrada”
 
 Una integración solo se mueve a **integrada** cuando:
 1. existe upstream concreto y release fijada;
