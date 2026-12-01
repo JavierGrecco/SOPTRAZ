@@ -112,19 +112,19 @@ func TestRenameNoReplaceWindowsPublishesWhenDestinationIsAbsent(t *testing.T) {
 func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
 	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, true)
 	var classes []uint32
-	setter := func(handle windows.Handle, class uint32, buffer *byte, size uint32) error {
+	setter := func(handle windows.Handle, status *windows.IO_STATUS_BLOCK, buffer *byte, size uint32, class uint32) error {
 		classes = append(classes, class)
-		if class == windows.FileRenameInfoEx {
-			return windows.ERROR_INVALID_PARAMETER
+		if class == fileRenameInformationExClass {
+			return statusInvalidParameter
 		}
-		return windows.SetFileInformationByHandle(handle, class, buffer, size)
+		return windows.NtSetInformationFile(handle, status, buffer, size, class)
 	}
 
 	err := renameNoReplaceWindowsWithSetter(sourceHandle, destinationHandle, "payload.bin", setter)
 	if err == nil {
 		t.Fatal("legacy no-replace path overwrote an existing destination")
 	}
-	if len(classes) != 2 || classes[0] != windows.FileRenameInfoEx || classes[1] != windows.FileRenameInfo {
+	if len(classes) != 2 || classes[0] != fileRenameInformationExClass || classes[1] != fileRenameInformationClass {
 		t.Fatalf("information classes = %#v, want extended then legacy", classes)
 	}
 	gotSource, readErr := os.ReadFile(sourcePath)
@@ -140,15 +140,25 @@ func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
 func TestRenameNoReplaceWindowsDoesNotFallbackOnOtherErrors(t *testing.T) {
 	_, _, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
 	calls := 0
-	setter := func(windows.Handle, uint32, *byte, uint32) error {
+	accessDenied := windows.NTStatus(0xC0000022)
+	setter := func(windows.Handle, *windows.IO_STATUS_BLOCK, *byte, uint32, uint32) error {
 		calls++
-		return windows.ERROR_ACCESS_DENIED
+		return accessDenied
 	}
 	err := renameNoReplaceWindowsWithSetter(sourceHandle, destinationHandle, "payload.bin", setter)
-	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		t.Fatalf("error = %v, want access denied", err)
+	if err == nil || !errors.Is(err, accessDenied) {
+		t.Fatalf("error = %v, want access denied status", err)
 	}
 	if calls != 1 {
 		t.Fatalf("setter calls = %d, want 1; fallback must run only for unsupported information class", calls)
+	}
+}
+
+func TestRenameNoReplaceWindowsRejectsUnsupportedComponents(t *testing.T) {
+	_, _, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
+	for _, name := range []string{"", ".", "..", "a/b", "a\\b", "stream:name"} {
+		if err := renameNoReplaceWindows(sourceHandle, destinationHandle, name); !errors.Is(err, ErrArtifactPath) {
+			t.Errorf("name %q error=%v, want ErrArtifactPath", name, err)
+		}
 	}
 }

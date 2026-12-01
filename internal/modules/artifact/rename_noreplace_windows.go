@@ -5,57 +5,70 @@ package artifact
 import (
 	"errors"
 	"fmt"
+	"math"
+	"runtime"
 	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// fileRenameInformationEx mirrors FILE_RENAME_INFO when SetFileInformationByHandle
-// is called with FileRenameInfoEx. Flags is deliberately zero: in particular,
-// FILE_RENAME_REPLACE_IF_EXISTS is never set.
+const (
+	fileRenameInformationClass   uint32 = 10
+	fileRenameInformationExClass uint32 = 65
+
+	statusInvalidInfoClass windows.NTStatus = 0xC0000003
+	statusInvalidParameter windows.NTStatus = 0xC000000D
+	statusNotSupported     windows.NTStatus = 0xC00000BB
+)
+
+// fileRenameInformationEx mirrors FILE_RENAME_INFORMATION_EX from ntifs.h.
+// Reserved is explicit rather than implicit alignment padding.
 type fileRenameInformationEx struct {
 	Flags          uint32
+	Reserved       uint32
 	RootDirectory  windows.Handle
 	FileNameLength uint32
 	FileName       [1]uint16
 }
 
-// fileRenameInformation mirrors the original FILE_RENAME_INFO layout. Its
-// ReplaceIfExists field is a one-byte BOOLEAN and must remain zero to prohibit
-// replacement of an existing destination.
+// fileRenameInformation mirrors FILE_RENAME_INFORMATION from ntifs.h.
+// ReplaceIfExists is a BOOLEAN (one byte); zero prohibits replacement.
 type fileRenameInformation struct {
-	ReplaceIfExists uint32
+	ReplaceIfExists byte
 	RootDirectory   windows.Handle
 	FileNameLength  uint32
 	FileName        [1]uint16
 }
 
-type setFileInformationByHandleFunc func(windows.Handle, uint32, *byte, uint32) error
+type setNtFileInformationFunc func(
+	windows.Handle,
+	*windows.IO_STATUS_BLOCK,
+	*byte,
+	uint32,
+	uint32,
+) error
 
-// renameNoReplaceWindows is the Windows primitive for exclusive publication.
-// It prefers FileRenameInfoEx and falls back only to the original FileRenameInfo
-// class with ReplaceIfExists=false when the extended class is unsupported.
-// Both paths are kernel-level no-replace operations; no path-based or replacing
-// rename fallback is permitted.
+// renameNoReplaceWindows is a kernel-level no-replace publication primitive.
+// It uses NT's extended class first with Flags=0 and falls back only when that
+// class is unavailable. The legacy class receives ReplaceIfExists=false.
 //
-// The caller must retain a DELETE-capable source handle and a validated
-// destination-directory handle for the duration of the call. It is not wired
-// into Resolver.Materialize until the remaining Windows DACL, traversal,
-// identity and durability gates are implemented and reviewed.
+// This is deliberately not wired into Resolver.Materialize until Windows DACL,
+// traversal/reparse, file identity, sharing and durability gates are completed
+// and independently reviewed.
 func renameNoReplaceWindows(sourceFile, destinationDirectory windows.Handle, destinationName string) error {
 	return renameNoReplaceWindowsWithSetter(
 		sourceFile,
 		destinationDirectory,
 		destinationName,
-		windows.SetFileInformationByHandle,
+		windows.NtSetInformationFile,
 	)
 }
 
 func renameNoReplaceWindowsWithSetter(
 	sourceFile, destinationDirectory windows.Handle,
 	destinationName string,
-	setInformation setFileInformationByHandleFunc,
+	setInformation setNtFileInformationFunc,
 ) error {
 	if !portablePathComponent(destinationName) ||
 		destinationName == "." || destinationName == ".." ||
@@ -63,7 +76,7 @@ func renameNoReplaceWindowsWithSetter(
 		return ErrArtifactPath
 	}
 	if setInformation == nil {
-		return errors.New("Windows file-information setter is unavailable")
+		return errors.New("Windows NT file-information setter is unavailable")
 	}
 
 	encodedName, err := windows.UTF16FromString(destinationName)
@@ -74,47 +87,72 @@ func renameNoReplaceWindowsWithSetter(
 	if len(nameUnits) == 0 || len(nameUnits) > 255 {
 		return ErrArtifactPath
 	}
-
 	nameBytes := len(nameUnits) * 2
 
 	var extendedLayout fileRenameInformationEx
 	extendedOffset := int(unsafe.Offsetof(extendedLayout.FileName))
-	extendedBuffer := make([]byte, extendedOffset+nameBytes)
+	extendedSize := extendedOffset + nameBytes
+	if extendedSize < 24 {
+		extendedSize = 24
+	}
+	if uint64(extendedSize) > math.MaxUint32 {
+		return ErrArtifactPath
+	}
+	extendedBuffer := make([]byte, extendedSize)
 	extended := (*fileRenameInformationEx)(unsafe.Pointer(&extendedBuffer[0]))
 	extended.Flags = 0
+	extended.Reserved = 0
 	extended.RootDirectory = destinationDirectory
 	extended.FileNameLength = uint32(nameBytes)
 	copy(unsafe.Slice(&extended.FileName[0], len(nameUnits)), nameUnits)
 
+	var extendedStatus windows.IO_STATUS_BLOCK
 	err = setInformation(
 		sourceFile,
-		windows.FileRenameInfoEx,
+		&extendedStatus,
 		&extendedBuffer[0],
 		uint32(len(extendedBuffer)),
+		fileRenameInformationExClass,
 	)
+	runtime.KeepAlive(extendedBuffer)
 	if err == nil {
 		return nil
 	}
-	// ERROR_INVALID_PARAMETER is returned by Windows when this information
-	// class is unavailable on the running OS/filesystem. Do not reinterpret any
-	// other failure as lack of support or retry a potentially partial operation.
-	if !errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+	if !renameInformationClassUnavailable(err) {
 		return err
 	}
 
 	var legacyLayout fileRenameInformation
 	legacyOffset := int(unsafe.Offsetof(legacyLayout.FileName))
-	legacyBuffer := make([]byte, legacyOffset+nameBytes)
+	legacySize := legacyOffset + nameBytes
+	if uint64(legacySize) > math.MaxUint32 {
+		return ErrArtifactPath
+	}
+	legacyBuffer := make([]byte, legacySize)
 	legacy := (*fileRenameInformation)(unsafe.Pointer(&legacyBuffer[0]))
 	legacy.ReplaceIfExists = 0
 	legacy.RootDirectory = destinationDirectory
 	legacy.FileNameLength = uint32(nameBytes)
 	copy(unsafe.Slice(&legacy.FileName[0], len(nameUnits)), nameUnits)
 
-	return setInformation(
+	var legacyStatus windows.IO_STATUS_BLOCK
+	legacyErr := setInformation(
 		sourceFile,
-		windows.FileRenameInfo,
+		&legacyStatus,
 		&legacyBuffer[0],
 		uint32(len(legacyBuffer)),
+		fileRenameInformationClass,
 	)
+	runtime.KeepAlive(legacyBuffer)
+	return legacyErr
+}
+
+func renameInformationClassUnavailable(err error) bool {
+	var status windows.NTStatus
+	if !errors.As(err, &status) {
+		return false
+	}
+	return status == statusInvalidInfoClass ||
+		status == statusInvalidParameter ||
+		status == statusNotSupported
 }
