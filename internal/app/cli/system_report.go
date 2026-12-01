@@ -44,12 +44,12 @@ func writeSystemReportText(w io.Writer, report fieldinventory.Report) {
 	fmt.Fprintf(w, "Fecha de captura local: %s\n", report.GeneratedAt.Format(time.RFC3339))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "SISTEMA")
-	fmt.Fprintf(w, "  Sistema operativo: %s\n", valueOrUnknown(report.Host.OS))
+	fmt.Fprintf(w, "  Sistema operativo: %s\n", operatingSystemLabel(report.Host.OS))
 	fmt.Fprintf(w, "  Distribución/plataforma: %s\n", platformLabel(report.Host.Platform, report.Host.PlatformVersion))
 	fmt.Fprintf(w, "  Kernel: %s\n", valueOrUnknown(report.Host.KernelVersion))
 	fmt.Fprintf(w, "  Arquitectura: %s\n", valueOrUnknown(report.Host.Architecture))
 	fmt.Fprintf(w, "  Tiempo encendido: %s\n", durationLabel(report.Host.UptimeSeconds))
-	fmt.Fprintf(w, "  Procesos detectados: %d\n", report.Host.ProcessCount)
+	fmt.Fprintf(w, "  Procesos detectados: %s\n", unsignedCountLabel(report.Host.ProcessCount))
 
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "PROCESADOR")
@@ -170,4 +170,25 @@ func formatBytes(value uint64) string {
 		}
 	}
 	return fmt.Sprintf("%d B", value)
+}
+
+
+func operatingSystemLabel(value string) string {
+	switch value {
+	case "windows":
+		return "Windows"
+	case "darwin":
+		return "macOS"
+	case "linux":
+		return "Linux"
+	default:
+		return valueOrUnknown(value)
+	}
+}
+
+func unsignedCountLabel(value uint64) string {
+	if value == 0 {
+		return "no disponible"
+	}
+	return fmt.Sprintf("%d", value)
 }

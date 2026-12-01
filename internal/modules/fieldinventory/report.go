@@ -4,14 +4,15 @@ package fieldinventory
 import (
 	"context"
 	"math"
+	"os"
 	"runtime"
+	"strconv"
 	"sort"
 	"strings"
 	"time"
 
 	gopsutilcpu "github.com/shirou/gopsutil/v4/cpu"
 	gopsutildisk "github.com/shirou/gopsutil/v4/disk"
-	gopsutilhost "github.com/shirou/gopsutil/v4/host"
 	gopsutilmem "github.com/shirou/gopsutil/v4/mem"
 	gopsutilnet "github.com/shirou/gopsutil/v4/net"
 )
@@ -102,7 +103,7 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 	report := Report{
 		SchemaVersion: SchemaVersion,
 		GeneratedAt: time.Now().UTC(),
-		Host: HostInfo{Architecture: runtime.GOARCH},
+		Host: HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 		CPU: CPUInfo{ModelNames: []string{}, VendorIDs: []string{}},
 		Volumes: []VolumeInfo{},
 		Network: []NetworkInfo{},
@@ -118,22 +119,8 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 
 	successfulSections := 0
 
-	hostInfo, err := gopsutilhost.InfoWithContext(ctx)
-	if err != nil {
-		addWarning(&report, "host", "host_info_unavailable", "No se pudo obtener toda la información básica del sistema.")
-	} else {
-		report.Host.OS = hostInfo.OS
-		report.Host.Platform = hostInfo.Platform
-		report.Host.PlatformFamily = hostInfo.PlatformFamily
-		report.Host.PlatformVersion = hostInfo.PlatformVersion
-		report.Host.KernelVersion = hostInfo.KernelVersion
-		report.Host.UptimeSeconds = hostInfo.Uptime
-		report.Host.ProcessCount = hostInfo.Procs
-		if strings.TrimSpace(hostInfo.KernelArch) != "" {
-			report.Host.Architecture = hostInfo.KernelArch
-		}
-		successfulSections++
-	}
+	collectLocalHostMetadata(&report)
+	successfulSections++
 
 	cpuSectionAvailable := false
 	cpuInfo, cpuErr := gopsutilcpu.InfoWithContext(ctx)
@@ -323,4 +310,49 @@ func intPointer(value int) *int {
 
 func finite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+
+// Linux exposes these read-only facts as local kernel and distribution files.
+// Other systems still report their Go-native OS and architecture until their
+// dedicated, command-free version adapters are added.
+func collectLocalHostMetadata(report *Report) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	if contents, err := os.ReadFile("/etc/os-release"); err == nil {
+		for _, line := range strings.Split(string(contents), "\n") {
+			key, value, found := strings.Cut(strings.TrimSpace(line), "=")
+			if !found {
+				continue
+			}
+			value = strings.Trim(strings.TrimSpace(value), "\"'")
+			switch key {
+			case "PRETTY_NAME":
+				report.Host.Platform = value
+			case "VERSION_ID":
+				report.Host.PlatformVersion = value
+			}
+		}
+	}
+	if contents, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+		report.Host.KernelVersion = strings.TrimSpace(string(contents))
+	}
+	if contents, err := os.ReadFile("/proc/uptime"); err == nil {
+		fields := strings.Fields(string(contents))
+		if len(fields) > 0 {
+			if seconds, parseErr := strconv.ParseFloat(fields[0], 64); parseErr == nil && seconds >= 0 && finite(seconds) {
+				report.Host.UptimeSeconds = uint64(seconds)
+			}
+		}
+	}
+	if entries, err := os.ReadDir("/proc"); err == nil {
+		var count uint64
+		for _, entry := range entries {
+			if _, parseErr := strconv.ParseUint(entry.Name(), 10, 32); parseErr == nil {
+				count++
+			}
+		}
+		report.Host.ProcessCount = count
+	}
 }

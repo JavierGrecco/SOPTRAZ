@@ -50,7 +50,6 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 - **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
 
-La primera utilidad diaria nativa, **soptraz system-report**, está en revisión en una rama separada; no se considera integrada en main hasta superar CI y revisión del PR.
 - **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
 
 ### En revisión, todavía fuera de `main`

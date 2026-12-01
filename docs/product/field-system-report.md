@@ -7,7 +7,7 @@
 ## Qué obtiene
 
 El comando reúne en una sola salida:
-- sistema operativo, plataforma, versión, kernel, arquitectura y tiempo encendido;
+- sistema operativo y arquitectura; en Linux también distribución, kernel, tiempo encendido y cantidad de procesos;
 - modelo/fabricante del procesador y recuento de núcleos físicos/lógicos;
 - RAM y memoria virtual total, disponible y usada;
 - volúmenes montados, sistema de archivos y espacio libre/usado;
@@ -29,7 +29,7 @@ Las direcciones IP locales no se incluyen por defecto. La opción **--include-ne
 ## Garantías y límites
 
 - Es una instantánea local y de solo lectura: no modifica configuración, discos, servicios ni procesos.
-- No ejecuta comandos externos, no inicia conexiones de red y no requiere Internet.
+- No ejecuta comandos externos, no inicia conexiones de red y no requiere Internet. En Linux, la información adicional se lee directamente de /etc/os-release y /proc; en macOS y Windows, la versión de kernel permanece sin informar hasta incorporar adaptadores nativos específicos.
 - No requiere elevación de privilegios como requisito del comando; algunos datos pueden quedar parciales según permisos y plataforma.
 - El tiempo de captura es la hora local observada para contextualizar el informe. No constituye evidencia temporal criptográfica ni se usa para validar el catálogo TUF.
 - No es todavía un diagnóstico SMART; tampoco consulta eventos detallados, métricas individuales por proceso, DNS, gateway ni conectividad activa.
