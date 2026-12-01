@@ -5,8 +5,6 @@ package diskinventory
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -352,15 +350,13 @@ func (source linuxSource) readPhysicalDevice(nodePath string, id linuxDeviceID) 
 	if err != nil {
 		return PhysicalDevice{}, err
 	}
-	material := identitySource + "\x00" + identityValue
-	if identitySource == "serial" {
-		material = identitySource + "\x00" + vendor + "\x00" + model + "\x00" + identityValue
+	fingerprint, ok := fingerprintPhysicalIdentity(identitySource, identityValue, vendor, model)
+	if !ok {
+		return PhysicalDevice{}, errors.New("physical device identity could not be fingerprinted")
 	}
-	digest := sha256.Sum256([]byte("soptraz.physical-disk.v1\x00" + material))
 	return PhysicalDevice{
 		Name: filepath.Base(nodePath), MajorMinor: id.String(),
-		StableID:       "sha256:" + hex.EncodeToString(digest[:]),
-		IdentitySource: identitySource, CapacityBytes: capacity,
+		StableID: fingerprint, IdentitySource: identitySource, CapacityBytes: capacity,
 	}, nil
 }
 

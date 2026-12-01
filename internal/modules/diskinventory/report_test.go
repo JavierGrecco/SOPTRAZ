@@ -3,6 +3,7 @@ package diskinventory
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -160,6 +161,84 @@ func TestPhysicalMediaOverlapChecksBothIdentityAndKernelDeviceNumber(t *testing.
 	} {
 		if !physicalMediaOverlap(left, right) {
 			t.Errorf("overlap was not detected for %#v", right)
+		}
+	}
+}
+
+
+func TestFingerprintPhysicalIdentityIsStableAcrossDevicePaths(t *testing.T) {
+	first, ok := fingerprintPhysicalIdentity("wwid", " NAA.6000ABCDEF ", "", "")
+	if !ok {
+		t.Fatal("valid WWID was rejected")
+	}
+	second, ok := fingerprintPhysicalIdentity("WWID", "naa.6000abcdef", "", "")
+	if !ok {
+		t.Fatal("normalized WWID was rejected")
+	}
+	if first != second {
+		t.Fatalf("same normalized hardware identity produced different hashes: %q != %q", first, second)
+	}
+	if !strings.HasPrefix(first, "sha256:") {
+		t.Fatalf("unexpected fingerprint format %q", first)
+	}
+}
+
+func TestFingerprintPhysicalIdentitySeparatesIdentityNamespaces(t *testing.T) {
+	wwid, ok := fingerprintPhysicalIdentity("wwid", "device-123", "", "")
+	if !ok {
+		t.Fatal("valid WWID was rejected")
+	}
+	eui, ok := fingerprintPhysicalIdentity("eui", "device-123", "", "")
+	if !ok {
+		t.Fatal("valid EUI was rejected")
+	}
+	if wwid == eui {
+		t.Fatal("different identifier namespaces produced the same fingerprint")
+	}
+}
+
+func TestFingerprintSerialRequiresVendorAndModel(t *testing.T) {
+	for _, fields := range [][4]string{
+		{"serial", "ABC123", "", "Model"},
+		{"serial", "ABC123", "Vendor", ""},
+		{"serial", "", "Vendor", "Model"},
+	} {
+		if _, ok := fingerprintPhysicalIdentity(fields[0], fields[1], fields[2], fields[3]); ok {
+			t.Errorf("incomplete identity tuple was accepted: %#v", fields)
+		}
+	}
+}
+
+func TestFingerprintSerialSeparatesVendorAndModel(t *testing.T) {
+	first, ok := fingerprintPhysicalIdentity("serial", "ABC123", "Vendor A", "Model 1")
+	if !ok {
+		t.Fatal("complete serial identity was rejected")
+	}
+	second, ok := fingerprintPhysicalIdentity("serial", "ABC123", "Vendor B", "Model 1")
+	if !ok {
+		t.Fatal("complete serial identity was rejected")
+	}
+	third, ok := fingerprintPhysicalIdentity("serial", "ABC123", "Vendor A", "Model 2")
+	if !ok {
+		t.Fatal("complete serial identity was rejected")
+	}
+	if first == second || first == third {
+		t.Fatal("serial fingerprint omitted vendor/model context")
+	}
+}
+
+func TestFingerprintPhysicalIdentityRejectsInvalidOrUnknownValues(t *testing.T) {
+	for _, fields := range [][4]string{
+		{"uuid", "volume-uuid", "", ""},
+		{"wwid", "   ", "", ""},
+		{"wwid", "id\x00suffix", "", ""},
+		{"wwid", "id\nsuffix", "", ""},
+		{"wwid", string([]byte{0xff}), "", ""},
+		{"wwid", strings.Repeat("x", maxPhysicalIdentityComponentBytes+1), "", ""},
+		{"serial", "ABC123", " ", "Model"},
+	} {
+		if _, ok := fingerprintPhysicalIdentity(fields[0], fields[1], fields[2], fields[3]); ok {
+			t.Errorf("invalid identity was accepted: kind=%q", fields[0])
 		}
 	}
 }

@@ -142,6 +142,10 @@ El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <
 
 La documentación completa está en [inventario físico](../product/field-disk-inventory.md), y se enlaza desde [prevalidación de rescate](../product/field-recovery-plan.md) e [Issue #136](https://github.com/JavierGrecco/SOPTRAZ/issues/136). La CI #1097 aprobó **7/7 grupos** sobre el SHA exacto `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`, validando la implementación Linux de inventario. Después, CI #1100 aprobó **7/7 grupos** sobre el SHA exacto `f1bb7da6216e2585cdc777147d8e0407a8b7b958`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. En esa cabeza se corrigió un fixture Roughtime: puertos UDP/TCP pueden colisionar entre testigos porque sus namespaces de sockets son independientes; el test ahora reserva todos los listeners TCP y excluye esos puertos de los blackholes UDP. Las pruebas de inventario siguen siendo fixture-backed: no sustituyen ensayos con discos físicos reales ni demuestran ausencia de escritores en otros namespaces. macOS y Windows continúan `unsupported`; la ejecución ddrescue no está disponible.
 
+### 1.2.7.1. Huella común de identidad física — helper y tests agregados
+
+El cálculo de huellas deja de duplicarse en Linux y queda en `internal/modules/diskinventory/identity.go`, para que los providers Linux, macOS y Windows compartan el mismo dominio SHA-256 y las mismas reglas de serial/vendor/model. Rechaza identificadores desconocidos, valores vacíos, controles, texto inválido y componentes mayores a 1 KiB. No usa UUID de volumen como identidad física. Tests comunes verifican estabilidad entre rutas, separación por namespace y serial con contexto; Linux ya llama este helper. La huella sigue siendo pseudónima correlacionable, no anónima.
+
 ### 1.2.8. Adaptador de almacenamiento macOS — diseño nativo investigado
 
 La implementación Linux no se va a emular en macOS. El proveedor Darwin seguirá Disk Arbitration + IOKit y BSD mount APIs, manteniendo el contrato `diskinventory.Source` común.
