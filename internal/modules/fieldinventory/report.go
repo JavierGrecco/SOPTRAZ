@@ -6,8 +6,8 @@ import (
 	"math"
 	"os"
 	"runtime"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,15 +101,15 @@ type Warning struct {
 // processes, open network connections, or mutate host settings.
 func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		Host: HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
-		CPU: CPUInfo{ModelNames: []string{}, VendorIDs: []string{}},
-		Volumes: []VolumeInfo{},
-		Network: []NetworkInfo{},
-		Warnings: []Warning{},
-		MutationsApplied: false,
-		ScopeNote: "Snapshot local de solo lectura. No ejecuta comandos externos, no abre conexiones de red, no cambia configuraciones y no escribe en discos. No incluye todavía SMART, eventos detallados del sistema ni métricas individuales de cada proceso.",
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC(),
+		Host:              HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
+		CPU:               CPUInfo{ModelNames: []string{}, VendorIDs: []string{}},
+		Volumes:           []VolumeInfo{},
+		Network:           []NetworkInfo{},
+		Warnings:          []Warning{},
+		MutationsApplied:  false,
+		ScopeNote:         "Snapshot local de solo lectura. No ejecuta comandos externos, no abre conexiones de red, no cambia configuraciones y no escribe en discos. No incluye todavía SMART, eventos detallados del sistema ni métricas individuales de cada proceso.",
 	}
 	if includeNetworkAddresses {
 		report.PrivacyNotice = "No se recolectan hostname, ID de host ni direcciones MAC. Las IP locales se incluyen porque se solicitaron expresamente. Revisar los puntos de montaje y las direcciones antes de compartir el informe."
@@ -191,7 +191,7 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 		seenMountPoints := make(map[string]struct{}, len(partitions))
 		for _, partition := range partitions {
 			mountPoint := strings.TrimSpace(partition.Mountpoint)
-			if mountPoint == "" {
+			if mountPoint == "" || !shouldIncludePartition(partition) {
 				continue
 			}
 			if _, exists := seenMountPoints[mountPoint]; exists {
@@ -213,11 +213,11 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 				addWarning(&report, "storage", "volume_usage_incomplete", "Uno o más volúmenes devolvieron métricas incompletas.")
 			}
 			report.Volumes = append(report.Volumes, VolumeInfo{
-				MountPoint: mountPoint,
-				FileSystem: partition.Fstype,
-				TotalBytes: usage.Total,
-				FreeBytes: usage.Free,
-				UsedBytes: usage.Used,
+				MountPoint:  mountPoint,
+				FileSystem:  partition.Fstype,
+				TotalBytes:  usage.Total,
+				FreeBytes:   usage.Free,
+				UsedBytes:   usage.Used,
 				UsedPercent: usedPercent,
 			})
 		}
@@ -233,9 +233,9 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 		successfulSections++
 		for _, item := range interfaces {
 			networkItem := NetworkInfo{
-				Name: item.Name,
-				MTU: item.MTU,
-				Flags: append([]string{}, item.Flags...),
+				Name:         item.Name,
+				MTU:          item.MTU,
+				Flags:        append([]string{}, item.Flags...),
 				AddressCount: len(item.Addrs),
 			}
 			for _, flag := range item.Flags {
@@ -355,4 +355,24 @@ func collectLocalHostMetadata(report *Report) {
 		}
 		report.Host.ProcessCount = count
 	}
+}
+
+
+func shouldIncludePartition(partition gopsutildisk.PartitionStat) bool {
+	filesystem := strings.ToLower(strings.TrimSpace(partition.Fstype))
+	switch filesystem {
+	case "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2",
+		"securityfs", "pstore", "debugfs", "tracefs", "mqueue", "hugetlbfs",
+		"fusectl", "configfs", "nsfs", "bpf":
+		return false
+	}
+	if runtime.GOOS == "linux" {
+		mountPoint := strings.TrimRight(strings.ToLower(strings.TrimSpace(partition.Mountpoint)), "/")
+		for _, prefix := range []string{"/proc", "/sys", "/dev", "/run"} {
+			if mountPoint == prefix || strings.HasPrefix(mountPoint, prefix+"/") {
+				return false
+			}
+		}
+	}
+	return true
 }

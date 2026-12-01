@@ -59,7 +59,6 @@ El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la prim
 El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
 
 
-
 ### Primera utilidad de Field en revisión
 
 La rama de entrega feat/field-system-report agrega el comando **soptraz system-report**: un informe local de CPU, RAM, volúmenes y adaptadores de red mediante APIs multiplataforma. La captura es de solo lectura, no abre conexiones de red ni ejecuta binarios externos. Las IP se omiten por defecto; no se incluyen hostname, ID de host ni MAC. **La utilidad aún no forma parte de main hasta que su PR y la matriz de CI sean aprobados.** SMART, eventos detallados, diagnóstico activo de red, procesos individuales e interfaz Field siguen siendo entregas posteriores.
@@ -124,6 +123,8 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 ## Estado de calidad
 
 No se declara ninguna capacidad como estable hasta contar con pruebas automatizadas, evidencia de compatibilidad y documentación. Las herramientas de terceros conservan su identidad, licencia y ciclo de actualización; una integración no implica que SOPTRAZ sea autor o garante del software externo.
+
+## Recursos de la entrega Field
 
 - [Informe técnico local de Field](docs/product/field-system-report.md)
 - [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
