@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-01  
-**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`. En `main` están el informe de equipo, la prueba TCP, el diagnóstico horario, el contrato/lock de Tool Packs y la adquisición de assets de estación de build. El trabajo antes dividido entre PR #109 (materialización privada), #132 (verificación OpenPGP smartmontools) y #133 (inventario de procesos) fue consolidado en **un único PR y una única rama activa**: [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), 91 archivos en una única rama activa, con cambios secuenciales y sin divergencia respecto de `main` y sin superposición de rutas entre las integraciones originales. PR #109 y #132 se cierran como supersedidos tras preservar sus contenidos en #133. La consolidación permanece en draft hasta completar CI sobre el SHA exacto y revisión de seguridad. No habilita runner, shell, PATH ni ejecución de herramientas externas; Windows materializer permanece fail-closed, smartmontools no está verificado contra bytes de release reales y el proceso-report no se declara disponible en `main`. **Inventario de trabajo: `main` + una sola rama activa (`feat/field-process-report`).**
+**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`. En `main` están el informe de equipo, la prueba TCP, el diagnóstico horario, el contrato/lock de Tool Packs y la adquisición de assets de estación de build. El trabajo antes dividido entre PR #109 (materialización privada), #132 (verificación OpenPGP smartmontools) y #133 (inventario de procesos) fue consolidado en **un único PR y una única rama activa**: [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), 91 archivos en una única rama activa, con cambios secuenciales y sin divergencia respecto de `main` y sin superposición de rutas entre las integraciones originales. PR #109 y #132 se cierran como supersedidos tras preservar sus contenidos en #133. La CI #1066 aprobó 7/7 grupos sobre el SHA exacto c89bf047b2a12238c6444c5238de8b3ff8694f93 (Windows, Ubuntu, macOS ARM64, macOS Intel, race, fuzzing/auditoría e higiene). El PR permanece en draft hasta cerrar revisión de seguridad y gates de materialización/firmware; CI verde no habilita runner ni ejecución. No habilita runner, shell, PATH ni ejecución de herramientas externas; Windows materializer permanece fail-closed, smartmontools no está verificado contra bytes de release reales y el proceso-report no se declara disponible en `main`. **Inventario de trabajo: `main` + una sola rama activa (`feat/field-process-report`).**
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -91,6 +91,23 @@ go run ./cmd/soptraz pc-check --json
 Especificación: [Diagnóstico inicial de salud del PC](../product/field-pc-check.md). El comando depende de la rama que contiene `process-report` y `service-report`; permanece fuera de `main` y requiere CI multiplataforma sobre el SHA exacto.
 
 **Secuencia siguiente:** (1) robustecer el baseline local con eventos/logs, almacenamiento SMART y salud térmica/batería; (2) generar planes de reparación con precondiciones, riesgo, backup y verificación posterior, sin habilitar ejecución todavía; (3) cerrar supervisor, rollback y gates antes de aplicar cambios; (4) recién entonces pasar a DNS, gateway, rutas y conectividad.
+
+### 1.2.5. Catálogo integral de herramientas del técnico — investigación y priorización
+
+La guía [Catálogo integral de herramientas para el técnico](../research/technician-toolbox-catalog.md) amplía el alcance de Field a PC desktop, notebooks, tablets y dispositivos móviles. Releva herramientas upstream, procedimientos nativos, límites, licencias pendientes, riesgos y arquitectura de distribución.
+
+**Decisión de producto:** el técnico sigue un orden de operación local-first: identificar y preservar datos; diagnosticar recursos, eventos, almacenamiento, memoria, temperatura y batería; comprobar hardware con pruebas del fabricante/UEFI; reparar el sistema solo con backup, plan y aprobación; repetir diagnóstico; después avanzar a la red.
+
+**Prioridades propuestas:**
+- P0: osquery/query packs, smartmontools, Memtest86+, diagnóstico UEFI/OEM, SystemRescue/Ventoy, ddrescue y Rescuezilla.
+- P1: TestDisk/PhotoRec, Clonezilla, GParted, eventos unificados, energía/batería, sensores térmicos, Android Platform-Tools/scrcpy y libimobiledevice/Apple Configurator.
+- P2: stress/benchmark, firmware y borrado seguro, siempre en flujos separados y con consentimiento reforzado.
+
+**Separación de distribución:** Field Core, Diagnostics Pack, Recovery Media y Mobile Pack. No mezclar ISOs/USB de rescate ni ejecutables grandes en el instalador; cada artefacto conserva versión, origen, licencia, hash/firma, fuentes/NOTICE/SBOM y pruebas por plataforma.
+
+**Advertencias que no deben perderse:** no reparar un filesystem ni ejecutar benchmarks sobre un disco que puede estar fallando antes de preservar los datos; no hacer restore/erase/fastboot/flash por defecto; no redistribuir Sysinternals sin permiso; no asumir que LibreHardwareMonitor cubre macOS; no tratar dumpsys battery como salud universal; no usar sensores de APIs privadas como dependencia crítica de macOS.
+
+La guía es investigación y roadmap, no un inventario de binarios ya integrados. osquery y smartmontools están fijados en el lock, pero falta su paquete ejecutable verificable. Recovery Media y Mobile Pack tampoco están disponibles aún. La siguiente entrega será cerrar osquery y smartmontools y preparar el manifiesto de medios de rescate, con pruebas offline reales.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

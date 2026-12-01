@@ -154,6 +154,7 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 - [Política de IA](docs/architecture/ai-policy.md)
 - [Estrategia de integración](docs/architecture/integration-strategy.md)
 - [Modelo operativo de integración Field](docs/architecture/field-tool-integration-model.md)
+- [Catálogo integral de herramientas para el técnico](docs/research/technician-toolbox-catalog.md)
 - [Paquetes de herramientas offline Field](docs/architecture/offline-tool-bundles.md)
 - [ADR-0023: distribución offline de herramientas](docs/decisions/ADR-0023-offline-tool-distribution.md)
 - [ADR-0024: adaptadores nativos por plataforma](docs/decisions/ADR-0024-platform-native-adapters.md)
