@@ -386,6 +386,8 @@ func (verifier *OnlineCatalogVerifier) DownloadAndMaterializeTarget(
 	if err != nil {
 		return TrustedOnlineMaterializedArtifact{}, err
 	}
+	// go-tuf's Fetcher API returns []byte: MaxTargetBytes limits payload length,
+	// not total process memory. Keep the official signed length/hash validation below.
 	targetBytes, err := verification.fetcher.DownloadFile(targetURL, verification.targetFiles.Length, 0)
 	if err != nil {
 		return TrustedOnlineMaterializedArtifact{}, fmt.Errorf("descargar target TUF bajo metadata temporal autenticada: %w", err)
