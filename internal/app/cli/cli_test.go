@@ -436,14 +436,14 @@ func TestNetworkTestReportsSuccessWithBoundedTarget(t *testing.T) {
 			t.Fatal("probe context has no deadline")
 		}
 		return networkprobe.Result{
-			SchemaVersion: networkprobe.SchemaVersion,
-			Target: target,
-			DNSStatus: networkprobe.DNSNotRequired,
-			TCPStatus: networkprobe.TCPConnected,
-			AttemptCount: 1,
-			ConnectedAddress: target,
+			SchemaVersion:     networkprobe.SchemaVersion,
+			Target:            target,
+			DNSStatus:         networkprobe.DNSNotRequired,
+			TCPStatus:         networkprobe.TCPConnected,
+			AttemptCount:      1,
+			ConnectedAddress:  target,
 			ActiveNetworkTest: true,
-			ScopeNote: "una conexión TCP",
+			ScopeNote:         "una conexión TCP",
 		}, nil
 	}
 	code := runNetworkTestWithProbe([]string{"network-test", "--target", "192.168.1.1:443", "--timeout", "2s"}, &stdout, &stderr, probe)
@@ -459,12 +459,12 @@ func TestNetworkTestReturnsFailureWhenConnectionCannotBeEstablished(t *testing.T
 	var stdout, stderr bytes.Buffer
 	probe := func(context.Context, string, time.Duration) (networkprobe.Result, error) {
 		return networkprobe.Result{
-			Target: "example.invalid:443",
-			DNSStatus: networkprobe.DNSFailed,
-			TCPStatus: networkprobe.TCPNotAttempted,
+			Target:     "example.invalid:443",
+			DNSStatus:  networkprobe.DNSFailed,
+			TCPStatus:  networkprobe.TCPNotAttempted,
 			ErrorStage: "dns",
-			ErrorCode: "dns_name_not_found",
-			ScopeNote: "no se intentó TCP",
+			ErrorCode:  "dns_name_not_found",
+			ScopeNote:  "no se intentó TCP",
 		}, nil
 	}
 	if code := runNetworkTestWithProbe([]string{"network-test", "--target", "example.invalid:443"}, &stdout, &stderr, probe); code != 1 {

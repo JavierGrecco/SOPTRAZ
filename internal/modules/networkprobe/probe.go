@@ -87,18 +87,18 @@ func Probe(ctx context.Context, target string, timeout time.Duration, resolver I
 
 	started := time.Now()
 	result := Result{
-		SchemaVersion:      SchemaVersion,
-		GeneratedAt:        started.UTC(),
-		Target:             target,
-		Host:               host,
-		Port:               portNumber,
-		DNSStatus:          DNSNotRequired,
-		ResolvedAddresses:  []string{},
-		TCPStatus:          TCPNotAttempted,
-		TimeoutMS:          timeout.Milliseconds(),
-		ActiveNetworkTest:  true,
-		ScopeNote:          "Prueba activa solicitada por el técnico: una resolución DNS como máximo y un único intento de conexión TCP al primer destino resuelto. No escanea puertos, no reintenta, no envía datos de aplicación y no modifica la configuración.",
-		PrivacyNotice:      "El destino y las direcciones resueltas se incluyen porque fueron solicitados para esta prueba. Revisar el resultado antes de compartirlo.",
+		SchemaVersion:     SchemaVersion,
+		GeneratedAt:       started.UTC(),
+		Target:            target,
+		Host:              host,
+		Port:              portNumber,
+		DNSStatus:         DNSNotRequired,
+		ResolvedAddresses: []string{},
+		TCPStatus:         TCPNotAttempted,
+		TimeoutMS:         timeout.Milliseconds(),
+		ActiveNetworkTest: true,
+		ScopeNote:         "Prueba activa solicitada por el técnico: una resolución DNS como máximo y un único intento de conexión TCP al primer destino resuelto. No escanea puertos, no reintenta, no envía datos de aplicación y no modifica la configuración.",
+		PrivacyNotice:     "El destino y las direcciones resueltas se incluyen porque fueron solicitados para esta prueba. Revisar el resultado antes de compartirlo.",
 	}
 
 	probeContext, cancel := context.WithTimeout(ctx, timeout)
