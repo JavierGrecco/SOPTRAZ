@@ -59,7 +59,7 @@ func renameNoReplaceWindowsWithSetter(
 ) error {
 	if !portablePathComponent(destinationName) ||
 		destinationName == "." || destinationName == ".." ||
-		strings.ContainsAny(destinationName, \`/\\\`) {
+		strings.ContainsAny(destinationName, "/\\") {
 		return ErrArtifactPath
 	}
 	if setInformation == nil {
