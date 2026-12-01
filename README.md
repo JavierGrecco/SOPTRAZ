@@ -91,7 +91,7 @@ Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No eq
 
 ### Siguiente vertical de Field
 
-El orden de trabajo de Field empieza por la **salud local del PC**: el PR consolidado #133 incorpora `soptraz pc-check`, que reúne recursos, procesos y servicios en una evaluación offline de solo lectura, y un normalizador de capturas SMART ATA/NVMe. Ambos siguen fuera de `main` hasta superar sus gates; el normalizador todavía no ejecuta smartctl. Después se completarán eventos/logs integrados, temperatura, batería, drivers y comprobaciones de integridad; recién con el equipo caracterizado se avanzará a DNS, gateway, rutas y conectividad.
+El orden de trabajo de Field empieza por la **salud local del PC**: el PR consolidado #133 incorpora `soptraz pc-check`, que reúne recursos, procesos y servicios en una evaluación offline de solo lectura, y un normalizador de capturas SMART ATA/NVMe. La misma rama inicia la prevalidación de recuperación e inventario físico con `soptraz disk-inventory`: identifica los medios que respaldan origen y destino en Linux y bloquea relaciones ambiguas o compartidas. Todo sigue fuera de `main` hasta superar CI y gates de seguridad; no ejecuta smartctl ni GNU ddrescue. macOS/Windows todavía no tienen adaptador de inventario físico. Después se completarán eventos/logs integrados, temperatura, batería, drivers y comprobaciones de integridad; recién con el equipo caracterizado se avanzará a DNS, gateway, rutas y conectividad.
 
 ### Adquisición de assets upstream disponible en main (estación de build)
 

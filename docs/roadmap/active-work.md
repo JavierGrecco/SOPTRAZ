@@ -121,7 +121,7 @@ La primera capa de integración no ejecuta GNU ddrescue: valida un plan de caso 
 - La salida no revela los IDs aportados y declara `native_identity_verified=false`, `free_space_verified=false`, `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`.
 - La apertura real del disco en solo lectura, la identidad nativa, el montaje del destino, la capacidad/espacio medidos, la distribución firmada de ddrescue y la cancelación/auditoría están pendientes.
 
-La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión y fue reemplazada tras la corrección. La CI #1087 aprobó 7/7 grupos sobre el SHA `32e206873ec07ab181b083814f70ec88afb439d4` (Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing y políticas de ramas). Esa ejecución valida la prevalidación y sus fixtures portables, no una recuperación física con discos reales. Cada commit posterior requiere su propia CI; consultar el PR #133 para la cabeza vigente.
+La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión y fue reemplazada tras la corrección. La CI #1087 aprobó 7/7 grupos sobre el SHA `32e206873ec07ab181b083814f70ec88afb439d4`. La CI #1091 terminó después aprobando 7/7 grupos sobre el SHA exacto `d444bc9922ff8e06c69a714adc6f0208a8b2d243` (Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene). Esa ejecución valida la prevalidación documental, no una recuperación física con discos reales ni la nueva implementación `disk-inventory`. Cada commit posterior requiere su propia CI; consultar el PR #133 para la cabeza vigente.
 
 [Guía de prevalidación](../product/field-recovery-plan.md) · [Plan de preservación SMART](../product/field-preservation-plan.md) · [Manual oficial de GNU ddrescue](https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html).
 
@@ -129,6 +129,18 @@ La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión 
 
 - **Hardening de reserva de espacio:** la prevalidación calcula ahora `capacidad_origen + max(1 GiB, 1 %)`; bloquea si el cálculo desborda o si el espacio libre declarado no alcanza. Es un margen preliminar: aún no mide el filesystem ni vigila el crecimiento del mapfile durante una captura.
 - **Investigación upstream y APIs nativas:** la guía de recuperación incorpora la matriz Linux/sysfs, macOS/Disk Arbitration + IOKit y Windows IOCTLs, más la selección preliminar de GNU ddrescue 1.30. El tarball oficial anuncia SHA-256 y fingerprint, pero el archivo no pudo descargarse/verificarse en esta sesión; aún no se incorpora al lock ni al Tool Pack.
+
+### 1.2.7. Inventario físico de almacenamiento — implementación inicial en revisión
+
+El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <directorio> [--json]`. En Linux el adaptador nativo es read-only: usa `stat(2)`, `/sys/dev/block`, la jerarquía de `/sys/devices`, `slaves`/ `holders`, `/proc/self/mountinfo` y `/proc/swaps`. Asocia el origen a un disco completo, resuelve los medios de un volumen de destino a través de capas device-mapper/LVM/RAID, compara IDs físicos anonimizados y bloquea si el destino comparte un disco con el origen.
+
+- La primera allowlist de filesystem de destino es `ext2`, `vfat`, `exfat` y `ntfs3`. ext3/ext4, XFS, F2FS, Btrfs, ZFS, overlay, FUSE y red quedan bloqueados por configuraciones posibles con journal/log/real-time externos, múltiples dispositivos o topología no modelada.
+- No usa `lsblk`, `udevadm`, shell ni comandos externos. No abre block devices, no desmonta, no desactiva swap, no mide espacio libre y no prueba exclusividad.
+- Montaje visible del origen/particiones, swap, holders, ID estable faltante, filesystem no revisado, VM conocida, driver de almacenamiento virtual, filesystem/mount no resoluble o sysfs incompleto producen bloqueo.
+- Un resultado `review_required` solo confirma independencia de los identificadores observados. Nunca equivale a autorización: quedan pendientes handles exclusivos, apertura read-only, revalidación de identidad y espacio justo antes del rescate.
+- La salida siempre declara `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. macOS/Windows conservan adaptador explícito `unsupported`; no se infiere compatibilidad a partir de que el binario compile.
+
+La documentación completa está en [inventario físico](../product/field-disk-inventory.md), y se enlaza desde [prevalidación de rescate](../product/field-recovery-plan.md) e [Issue #136](https://github.com/JavierGrecco/SOPTRAZ/issues/136). La CI #1091 aprobó 7/7 grupos solo para el SHA anterior `d444bc9922ff8e06c69a714adc6f0208a8b2d243`; no valida estos archivos nuevos. La CI de esta cabeza sigue pendiente.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

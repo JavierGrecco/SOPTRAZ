@@ -65,6 +65,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runStorageReport(args, stdout, stderr)
 	case "recovery-plan":
 		return runRecoveryPlan(args, stdout, stderr)
+	case "disk-inventory":
+		return runDiskInventory(args, stdout, stderr)
 	case "dns-test":
 		return runDNSTest(args, stdout, stderr)
 	case "network-test":
@@ -267,11 +269,12 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
 	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
+	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
 	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado y nunca ejecuta GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

@@ -1,0 +1,264 @@
+package diskinventory
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"time"
+)
+
+const SchemaVersion = "1.0.0"
+
+const (
+	CollectionOK          = "ok"
+	CollectionPartial      = "partial"
+	CollectionUnavailable = "unavailable"
+	CollectionUnsupported = "unsupported"
+	CollectionTimedOut    = "timed_out"
+
+	AssessmentBlocked        = "blocked"
+	AssessmentReviewRequired = "review_required"
+)
+
+var (
+	ErrSourceUnsupported      = errors.New("disk inventory source unsupported")
+	ErrSourceUnavailable      = errors.New("disk inventory source unavailable")
+	ErrSourcePermissionDenied = errors.New("disk inventory permission denied")
+	ErrInvalidInput           = errors.New("disk inventory input invalid")
+	ErrNotBlockDevice         = errors.New("disk inventory source is not a block device")
+)
+
+// PhysicalDevice contains a one-way identifier. Raw WWN, serial, EUI and
+// NGUID values are never included in a report.
+type PhysicalDevice struct {
+	Name           string `json:"name"`
+	MajorMinor     string `json:"major_minor"`
+	StableID       string `json:"stable_id"`
+	IdentitySource string `json:"identity_source"`
+	CapacityBytes  uint64 `json:"capacity_bytes"`
+}
+
+type SourceDevice struct {
+	Name          string           `json:"name,omitempty"`
+	MajorMinor    string           `json:"major_minor,omitempty"`
+	CapacityBytes uint64           `json:"capacity_bytes,omitempty"`
+	PhysicalMedia []PhysicalDevice `json:"physical_media"`
+}
+
+type DestinationVolume struct {
+	Filesystem    string           `json:"filesystem,omitempty"`
+	MajorMinor    string           `json:"major_minor,omitempty"`
+	ReadOnly      bool             `json:"read_only"`
+	PhysicalMedia []PhysicalDevice `json:"physical_media"`
+}
+
+type Finding struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+}
+
+type Snapshot struct {
+	CollectionStatus       string
+	Source                 SourceDevice
+	Destination            DestinationVolume
+	TopologyComplete       bool
+	SourceWholePhysicalDisk bool
+	DestinationLocalBlockFS bool
+	SourceMounted          bool
+	SourceBusy             bool
+	SourceUseCheckComplete bool
+	Findings               []Finding
+}
+
+// Source must use native, read-only operating-system interfaces. It must not
+// open block devices or invoke external commands.
+type Source interface {
+	Inspect(context.Context, string, string) (Snapshot, error)
+}
+
+// Report is advisory. Even review_required never authorizes a rescue.
+type Report struct {
+	SchemaVersion              string           `json:"schema_version"`
+	GeneratedAt                time.Time        `json:"generated_at"`
+	CollectionStatus           string           `json:"collection_status"`
+	Assessment                 string           `json:"assessment"`
+	Source                     SourceDevice     `json:"source"`
+	Destination                DestinationVolume `json:"destination"`
+	TopologyComplete           bool             `json:"topology_complete"`
+	NativeIdentityVerified     bool             `json:"native_identity_verified"`
+	MediaIndependenceConfirmed bool             `json:"media_independence_confirmed"`
+	PhysicalMediaOverlap       bool             `json:"physical_media_overlap"`
+	SourceMounted              bool             `json:"source_mounted_in_current_namespace"`
+	SourceBusy                 bool             `json:"source_busy_observed"`
+	SourceUseCheckComplete     bool             `json:"source_use_check_complete"`
+	ExecutionEnabled           bool             `json:"execution_enabled"`
+	ToolInvoked                bool             `json:"tool_invoked"`
+	MutationsApplied           bool             `json:"mutations_applied"`
+	Findings                   []Finding        `json:"findings"`
+	PrivacyNotice              string           `json:"privacy_notice"`
+	ScopeNote                  string           `json:"scope_note"`
+}
+
+func Collect(ctx context.Context, source Source, sourcePath, destinationPath string) Report {
+	report := Report{
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC(),
+		CollectionStatus: CollectionUnavailable,
+		Assessment:       AssessmentBlocked,
+		Findings:         []Finding{},
+		ExecutionEnabled: false,
+		ToolInvoked:      false,
+		MutationsApplied: false,
+		PrivacyNotice:    "Los identificadores WWN/serial/EUI/NGUID se normalizan mediante SHA-256. No se publican sus valores originales ni rutas privadas de montaje.",
+		ScopeNote:        "Inventario local de solo lectura. En Linux sigue relaciones sysfs y mountinfo; sysfs no es una API estable y los atributos faltantes se tratan como desconocidos. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. La ausencia de montajes o dependencias observadas no demuestra exclusividad frente a todos los procesos, namespaces o escritores.",
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !filepath.IsAbs(sourcePath) || !filepath.IsAbs(destinationPath) {
+		report.addFinding("invalid_paths", "blocker", "El origen y el destino deben indicarse con rutas absolutas.")
+		return report
+	}
+	if source == nil {
+		report.addFinding("inventory_source_unavailable", "blocker", "No hay un adaptador nativo de inventario físico para este sistema.")
+		return report
+	}
+	if err := ctx.Err(); err != nil {
+		report.CollectionStatus = CollectionTimedOut
+		report.addFinding("collection_interrupted", "blocker", "La inspección fue interrumpida antes de completar el inventario.")
+		return report
+	}
+
+	snapshot, err := source.Inspect(ctx, sourcePath, destinationPath)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrSourceUnsupported):
+			report.CollectionStatus = CollectionUnsupported
+			report.addFinding("inventory_unsupported", "blocker", "Este sistema todavía no dispone de un adaptador de inventario físico revisado.")
+		case errors.Is(err, ErrSourcePermissionDenied):
+			report.CollectionStatus = CollectionPartial
+			report.addFinding("inventory_permission_denied", "blocker", "El sistema denegó permisos para completar el inventario de almacenamiento.")
+		case errors.Is(err, context.DeadlineExceeded):
+			report.CollectionStatus = CollectionTimedOut
+			report.addFinding("inventory_timeout", "blocker", "Se agotó el tiempo límite de la inspección de almacenamiento.")
+		case errors.Is(err, ErrNotBlockDevice):
+			report.CollectionStatus = CollectionPartial
+			report.addFinding("source_not_block_device", "blocker", "El origen indicado no es un dispositivo de bloques físico reconocido.")
+		case errors.Is(err, ErrInvalidInput):
+			report.CollectionStatus = CollectionPartial
+			report.addFinding("invalid_inventory_input", "blocker", "No se pudo validar el dispositivo de origen o el directorio de destino.")
+		default:
+			report.CollectionStatus = CollectionUnavailable
+			report.addFinding("inventory_unavailable", "blocker", "No se pudo completar el inventario nativo de almacenamiento.")
+		}
+		return report
+	}
+
+	report.CollectionStatus = validCollectionStatus(snapshot.CollectionStatus)
+	report.Source = snapshot.Source
+	report.Destination = snapshot.Destination
+	report.TopologyComplete = snapshot.TopologyComplete
+	report.SourceMounted = snapshot.SourceMounted
+	report.SourceBusy = snapshot.SourceBusy
+	report.SourceUseCheckComplete = snapshot.SourceUseCheckComplete
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "" || finding.Message == "" {
+			continue
+		}
+		if finding.Severity != "blocker" && finding.Severity != "warning" {
+			finding.Severity = "warning"
+		}
+		report.Findings = append(report.Findings, finding)
+	}
+
+	sourceIDs, sourceOK := stableIdentities(report.Source.PhysicalMedia)
+	destinationIDs, destinationOK := stableIdentities(report.Destination.PhysicalMedia)
+	report.NativeIdentityVerified = snapshot.TopologyComplete &&
+		snapshot.SourceWholePhysicalDisk && snapshot.DestinationLocalBlockFS &&
+		sourceOK && destinationOK
+	report.PhysicalMediaOverlap = physicalMediaOverlap(report.Source.PhysicalMedia, report.Destination.PhysicalMedia)
+	report.MediaIndependenceConfirmed = report.NativeIdentityVerified && !report.PhysicalMediaOverlap
+
+	if !snapshot.TopologyComplete {
+		report.addFinding("physical_topology_incomplete", "blocker", "No se pudieron resolver todos los dispositivos físicos que respaldan el origen y el destino.")
+	}
+	if !snapshot.SourceWholePhysicalDisk {
+		report.addFinding("source_not_whole_physical_disk", "blocker", "El origen debe ser un disco físico completo, no una partición, volumen lógico, dispositivo virtual ni conjunto de discos.")
+	}
+	if !snapshot.DestinationLocalBlockFS {
+		report.addFinding("destination_not_supported_local_volume", "blocker", "El destino no está en un sistema de archivos local compatible con respaldo físico identificable.")
+	}
+	if !sourceOK || !destinationOK {
+		report.addFinding("stable_identity_unavailable", "blocker", "Falta una identidad física estable para uno o más discos; no se puede demostrar independencia.")
+	}
+	if report.PhysicalMediaOverlap {
+		report.addFinding("source_destination_share_physical_media", "blocker", "El origen y el destino comparten al menos un disco físico; no se puede utilizar ese destino.")
+	}
+	if !report.SourceUseCheckComplete {
+		report.addFinding("source_use_state_incomplete", "blocker", "No se completó la comprobación de montajes, swap y dispositivos dependientes del origen.")
+	}
+	if report.SourceMounted {
+		report.addFinding("source_mounted", "blocker", "Se observó el origen o una partición montada en el namespace actual; no debe iniciarse un rescate.")
+	}
+	if report.SourceBusy {
+		report.addFinding("source_has_active_dependents", "blocker", "Se observó el origen en uso por swap o por otro dispositivo dependiente.")
+	}
+	if report.Destination.ReadOnly {
+		report.addFinding("destination_read_only", "blocker", "El volumen de destino está montado en solo lectura.")
+	}
+	if report.CollectionStatus == CollectionPartial {
+		report.addFinding("inventory_partial", "blocker", "La captura nativa quedó incompleta; los datos ausentes no se interpretan como una condición segura.")
+	}
+	for _, finding := range report.Findings {
+		if finding.Severity == "blocker" {
+			return report
+		}
+	}
+	report.Assessment = AssessmentReviewRequired
+	report.addFinding("execution_still_disabled", "warning", "La independencia física observada no autoriza la ejecución: faltan apertura exclusiva del origen en solo lectura, revalidación de handles y pruebas de laboratorio.")
+	return report
+}
+
+func (report *Report) addFinding(code, severity, message string) {
+	report.Findings = append(report.Findings, Finding{Code: code, Severity: severity, Message: message})
+}
+
+func validCollectionStatus(value string) string {
+	switch value {
+	case CollectionOK, CollectionPartial, CollectionUnavailable, CollectionUnsupported, CollectionTimedOut:
+		return value
+	default:
+		return CollectionPartial
+	}
+}
+
+func stableIdentities(devices []PhysicalDevice) (map[string]struct{}, bool) {
+	if len(devices) == 0 {
+		return nil, false
+	}
+	result := make(map[string]struct{}, len(devices))
+	majorMinorByIdentity := make(map[string]string, len(devices))
+	for _, device := range devices {
+		if device.StableID == "" || device.MajorMinor == "" || device.CapacityBytes == 0 {
+			return nil, false
+		}
+		if existing, exists := majorMinorByIdentity[device.StableID]; exists && existing != device.MajorMinor {
+			return nil, false
+		}
+		majorMinorByIdentity[device.StableID] = device.MajorMinor
+		result[device.StableID] = struct{}{}
+	}
+	return result, true
+}
+
+func physicalMediaOverlap(source, destination []PhysicalDevice) bool {
+	for _, left := range source {
+		for _, right := range destination {
+			if left.MajorMinor == right.MajorMinor || left.StableID == right.StableID {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -1,0 +1,84 @@
+# Inventario físico de almacenamiento
+
+**Estado:** primera implementación en revisión dentro del PR #133. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. No habilita la recuperación ni ejecuta herramientas externas.
+
+## Uso
+
+Indicar de forma explícita el dispositivo físico que se quiere preservar y una carpeta existente en la que se guardaría la imagen:
+
+```sh
+soptraz disk-inventory --source /dev/disk/by-id/wwn-IDENTIFICADOR --destination /mnt/rescates/caso-001
+soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001 --json
+```
+
+El comando devuelve `blocked` o `review_required`. Un resultado `review_required` solo significa que el adaptador pudo demostrar que los identificadores de los medios observados no coinciden y que no encontró las condiciones de bloqueo implementadas. **No significa que el rescate esté autorizado ni que el origen esté libre de escritores.**
+
+## Qué inspecciona Linux
+
+La implementación utiliza llamadas de sistema y archivos de información del kernel, sin `lsblk`, `udevadm`, `findmnt`, `mount`, shell ni procesos externos:
+
+- `stat(2)` sobre el origen para comprobar que sea un dispositivo de bloques y extraer su `major:minor`.
+- `/sys/dev/block/<major>:<minor>` para resolver el dispositivo dentro de `/sys/devices`.
+- atributos de identidad de hardware `wwid`, `nguid`, `eui` o `serial` en el nodo real o sus ancestros. El serial solo se acepta con contexto de fabricante/modelo.
+- `size` de sysfs para capacidad del dispositivo, expresada en sectores de 512 bytes.
+- relaciones `slaves` para recorrer capas de device-mapper, LVM o RAID desde el volumen del destino hasta sus discos subyacentes. Las referencias duplicadas se normalizan y los ciclos/profundidades excesivas bloquean.
+- `/proc/self/mountinfo` para asociar la carpeta de destino con el montaje efectivo, detectar su formato y conocer si está montado en solo lectura.
+- `holders`, particiones y `/proc/swaps` para detectar usos observables del origen.
+
+Los identificadores serial/WWN/EUI/NGUID no se imprimen en claro: se transforma una representación normalizada en un SHA-256 con dominio SOPTRAZ. Si no hay una identidad estable disponible, la topología queda sin verificar y se bloquea. La coincidencia de identificadores, o del mismo `major:minor`, bloquea el destino incluso si el técnico seleccionó nombres de partición distintos.
+
+Las rutas de dispositivo cambian al reconectar discos; por eso `/dev/sdX`, `/dev/nvmeXnY` y `diskN` no se consideran identidades persistentes. La ruta indicada solo selecciona el dispositivo de esta captura. El informe no conserva ni presenta el path completo del dispositivo fuente.
+
+## Bloqueos deliberados
+
+El adaptador no afirma independencia física cuando observa o no puede excluir:
+
+- origen que no sea un disco físico completo (partición, loop, volumen lógico o dispositivo virtual);
+- virtualización conocida por señales del kernel/firmware o almacenamiento con drivers virtuales reconocidos;
+- identidad física ausente, repetida o contradictoria;
+- árbol de dispositivos incompleto, ciclo, exceso de profundidad o directorios sysfs necesarios ausentes;
+- destino sin montaje local de bloque identificable, montado en solo lectura o con filesystem no aprobado;
+- origen o partición montados en el namespace actual;
+- dependencias activas observadas mediante `holders` o uso como swap;
+- origen y destino que compartan al menos un disco físico.
+
+La detección de virtualización es conservadora, pero no constituye una prueba universal de que el host sea físico. En particular, una VM puede ocultar el hipervisor o presentar discos virtuales con identificadores que parecen persistentes. La capacidad de resolver una topología dentro del invitado no demuestra qué discos físicos hay debajo del hipervisor.
+
+## Sistemas de archivos del destino
+
+La primera allowlist del adaptador es intencionalmente estrecha: `ext2`, `vfat`, `exfat` y `ntfs3`. La lista no se interpreta como soporte general del filesystem ni como garantía sobre cualquier configuración del host.
+
+Se bloquean, entre otros, ext3/ext4, XFS, F2FS, Btrfs, ZFS, overlay, FUSE y almacenamiento de red. La razón es que algunas de esas configuraciones pueden tener dispositivos auxiliares, múltiples medios físicos o topologías que esta versión no enumera por completo. La documentación del kernel describe journals externos para ext4, secciones/log/realtime externos para XFS y funciones de varios dispositivos para F2FS. Hasta resolver todos esos respaldos, el adaptador no puede demostrar independencia.
+
+Fuentes de diseño:
+- [Reglas oficiales para acceder a sysfs](https://www.kernel.org/doc/html/latest/admin-guide/sysfs-rules.html): sysfs expone detalles internos que pueden variar; recorrer la jerarquía real bajo `/sys/devices`, no depender del enlace histórico `device` ni de posiciones fijas de ancestros.
+- [Documentación oficial de sysfs](https://www.kernel.org/doc/html/latest/filesystems/sysfs.html): relación entre `stat(2)`, `/sys/dev/block` y los nodos reales bajo `/sys/devices`.
+- [Journal ext4](https://docs.kernel.org/filesystems/ext4/journal.html): un filesystem ext4 puede usar un dispositivo de journal externo.
+- [XFS](https://www.kernel.org/doc/html/v6.7/admin-guide/xfs.html): los dispositivos de log y realtime pueden ser externos.
+- [F2FS](https://docs.kernel.org/filesystems/f2fs.html): contempla configuraciones con más de un dispositivo.
+
+## Límites de seguridad
+
+Este comando es un inventario y no un controlador de recuperación:
+
+- no abre el dispositivo de origen, ni siquiera en modo lectura;
+- no bloquea ni adquiere un handle exclusivo;
+- no desmonta, desconecta, desactiva swap ni detiene servicios;
+- no consulta espacio libre ni reserva almacenamiento;
+- no comprueba que ningún proceso escriba al dispositivo;
+- solo ve los montajes del namespace de `/proc/self/mountinfo`, no todos los namespaces del host;
+- no vuelve a validar identidad entre la inspección y una futura apertura;
+- no ejecuta GNU ddrescue ni modifica archivos.
+
+El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. La ausencia de un montaje o un holder en esta captura no prueba que el disco esté inactivo o exclusivo. Antes de cualquier futura ejecución se necesitarán revalidación inmediata, apertura exclusiva de solo lectura, comprobaciones de destino/espacio, auditoría y pruebas en laboratorio con discos de ensayo.
+
+## Matriz de plataforma
+
+| Plataforma | Estado |
+|---|---|
+| Linux | Primera implementación read-only en el PR #133; requiere CI del SHA vigente y pruebas en hardware real |
+| macOS | `unsupported`; falta proveedor Disk Arbitration/IOKit y validación Apple Silicon + Intel |
+| Windows | `unsupported`; falta proveedor nativo basado en IOCTLs y pruebas de volúmenes multidisco |
+| GNU ddrescue | No incorporado al Tool Pack y no invocado |
+
+La implementación y los tests fixture-backed son parte del PR #133. La CI #1091 aprobó el estado anterior de la rama; **no valida esta nueva implementación**. La cabeza actual del PR debe superar toda la matriz multiplataforma, Race Detector, fuzzing e higiene antes de considerar integrado el cambio.

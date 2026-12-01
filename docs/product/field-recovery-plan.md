@@ -120,3 +120,19 @@ La primera integración empaquetará únicamente `ddrescue` y `ddrescuelog`, sin
 6. Pruebas de laboratorio con discos de ensayo, desconexión durante la lectura, falta de espacio, pérdida de energía, reanudación, cambio de orden de dispositivos y colisiones intencionales de origen/destino.
 7. Revisión independiente y CI nativa por sistema/arquitectura. No activar rescates automáticos ni reparar el origen.
 
+
+
+## Inventario físico nativo
+
+La siguiente capa en revisión en PR #133 agrega un comando separado para inspeccionar origen y destino antes de preparar la imagen:
+
+```sh
+soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001
+soptraz disk-inventory --source /dev/disk/by-id/wwn-IDENTIFICADOR --destination /mnt/rescates/caso-001 --json
+```
+
+En Linux, el adaptador lee sysfs y mountinfo para resolver el disco físico completo de origen, el filesystem que aloja la carpeta de destino y los medios físicos bajo capas de `slaves` (por ejemplo, device-mapper/LVM/RAID). Compara identificadores estables anonimizados y bloquea si el origen o una partición está montada, tiene holders/swap, si origen y destino comparten algún medio, si la identidad falta o si la topología queda incompleta.
+
+La primera lista de filesystem de destino es deliberadamente estrecha (`ext2`, `vfat`, `exfat`, `ntfs3`). ext3/ext4, XFS, F2FS y Btrfs quedan fuera hasta resolver sus configuraciones con journal/log/realtime externos o varios dispositivos. La explicación y fuentes oficiales están en [inventario físico de almacenamiento](field-disk-inventory.md).
+
+Este paso es solo inventario: no abre el origen, no demuestra que no existan escritores o montajes en otros namespaces, no reserva ni mide el espacio, no vuelve a validar identidad en el instante de abrir el disco y no ejecuta ddrescue. macOS y Windows siguen como `unsupported` hasta incorporar sus proveedores nativos y pruebas por hardware. Incluso cuando dos conjuntos de IDs son distintos, la salida permanece en `review_required`; la ejecución seguirá deshabilitada hasta completar apertura exclusiva de solo lectura, revalidación de handles, auditoría y pruebas de laboratorio.
