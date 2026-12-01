@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -381,7 +382,6 @@ func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
 		t.Fatalf("successes=%d already-installed=%d, want 1 and 1", successes, already)
 	}
 }
-
 
 type recordingArtifactDiagnosticRecorder struct {
 	events []diagnostics.Event
