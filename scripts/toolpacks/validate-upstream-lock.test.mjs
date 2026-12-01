@@ -8,7 +8,15 @@ import { validateUpstreamLock } from "./validate-upstream-lock.mjs";
 const directory = dirname(fileURLToPath(import.meta.url));
 const lockPath = resolve(directory, "../../toolpacks/field-v0.1/upstream-lock.json");
 const originalLock = JSON.parse(await readFile(lockPath, "utf8"));
-const copyLock = () => structuredClone(originalLock);
+const copyLock = () => {
+  const lock = structuredClone(originalLock);
+  lock.policy.allowedRedirectHosts = ["release-assets.githubusercontent.com"];
+  lock.policy.maxRedirects = 5;
+  lock.policy.maxDownloadBytes = 268435456;
+  lock.policy.maxTotalDownloadBytes = 1073741824;
+  lock.policy.downloadTimeoutMs = 120000;
+  return lock;
+};
 
 test("accepts the pinned osquery and smartmontools upstream lock", () => {
   assert.deepEqual(validateUpstreamLock(originalLock), { valid: true, toolCount: 2 });
@@ -139,4 +147,18 @@ test("rejects a syntactically valid but different OpenPGP key fingerprint", () =
   const lock = copyLock();
   lock.tools[1].sourceVerification.publicKeyFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
   assert.throws(() => validateUpstreamLock(lock), /signing key fingerprint does not match/);
+});
+
+
+test("requires a narrow redirect host allowlist and bounded acquisition limits", () => {
+  const valid = copyLock();
+  assert.doesNotThrow(() => validateUpstreamLock(valid));
+  const broadRedirect = copyLock();
+  broadRedirect.policy.allowedRedirectHosts = ["release-assets.githubusercontent.com", "attacker.example"];
+  assert.throws(() => validateUpstreamLock(broadRedirect), /unapproved redirect host/);
+  for (const [field, value] of [["maxRedirects", 6], ["maxDownloadBytes", 0], ["maxTotalDownloadBytes", Number.MAX_SAFE_INTEGER], ["downloadTimeoutMs", 999]]) {
+    const lock = copyLock();
+    lock.policy[field] = value;
+    assert.throws(() => validateUpstreamLock(lock), new RegExp(field));
+  }
 });

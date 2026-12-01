@@ -71,3 +71,15 @@ La validación es local y no accede a la red. Comprueba estructura, pins, oríge
 - [smartmontools source signature](https://sourceforge.net/projects/smartmontools/files/smartmontools/7.5/smartmontools-7.5.tar.gz.asc)
 - [smartmontools signing key document](https://github.com/smartmontools/smartmontools/blob/main/doc/old/SmartmontoolsSigningKey_2021.txt)
 
+
+
+## Adquisición de assets upstream (solo estación de build)
+
+La herramienta descarga solo assets elegidos del lock, desde orígenes HTTPS allowlisted. Requiere selección explícita por --asset, --tool o --all; no usa aliases latest. Las redirecciones se procesan manualmente con hosts/sufijos permitidos y máximo de saltos. Cada archivo se limita por tamaño y tiempo, se hashea durante la escritura y solo se publica si su SHA-256 coincide con el lock. La publicación usa un hard link atómico en el mismo filesystem y falla si el destino ya existe; no hay fallback que sobrescriba.
+
+Ejemplos:
+
+    node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
+    node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
+
+La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. No extrae archivos, no ejecuta binarios, no verifica aún la firma OpenPGP de smartmontools, no genera SBOM ni crea un pack TUF importable. El recibo JSON registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.
