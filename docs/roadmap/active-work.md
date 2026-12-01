@@ -19,19 +19,32 @@
 
 Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR-0015 TUF](../decisions/ADR-0015-tuf-artifact-catalog.md), [ADR-0017 SQLite](../decisions/ADR-0017-tuf-sqlite-trust-store.md) y su [guía de seguridad de rutas](../architecture/sqlite-trust-store-path-security.md), [ADR-0019 verificador offline](../decisions/ADR-0019-offline-tuf-catalog-verifier.md), [ADR-0020 tiempo confiable](../decisions/ADR-0020-trusted-time-and-clock-recovery.md), [ADR-0021 diagnóstico horario del SO](../decisions/ADR-0021-os-time-diagnostics.md), [persistencia TUF](../architecture/tuf-state-persistence.md), [contrato de tiempo confiable](../architecture/trusted-time-provider.md) y su [investigación de proveedores](../research/trusted-time-provider-poc.md).
 
-## 1.1. Dirección de entrega Field: integración-first (2026-12-01)
+## 1.1. Entrega Field: integración-first y paquetes offline (2026-12-01)
 
-La prioridad de Field se ajusta a una regla: **usar proyectos maduros para resolver el dominio técnico y desarrollar SOPTRAZ para orquestación, seguridad, evidencia, informes y experiencia de usuario**. No construir un inventario, motor SMART, benchmark de red o clon de herramientas de Windows si existe un upstream adecuado.
+La prioridad es **integrar proyectos especializados completos como paquetes locales**, no desarrollar clones propios ni dejar al técnico resolviendo dependencias en la PC del cliente. SOPTRAZ conserva orquestación, perfiles, permisos, evidencia, auditoría, informes y UX; cada motor upstream mantiene su identidad y ciclo de releases.
 
-- **Integrado realmente en `main` como proyecto upstream:** TUF/go-tuf v2.6.0 para confianza/verificación de artefactos. No es una utilidad de diagnóstico.
-- **Todavía no integrado como herramienta ejecutable:** osquery, smartmontools, iperf3, Sysinternals, MTR/Wireshark, Ventoy, SystemRescue y Rescuezilla. Los fixtures y las menciones en documentos no equivalen a una integración funcional.
-- **Primera selección Field:** osquery para inventario; smartmontools para SMART; iperf3 para throughput con un peer explícito; Sysinternals como aplicaciones oficiales instaladas/enlazadas, sin redistribución. Rescate con medios externos en una etapa posterior.
-- **Trabajo que empieza en paralelo ahora:** registro de herramientas, perfiles tipados, query packs aprobados, parser JSON, fixtures anonimizados, verificación de licencias/procedencia y pruebas de compatibilidad.
-- **Puerta que sigue cerrada:** no descargar ni ejecutar automáticamente binarios de terceros ni habilitar reparaciones desde Field hasta completar M1.4/M1.5, los controles de materialización por plataforma y la revisión de seguridad.
+- **Upstream realmente integrado en `main`:** TUF/go-tuf v2.6.0, para autenticar metadata y artefactos. No es una utilidad de diagnóstico.
+- **Aún no incorporados como herramientas ejecutables:** osquery, smartmontools, iperf2, System Informer, Wireshark/TShark, MTR ni las distribuciones de rescate. Un fixture, documentación o dependencia transitiva no cuenta como integración.
+- **Primer Field Offline Tool Pack:** osquery (inventario; elegir licencia Apache-2.0), smartmontools/smartctl (SMART lectura; GPL-2.0 con fuente/avisos), iperf2 (throughput; pendiente de auditoría de licencias/builds), System Informer para Windows (MIT declarado; driver/kernel y funciones online por revisar). Sysinternals queda excluido por sus términos de no redistribución.
+- **Recovery Media:** Ventoy, SystemRescue y Rescuezilla se empaquetan por separado como medios USB/ISO con sus propias licencias, fuentes y tamaños. No son dependencias del instalador Field.
+- **Field Offline Kit:** core + tool packs por sistema/arquitectura + perfiles/query packs + dependencias + licencias/NOTICE + fuentes correspondientes + SBOM + documentación. Importación y actualización por USB/disco. No se descargan herramientas al momento de uso.
+- **Hub:** GLPI/Fleet/Action1/PDQ/MeshCentral quedan como conectores; no forman parte del kit Field local.
 
-El alcance funcional y sus criterios están en [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120). El detalle de paquetes, dependencias y criterios de aceptación está en [modelo operativo Field](../architecture/field-tool-integration-model.md). Este cambio reemplaza la idea de desarrollar una vertical de diagnóstico propietaria antes de considerar herramientas externas.
+### Bloqueo de confianza offline
 
-La rama `main` verificada al 2026-12-01 es `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: su materializador privado no equivale a un runner y no habilita la ejecución de utilidades.
+El replay de `OfflineCatalogVerifier` no usa red, pero hoy `VerifyDescriptor` exige un `FreshBatch` obtenido antes por un proveedor temporal confiable. Eso no habilita la importación/ejecución totalmente aislada después de reiniciar. La política de "última versión verificada" para uso read-only, con rehash del ejecutable y aviso explícito de que revocaciones/actualizaciones posteriores no se comprobaron, está registrada en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121). No se sustituirá FreshBatch por la hora local ni por un timestamp del paquete.
+
+### Documentación rectora
+
+- [Modelo operativo Field](../architecture/field-tool-integration-model.md)
+- [Estrategia de integración](../architecture/integration-strategy.md)
+- [Paquetes offline](../architecture/offline-tool-bundles.md)
+- [ADR-0023 — distribución offline](../decisions/ADR-0023-offline-tool-distribution.md)
+- [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120)
+- [Issue #121 — confianza y uso offline](https://github.com/JavierGrecco/SOPTRAZ/issues/121)
+
+La rama estable verificada al 2026-12-01 es `main` en `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos en `main`.
+
 
 ## 2. Estado real al corte
 
