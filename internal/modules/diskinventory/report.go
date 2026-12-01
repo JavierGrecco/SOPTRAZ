@@ -110,7 +110,7 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 		ExecutionEnabled: false,
 		ToolInvoked:      false,
 		MutationsApplied: false,
-		PrivacyNotice:    "Los identificadores WWN/serial/EUI/NGUID se normalizan mediante SHA-256. No se publican sus valores originales ni rutas privadas de montaje.",
+		PrivacyNotice:    "Los identificadores WWN/serial/EUI/NGUID se pseudonimizan con SHA-256 determinista. No se publican sus valores originales; la huella sigue siendo correlacionable entre informes y debe tratarse como dato sensible.",
 		ScopeNote:        "Inventario local de solo lectura. En Linux sigue relaciones sysfs y mountinfo; sysfs no es una API estable y los atributos faltantes se tratan como desconocidos. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. La ausencia de montajes o dependencias observadas no demuestra exclusividad frente a todos los procesos, namespaces o escritores.",
 	}
 	if ctx == nil {

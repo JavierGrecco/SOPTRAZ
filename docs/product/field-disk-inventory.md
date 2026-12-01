@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación en revisión dentro del PR #133. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. No habilita la recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. CI #1097 aprobó 7/7 grupos sobre el SHA exacto `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -25,7 +25,7 @@ La implementación utiliza llamadas de sistema y archivos de información del ke
 - `/proc/self/mountinfo` para asociar la carpeta de destino con el montaje efectivo, detectar su formato y conocer si está montado en solo lectura.
 - `holders`, particiones y `/proc/swaps` para detectar usos observables del origen.
 
-Los identificadores serial/WWN/EUI/NGUID no se imprimen en claro: se transforma una representación normalizada en un SHA-256 con dominio SOPTRAZ. Si no hay una identidad estable disponible, la topología queda sin verificar y se bloquea. La coincidencia de identificadores, o del mismo `major:minor`, bloquea el destino incluso si el técnico seleccionó nombres de partición distintos.
+Los identificadores serial/WWN/EUI/NGUID no se imprimen en claro: se transforma una representación normalizada en un SHA-256 determinista con dominio SOPTRAZ. Esto es pseudonimización, no cifrado ni anonimización; la misma unidad produce una huella correlacionable entre informes y esa huella debe tratarse como metadato sensible. Si no hay una identidad estable disponible, la topología queda sin verificar y se bloquea. La coincidencia de identificadores, o del mismo `major:minor`, bloquea el destino incluso si el técnico seleccionó nombres de partición distintos.
 
 Las rutas de dispositivo cambian al reconectar discos; por eso `/dev/sdX`, `/dev/nvmeXnY` y `diskN` no se consideran identidades persistentes. La ruta indicada solo selecciona el dispositivo de esta captura. El informe no conserva ni presenta el path completo del dispositivo fuente.
 
@@ -81,4 +81,4 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Windows | `unsupported`; falta proveedor nativo basado en IOCTLs y pruebas de volúmenes multidisco |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed son parte del PR #133. La CI #1091 aprobó el estado anterior de la rama; **no valida esta nueva implementación**. La cabeza actual del PR debe superar toda la matriz multiplataforma, Race Detector, fuzzing e higiene antes de considerar integrado el cambio.
+La implementación y los tests fixture-backed son parte del PR #133. La CI #1097 aprobó 7/7 grupos sobre `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.

@@ -131,8 +131,11 @@ soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001
 soptraz disk-inventory --source /dev/disk/by-id/wwn-IDENTIFICADOR --destination /mnt/rescates/caso-001 --json
 ```
 
-En Linux, el adaptador lee sysfs y mountinfo para resolver el disco físico completo de origen, el filesystem que aloja la carpeta de destino y los medios físicos bajo capas de `slaves` (por ejemplo, device-mapper/LVM/RAID). Compara identificadores estables anonimizados y bloquea si el origen o una partición está montada, tiene holders/swap, si origen y destino comparten algún medio, si la identidad falta o si la topología queda incompleta.
+En Linux, el adaptador lee sysfs y mountinfo para resolver el disco físico completo de origen, el filesystem que aloja la carpeta de destino y los medios físicos bajo capas de `slaves` (por ejemplo, device-mapper/LVM/RAID). Compara huellas estables pseudonimizadas y bloquea si el origen o una partición está montada, tiene holders/swap, si origen y destino comparten algún medio, si la identidad falta o si la topología queda incompleta. Las huellas SHA-256 son deterministas y permiten correlación entre informes; no son cifrado ni anonimización.
 
 La primera lista de filesystem de destino es deliberadamente estrecha (`ext2`, `vfat`, `exfat`, `ntfs3`). ext3/ext4, XFS, F2FS y Btrfs quedan fuera hasta resolver sus configuraciones con journal/log/realtime externos o varios dispositivos. La explicación y fuentes oficiales están en [inventario físico de almacenamiento](field-disk-inventory.md).
 
 Este paso es solo inventario: no abre el origen, no demuestra que no existan escritores o montajes en otros namespaces, no reserva ni mide el espacio, no vuelve a validar identidad en el instante de abrir el disco y no ejecuta ddrescue. macOS y Windows siguen como `unsupported` hasta incorporar sus proveedores nativos y pruebas por hardware. Incluso cuando dos conjuntos de IDs son distintos, la salida permanece en `review_required`; la ejecución seguirá deshabilitada hasta completar apertura exclusiva de solo lectura, revalidación de handles, auditoría y pruebas de laboratorio.
+
+
+**Estado de CI del inventario:** la corrida #1097 aprobó 7/7 grupos sobre el SHA exacto `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`. Esto cubre compilación, `go vet`, tests automatizados, Race Detector, fuzzing/auditoría e higiene en Windows, Ubuntu, macOS ARM64 e Intel. No reemplaza las pruebas con dispositivos físicos reales ni cambia los gates de ejecución que siguen cerrados.
