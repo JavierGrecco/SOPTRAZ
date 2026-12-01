@@ -391,8 +391,11 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 		return ResolvedArtifact{}, err
 	}
 
-	if err := resolver.root.Rename(stagePath, relativePath); err != nil {
-		return ResolvedArtifact{}, fmt.Errorf("%w: publicación atómica del artefacto falló", ErrArtifactMaterializerUnavailable)
+	if err := renamePrivateNoReplace(resolver.root, resolver.rootPath, stagePath, relativePath); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return ResolvedArtifact{}, ErrArtifactAlreadyInstalled
+		}
+		return ResolvedArtifact{}, fmt.Errorf("%w: publicación atómica exclusiva del artefacto falló: %v", ErrArtifactMaterializerUnavailable, err)
 	}
 	stageOwned = false
 	published := true
@@ -430,6 +433,80 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	published = false
 	cleanupCreatedDirs = false
 	return resolved, nil
+}
+
+
+// renamePrivateNoReplace publishes a staged file without ever replacing an
+// existing destination. Both directory descriptors are opened beneath root;
+// the native syscall then performs the exclusive rename relative to those
+// descriptors, avoiding a check-then-rename overwrite race.
+func renamePrivateNoReplace(root *os.Root, rootPath, source, destination string) error {
+	if root == nil || rootPath == "" {
+		return ErrArtifactMaterializerUnavailable
+	}
+	sourceSlash := filepath.ToSlash(source)
+	destinationSlash := filepath.ToSlash(destination)
+	if path.Clean(sourceSlash) != sourceSlash || path.Clean(destinationSlash) != destinationSlash {
+		return ErrArtifactPath
+	}
+	sourceName := path.Base(sourceSlash)
+	destinationName := path.Base(destinationSlash)
+	if sourceName == "" || sourceName == "." || sourceName == ".." ||
+		destinationName == "" || destinationName == "." || destinationName == ".." {
+		return ErrArtifactPath
+	}
+
+	sourceDirectory, err := openPrivatePublishDirectory(root, rootPath, path.Dir(sourceSlash))
+	if err != nil {
+		return err
+	}
+	defer sourceDirectory.Close()
+
+	destinationDirectory, err := openPrivatePublishDirectory(root, rootPath, path.Dir(destinationSlash))
+	if err != nil {
+		return err
+	}
+	defer destinationDirectory.Close()
+
+	return renameNoReplaceAt(
+		int(sourceDirectory.Fd()),
+		sourceName,
+		int(destinationDirectory.Fd()),
+		destinationName,
+	)
+}
+
+func openPrivatePublishDirectory(root *os.Root, rootPath, relative string) (*os.File, error) {
+	if relative == "" {
+		relative = "."
+	}
+	relativePath := filepath.FromSlash(relative)
+	directory, err := root.Open(relativePath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: no se pudo abrir un directorio de publicación confinado", ErrArtifactMaterializerUnavailable)
+	}
+	fail := func() (*os.File, error) {
+		_ = directory.Close()
+		return nil, ErrArtifactMaterializerUnavailable
+	}
+
+	openedInfo, err := directory.Stat()
+	if err != nil || !openedInfo.IsDir() || openedInfo.Mode()&os.ModeSymlink != 0 ||
+		openedInfo.Mode().Perm()&0o077 != 0 {
+		return fail()
+	}
+
+	absolute := filepath.Clean(filepath.Join(rootPath, relativePath))
+	canonical, err := protectedtree.InspectDirectory(absolute)
+	if err != nil || canonical != absolute {
+		return fail()
+	}
+	pathInfo, err := root.Lstat(relativePath)
+	if err != nil || !pathInfo.IsDir() || pathInfo.Mode()&os.ModeSymlink != 0 ||
+		pathInfo.Mode().Perm()&0o077 != 0 || !os.SameFile(openedInfo, pathInfo) {
+		return fail()
+	}
+	return directory, nil
 }
 
 func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, error) {

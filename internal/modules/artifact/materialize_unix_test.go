@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -740,6 +741,83 @@ func TestRemovePublishedArtifactDoesNotDeleteReplacement(t *testing.T) {
 	}
 	if string(got) != "replacement" {
 		t.Fatalf("replacement contents = %q, want replacement", got)
+	}
+}
+
+
+func TestRenamePrivateNoReplaceRefusesExistingDestination(t *testing.T) {
+	rootPath := t.TempDir()
+	if err := os.Chmod(rootPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(rootPath, "staging"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(rootPath, "targets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, "staging", "source"), []byte("authenticated payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, "targets", "artifact"), []byte("pre-existing payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	err = renamePrivateNoReplace(root, rootPath, filepath.Join("staging", "source"), filepath.Join("targets", "artifact"))
+	if !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("renamePrivateNoReplace() error = %v, want fs.ErrExist", err)
+	}
+	for path, want := range map[string]string{
+		filepath.Join(rootPath, "staging", "source"): "authenticated payload",
+		filepath.Join(rootPath, "targets", "artifact"): "pre-existing payload",
+	} {
+		got, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatalf("ReadFile(%q): %v", path, readErr)
+		}
+		if string(got) != want {
+			t.Fatalf("%q contents = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestRenamePrivateNoReplacePublishesWhenDestinationIsAbsent(t *testing.T) {
+	rootPath := t.TempDir()
+	if err := os.Chmod(rootPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(rootPath, "staging"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(rootPath, "targets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, "staging", "source"), []byte("authenticated payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := renamePrivateNoReplace(root, rootPath, filepath.Join("staging", "source"), filepath.Join("targets", "artifact")); err != nil {
+		t.Fatalf("renamePrivateNoReplace() error = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(rootPath, "staging", "source")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("source remains after rename, Lstat() error = %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(rootPath, "targets", "artifact"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "authenticated payload" {
+		t.Fatalf("published contents = %q, want authenticated payload", got)
 	}
 }
 
