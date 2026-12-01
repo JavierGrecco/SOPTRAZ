@@ -56,7 +56,7 @@
       "toolId": "soptraz.smartmontools",
       "upstreamName": "smartmontools",
       "upstreamUrl": "https://github.com/smartmontools/smartmontools",
-      "upstreamVersion": "7.5.0",
+      "upstreamVersion": "7.5",
       "licenseExpression": "GPL-2.0-only",
       "networkAccess": "none",
       "privilegeMode": "optional_admin",
