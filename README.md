@@ -50,6 +50,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 - **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
 - **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
+- **Diagnóstico nativo Field:** informe técnico local de equipo y prueba TCP dirigida por el técnico, ambas disponibles desde la CLI y sin necesidad de Hub.
 - **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
 
 ### En revisión, todavía fuera de `main`
@@ -59,17 +60,25 @@ El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la prim
 El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
 
 
-### Primera utilidad de Field en revisión
+### Diagnósticos nativos Field disponibles en main
 
-La rama de entrega feat/field-system-report agrega el comando **soptraz system-report**: un informe local de CPU, RAM, volúmenes y adaptadores de red mediante APIs multiplataforma. La captura es de solo lectura, no abre conexiones de red ni ejecuta binarios externos. Las IP se omiten por defecto; no se incluyen hostname, ID de host ni MAC. **La utilidad aún no forma parte de main hasta que su PR y la matriz de CI sean aprobados.** SMART, eventos detallados, diagnóstico activo de red, procesos individuales e interfaz Field siguen siendo entregas posteriores.
+- **Informe técnico —** `soptraz system-report`: reúne sistema operativo/arquitectura, CPU, RAM y memoria virtual, volúmenes y adaptadores de red. Ofrece texto y JSON. Es de solo lectura; las IP se omiten por defecto y no recopila hostname, ID de host ni MAC.
+- **Prueba de conectividad —** `soptraz network-test --target host:puerto`: resuelve DNS cuando se indica un nombre o salta DNS cuando se indica una IP literal; realiza un solo intento TCP contra un único destino. El límite configurable es 500 ms–10 s. No escanea puertos, no reintenta ni cambia la configuración. Es una prueba activa y solo se ejecuta cuando el técnico indica expresamente el destino.
 
-### Diagnóstico de red en revisión
+Ejemplos:
 
-La rama feat/field-network-probe agrega soptraz network-test: resolución DNS opcional y una única conexión TCP al destino host:puerto expresamente elegido por el técnico. No escanea, reintenta ni cambia la red. Sigue fuera de main hasta aprobar su PR y CI.
+```sh
+go run ./cmd/soptraz system-report
+go run ./cmd/soptraz system-report --json
+go run ./cmd/soptraz network-test --target 192.168.1.1:443
+go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --json
+```
+
+Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
 
 ### Estado de las integraciones Field
 
-El catálogo de confianza usa go-tuf v2.6.0, pero **no hay todavía herramientas externas de diagnóstico incorporadas como ejecutables en `main`**. osquery, smartmontools, iperf2 y System Informer están bajo evaluación/planificación de paquetes, no se deben presentar como disponibles. La estrategia seleccionada es entregar un Field Offline Tool Pack con binarios, dependencias, perfiles, licencias, fuentes exigidas, SBOM y documentación, importable desde USB. La política para importar y usar esos paquetes tras reiniciar totalmente offline está abierta en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
+El catálogo de confianza usa go-tuf v2.6.0. **osquery 5.24.1 y smartmontools 7.5 ya tienen referencias upstream, assets por plataforma y hashes fijados en el lock integrado**, pero sus bytes todavía no se descargan ni se publican como Offline Tool Pack y ninguno de esos binarios se ejecuta desde SOPTRAZ. iperf2, System Informer y otros proyectos siguen en evaluación. La siguiente etapa es materializar, verificar, licenciar y empaquetar los binarios con SBOM y dependencias, importables desde USB. La política de importación y uso last-known-good tras reiniciar totalmente offline está abierta en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
 
 ### Qué falta para cerrar estas etapas
 
