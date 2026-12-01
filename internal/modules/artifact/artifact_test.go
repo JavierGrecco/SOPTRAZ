@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 )
 
 func writeArtifact(t *testing.T, root, relative string, content []byte) string {
@@ -512,5 +514,122 @@ func TestRevalidateRejectsCallerModifiedResolvedArtifact(t *testing.T) {
 				t.Fatalf("Revalidate() = (%#v, %v), want ErrArtifactNotResolved", result, err)
 			}
 		})
+	}
+}
+
+
+type artifactDiagnosticCapture struct {
+	events []diagnostics.Event
+}
+
+func (capture *artifactDiagnosticCapture) Record(event diagnostics.Event) error {
+	capture.events = append(capture.events, event)
+	return nil
+}
+
+func TestRecordMaterializationFailureClassifiesAndRedacts(t *testing.T) {
+	root := t.TempDir()
+	recorder := &artifactDiagnosticCapture{}
+	resolver, err := newResolverWithDiagnostics(root, CurrentPlatform(), DefaultMaxArtifactBytes, recorder)
+	if err != nil {
+		t.Fatalf("newResolverWithDiagnostics() error = %v", err)
+	}
+	defer func() {
+		if err := resolver.Close(); err != nil {
+			t.Errorf("close artifact resolver: %v", err)
+		}
+	}()
+
+	descriptor := testDescriptor([]byte("verified payload"))
+	cases := []struct {
+		name    string
+		err     error
+		code    string
+		message string
+	}{
+		{
+			name: "integrity",
+			err: errors.Join(errors.New("raw failure at "+root), ErrArtifactIntegrity),
+			code: "artifact.materialize.integrity_mismatch",
+			message: "Los bytes recibidos no coinciden con el descriptor autenticado.",
+		},
+		{
+			name: "identity changed",
+			err: ErrArtifactIdentityChanged,
+			code: "artifact.materialize.identity_rejected",
+			message: "No se pudo confirmar la identidad o la ruta privada del artefacto.",
+		},
+		{
+			name: "path rejected",
+			err: ErrArtifactPath,
+			code: "artifact.materialize.identity_rejected",
+			message: "No se pudo confirmar la identidad o la ruta privada del artefacto.",
+		},
+		{
+			name: "managed root invalid",
+			err: ErrManagedRootInvalid,
+			code: "artifact.materialize.root_rejected",
+			message: "La raíz privada dejó de cumplir la política de protección.",
+		},
+		{
+			name: "storage unavailable",
+			err: ErrArtifactMaterializerUnavailable,
+			code: "artifact.materialize.storage_unavailable",
+			message: "No se pudo completar o confirmar la escritura privada del artefacto.",
+		},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			recorder.events = nil
+			resolver.recordMaterializationFailure(descriptor, test.err)
+			if len(recorder.events) != 1 {
+				t.Fatalf("diagnostic event count = %d, want 1", len(recorder.events))
+			}
+			event := recorder.events[0]
+			if event.Severity != diagnostics.SeverityCritical ||
+				event.Component != "artifact" ||
+				event.Operation != "materialize" ||
+				event.Code != test.code ||
+				event.Message != test.message ||
+				event.Cause != "artefacto="+descriptor.ID {
+				t.Fatalf("unexpected diagnostic event: %#v", event)
+			}
+			if strings.Contains(event.Message, root) ||
+				strings.Contains(event.Cause, root) ||
+				strings.Contains(event.Message, "raw failure") ||
+				strings.Contains(event.Cause, "raw failure") {
+				t.Fatalf("diagnostic exposed raw error or local path: %#v", event)
+			}
+		})
+	}
+}
+
+func TestRecordMaterializationFailureIgnoresExpectedErrors(t *testing.T) {
+	root := t.TempDir()
+	recorder := &artifactDiagnosticCapture{}
+	resolver, err := newResolverWithDiagnostics(root, CurrentPlatform(), DefaultMaxArtifactBytes, recorder)
+	if err != nil {
+		t.Fatalf("newResolverWithDiagnostics() error = %v", err)
+	}
+	defer func() {
+		if err := resolver.Close(); err != nil {
+			t.Errorf("close artifact resolver: %v", err)
+		}
+	}()
+
+	expectedErrors := []error{
+		context.Canceled,
+		context.DeadlineExceeded,
+		ErrArtifactAlreadyInstalled,
+		ErrInvalidDescriptor,
+		ErrUnsupportedPlatform,
+		errors.New("caller supplied an invalid source"),
+	}
+	for _, expected := range expectedErrors {
+		resolver.recordMaterializationFailure(testDescriptor([]byte("verified payload")), expected)
+	}
+	if len(recorder.events) != 0 {
+		t.Fatalf("expected errors emitted critical diagnostics: %#v", recorder.events)
 	}
 }
