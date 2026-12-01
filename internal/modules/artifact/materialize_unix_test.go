@@ -744,7 +744,6 @@ func TestRemovePublishedArtifactDoesNotDeleteReplacement(t *testing.T) {
 	}
 }
 
-
 func TestRenamePrivateNoReplaceRefusesExistingDestination(t *testing.T) {
 	rootPath := t.TempDir()
 	if err := os.Chmod(rootPath, 0o700); err != nil {

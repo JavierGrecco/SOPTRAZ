@@ -435,7 +435,6 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	return resolved, nil
 }
 
-
 // renamePrivateNoReplace publishes a staged file without ever replacing an
 // existing destination. Both directory descriptors are opened beneath root;
 // the native syscall then performs the exclusive rename relative to those
