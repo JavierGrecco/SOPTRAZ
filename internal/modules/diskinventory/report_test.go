@@ -165,7 +165,6 @@ func TestPhysicalMediaOverlapChecksBothIdentityAndKernelDeviceNumber(t *testing.
 	}
 }
 
-
 func TestFingerprintPhysicalIdentityIsStableAcrossDevicePaths(t *testing.T) {
 	first, ok := fingerprintPhysicalIdentity("wwid", " NAA.6000ABCDEF ", "", "")
 	if !ok {
