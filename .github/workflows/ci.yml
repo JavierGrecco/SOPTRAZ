@@ -95,6 +95,10 @@ jobs:
           persist-credentials: false
       - name: Test guarded branch cleanup decisions
         run: node --test scripts/maintenance/prune-branches.test.mjs
+      - name: Validate pinned Field upstream lock
+        run: node scripts/toolpacks/validate-upstream-lock.mjs
+      - name: Test Field upstream lock validation
+        run: node --test scripts/toolpacks/validate-upstream-lock.test.mjs
 
   fuzz:
     name: Offline verifier, audit and process output fuzzing

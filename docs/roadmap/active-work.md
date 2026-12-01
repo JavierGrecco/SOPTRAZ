@@ -45,6 +45,7 @@ El replay de `OfflineCatalogVerifier` no usa red, pero hoy `VerifyDescriptor` ex
 - [Issue #121 — confianza y uso offline](https://github.com/JavierGrecco/SOPTRAZ/issues/121)
 - [Issue #122 — Tool Pack v0.1 osquery + smartmontools](https://github.com/JavierGrecco/SOPTRAZ/issues/122)
 - [Contrato `tool-pack` y ejemplo](../contracts/README.md): `soptraz validate tool-pack examples/contracts/tool-pack-manifest.example.json`.
+- [Lock upstream Field v0.1](../../toolpacks/field-v0.1/README.md): osquery 5.24.1 y smartmontools 7.5 fijados por origen, SHA-256 y clave/firma; validador estático en CI. Los builds/descargas reales siguen pendientes en Issue #122.
 
 La base de `main` al iniciar esta entrega era `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`; con PR #123 y #124 integrados, el HEAD vigente es `4cb9da32938322f675acaf54d96642ac099ce8d4`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos ni herramientas externas disponibles desde `main`.
 
