@@ -3,7 +3,7 @@
 **Actualizado:** 2026-12-01  
 **Decisión:** SOPTRAZ debe aprovechar motores y utilidades existentes; no construir sustitutos propios cuando una herramienta madura ya resuelve el problema.
 
-**Modelo operativo Field:** [cómo se catalogan, adaptan, ejecutan y auditan herramientas externas](field-tool-integration-model.md).
+**Modelo operativo Field:** [cómo se catalogan, adaptan, ejecutan y auditan herramientas externas](field-tool-integration-model.md). Véase también [distribución de paquetes offline](offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md).
 
 ## Estado real: incorporado no significa candidato
 
@@ -64,7 +64,7 @@ No se debe descargar ni iniciar un ejecutable desde la UI por una ruta libre, ni
 | 5 | [MTR](https://github.com/traviscross/mtr) / [Wireshark](https://www.wireshark.org/) | Ruta, pérdida/latencia y análisis de tráfico | Adaptadores opt-in posteriores | Captura puede requerir privilegios y revelar información sensible; filtros, cuotas, interfaces y consentimiento obligatorios |
 | 6 | [Ventoy](https://github.com/ventoy/Ventoy), [SystemRescue](https://www.system-rescue.org/) y [Rescuezilla](https://rescuezilla.com/) | Arranque, rescate, particionado y clonación | Guías y enlaces a fuentes oficiales; flujos de preparación separados | No simular una operación dentro de Field ni escribir un USB/disco sin confirmación explícita y revisión propia |
 
-Las versiones concretas no se fijan por una mención documental: al implementar se registran release exacta, arquitectura, firma, hash, licencia, SBOM/avisos y prueba de laboratorio. El proveedor upstream conserva la autoría y su ciclo de releases.
+Sysinternals queda excluido del paquete por sus términos de no redistribución. Las versiones concretas no se fijan por una mención documental: al implementar se registran release exacta, arquitectura, firma, hash, licencia, fuente/SBOM/avisos y prueba de laboratorio. Los packs deben poder importarse desde USB para funcionar offline. El proveedor upstream conserva la autoría y su ciclo de releases.
 
 ## Arquitectura del adaptador y resultado común
 
