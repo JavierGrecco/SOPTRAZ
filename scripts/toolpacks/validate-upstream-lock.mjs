@@ -167,7 +167,7 @@ export function validateUpstreamLock(lock) {
       if (assetUrl && assetUrl.pathname.split("/").at(-1) !== asset.fileName) {
         errors.push(`${assetLabel}.fileName must match the final URL path component`);
       }
-      if (!["binary-archive", "signed-source-archive", "openpgp-signature"].includes(asset.kind)) {
+      if (!["binary-archive", "signed-source-archive", "openpgp-signature", "openpgp-public-key"].includes(asset.kind)) {
         errors.push(`${assetLabel}.kind is not an approved upstream asset kind`);
       }
       if (asset.os === "source" || asset.architecture === "source") {
@@ -248,6 +248,7 @@ export function validateUpstreamLock(lock) {
       }
       const sourceAsset = assetKinds.get("signed-source-archive");
       const signatureAsset = assetKinds.get("openpgp-signature");
+      const publicKeyAsset = assetKinds.get("openpgp-public-key");
       const verification = tool.sourceVerification;
       if (!sourceAsset || sourceAsset.os !== "source" || sourceAsset.architecture !== "source") {
         errors.push("smartmontools requires a source archive asset");
@@ -257,6 +258,9 @@ export function validateUpstreamLock(lock) {
       }
       if (!signatureAsset || signatureAsset.os !== "source" || signatureAsset.architecture !== "source") {
         errors.push("smartmontools requires an OpenPGP signature asset");
+      }
+      if (!publicKeyAsset || publicKeyAsset.os !== "source" || publicKeyAsset.architecture !== "source") {
+        errors.push("smartmontools requires a pinned OpenPGP public key asset");
       }
       if (signatureAsset?.url !== "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc") {
         errors.push("smartmontools signature must use the pinned official 7.5 SourceForge path");
@@ -278,6 +282,15 @@ export function validateUpstreamLock(lock) {
         const keyUrl = requireHttpsUrl(verification.publicKeyUrl, `${label}.sourceVerification.publicKeyUrl`, allowedHosts, errors);
         if (keyUrl && (keyUrl.hostname !== "raw.githubusercontent.com" || keyUrl.pathname !== "/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt")) {
           errors.push("smartmontools signing key must come from the pinned upstream key document");
+        }
+        requireString(verification.publicKeyFileName, `${label}.sourceVerification.publicKeyFileName`, errors);
+        requireString(verification.publicKeySha256, `${label}.sourceVerification.publicKeySha256`, errors, sha256Pattern);
+        if (publicKeyAsset?.url !== verification.publicKeyUrl ||
+            publicKeyAsset?.fileName !== verification.publicKeyFileName) {
+          errors.push("smartmontools public key URL and file name must match the pinned public key asset");
+        }
+        if (publicKeyAsset?.sha256 !== verification.publicKeySha256) {
+          errors.push("smartmontools public key digest must match the pinned public key asset");
         }
       }
       const buildTargets = tool.buildTargets;
