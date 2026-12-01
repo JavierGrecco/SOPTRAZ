@@ -45,11 +45,11 @@ func TestParseLinuxMountInfoHandlesEscapedPathsAndReadOnly(t *testing.T) {
 
 func TestSelectLinuxMountChoosesLongestMatchingMount(t *testing.T) {
 	mounts := []linuxMount{
-		{device: linuxDeviceID{major:8, minor:17}, mountPath:"/mnt", fsType:"ext4"},
-		{device: linuxDeviceID{major:8, minor:17}, mountPath:"/mnt/recovery", fsType:"ext4", readOnly:true},
-		{device: linuxDeviceID{major:8, minor:18}, mountPath:"/mnt/recovery/sub", fsType:"xfs"},
+		{device: linuxDeviceID{major: 8, minor: 17}, mountPath: "/mnt", fsType: "ext4"},
+		{device: linuxDeviceID{major: 8, minor: 17}, mountPath: "/mnt/recovery", fsType: "ext4", readOnly: true},
+		{device: linuxDeviceID{major:8, minor:18}, mountPath: "/mnt/recovery/sub", fsType: "xfs"},
 	}
-	selected, ok := selectLinuxMount(mounts, "/mnt/recovery/case", linuxDeviceID{major:8, minor:17})
+	selected, ok := selectLinuxMount(mounts, "/mnt/recovery/case", linuxDeviceID{major: 8, minor: 17})
 	if !ok || selected.mountPath != "/mnt/recovery" || !selected.readOnly {
 		t.Fatalf("selected mount = %#v, %v", selected, ok)
 	}
@@ -102,7 +102,7 @@ func TestResolvePhysicalLeavesFollowsPartitionToWholeDiskAndHashesIdentity(t *te
 	if err := os.Symlink(partitionPath, filepath.Join(root, "dev", "block", "8:17")); err != nil {
 		t.Fatal(err)
 	}
-	partition, err := source.resolveBlockNode(linuxDeviceID{major:8, minor:17})
+	partition, err := source.resolveBlockNode(linuxDeviceID{major: 8, minor: 17})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestResolvePhysicalLeavesRejectsVirtualLoopWithoutPhysicalSlaves(t *testing
 	if err := os.Symlink(virtualPath, filepath.Join(root, "dev", "block", "7:0")); err != nil {
 		t.Fatal(err)
 	}
-	node, err := source.resolveBlockNode(linuxDeviceID{major:7, minor:0})
+	node, err := source.resolveBlockNode(linuxDeviceID{major: 7, minor: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +227,8 @@ func makeLinuxFixture(t *testing.T) (linuxSource, linuxBlockNode, string) {
 	if err := os.Symlink(devicePath, filepath.Join(sysRoot, "dev", "block", "8:0")); err != nil {
 		t.Fatal(err)
 	}
-	source := linuxSource{io:osLinuxInventoryIO{}, sysRoot:sysRoot, mountInfo:filepath.Join(root,"mountinfo"), swaps:filepath.Join(root,"swaps")}
-	node, err := source.resolveBlockNode(linuxDeviceID{major:8, minor:0})
+	source := linuxSource{io: osLinuxInventoryIO{}, sysRoot: sysRoot, mountInfo: filepath.Join(root, "mountinfo"), swaps: filepath.Join(root, "swaps")}
+	node, err := source.resolveBlockNode(linuxDeviceID{major: 8, minor: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,8 +303,8 @@ func makeLinuxInventoryFixture(t *testing.T, sameDisk, mounted bool) (linuxSourc
 	source.swaps = filepath.Join(root, "swaps")
 
 	stats := map[string]linuxStat{
-		"/dev/source": {Mode:unix.S_IFBLK, Rdev:unix.Mkdev(8,0)},
-		"/mnt/backup": {Mode:unix.S_IFDIR, Dev:unix.Mkdev(8, destinationID)},
+		"/dev/source": {Mode: unix.S_IFBLK, Rdev: unix.Mkdev(8, 0)},
+		"/mnt/backup": {Mode: unix.S_IFDIR, Dev: unix.Mkdev(8,  destinationID)},
 	}
 	return source, sourceNode, sysRoot, stats
 }
@@ -315,7 +315,6 @@ func writeFixtureFile(t *testing.T, directory, name, value string) {
 		t.Fatal(err)
 	}
 }
-
 
 func TestLinuxVirtualizedHostIsDetectedConservatively(t *testing.T) {
 	source, _, sysRoot := makeLinuxFixture(t)
@@ -362,7 +361,7 @@ func TestResolvePhysicalLeavesFollowsDeviceMapperSlaves(t *testing.T) {
 	if err := os.Symlink(dmPath, filepath.Join(root, "dev", "block", "253:0")); err != nil {
 		t.Fatal(err)
 	}
-	node, err := source.resolveBlockNode(linuxDeviceID{major:253, minor:0})
+	node, err := source.resolveBlockNode(linuxDeviceID{major: 253, minor: 0})
 	if err != nil {
 		t.Fatal(err)
 	}

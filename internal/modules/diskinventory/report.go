@@ -11,7 +11,7 @@ const SchemaVersion = "1.0.0"
 
 const (
 	CollectionOK          = "ok"
-	CollectionPartial      = "partial"
+	CollectionPartial     = "partial"
 	CollectionUnavailable = "unavailable"
 	CollectionUnsupported = "unsupported"
 	CollectionTimedOut    = "timed_out"
@@ -59,16 +59,16 @@ type Finding struct {
 }
 
 type Snapshot struct {
-	CollectionStatus       string
-	Source                 SourceDevice
-	Destination            DestinationVolume
-	TopologyComplete       bool
+	CollectionStatus        string
+	Source                  SourceDevice
+	Destination             DestinationVolume
+	TopologyComplete        bool
 	SourceWholePhysicalDisk bool
 	DestinationLocalBlockFS bool
-	SourceMounted          bool
-	SourceBusy             bool
-	SourceUseCheckComplete bool
-	Findings               []Finding
+	SourceMounted           bool
+	SourceBusy              bool
+	SourceUseCheckComplete  bool
+	Findings                []Finding
 }
 
 // Source must use native, read-only operating-system interfaces. It must not
@@ -79,25 +79,25 @@ type Source interface {
 
 // Report is advisory. Even review_required never authorizes a rescue.
 type Report struct {
-	SchemaVersion              string           `json:"schema_version"`
-	GeneratedAt                time.Time        `json:"generated_at"`
-	CollectionStatus           string           `json:"collection_status"`
-	Assessment                 string           `json:"assessment"`
-	Source                     SourceDevice     `json:"source"`
+	SchemaVersion              string            `json:"schema_version"`
+	GeneratedAt                time.Time         `json:"generated_at"`
+	CollectionStatus           string            `json:"collection_status"`
+	Assessment                 string            `json:"assessment"`
+	Source                     SourceDevice      `json:"source"`
 	Destination                DestinationVolume `json:"destination"`
-	TopologyComplete           bool             `json:"topology_complete"`
-	NativeIdentityVerified     bool             `json:"native_identity_verified"`
-	MediaIndependenceConfirmed bool             `json:"media_independence_confirmed"`
-	PhysicalMediaOverlap       bool             `json:"physical_media_overlap"`
-	SourceMounted              bool             `json:"source_mounted_in_current_namespace"`
-	SourceBusy                 bool             `json:"source_busy_observed"`
-	SourceUseCheckComplete     bool             `json:"source_use_check_complete"`
-	ExecutionEnabled           bool             `json:"execution_enabled"`
-	ToolInvoked                bool             `json:"tool_invoked"`
-	MutationsApplied           bool             `json:"mutations_applied"`
-	Findings                   []Finding        `json:"findings"`
-	PrivacyNotice              string           `json:"privacy_notice"`
-	ScopeNote                  string           `json:"scope_note"`
+	TopologyComplete           bool              `json:"topology_complete"`
+	NativeIdentityVerified     bool              `json:"native_identity_verified"`
+	MediaIndependenceConfirmed bool              `json:"media_independence_confirmed"`
+	PhysicalMediaOverlap       bool              `json:"physical_media_overlap"`
+	SourceMounted              bool              `json:"source_mounted_in_current_namespace"`
+	SourceBusy                 bool              `json:"source_busy_observed"`
+	SourceUseCheckComplete     bool              `json:"source_use_check_complete"`
+	ExecutionEnabled           bool              `json:"execution_enabled"`
+	ToolInvoked                bool              `json:"tool_invoked"`
+	MutationsApplied           bool              `json:"mutations_applied"`
+	Findings                   []Finding         `json:"findings"`
+	PrivacyNotice              string            `json:"privacy_notice"`
+	ScopeNote                  string            `json:"scope_note"`
 }
 
 func Collect(ctx context.Context, source Source, sourcePath, destinationPath string) Report {
@@ -172,8 +172,8 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 		report.Findings = append(report.Findings, finding)
 	}
 
-	sourceIDs, sourceOK := stableIdentities(report.Source.PhysicalMedia)
-	destinationIDs, destinationOK := stableIdentities(report.Destination.PhysicalMedia)
+	_, sourceOK := stableIdentities(report.Source.PhysicalMedia)
+	_, destinationOK := stableIdentities(report.Destination.PhysicalMedia)
 	report.NativeIdentityVerified = snapshot.TopologyComplete &&
 		snapshot.SourceWholePhysicalDisk && snapshot.DestinationLocalBlockFS &&
 		sourceOK && destinationOK

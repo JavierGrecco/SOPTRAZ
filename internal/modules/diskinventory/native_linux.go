@@ -44,9 +44,11 @@ type linuxInventoryIO interface {
 
 type osLinuxInventoryIO struct{}
 
-func (osLinuxInventoryIO) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+func (osLinuxInventoryIO) ReadFile(path string) ([]byte, error)       { return os.ReadFile(path) }
 func (osLinuxInventoryIO) ReadDir(path string) ([]os.DirEntry, error) { return os.ReadDir(path) }
-func (osLinuxInventoryIO) EvalSymlinks(path string) (string, error) { return filepath.EvalSymlinks(path) }
+func (osLinuxInventoryIO) EvalSymlinks(path string) (string, error) {
+	return filepath.EvalSymlinks(path)
+}
 
 func (osLinuxInventoryIO) Stat(path string) (linuxStat, error) {
 	var stat unix.Stat_t
@@ -356,7 +358,7 @@ func (source linuxSource) readPhysicalDevice(nodePath string, id linuxDeviceID) 
 	digest := sha256.Sum256([]byte("soptraz.physical-disk.v1\x00" + material))
 	return PhysicalDevice{
 		Name: filepath.Base(nodePath), MajorMinor: id.String(),
-		StableID: "sha256:" + hex.EncodeToString(digest[:]),
+		StableID:       "sha256:" + hex.EncodeToString(digest[:]),
 		IdentitySource: identitySource, CapacityBytes: capacity,
 	}, nil
 }
@@ -637,7 +639,8 @@ func normalizeLinuxIdentity(value string) string {
 	if value == "" {
 		return ""
 	}
-	switch strings.ToLower(value) {
+	lower := strings.ToLower(value)
+	switch lower {
 	case "0", "none", "unknown", "not available", "n/a", "null":
 		return ""
 	}
