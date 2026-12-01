@@ -164,6 +164,12 @@ func Probe(ctx context.Context, target string, timeout time.Duration, resolver I
 	return result, nil
 }
 
+// ValidateTarget checks the exact host:port shape before any resolver or dialer is invoked.
+func ValidateTarget(target string) error {
+	_, _, _, err := parseTarget(target)
+	return err
+}
+
 func parseTarget(target string) (host, port string, portNumber uint16, err error) {
 	trimmed := strings.TrimSpace(target)
 	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n\t ") {

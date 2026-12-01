@@ -66,6 +66,10 @@ func runNetworkTestWithProbe(args []string, stdout, stderr io.Writer, probe netw
 		fmt.Fprintln(stderr, "uso: soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 		return 2
 	}
+	if err := networkprobe.ValidateTarget(target); err != nil {
+		fmt.Fprintln(stderr, "destino inválido: utilice un único host:puerto, por ejemplo 192.168.1.1:443")
+		return 2
+	}
 	if probe == nil {
 		fmt.Fprintln(stderr, "la prueba de red no está disponible")
 		return 1
