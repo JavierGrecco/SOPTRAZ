@@ -1,6 +1,6 @@
 # Trabajo activo y guía de continuidad
 
-**Actualizado:** 2026-11-30  
+**Actualizado:** 2026-12-01  
 **Estado global:** SOPTRAZ sigue en desarrollo. El núcleo del verificador offline M1.4 está integrado, pero aún no se acepta como producción: faltan provisión de confianza, orquestación y garantías externas. La primera pieza de materialización privada de M1.5 continúa en revisión en PR #109 (draft), fuera de `main`; descarga y prepara targets TUF verificados, pero no ejecuta procesos. Windows permanece fail-closed. Go-tuf v2.6.0 y la validación de nombres delegados están integrados en `main`. PR #115 preservó la historia de ramas antiguas sin importar sus archivos. PR #117 simplificó README y roadmap y se integró como `5abbb48`; CI #813 y post-merge #814 aprobaron 6/6, y Branch hygiene #86 aprobó 14/14 y eliminó su rama temporal. PR #119 corrigió una carrera del helper de pruebas de terminación abrupta: el marcador `ready` ahora se publica mediante rename después de escribir el contenido completo. CI #817 aprobó 6/6; el merge quedó en `main` como `208365e`, Branch hygiene #87 aprobó 14/14 y el CI post-merge #818 aprobó 6/6. El PR documental #118 se sincronizó con el arreglo de macOS y CI #819 aprobó 6/6 sobre esa cabeza. El README es el resumen de entrada; esta guía mantiene la continuidad técnica.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
@@ -15,8 +15,37 @@
 6. [Identidad del ejecutable en el lanzamiento](../research/process-launch-identity.md): investigación y matriz de aceptación M1.5 por sistema operativo.
 7. [Seguridad de rutas del trust store SQLite](../architecture/sqlite-trust-store-path-security.md): controles concretos Linux/macOS/Windows y límites de la reapertura por SQLite.
 8. [Investigación de tiempo confiable](../research/trusted-time-provider-poc.md): estado real de Roughtime, NTS, FreshBatch y puertas de producción.
+9. [Modelo operativo de integración Field](../architecture/field-tool-integration-model.md), [estrategia de integración](../architecture/integration-strategy.md) y [paquetes offline](../architecture/offline-tool-bundles.md): qué proyectos reutilizar, cómo distribuirlos y qué gates impiden aún su ejecución.
 
 Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR-0015 TUF](../decisions/ADR-0015-tuf-artifact-catalog.md), [ADR-0017 SQLite](../decisions/ADR-0017-tuf-sqlite-trust-store.md) y su [guía de seguridad de rutas](../architecture/sqlite-trust-store-path-security.md), [ADR-0019 verificador offline](../decisions/ADR-0019-offline-tuf-catalog-verifier.md), [ADR-0020 tiempo confiable](../decisions/ADR-0020-trusted-time-and-clock-recovery.md), [ADR-0021 diagnóstico horario del SO](../decisions/ADR-0021-os-time-diagnostics.md), [persistencia TUF](../architecture/tuf-state-persistence.md), [contrato de tiempo confiable](../architecture/trusted-time-provider.md) y su [investigación de proveedores](../research/trusted-time-provider-poc.md).
+
+## 1.1. Entrega Field: integración-first y paquetes offline (2026-12-01)
+
+La prioridad es **integrar proyectos especializados completos como paquetes locales**, no desarrollar clones propios ni dejar al técnico resolviendo dependencias en la PC del cliente. SOPTRAZ conserva orquestación, perfiles, permisos, evidencia, auditoría, informes y UX; cada motor upstream mantiene su identidad y ciclo de releases.
+
+- **Upstream realmente integrado en `main`:** TUF/go-tuf v2.6.0, para autenticar metadata y artefactos. No es una utilidad de diagnóstico.
+- **Aún no incorporados como herramientas ejecutables:** osquery, smartmontools, iperf2, System Informer, Wireshark/TShark, MTR ni las distribuciones de rescate. Un fixture, documentación o dependencia transitiva no cuenta como integración.
+- **Primer Field Offline Tool Pack:** osquery (inventario; elegir licencia Apache-2.0), smartmontools/smartctl (SMART lectura; GPL-2.0 con fuente/avisos), iperf2 (throughput; pendiente de auditoría de licencias/builds), System Informer para Windows (MIT declarado; driver/kernel y funciones online por revisar). Sysinternals queda excluido por sus términos de no redistribución.
+- **Recovery Media:** Ventoy, SystemRescue y Rescuezilla se empaquetan por separado como medios USB/ISO con sus propias licencias, fuentes y tamaños. No son dependencias del instalador Field.
+- **Field Offline Kit:** core + tool packs por sistema/arquitectura + perfiles/query packs + dependencias + licencias/NOTICE + fuentes correspondientes + SBOM + documentación. Importación y actualización por USB/disco. No se descargan herramientas al momento de uso.
+- **Hub:** GLPI/Fleet/Action1/PDQ/MeshCentral quedan como conectores; no forman parte del kit Field local.
+
+### Bloqueo de confianza offline
+
+El replay de `OfflineCatalogVerifier` no usa red, pero hoy `VerifyDescriptor` exige un `FreshBatch` obtenido antes por un proveedor temporal confiable. Eso no habilita la importación/ejecución totalmente aislada después de reiniciar. La política de "última versión verificada" para uso read-only, con rehash del ejecutable y aviso explícito de que revocaciones/actualizaciones posteriores no se comprobaron, está registrada en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121). No se sustituirá FreshBatch por la hora local ni por un timestamp del paquete.
+
+### Documentación rectora
+
+- [Modelo operativo Field](../architecture/field-tool-integration-model.md)
+- [Estrategia de integración](../architecture/integration-strategy.md)
+- [Paquetes offline](../architecture/offline-tool-bundles.md)
+- [ADR-0023 — distribución offline](../decisions/ADR-0023-offline-tool-distribution.md)
+- [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120)
+- [Issue #121 — confianza y uso offline](https://github.com/JavierGrecco/SOPTRAZ/issues/121)
+- [Issue #122 — Tool Pack v0.1 osquery + smartmontools](https://github.com/JavierGrecco/SOPTRAZ/issues/122)
+
+La rama estable verificada al 2026-12-01 es `main` en `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos en `main`.
+
 
 ## 2. Estado real al corte
 
