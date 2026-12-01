@@ -24,6 +24,7 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 La prioridad es **integrar proyectos especializados completos como paquetes locales**, no desarrollar clones propios ni dejar al técnico resolviendo dependencias en la PC del cliente. SOPTRAZ conserva orquestación, perfiles, permisos, evidencia, auditoría, informes y UX; cada motor upstream mantiene su identidad y ciclo de releases.
 
 - **Upstream realmente integrado en `main`:** TUF/go-tuf v2.6.0, para autenticar metadata y artefactos. No es una utilidad de diagnóstico.
+- **Primera pieza propia de empaquetado integrada:** contrato `tool-pack` con JSON Schema, validación semántica y CLI. Valida el inventario declarado del pack; no descarga ni importa archivos ni acredita que un binario esté instalado.
 - **Aún no incorporados como herramientas ejecutables:** osquery, smartmontools, iperf2, System Informer, Wireshark/TShark, MTR ni las distribuciones de rescate. Un fixture, documentación o dependencia transitiva no cuenta como integración.
 - **Primer Field Offline Tool Pack:** osquery (inventario; elegir licencia Apache-2.0), smartmontools/smartctl (SMART lectura; GPL-2.0 con fuente/avisos), iperf2 (throughput; pendiente de auditoría de licencias/builds), System Informer para Windows (MIT declarado; driver/kernel y funciones online por revisar). Sysinternals queda excluido por sus términos de no redistribución.
 - **Recovery Media:** Ventoy, SystemRescue y Rescuezilla se empaquetan por separado como medios USB/ISO con sus propias licencias, fuentes y tamaños. No son dependencias del instalador Field.
@@ -43,13 +44,16 @@ El replay de `OfflineCatalogVerifier` no usa red, pero hoy `VerifyDescriptor` ex
 - [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120)
 - [Issue #121 — confianza y uso offline](https://github.com/JavierGrecco/SOPTRAZ/issues/121)
 - [Issue #122 — Tool Pack v0.1 osquery + smartmontools](https://github.com/JavierGrecco/SOPTRAZ/issues/122)
+- [Contrato `tool-pack` y ejemplo](../contracts/README.md): `soptraz validate tool-pack examples/contracts/tool-pack-manifest.example.json`.
 
-La rama estable verificada al 2026-12-01 es `main` en `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos en `main`.
+La base de `main` al iniciar esta entrega era `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`; con PR #123 y #124 integrados, el HEAD vigente es `4cb9da32938322f675acaf54d96642ac099ce8d4`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos ni herramientas externas disponibles desde `main`.
 
 
 ## 2. Estado real al corte
 
 ### Rama estable
+
+**Estado vigente 2026-12-01:** `main` HEAD `4cb9da32938322f675acaf54d96642ac099ce8d4`. PR #123 integró el diseño de distribución Field offline (merge `560c2ea`); CI #876 aprobó 6/6. PR #124 integró el contrato ejecutable de manifiesto Tool Pack, la CLI `soptraz validate tool-pack` y sus tests (merge `4cb9da3`); CI #879 aprobó 6/6 en Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene. El contrato valida manifiestos y referencias, **no aporta binarios ni runner**. PR #109 sigue en draft como única rama de producto adicional; su materializador no ejecuta herramientas. La rama de documentación #123 se retiró tras integrarse. La rama del contrato #124 debe retirarse por la higiene automática posterior al merge.
 
 - **main (corte 2026-11-30):** HEAD `208365e0e53f1b4a1af15e21eb4a0a7faa94131d`. PR #117 integró únicamente README y roadmap; PR #119 añadió una corrección exclusiva de tests para publicar atómicamente el marcador `ready` y evitar una carrera observada en macOS. CI #817 aprobó 6/6, Branch hygiene #87 aprobó 14/14 y el CI post-merge #818 aprobó 6/6 sobre este HEAD. La base funcional previa sigue siendo `65d114a`: no se integró código del PR #109. Go-tuf v2.6.0 está integrado en PR #113; la lógica productiva más reciente de M1.5 en `main` sigue siendo PR #98 (`94832dc`). PR #109 continúa en draft. No hay runner ni ejecución de procesos.
 - PR #49 integró el snapshot SQLite consistente para lectura offline; por sí solo no autentica firmas ni habilita verificación offline.
