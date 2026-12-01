@@ -5,7 +5,6 @@ package artifact
 import (
 	"errors"
 	"fmt"
-	"math"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -95,9 +94,6 @@ func renameNoReplaceWindowsWithSetter(
 	if extendedSize < 24 {
 		extendedSize = 24
 	}
-	if uint64(extendedSize) > math.MaxUint32 {
-		return ErrArtifactPath
-	}
 	extendedBuffer := make([]byte, extendedSize)
 	extended := (*fileRenameInformationEx)(unsafe.Pointer(&extendedBuffer[0]))
 	extended.Flags = 0
@@ -125,9 +121,6 @@ func renameNoReplaceWindowsWithSetter(
 	var legacyLayout fileRenameInformation
 	legacyOffset := int(unsafe.Offsetof(legacyLayout.FileName))
 	legacySize := legacyOffset + nameBytes
-	if uint64(legacySize) > math.MaxUint32 {
-		return ErrArtifactPath
-	}
 	legacyBuffer := make([]byte, legacySize)
 	legacy := (*fileRenameInformation)(unsafe.Pointer(&legacyBuffer[0]))
 	legacy.ReplaceIfExists = 0
