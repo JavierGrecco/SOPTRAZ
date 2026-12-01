@@ -1,65 +1,122 @@
-# Estrategia de integración
+# Estrategia de integración de herramientas
 
-**Regla:** integrar software maduro antes de reimplementar sus capacidades. Integrar no significa copiar o redistribuir código.
+**Actualizado:** 2026-12-01  
+**Decisión:** SOPTRAZ debe aprovechar motores y utilidades existentes; no construir sustitutos propios cuando una herramienta madura ya resuelve el problema.
 
-## Matriz inicial
+## Estado real: incorporado no significa candidato
 
-| Proyecto | Área | Decisión | Límite |
-|---|---|---|---|
-| GLPI | ITSM, tickets, activos y organizaciones | Conector Hub | No desarrollar otro Service Desk completo |
-| TUF / go-tuf/v2 | Catálogo y actualización segura de herramientas | Adoptar implementación oficial v2 para metadata y targets | Raíz fijada; no TOFU; no usar UnsafeLocalMode como bypass; probar expiración/rollback y offline |
-| Sigstore Cosign | Firma/procedencia de releases públicas | Adaptador opcional para identidad y attestations upstream | Complementa TUF; no reemplaza la raíz ni el catálogo offline-first de Field |
-| Fleet | Endpoint management | Conector Hub opcional | Aprovechar gestión existente |
-| osquery | Inventario y consultas | Primera POC read-only tras el supervisor de procesos | El resolver local ya comprueba hash, plataforma y ruta; catálogo autenticado y supervisor pendientes. Consultas predefinidas; extensiones deshabilitadas; sin SQL libre ni servicio residente |
-| Sysinternals | Diagnóstico Windows | Herramientas opcionales | Respetar licencia y distribución |
-| smartmontools | Almacenamiento | Adaptador | SMART |
-| Ventoy | Arranque multiboot | Distribución rescate | No desarrollar boot manager |
-| SystemRescue | Rescate Live | Distribución rescate | Aprovechar herramientas incluidas |
-| Rescuezilla | Imagen/clonación | Distribución rescate | No desarrollar clonador |
-| Ollama | IA local | Adaptador AI Gateway | Sin cuota cloud |
-| Dell/HP/Lenovo/Intel/AMD/NVIDIA | Drivers/firmware | Adaptadores OEM | Modelo exacto y compatibilidad |
-| Action1 | Parches | Conector opcional | Evitar duplicar patch management |
-| PDQ | Despliegue software | Conector opcional | Automatización existente |
-| MeshCentral | Acceso remoto | Integración futura | No dependencia de Field |
-| Sysora Office Kit | Configuración/benchmark | Estudiar/probar | No asumir API, licencia o redistribución |
+### Integrado en `main`
+
+- **TUF / go-tuf v2.6.0:** integrado y usado por el catálogo para verificar metadata, targets y delegaciones. Es infraestructura de confianza y actualización, no un paquete de utilidades de soporte técnico.
+- **SQLite, contratos, auditoría y supervisor-preflight:** componentes propios de SOPTRAZ que preparan persistencia, evidencia y una futura ejecución controlada. El runner todavía no existe.
+
+### Documentado, pero todavía no integrado como herramienta ejecutable
+
+- **osquery:** existe un fixture de contrato y pruebas del catálogo que usan el nombre del artefacto como dato. No hay binario, pack de consultas productivas ni ejecución desde SOPTRAZ.
+- **smartmontools:** candidato para SMART/health; no hay adaptador ni binario integrado.
+- **Microsoft Sysinternals:** candidato para diagnóstico avanzado de Windows; no hay integración ejecutable ni permiso para redistribuir.
+- **iperf3, Wireshark/TShark, MTR:** candidatos para diagnósticos de red; ninguno está integrado.
+- **Ventoy, SystemRescue y Rescuezilla:** candidatos para recuperación mediante medios externos; no forman parte del escritorio Field.
+- **GLPI, Fleet, Action1, PDQ y MeshCentral:** conectores futuros de Hub, no utilidades locales de Field.
+
+Un nombre en un descriptor de ejemplo, un fixture, una tabla de estrategia o una dependencia en `go.mod` no demuestra que la utilidad esté incorporada o disponible para el técnico. Solo se marca como integrada cuando existe adaptador funcional, artefacto/procedencia resueltos, pruebas y un flujo real documentado.
+
+## Qué debe desarrollar SOPTRAZ y qué debe reutilizar
+
+SOPTRAZ es la **capa de orquestación y experiencia técnica**, no un reemplazo de cada herramienta:
+
+| Responsabilidad | Dueño |
+|---|---|
+| Obtener señales de hardware, SO, procesos y software | osquery, APIs nativas o herramienta especializada |
+| Consultar salud SMART/NVMe | smartmontools |
+| Medir ancho de banda entre dos puntos | iperf3 |
+| Diagnóstico profundo específico de Windows | herramienta Sysinternals elegida, bajo las condiciones de licencia |
+| Crear la intervención, ordenar pruebas y registrar el contexto | SOPTRAZ |
+| Unificar estados, errores, resultados y evidencia | SOPTRAZ |
+| Explicar límites, correlacionar hallazgos y sugerir el siguiente paso | SOPTRAZ |
+| Autorización, límites, ejecución, cancelación, auditoría y verificación | SOPTRAZ |
+| UI Field, exportación y futuro envío a Hub | SOPTRAZ |
+
+La regla es simple: **reutilizar el motor; desarrollar el adaptador y el flujo**. Solo escribir un recolector propio cuando no exista una herramienta adecuada, el upstream no cubra el sistema/arquitectura o una integración no sea legal/segura/portable.
+
+## Modelo de integración
+
+Cada herramienta se integra por uno de estos caminos explícitos:
+
+1. **Biblioteca embebida:** solo si upstream ofrece API pública estable, licencia compatible y aislamiento suficiente. No integrar por copiar archivos fuente sin un plan de mantenimiento.
+2. **Proceso externo administrado:** SOPTRAZ obtiene el binario desde una fuente aprobada, verifica procedencia y hash, aplica un perfil fijo tipado y lo ejecuta mediante el runner. Es el camino previsto para osquery, smartctl e iperf3.
+3. **Aplicación externa del técnico:** SOPTRAZ detecta o enlaza la herramienta instalada y abre la utilidad oficial; no captura ni automatiza funciones que no tengan contrato seguro y probado. Es el camino inicial para varias utilidades Sysinternals.
+4. **Medio de arranque/recuperación:** abrir documentación y guiar al técnico a un USB o ISO oficial. Ventoy, SystemRescue y Rescuezilla pertenecen a este nivel, no se embeben en Field.
+5. **Conector API:** consumir un producto existente de la organización (por ejemplo, GLPI/Fleet) sin reconstruir sus funciones.
+
+No se debe descargar ni iniciar un ejecutable desde la UI por una ruta libre, ni aceptar argumentos arbitrarios de una persona o de IA. Los perfiles aprobados contienen IDs de herramienta, versiones, argumentos fijos/validados, capacidades, límites, permisos y esquema de salida.
+
+## Primer paquete de integraciones Field
+
+| Orden | Proyecto | Capacidad que aporta | Enfoque inicial | Límites / condición |
+|---:|---|---|---|---|
+| 1 | [osquery](https://github.com/osquery/osquery) | Inventario de hardware/software, procesos, servicios, usuarios, módulos y señales de red en Windows/macOS/Linux | CLI standalone, consultas versionadas y preaprobadas, salida JSON; adaptador read-only | Sin daemon residente, extensiones ni SQL libre; validar tablas por SO y permisos. La licencia upstream ofrece Apache-2.0 o GPL-2.0-only: seleccionar y conservar avisos |
+| 2 | [smartmontools](https://github.com/smartmontools/smartmontools) | Salud de discos ATA/SATA, SCSI/SAS y NVMe | `smartctl` en modo lectura con salida JSON; normalizar estado y atributos sin reinterpretar ausencia de datos como salud | No iniciar `smartd`; no lanzar self-tests, escrituras ni cambios de configuración en la primera entrega. GPL-2.0; revisar obligaciones de redistribución |
+| 3 | [iperf3](https://github.com/esnet/iperf) | Throughput TCP/UDP/SCTP entre dos extremos | Perfil acotado, duración/bytes limitados, peer visible y consentimiento | No es un test de Internet por sí solo: requiere un servidor compatible y genera tráfico medible. BSD-3-Clause; compatibilidad por SO se valida en CI/lab |
+| 4 | [Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/) | Inspección avanzada de procesos, arranque, handles, red, archivos y diagnóstico Windows | Enlaces y apertura de utilidades seleccionadas ya instaladas; integración por utilidad y caso de uso | No redistribuir ni empaquetar: los términos/FAQ de Microsoft prohíben publicar o transferir las herramientas sin permiso. Algunas utilidades permiten cambios, por lo que no se les asignará etiqueta global read-only |
+| 5 | [MTR](https://github.com/traviscross/mtr) / [Wireshark](https://www.wireshark.org/) | Ruta, pérdida/latencia y análisis de tráfico | Adaptadores opt-in posteriores | Captura puede requerir privilegios y revelar información sensible; filtros, cuotas, interfaces y consentimiento obligatorios |
+| 6 | [Ventoy](https://github.com/ventoy/Ventoy), [SystemRescue](https://www.system-rescue.org/) y [Rescuezilla](https://rescuezilla.com/) | Arranque, rescate, particionado y clonación | Guías y enlaces a fuentes oficiales; flujos de preparación separados | No simular una operación dentro de Field ni escribir un USB/disco sin confirmación explícita y revisión propia |
+
+Las versiones concretas no se fijan por una mención documental: al implementar se registran release exacta, arquitectura, firma, hash, licencia, SBOM/avisos y prueba de laboratorio. El proveedor upstream conserva la autoría y su ciclo de releases.
+
+## Arquitectura del adaptador y resultado común
+
+Cada integración debe exponer un contrato versionado con:
+
+- `tool_id`, versión upstream, plataforma/arquitectura y origen del artefacto;
+- `profile_id` fijo y versión del perfil;
+- entradas tipadas permitidas; sin comandos, SQL, shell ni rutas arbitrarias;
+- permisos/capacidades requeridos, categoría de riesgo y si necesita elevación;
+- timeout, cancelación, cuotas de stdout/stderr y concurrencia;
+- salida estructurada y versión del parser;
+- código de salida original, resultado normalizado, advertencias y errores parciales;
+- evidencia con fuente, hora, equipo, intervención y nivel de confianza;
+- política explícita de red, privacidad, redacción y retención;
+- versión mínima/máxima soportada, compatibilidad conocida y procedimiento de retirada.
+
+El resultado común debe distinguir `ok`, `warning`, `error`, `unknown` y `unavailable`. Un código de salida no se convierte por sí solo en “disco sano”, “equipo limpio” o “red funcionando”. SOPTRAZ conserva el JSON original acotado y la evidencia normalizada; la UI presenta conclusiones y límites sin ocultar el origen.
+
+## Qué se puede avanzar antes del runner
+
+En paralelo con M1.4/M1.5 sí se puede trabajar en:
+- elegir perfiles/query packs de solo lectura;
+- fijar los esquemas de entrada/salida y los parsers de JSON;
+- crear fixtures de salida real anonimizados y pruebas de regresión;
+- validar licencias, releases, procedencia, compatibilidad y tamaño por plataforma;
+- probar cada herramienta manualmente en laboratorio y documentar permisos/limitaciones;
+- implementar normalización, informes y UI sobre fixtures declarados como tales;
+- crear el registro de herramientas y estados de disponibilidad.
+
+Esto permite que el runner se pruebe contra integraciones concretas y no contra un ejecutable ficticio. **No** permite todavía descargar, materializar, ejecutar ni reparar desde SOPTRAZ: M1.4/M1.5 y las revisiones de seguridad siguen siendo puertas para el lanzamiento automático.
 
 ## Evaluación obligatoria
 
-1. Madurez, actividad, versiones y mantenedor.
-2. Licencia de código, binarios, assets y dependencias.
-3. Compatibilidad por SO, versión y arquitectura.
-4. Seguridad, avisos, firma y procedencia.
-5. API/CLI y automatización.
-6. Recursos y funcionamiento offline.
-7. Frecuencia de mantenimiento.
-8. Riesgo de privilegios y efectos secundarios.
-9. Prueba en laboratorio.
-10. Actualización, rollback y retirada.
-11. Verificar la procedencia del descriptor, no solo la coincidencia SHA-256. El resolver comprueba los bytes frente al descriptor; la autenticidad del editor debe venir de una firma/catálogo o política independiente.
-12. Probar ciclo TUF: root fijado, rotación consecutiva, umbral de firmas, expiración, versiones anti-rollback, snapshot/targets enlazados por hash y consistent snapshots.
-13. Probar offline solo con cache previamente verificada y no expirada; prohibir TOFU y bypasses de validación.
+1. Madurez, actividad, releases, mantenedores y avisos de seguridad.
+2. Licencia por código, binario, assets, dependencias y datos de firmas.
+3. Compatibilidad por SO, versión, arquitectura, filesystem y hardware.
+4. Firma/procedencia, versión fijada, hashes y SBOM.
+5. API/CLI estable, formatos, códigos de salida y cambios incompatibles.
+6. Modo offline, descargas, telemetría y comunicaciones salientes.
+7. Permisos, superficie de ataque, privacidad y secretos.
+8. Timeout, cancelación, cuotas, idempotencia y concurrencia.
+9. Efectos secundarios, precondiciones, verificación y rollback.
+10. Pruebas deterministas, laboratorio, documentación y plan de actualización/retirada.
+
+## Licencias y atribución
+
+No redistribuir herramientas, ISO, drivers ni paquetes sin verificar derechos. Mantener avisos, licencias, atribuciones y SBOM. Descargar desde fuentes oficiales, fijar versiones y validar firma del proveedor cuando esté disponible. Sysinternals es freeware bajo términos propios, no software libre redistribuible.
 
 ## Clasificación
 
-- Adoptar: usar sin cambios si la licencia lo permite.
-- Integrar: crear adaptador y contratos.
-- Extender: modificar respetando licencia y atribución.
-- Conectar: consumir API o abrir herramienta oficial.
-- Estudiar: benchmarking sin dependencia.
-- Descartar: riesgo, licencia incompatible o bajo valor.
+- **Adoptar:** usar el proyecto upstream sin modificar.
+- **Integrar:** crear adaptador + contrato + pruebas.
+- **Extender:** modificar con licencia, atribución y estrategia upstream claras.
+- **Conectar:** consumir API o abrir una aplicación oficial existente.
+- **Estudiar:** benchmarking sin dependencia del producto.
+- **Descartar:** incompatibilidad, riesgo, licencia o bajo valor.
 
-## Licencias
-
-No redistribuir herramientas, ISO, drivers o paquetes sin verificar permiso. Mantener avisos, licencias, atribuciones y SBOM. Descargas desde fuentes oficiales con versión y hash. Verificar firma del proveedor cuando esté disponible.
-
-## Windows drivers
-
-Prioridad OEM por modelo y hardware ID. PnPUtil y SetupAPI.dev.log son fuentes técnicas. Respaldar antes de cambios. No instalar solo por fecha reciente. No limpiar Driver Store automáticamente.
-
-## macOS drivers
-
-No desarrollar descargador genérico. Priorizar Apple Software Update, herramientas Apple y diagnóstico de extensiones/periféricos de terceros.
-
-## POC
-
-Cada integración estratégica requiere ficha/ADR con objetivo, escenario, licencia, versión, seguridad, prueba de laboratorio, resultados y decisión.
