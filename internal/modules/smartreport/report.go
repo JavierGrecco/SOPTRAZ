@@ -199,6 +199,21 @@ func Parse(data []byte) (Report, error) {
 		}
 	}
 
+	switch strings.ToUpper(clean(raw.Device.Protocol)) {
+	case "ATA":
+		report.DeviceHealthDataAvailable = raw.ATAAttributes != nil && len(raw.ATAAttributes.Table) > 0
+	case "NVME":
+		report.DeviceHealthDataAvailable = raw.NVMeHealth != nil && raw.NVMeHealth.CriticalWarning != nil
+	case "":
+		report.addFinding("device_protocol_unknown", "unknown", "Protocolo del dispositivo desconocido", "La captura no identifica el protocolo del dispositivo; no se puede aplicar una regla de salud específica.")
+	default:
+		report.Status = StatusUnsupported
+		report.addFinding("device_protocol_unsupported", "unknown", "Protocolo fuera del alcance", "Este normalizador solo interpreta estructuras ATA y NVMe; no se extrapola el estado SMART de otros protocolos.")
+	}
+	if !report.DeviceHealthDataAvailable && report.Status != StatusUnsupported && raw.Device.Protocol != "" {
+		report.addFinding("device_health_data_missing", "unknown", "Datos de salud específicos ausentes", "Falta la tabla de atributos ATA o el indicador critical_warning de NVMe; el resultado general no basta para certificar el dispositivo.")
+	}
+
 	if raw.NVMeHealth != nil {
 		report.NVMe = &NVMeHealth{
 			CriticalWarning: raw.NVMeHealth.CriticalWarning,
@@ -356,7 +371,7 @@ func (r *Report) assessSMARTState() {
 		}
 	}
 	if r.SMARTPassed != nil && *r.SMARTPassed && r.Source.ExitStatus != nil && *r.Source.ExitStatus == 0 &&
-		r.SMARTAvailable != nil && *r.SMARTAvailable && r.SMARTEnabled != nil && *r.SMARTEnabled {
+		r.SMARTAvailable != nil && *r.SMARTAvailable && r.SMARTEnabled != nil && *r.SMARTEnabled && r.DeviceHealthDataAvailable {
 		r.Status = StatusHealthy
 		return
 	}
@@ -380,6 +395,10 @@ func versionString(version []int) string {
 }
 
 func clean(value string) string {
-	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(value, "", " "), "
-", " "))
+	return strings.TrimSpace(strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) {
+			return ' '
+		}
+		return character
+	}, value))
 }

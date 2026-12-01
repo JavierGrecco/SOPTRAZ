@@ -126,6 +126,30 @@ func TestInputControlCharactersAreRemovedFromDisplayFields(t *testing.T) {
 	}
 }
 
+func TestHealthyATARequiresDeviceAttributeTable(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"ATA"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":5,"name":"Reallocated_Sector_Ct","value":100,"worst":100,"thresh":10,"when_failed":"-"}]}}`
+	report, err := Parse([]byte(input))
+	if err != nil { t.Fatal(err) }
+	if report.Status != StatusHealthy || !report.DeviceHealthDataAvailable {
+		t.Fatalf("status = %q, data available=%t", report.Status, report.DeviceHealthDataAvailable)
+	}
+}
+
+func TestSCSIProtocolIsNotReportedHealthy(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"SCSI"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true}}`
+	report, err := Parse([]byte(input))
+	if err != nil { t.Fatal(err) }
+	if report.Status != StatusUnsupported { t.Fatalf("status = %q, want unsupported", report.Status) }
+	if report.DeviceHealthDataAvailable { t.Fatal("SCSI data should not be marked available") }
+}
+
+func TestNVMeWithoutCriticalWarningRemainsUnknown(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"NVMe"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"nvme_smart_health_information_log":{"temperature":35}}`
+	report, err := Parse([]byte(input))
+	if err != nil { t.Fatal(err) }
+	if report.Status != StatusUnknown { t.Fatalf("status = %q, want unknown", report.Status) }
+}
+
 func TestSMARTPassedWithoutSupportStateRemainsUnknown(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"smart_status":{"passed":true}}`
 	report, err := Parse([]byte(input))
