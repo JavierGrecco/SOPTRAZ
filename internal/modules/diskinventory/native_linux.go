@@ -291,7 +291,8 @@ func (source linuxSource) resolvePhysicalLeaves(ctx context.Context, node linuxB
 			return nil, false, errors.New("partition parent is not a whole block device")
 		}
 		parent := linuxBlockNode{path: parentPath, name: filepath.Base(parentPath), id: parentID}
-		return source.resolvePhysicalLeaves(ctx, parent, visited, depth+1)
+		leaves, _, resolveErr := source.resolvePhysicalLeaves(ctx, parent, visited, depth+1)
+		return leaves, false, resolveErr
 	}
 
 	slavesPath := filepath.Join(node.path, "slaves")
