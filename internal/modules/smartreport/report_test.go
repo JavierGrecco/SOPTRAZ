@@ -231,8 +231,8 @@ func TestRejectsUnsupportedJSONFormat(t *testing.T) {
 		`{"json_format_version":[1]}`,
 	} {
 		if _, err := Parse([]byte(input)); err == nil {
-		t.Fatalf("Parse(%s) succeeded, want error", input)
-	}
+			t.Fatalf("Parse(%s) succeeded, want error", input)
+		}
 	}
 }
 

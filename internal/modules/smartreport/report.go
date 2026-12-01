@@ -66,13 +66,13 @@ type Source struct {
 }
 
 type Report struct {
-	SchemaVersion      string           `json:"schema_version"`
-	GeneratedAt        time.Time        `json:"generated_at"`
-	CapturedAt         *time.Time       `json:"captured_at,omitempty"`
-	Status             string           `json:"status"`
-	Device             Device           `json:"device"`
-	Source             Source           `json:"source"`
-	SMARTAvailable     *bool            `json:"smart_available,omitempty"`
+	SchemaVersion       string           `json:"schema_version"`
+	GeneratedAt         time.Time        `json:"generated_at"`
+	CapturedAt          *time.Time       `json:"captured_at,omitempty"`
+	Status              string           `json:"status"`
+	Device              Device           `json:"device"`
+	Source              Source           `json:"source"`
+	SMARTAvailable      *bool            `json:"smart_available,omitempty"`
 	SMARTEnabled        *bool            `json:"smart_enabled,omitempty"`
 	SMARTPassed         *bool            `json:"smart_passed,omitempty"`
 	HealthDataAvailable bool             `json:"device_health_data_available"`
