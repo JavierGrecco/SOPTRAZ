@@ -181,7 +181,14 @@ func TestDiagnosticsAbruptExitHelper(t *testing.T) {
 	}); err != nil {
 		os.Exit(92)
 	}
-	if err := os.WriteFile(readyPath, []byte(logger.Path()), 0o600); err != nil {
+	// Publish readiness only after the complete report path is written. The
+	// parent process treats the marker's existence as permission to read it.
+	readyTempPath := readyPath + ".tmp"
+	if err := os.WriteFile(readyTempPath, []byte(logger.Path()), 0o600); err != nil {
+		os.Exit(93)
+	}
+	if err := os.Rename(readyTempPath, readyPath); err != nil {
+		_ = os.Remove(readyTempPath)
 		os.Exit(93)
 	}
 	for {
