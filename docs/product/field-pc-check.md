@@ -35,14 +35,14 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 
 ## Qué todavía no cubre
 
-- Salud física de SSD/HDD y contadores SMART.
+- Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
 - Temperaturas, ventiladores y throttling térmico.
 - Salud de batería y ciclos por modelo/plataforma.
 - Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
 - Drivers, firmware, integridad de archivos y componentes del sistema operativo.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 
-Estas capacidades se incorporarán en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. SMART depende del cierre del Tool Pack smartmontools y su verificación de firma; no se simula como disponible antes de eso.
+Estas capacidades se incorporarán en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
 
 ## Flujo de trabajo previsto
 

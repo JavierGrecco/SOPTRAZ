@@ -48,7 +48,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }

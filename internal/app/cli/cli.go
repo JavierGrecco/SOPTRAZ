@@ -61,6 +61,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runServiceReport(args, stdout, stderr)
 	case "pc-check":
 		return runPCCheck(args, stdout, stderr)
+	case "storage-report":
+		return runStorageReport(args, stdout, stderr)
 	case "dns-test":
 		return runDNSTest(args, stdout, stderr)
 	case "network-test":
@@ -261,6 +263,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
+	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")

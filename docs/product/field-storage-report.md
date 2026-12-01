@@ -1,0 +1,66 @@
+# Informe SMART de almacenamiento
+
+**Comando:** `soptraz storage-report --input captura-smartctl.json [--json]`  
+**Estado:** normalizador en revisión dentro del PR #133. No está en `main` y no ejecuta smartctl.  
+**Alcance:** análisis local, de solo lectura, de una captura JSON de smartmontools.
+
+## Uso actual
+
+En un equipo donde smartmontools ya esté instalado, el técnico puede generar una captura de lectura:
+
+```sh
+smartctl -j -x DISPOSITIVO > captura-smartctl.json
+go run ./cmd/soptraz storage-report --input captura-smartctl.json
+go run ./cmd/soptraz storage-report --input captura-smartctl.json --json
+```
+
+`DISPOSITIVO` debe ser el dispositivo elegido por el técnico según el sistema operativo, controlador y salida de `smartctl --scan`. La ruta no es universal: puede variar en SATA, NVMe, RAID, USB y bridges. El comando de SOPTRAZ solo analiza el archivo; no intenta adivinar ni abrir dispositivos.
+
+El lector admite archivos regulares locales y limita la captura a `contracts.MaxDocumentBytes`. Rechaza symlinks y archivos especiales. La evaluación se puede repetir sin conexión y sin el dispositivo conectado.
+
+## Interpretación
+
+smartctl usa un código de salida en forma de máscara de bits. Por eso, un valor distinto de cero no significa automáticamente que el disco esté físicamente dañado:
+
+| Bit | Significado normalizado | Tratamiento SOPTRAZ |
+|---|---|---|
+| 0 | Error al interpretar argumentos o error interno | Evaluación no concluyente |
+| 1 | No se pudo abrir/identificar el dispositivo o se omitió por estado de energía | No accesible; no se declara daño |
+| 2 | Falló un comando SMART/ATA o checksum | Datos incompletos; revisar controlador, permisos o enlace |
+| 3 | Estado SMART informa DISK FAILING | Crítico |
+| 4 | Atributo pre-failure alcanzó el umbral actual | Crítico |
+| 5 | Atributo superó un umbral en el pasado | Atención, no fallo actual automático |
+| 6 | Existen entradas en el registro de errores | Atención e inspección |
+| 7 | Existen errores en el registro de autopruebas | Atención e inspección |
+
+Para ATA, se muestran atributos que el propio dispositivo marca con `when_failed`; SOPTRAZ no asigna umbrales universales a atributos vendor-specific. Para NVMe se conservan critical warning, temperatura, reserva, umbral de reserva, vida útil estimada, errores de medio, entradas de error, horas y apagados no seguros.
+
+Los bits NVMe que indican fiabilidad degradada, medio en solo lectura o fallo del respaldo de memoria volátil se marcan críticos. Reserva/temperatura fuera del umbral, errores de medio o entradas de error requieren revisión. Un 100 % o más de uso estimado de resistencia genera advertencia, no una predicción de fallo inmediato.
+
+## Reglas de seguridad y límites
+
+- No se ejecuta smartctl, no se abre un dispositivo y no se realizan self-tests.
+- No se ejecutan CHKDSK, fsck, benchmarks, escaneos de superficie, desfragmentación ni reparaciones.
+- El JSON normalizado omite número de serie, WWN, argumentos originales y la ruta/identificador original del dispositivo. La captura fuente puede contener esos valores: tratarla como sensible y no compartirla sin revisarla.
+- Un estado `healthy` exige que SMART esté disponible y habilitado, que el resultado general pase y que el código de salida sea cero sin señales incompletas. Solo significa que los campos presentes no reportaron alertas; no garantiza que el disco esté sano ni que no haya fallos intermitentes.
+- Si la consulta no puede acceder al dispositivo, si SMART no está disponible o si faltan campos, el estado queda como no accesible, no soportado o desconocido. No se interpreta como aprobado.
+- Los contadores, umbrales y mensajes pertenecen al firmware/controlador; bridges USB, RAID, drivers o permisos pueden ocultar datos o limitar el passthrough.
+- Si hay desconexiones, errores de lectura, ruidos anormales o alertas críticas, evitar escrituras y pruebas largas. Priorizar decisión de preservación/imagen hacia un destino separado antes de reparar el filesystem.
+
+## Qué falta para automatizarlo en SOPTRAZ
+
+El parser es un paso de integración, no la incorporación completa del proyecto upstream. Para que el técnico use SMART desde la interfaz SOPTRAZ sin ejecutar herramientas manualmente faltan:
+
+1. Verificar OpenPGP de los bytes reales de smartmontools 7.5 con fingerprint fijado.
+2. Crear los builds por OS/arquitectura, fuente GPL correspondiente, avisos, parches reproducibles y SBOM.
+3. Publicar un Tool Pack offline verificable y resolver el estado de confianza last-known-good después de reiniciar sin Internet.
+4. Completar el runner de mínimo privilegio con rutas privadas, perfiles tipados, cuotas, timeout, cancelación y auditoría.
+5. Validar smartctl real en hardware SATA/NVMe, USB bridge y RAID, en Windows/macOS/Linux.
+
+Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico, pero SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
+
+## Referencias
+
+- [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
+- [Guía upstream de instalación y lectura JSON](https://github.com/smartmontools/smartmontools/blob/main/doc/INSTALL.md)
+- [Lock upstream SOPTRAZ](../../toolpacks/field-v0.1/upstream-lock.json)
