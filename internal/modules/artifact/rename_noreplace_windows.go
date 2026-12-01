@@ -25,7 +25,7 @@ type fileRenameInformationEx struct {
 // ReplaceIfExists field is a one-byte BOOLEAN and must remain zero to prohibit
 // replacement of an existing destination.
 type fileRenameInformation struct {
-	ReplaceIfExists uint8
+	ReplaceIfExists uint32
 	RootDirectory   windows.Handle
 	FileNameLength  uint32
 	FileName        [1]uint16

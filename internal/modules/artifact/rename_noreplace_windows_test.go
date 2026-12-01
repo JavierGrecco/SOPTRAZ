@@ -16,8 +16,8 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 
 	destinationHandle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(destinationDir),
-		windows.FILE_WRITE_DATA|windows.FILE_TRAVERSE|windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		windows.FILE_TRAVERSE|windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
 		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT,
@@ -31,7 +31,7 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 	sourceHandle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(sourcePath),
 		windows.DELETE|windows.FILE_GENERIC_READ,
-		windows.FILE_SHARE_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
 		windows.FILE_FLAG_OPEN_REPARSE_POINT,
