@@ -42,6 +42,7 @@ El replay de `OfflineCatalogVerifier` no usa red, pero hoy `VerifyDescriptor` ex
 - [ADR-0023 — distribución offline](../decisions/ADR-0023-offline-tool-distribution.md)
 - [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120)
 - [Issue #121 — confianza y uso offline](https://github.com/JavierGrecco/SOPTRAZ/issues/121)
+- [Issue #122 — Tool Pack v0.1 osquery + smartmontools](https://github.com/JavierGrecco/SOPTRAZ/issues/122)
 
 La rama estable verificada al 2026-12-01 es `main` en `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: materializa targets privados Linux/macOS, pero no es un runner; Windows continúa fail-closed. No hay lanzamiento de procesos en `main`.
 
