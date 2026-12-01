@@ -113,8 +113,8 @@ Inventario verificado después de PR #128: dos ramas persistentes, main y feat/p
 ## 2.1. Evidencia CI reciente
 
 | CI | SHA evaluado | Resultado | Lectura correcta |
-| #46592683130 | `39c319698d4b6ecd0eedd372692bf1072f14522f` | En curso | CI post-merge de PR #128 en main; branch prune #46592683073 ya aprobó. |
 |---|---|---|---|
+| #46592683130 | `39c319698d4b6ecd0eedd372692bf1072f14522f` | En curso | CI post-merge de PR #128 en main; branch prune #46592683073 ya aprobó. |
 | #387 | `385de982ecbef2b0c3f1f18850249db80c54b03c` | 6/6 aprobado | Loader offline y prueba de firma no autorizada pasaron en esta cabeza. |
 | #388 | `cf73ca3ba3f1d4cb4490fc3645b4c92c764539f1` | Fallo de formato | Una línea en blanco extra en el nuevo test de rotación root; corregido en el head siguiente. |
 | #389 | `7e7ebb7e8f0d8e2fb647025cff7e135d83a237a9` | 6/6 aprobado | Confirma formato, replay root v1→v2 y matriz multiplataforma. |
