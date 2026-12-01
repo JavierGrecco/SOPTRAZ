@@ -52,11 +52,13 @@ async function withFixture(run) {
   const root = await mkdtemp(join(tmpdir(), "soptraz-gpg-test-"));
   const inputDirectory = join(root, "soptraz.smartmontools");
   await mkdir(inputDirectory, { mode: 0o700 });
+  const gpgExecutable = join(root, process.platform === "win32" ? "gpg-fixture.exe" : "gpg-fixture");
+  await writeFile(gpgExecutable, "fixture executable", { mode: 0o700 });
   try {
     await writeFile(join(inputDirectory, "smartmontools-7.5.tar.gz"), sourceBytes, { mode: 0o600 });
     await writeFile(join(inputDirectory, "smartmontools-7.5.tar.gz.asc"), signatureBytes, { mode: 0o600 });
     await writeFile(join(inputDirectory, "SmartmontoolsSigningKey_2021.txt"), publicKeyBytes, { mode: 0o600 });
-    await run({ root, inputDirectory, lock: fixture() });
+    await run({ root, inputDirectory, gpgExecutable, lock: fixture() });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -96,12 +98,12 @@ function mockGpg({ keyListing = publicKeyListing(), verifyStatus = validStatus()
 }
 
 test("verifies the detached signature against the single pinned primary fingerprint", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const mock = mockGpg();
     const result = await verifySmartmontoolsSource({
       lock,
       inputDirectory,
-      gpgExecutable: join(root, "gpg"),
+      gpgExecutable,
       runCommand: mock.runner
     });
     assert.equal(result.verification, "openpgp-signature-verified");
@@ -129,7 +131,7 @@ test("rejects any input whose bytes do not match the upstream lock before invoki
 });
 
 test("rejects more than one imported primary key", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const listing = [
       publicKeyListing().trimEnd(),
       "pub:-:1:22:1111111111111111:1700000001::::m:::scESC:",
@@ -137,7 +139,7 @@ test("rejects more than one imported primary key", async () => {
     ].join("\n") + "\n";
     const mock = mockGpg({ keyListing: listing });
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /exactamente una clave primaria/
     );
     assert.equal(mock.calls.length, 2);
@@ -148,7 +150,7 @@ test("rejects a primary fingerprint that differs from the pinned one", async () 
   await withFixture(async ({ root, inputDirectory, lock }) => {
     const mock = mockGpg({ keyListing: publicKeyListing("1111111111111111111111111111111111111111") });
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /fingerprint de la clave importada no coincide/
     );
     assert.equal(mock.calls.length, 2);
@@ -160,7 +162,7 @@ test("rejects an expired, revoked, disabled or invalid imported primary key", as
     for (const validity of ["r", "e", "d", "i", "n"]) {
       const mock = mockGpg({ keyListing: publicKeyListing(expectedPrimary, validity) });
       await assert.rejects(
-        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
         /revocada, expirada, deshabilitada o inválida/
       );
     }
@@ -172,7 +174,7 @@ test("rejects bad, unknown, expired and revoked signature statuses", async () =>
     for (const status of ["BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG", "REVKEYSIG", "NO_PUBKEY", "KEYEXPIRED", "KEYREVOKED"]) {
       const mock = mockGpg({ verifyStatus: "[GNUPG:] " + status + " deadbeef Fixture\n" });
       await assert.rejects(
-        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
         new RegExp("estado " + status)
       );
     }
@@ -190,7 +192,7 @@ test("rejects missing, multiple, wrong-primary and wrong-class VALIDSIG evidence
     for (const item of cases) {
       const mock = mockGpg({ verifyStatus: item.output });
       await assert.rejects(
-        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner })
+        verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner })
       );
     }
   });
@@ -201,7 +203,7 @@ test("rejects a GOODSIG identifier that does not match VALIDSIG signer fingerpri
     const output = validStatus().replace(signingSubkey.slice(-16), "1111111111111111");
     const mock = mockGpg({ verifyStatus: output });
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /GOODSIG y VALIDSIG/
     );
   });
@@ -220,7 +222,7 @@ test("rejects a nonzero GnuPG exit even if a status line looks valid", async () 
   await withFixture(async ({ root, inputDirectory, lock }) => {
     const mock = mockGpg({ verifyExit: 2, verifyStatus: validStatus() });
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /falló en GnuPG/
     );
   });
@@ -231,7 +233,7 @@ test("rejects expiry timestamps that are already in the past", async () => {
     const expired = validStatus().replace(" " + signatureTimestamp + " 0 4", " " + signatureTimestamp + " 1 4");
     const mock = mockGpg({ verifyStatus: expired });
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: join(root, "gpg"), runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /firma OpenPGP está expirada/
     );
   });
