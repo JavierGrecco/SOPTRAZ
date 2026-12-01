@@ -139,6 +139,7 @@ func (verified TrustedOnlineMaterializedArtifact) Revalidate(
 		return TrustedOnlineMaterializedArtifact{}, err
 	}
 	if !sameVerifiedTarget(current.target, verified.target) {
+		verified.verifier.recordOperationFailure("revalidate", verified.descriptor, ErrOnlineTargetChanged)
 		return TrustedOnlineMaterializedArtifact{}, ErrOnlineTargetChanged
 	}
 	installed, err := verified.resolver.RevalidateWithHashes(
