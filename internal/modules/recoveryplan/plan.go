@@ -273,7 +273,6 @@ func (v *validator) checkModePaths(mode, image, mapfile string) {
 	}
 }
 
-
 // calculateRequiredFreeBytes adds a conservative planning reserve to the
 // declared source capacity. It is not a substitute for measuring the target
 // filesystem or monitoring mapfile growth during a future rescue.
