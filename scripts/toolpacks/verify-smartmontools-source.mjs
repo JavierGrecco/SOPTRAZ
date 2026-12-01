@@ -15,7 +15,7 @@ import {
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { validateUpstreamLock, validateUpstreamLockFile } from "./validate-upstream-lock.mjs";
+import { validateUpstreamLock } from "./validate-upstream-lock.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultLockPath = resolve(scriptDirectory, "../../toolpacks/field-v0.1/upstream-lock.json");
@@ -372,9 +372,13 @@ export async function verifySmartmontoolsSource({
   lock,
   inputDirectory,
   gpgExecutable,
+  lockSha256 = null,
   runCommand = runGpgProcess
 }) {
   const { tool, source, signature, publicKey, expectedFingerprint } = smartmontoolsFromLock(lock);
+  if (lockSha256 !== null && !/^[a-f0-9]{64}$/.test(lockSha256)) {
+    throw new Error("lockSha256 debe ser un SHA-256 hexadecimal válido");
+  }
   const gpg = await resolveGpgExecutable(gpgExecutable);
   const inputRoot = await resolveInputDirectory(inputDirectory);
 
@@ -445,6 +449,7 @@ export async function verifySmartmontoolsSource({
       schemaVersion: "1.0.0",
       toolId: tool.toolId,
       upstreamVersion: tool.upstreamVersion,
+      lockSha256,
       verification: "openpgp-signature-verified",
       source: {
         fileName: source.fileName,
@@ -507,9 +512,12 @@ function parseArguments(args) {
 
 async function main() {
   const options = parseArguments(process.argv.slice(2));
-  await validateUpstreamLockFile(options.lockPath);
+  const lockBytes = await readFile(options.lockPath);
+  const lock = JSON.parse(lockBytes.toString("utf8"));
+  validateUpstreamLock(lock);
   const result = await verifySmartmontoolsSource({
-    lock: JSON.parse(await readFile(options.lockPath, "utf8")),
+    lock,
+    lockSha256: createHash("sha256").update(lockBytes).digest("hex"),
     inputDirectory: options.inputDirectory,
     gpgExecutable: options.gpgExecutable
   });
