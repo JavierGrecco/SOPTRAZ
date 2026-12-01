@@ -125,6 +125,18 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - Publicar mediante `SetFileInformationByHandle(FileRenameInfo)`, con `ReplaceIfExists=FALSE` y `RootDirectory` apuntando al handle del directorio destino. El destino debe permanecer en el mismo volumen y el nombre relativo debe ser un componente ya validado. [SetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle), [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info).
 - Antes de habilitar capacidad, verificar que el volumen implemente realmente las garantías de seguridad requeridas y probar junctions/reparse points, hardlinks, herencia DACL, handles de escritura/borrado preexistentes, rename no-replace, cancelación y recuperación. Filesystems sin soporte comprobable siguen unavailable.
 
+
+### Endurecimiento de recuperación transaccional — 2026-12-01
+
+La implementación del materializador dejó de descartar silenciosamente errores durante la limpieza y el rollback:
+
+- La eliminación/cierre de staging y la sincronización del directorio se reportan; el error de limpieza se une al error original y nunca se devuelve evidencia de artefacto si la recuperación no pudo completarse.
+- El rollback posterior a una publicación vuelve a inspeccionar el destino y solo elimina el mismo inode publicado por la transacción. Si el nombre identifica otro objeto, informa `ErrArtifactIdentityChanged` y no lo elimina.
+- Los directorios intermedios se limpian en orden inverso. Los errores de eliminación y sincronización se conservan en el resultado.
+- Las pruebas cubren fallo de eliminación de directorios no vacíos, orden inverso, sustitución del objeto publicado, cierre/eliminación de staging y rollback correcto del mismo objeto.
+
+Evidencia: CI #825 aprobó 6/6 sobre el cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main` (incluye Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene). La ampliación de pruebas de esta subsección queda pendiente de su propia CI en la cabeza actualizada del PR.
+
 ## Consecuencias
 
 **Beneficios**

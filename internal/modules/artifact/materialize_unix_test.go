@@ -380,6 +380,97 @@ func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
 	}
 }
 
+
+func TestCleanupStageFileClosesAndRemovesTemporaryFile(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := root.Mkdir(privateInternalDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Mkdir(privateStageDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stagePath := filepath.Join(privateStageDir, "stage-cleanup.tmp")
+	file, err := root.OpenFile(stagePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cleanupStageFile(root, stagePath, file); err != nil {
+		t.Fatalf("cleanupStageFile() error = %v", err)
+	}
+	if _, err := file.Write([]byte("after cleanup")); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("write after cleanup error = %v, want os.ErrClosed", err)
+	}
+	if _, err := root.Lstat(stagePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("staging file remains, Lstat() error = %v", err)
+	}
+}
+
+func TestCleanupStageFileReportsRemovalFailure(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := root.Mkdir(privateStageDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stagePath := filepath.Join(privateStageDir, "stage-blocked.tmp")
+	if err := root.Mkdir(stagePath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, stagePath, "keep"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cleanupStageFile(root, stagePath, nil); err == nil {
+		t.Fatal("cleanupStageFile() returned nil after a non-empty staging directory could not be removed")
+	}
+	if _, err := root.Lstat(stagePath); err != nil {
+		t.Fatalf("non-empty staging directory should remain after failed removal, Lstat() error = %v", err)
+	}
+}
+
+func TestRemovePublishedArtifactRemovesSameObject(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	stagePath := "stage"
+	publishedPath := "published"
+	if err := os.WriteFile(filepath.Join(rootPath, stagePath), []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stagedInfo, err := root.Lstat(stagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Rename(stagePath, publishedPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := removePublishedArtifactIfSame(root, publishedPath, stagedInfo); err != nil {
+		t.Fatalf("removePublishedArtifactIfSame() error = %v", err)
+	}
+	if _, err := root.Lstat(publishedPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("published artifact remains, Lstat() error = %v", err)
+	}
+}
+
 func TestCleanupCreatedDirectoriesReportsRemovalFailure(t *testing.T) {
 	rootPath := t.TempDir()
 	root, err := os.OpenRoot(rootPath)
