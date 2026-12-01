@@ -53,6 +53,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "device-profile":
 		return runDeviceProfile(args, stdout, stderr)
+	case "system-report":
+		return runSystemReport(args, stdout, stderr)
 	case "time-status":
 		return runTimeStatus(args, stdout, stderr)
 	case "diagnostics-path":
@@ -245,6 +247,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz version [--json]")
 	fmt.Fprintln(w, "  soptraz host-info [--json]")
 	fmt.Fprintln(w, "  soptraz device-profile [--json]")
+	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
 	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")

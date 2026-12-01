@@ -44,7 +44,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -345,5 +345,55 @@ func TestValidateAcceptsReadOnlyProcessProfileExample(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Contrato process-profile válido") {
 		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
+func TestSystemReportJSONUsesPrivacySafeDefaults(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run(system-report --json) code = %d; stderr=%q", code, stderr.String())
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid system report JSON: %v", err)
+	}
+	if decoded["schema_version"] != "1.0.0" {
+		t.Fatalf("schema_version = %#v", decoded["schema_version"])
+	}
+	if decoded["mutations_applied"] != false {
+		t.Fatalf("mutations_applied = %#v, want false", decoded["mutations_applied"])
+	}
+	for _, forbidden := range []string{"hostname", "host_id", "hardware_addr", "addresses"} {
+		if strings.Contains(stdout.String(), "\""+forbidden+"\"") {
+			t.Errorf("default report unexpectedly includes privacy-sensitive field %q", forbidden)
+		}
+	}
+	if !strings.Contains(stdout.String(), "privacy_notice") || !strings.Contains(stdout.String(), "scope_note") {
+		t.Fatalf("report is missing privacy/scope notes: %s", stdout.String())
+	}
+}
+
+func TestSystemReportCanIncludeNetworkAddressesOnlyByExplicitRequest(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--json", "--include-network-addresses"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run(system-report with explicit addresses) code = %d; stderr=%q", code, stderr.String())
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid system report JSON: %v", err)
+	}
+	notice, ok := decoded["privacy_notice"].(string)
+	if !ok || !strings.Contains(notice, "se incluyen") {
+		t.Fatalf("privacy notice does not disclose the requested addresses: %#v", decoded["privacy_notice"])
+	}
+}
+
+func TestSystemReportRejectsUnknownArguments(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--execute"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("unknown argument code = %d, want 2; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "uso: soptraz system-report") {
+		t.Fatalf("unexpected usage message: %q", stderr.String())
 	}
 }
