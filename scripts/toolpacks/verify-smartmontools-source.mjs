@@ -12,7 +12,7 @@ import {
   rm,
   stat
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateUpstreamLock } from "./validate-upstream-lock.mjs";
@@ -368,6 +368,82 @@ function requireOneSignature(statuses, expectedFingerprint) {
   };
 }
 
+export async function verifyDetachedSignatureForBuild({
+  gpgExecutable,
+  gpgHome,
+  workspace,
+  publicKeyPath,
+  signaturePath,
+  sourcePath,
+  expectedFingerprint,
+  runCommand = runGpgProcess
+}) {
+  if (!fingerprintPattern.test((expectedFingerprint || "").toUpperCase())) {
+    throw new Error("El fingerprint esperado no tiene un formato válido");
+  }
+  const gpg = await resolveGpgExecutable(gpgExecutable);
+  const workspaceRoot = await realpath(workspace);
+  const homePath = await realpath(gpgHome);
+  const homeInformation = await lstat(homePath);
+  if (homeInformation.isSymbolicLink() || !homeInformation.isDirectory()) {
+    throw new Error("GNUPGHOME debe ser un directorio temporal real");
+  }
+
+  const privatePaths = [];
+  for (const candidate of [publicKeyPath, signaturePath, sourcePath]) {
+    const resolved = await realpath(candidate);
+    const relativePath = relative(workspaceRoot, resolved);
+    if (!relativePath || relativePath === ".." ||
+        relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) {
+      throw new Error("Los inputs GPG deben estar dentro del directorio temporal privado");
+    }
+    const information = await lstat(resolved);
+    if (information.isSymbolicLink() || !information.isFile()) {
+      throw new Error("Los inputs GPG deben ser archivos regulares privados");
+    }
+    privatePaths.push(resolved);
+  }
+  const environment = minimalEnvironment(homePath, gpg, workspaceRoot);
+  const commonArguments = [
+    "--batch",
+    "--no-tty",
+    "--no-options",
+    "--no-auto-key-retrieve",
+    "--disable-dirmngr",
+    "--no-autostart",
+    "--homedir", homePath
+  ];
+  const importResult = await runCommand(gpg, [
+    ...commonArguments,
+    "--status-fd", "1",
+    "--import", privatePaths[0]
+  ], { cwd: workspaceRoot, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
+  assertProcessSuccess(importResult, "La importación de la clave pública");
+
+  const listingResult = await runCommand(gpg, [
+    ...commonArguments,
+    "--with-colons",
+    "--fixed-list-mode",
+    "--fingerprint",
+    "--fingerprint",
+    "--list-keys"
+  ], { cwd: workspaceRoot, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
+  assertProcessSuccess(listingResult, "La inspección del keyring temporal");
+  const importedFingerprint = parsePrimaryKeyListing(listingResult.stdout);
+  if (importedFingerprint !== expectedFingerprint.toUpperCase()) {
+    throw new Error("El fingerprint de la clave importada no coincide con el lock");
+  }
+
+  const verifyResult = await runCommand(gpg, [
+    ...commonArguments,
+    "--proc-all-sigs",
+    "--status-fd", "1",
+    "--verify", privatePaths[1], privatePaths[2]
+  ], { cwd: workspaceRoot, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
+  assertProcessSuccess(verifyResult, "La verificación de la firma detached");
+  return requireOneSignature(parseStatusLines(verifyResult.stdout), expectedFingerprint.toUpperCase());
+}
+
 export async function verifySmartmontoolsSource({
   lock,
   inputDirectory,
@@ -405,45 +481,16 @@ export async function verifySmartmontoolsSource({
       writePrivateFile(privatePublicKey, publicKeyInput.bytes)
     ]);
 
-    const environment = minimalEnvironment(gpgHome, gpg, workspace);
-    const commonArguments = [
-      "--batch",
-      "--no-tty",
-      "--no-options",
-      "--no-auto-key-retrieve",
-      "--disable-dirmngr",
-      "--no-autostart",
-      "--homedir", gpgHome
-    ];
-    const importResult = await runCommand(gpg, [
-      ...commonArguments,
-      "--status-fd", "1",
-      "--import", privatePublicKey
-    ], { cwd: workspace, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
-    assertProcessSuccess(importResult, "La importación de la clave pública");
-
-    const listingResult = await runCommand(gpg, [
-      ...commonArguments,
-      "--with-colons",
-      "--fixed-list-mode",
-      "--fingerprint",
-      "--fingerprint",
-      "--list-keys"
-    ], { cwd: workspace, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
-    assertProcessSuccess(listingResult, "La inspección del keyring temporal");
-    const importedFingerprint = parsePrimaryKeyListing(listingResult.stdout);
-    if (importedFingerprint !== expectedFingerprint) {
-      throw new Error("El fingerprint de la clave importada no coincide con el lock");
-    }
-
-    const verifyResult = await runCommand(gpg, [
-      ...commonArguments,
-      "--proc-all-sigs",
-      "--status-fd", "1",
-      "--verify", privateSignature, privateSource
-    ], { cwd: workspace, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
-    assertProcessSuccess(verifyResult, "La verificación de la firma detached");
-    const verification = requireOneSignature(parseStatusLines(verifyResult.stdout), expectedFingerprint);
+    const verification = await verifyDetachedSignatureForBuild({
+      gpgExecutable: gpg,
+      gpgHome,
+      workspace,
+      publicKeyPath: privatePublicKey,
+      signaturePath: privateSignature,
+      sourcePath: privateSource,
+      expectedFingerprint,
+      runCommand
+    });
 
     return {
       schemaVersion: "1.0.0",
