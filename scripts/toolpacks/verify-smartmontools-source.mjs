@@ -106,8 +106,8 @@ async function readPinnedAsset(inputDirectory, asset, maximumBytes) {
     throw new Error("El asset " + asset.assetId + " supera el límite de tamaño");
   }
 
-  const noFollow = Number.isInteger(constants.O_NOFOLLOW) ? constants.O_NOFOLLOW : 0;
-  const nonBlocking = Number.isInteger(constants.O_NONBLOCK) ? constants.O_NONBLOCK : 0;
+  const noFollow = process.platform !== "win32" && Number.isInteger(constants.O_NOFOLLOW) ? constants.O_NOFOLLOW : 0;
+  const nonBlocking = process.platform !== "win32" && Number.isInteger(constants.O_NONBLOCK) ? constants.O_NONBLOCK : 0;
   const handle = await open(filePath, constants.O_RDONLY | noFollow | nonBlocking);
   try {
     const opened = await handle.stat({ bigint: true });
