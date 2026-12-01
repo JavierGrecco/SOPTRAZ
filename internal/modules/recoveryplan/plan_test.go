@@ -18,7 +18,7 @@ func validRequest(t *testing.T) Request {
 		Mode:          ModeNew,
 		Source: Source{
 			StableID:      "wwn:source-001",
-			DevicePath:    "/dev/disk/by-id/source-001",
+			DevicePath:    filepath.Join(os.TempDir(), "source-device"),
 			CapacityBytes: 1 << 30,
 		},
 		Destination: Destination{

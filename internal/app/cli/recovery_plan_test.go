@@ -36,7 +36,7 @@ func validCLIRecoveryRequest(t *testing.T) recoveryplan.Request {
 		Mode:          recoveryplan.ModeNew,
 		Source: recoveryplan.Source{
 			StableID:      "wwn:source",
-			DevicePath:    "/dev/disk/by-id/source",
+			DevicePath:    filepath.Join(os.TempDir(), "source-device"),
 			CapacityBytes: 1 << 30,
 		},
 		Destination: recoveryplan.Destination{
