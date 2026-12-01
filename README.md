@@ -56,6 +56,10 @@ El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la prim
 
 El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
 
+### Estado de las integraciones Field
+
+El catálogo de confianza usa go-tuf v2.6.0, pero **no hay todavía herramientas externas de diagnóstico incorporadas como ejecutables en `main`**. osquery, smartmontools, iperf2 y System Informer están bajo evaluación/planificación de paquetes, no se deben presentar como disponibles. La estrategia seleccionada es entregar un Field Offline Tool Pack con binarios, dependencias, perfiles, licencias, fuentes exigidas, SBOM y documentación, importable desde USB. La política para importar y usar esos paquetes tras reiniciar totalmente offline está abierta en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
+
 ### Qué falta para cerrar estas etapas
 
 - **M1.4 — confianza de producción:** provisión autenticada, rotación y revocación de testigos/operadores; interoperabilidad y vectores Roughtime; backoff durable y modelo de deriva del reloj; NTS; pruebas físicas de pérdida de energía/espacio y un ancla anti-rollback externa.
