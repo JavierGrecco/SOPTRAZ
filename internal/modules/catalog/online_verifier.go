@@ -454,21 +454,21 @@ func (verifier *OnlineCatalogVerifier) recordOperationFailure(
 		message = "No se pudo obtener metadata del repositorio TUF."
 	} else {
 		switch {
-	case errors.Is(err, ErrMetadataExpiredAtOrBefore):
-		severity = diagnostics.SeverityCritical
-		code = "tuf.online.metadata_expired"
-		message = "La metadata TUF venció o alcanzó el límite de expiración aceptado."
-	case errors.Is(err, ErrOnlineCatalogVerification):
-		severity = diagnostics.SeverityCritical
-		code = "tuf.online.verification_rejected"
-		message = "La cadena de confianza o el binding del catálogo TUF fue rechazado."
-	case errors.Is(err, ErrOnlineTargetChanged):
-		severity = diagnostics.SeverityCritical
-		code = "tuf.online.target_changed"
-		message = "El target TUF cambió respecto de la evidencia materializada."
-	case errors.Is(err, ErrOnlineTrustedTimeUnavailable):
-		code = "tuf.online.trusted_time_unavailable"
-		message = "No se pudo aceptar o persistir tiempo confiable para la operación TUF."
+		case errors.Is(err, ErrMetadataExpiredAtOrBefore):
+			severity = diagnostics.SeverityCritical
+			code = "tuf.online.metadata_expired"
+			message = "La metadata TUF venció o alcanzó el límite de expiración aceptado."
+		case errors.Is(err, ErrOnlineCatalogVerification):
+			severity = diagnostics.SeverityCritical
+			code = "tuf.online.verification_rejected"
+			message = "La cadena de confianza o el binding del catálogo TUF fue rechazado."
+		case errors.Is(err, ErrOnlineTargetChanged):
+			severity = diagnostics.SeverityCritical
+			code = "tuf.online.target_changed"
+			message = "El target TUF cambió respecto de la evidencia materializada."
+		case errors.Is(err, ErrOnlineTrustedTimeUnavailable):
+			code = "tuf.online.trusted_time_unavailable"
+			message = "No se pudo aceptar o persistir tiempo confiable para la operación TUF."
 		}
 	}
 

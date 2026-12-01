@@ -2,8 +2,8 @@ package catalog
 
 import (
 	"context"
-	"net/http"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
