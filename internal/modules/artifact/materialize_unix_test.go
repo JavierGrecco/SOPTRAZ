@@ -422,6 +422,9 @@ func TestCleanupStageFileReportsRemovalFailure(t *testing.T) {
 	}
 	defer root.Close()
 
+	if err := root.Mkdir(privateInternalDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := root.Mkdir(privateStageDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
