@@ -47,7 +47,7 @@ func TestSelectLinuxMountChoosesLongestMatchingMount(t *testing.T) {
 	mounts := []linuxMount{
 		{device: linuxDeviceID{major: 8, minor: 17}, mountPath: "/mnt", fsType: "ext4"},
 		{device: linuxDeviceID{major: 8, minor: 17}, mountPath: "/mnt/recovery", fsType: "ext4", readOnly: true},
-		{device: linuxDeviceID{major:8, minor:18}, mountPath: "/mnt/recovery/sub", fsType: "xfs"},
+		{device: linuxDeviceID{major: 8, minor: 18}, mountPath: "/mnt/recovery/sub", fsType: "xfs"},
 	}
 	selected, ok := selectLinuxMount(mounts, "/mnt/recovery/case", linuxDeviceID{major: 8, minor: 17})
 	if !ok || selected.mountPath != "/mnt/recovery" || !selected.readOnly {
@@ -304,7 +304,7 @@ func makeLinuxInventoryFixture(t *testing.T, sameDisk, mounted bool) (linuxSourc
 
 	stats := map[string]linuxStat{
 		"/dev/source": {Mode: unix.S_IFBLK, Rdev: unix.Mkdev(8, 0)},
-		"/mnt/backup": {Mode: unix.S_IFDIR, Dev: unix.Mkdev(8,  destinationID)},
+		"/mnt/backup": {Mode: unix.S_IFDIR, Dev: unix.Mkdev(8, destinationID)},
 	}
 	return source, sourceNode, sysRoot, stats
 }
