@@ -9,8 +9,8 @@ SOPTRAZ debe dejar de tratar cada categoría de diagnóstico como un motor que n
 
 1. completar las puertas de confianza M1.4 y el runner restringido M1.5 sin debilitar autenticidad, identidad ni aislamiento;
 2. en paralelo, preparar el registro de herramientas, perfiles de ejecución, adaptadores, query packs y parsers contra herramientas reales;
-3. priorizar el primer paquete Field con osquery (inventario), smartmontools (SMART) e iperf3 (throughput), más señales nativas donde no exista una herramienta adecuada;
-4. integrar utilidades Sysinternals seleccionadas como aplicaciones externas oficiales, respetando que no se redistribuyen;
+3. priorizar el primer paquete Field con osquery (inventario), smartmontools (SMART) e iperf2 (throughput condicionado a auditoría), más señales nativas donde no exista una herramienta adecuada;
+4. integrar System Informer como alternativa abierta para Windows después de revisar su driver, y excluir Sysinternals del bundle;
 5. construir intervención, evidencia, informes y UI alrededor de las herramientas existentes, no duplicando su funcionalidad.
 
 La preparación de integraciones y pruebas de contrato comienza ahora. La descarga y ejecución automáticas siguen bloqueadas hasta cerrar las puertas de confianza y supervisor.
