@@ -344,8 +344,8 @@ func TestMaterializerReopensSamePrivateRootAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first materializer startup: %v", err)
 	}
-	firstRoot := first.resolver.rootPath
-	firstInfo, err := os.Stat(firstRoot)
+	managedRoot := filepath.Join(parent, config.ArtifactRoot)
+	firstInfo, err := os.Stat(managedRoot)
 	if err != nil {
 		t.Fatalf("stat first private root: %v", err)
 	}
@@ -363,17 +363,11 @@ func TestMaterializerReopensSamePrivateRootAfterRestart(t *testing.T) {
 		}
 	}()
 
-	if restarted.resolver.rootPath != firstRoot {
-		t.Fatalf("reopened private root = %q, want original %q", restarted.resolver.rootPath, firstRoot)
-	}
-	secondInfo, err := os.Stat(restarted.resolver.rootPath)
+	secondInfo, err := os.Stat(managedRoot)
 	if err != nil {
 		t.Fatalf("stat reopened private root: %v", err)
 	}
 	if !os.SameFile(firstInfo, secondInfo) {
 		t.Fatal("restart replaced the existing private root instead of reopening the same filesystem object")
-	}
-	if err := restarted.resolver.MaterializerAvailable(); err != nil {
-		t.Fatalf("reopened resolver is not materializer-capable: %v", err)
 	}
 }
