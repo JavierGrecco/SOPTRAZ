@@ -267,6 +267,80 @@ func makeSharedDelegationOnlineRepository(
 	return repository
 }
 
+func makeSharedDelegationOnlineRepositoryWithInvalidRightParent(
+	t *testing.T,
+	fixture delegatedRepositoryFixture,
+) onlineProtocolRepository {
+	t.Helper()
+	repository := makeSharedDelegationOnlineRepository(t, fixture)
+
+	right, err := metadata.Targets().FromBytes(repository.metadata["1.right.json"])
+	if err != nil {
+		t.Fatalf("parse right delegation metadata: %v", err)
+	}
+	wrongSigner := newTestSigningKey(t)
+	wrongPublicKey, err := metadata.KeyFromPublicKey(wrongSigner.private.Public())
+	if err != nil {
+		t.Fatalf("create unauthorized shared key: %v", err)
+	}
+	wrongKeyID, err := wrongPublicKey.ID()
+	if err != nil {
+		t.Fatalf("calculate unauthorized shared key ID: %v", err)
+	}
+	right.Signed.Delegations.Keys[wrongKeyID] = wrongPublicKey
+	foundShared := false
+	for index := range right.Signed.Delegations.Roles {
+		if right.Signed.Delegations.Roles[index].Name == "shared" {
+			right.Signed.Delegations.Roles[index].KeyIDs = []string{wrongKeyID}
+			foundShared = true
+		}
+	}
+	if !foundShared {
+		t.Fatal("right parent does not delegate shared role")
+	}
+	rightJSON := signedMetadataBytes(t, right, fixture.delegatedTargetsSigner)
+
+	snapshot, err := metadata.Snapshot().FromBytes(repository.metadata["1.snapshot.json"])
+	if err != nil {
+		t.Fatalf("parse shared-role snapshot: %v", err)
+	}
+	setMetaFile(t, snapshot.Signed.Meta, "right.json", rightJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshot, fixture.snapshotSigner)
+
+	timestamp, err := metadata.Timestamp().FromBytes(repository.metadata["timestamp.json"])
+	if err != nil {
+		t.Fatalf("parse shared-role timestamp: %v", err)
+	}
+	setMetaFile(t, timestamp.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestamp, fixture.timestampSigner)
+
+	repository.metadata["1.right.json"] = rightJSON
+	repository.metadata["1.snapshot.json"] = snapshotJSON
+	repository.metadata["timestamp.json"] = timestampJSON
+	return repository
+}
+
+func TestOnlineCatalogVerifierRejectsSharedRoleUnauthorizedBySecondParent(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	repository := makeSharedDelegationOnlineRepositoryWithInvalidRightParent(t, fixture)
+	server, _, _ := startOnlineProtocolRepository(t, repository)
+	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
+	verifier.maxDelegations = 8
+
+	_, err := verifier.VerifyDescriptor(
+		context.Background(),
+		fixture.descriptor,
+		newOnlineVerifierFreshBatch(t, time.Now().UTC()),
+	)
+	if err == nil || !errors.Is(err, ErrOnlineCatalogVerification) {
+		t.Fatalf("VerifyDescriptor() accepted shared role with an unauthorized second parent: %v", err)
+	}
+
+	if _, loadErr := store.LoadActiveGeneration(context.Background(), repositoryID); !errors.Is(loadErr, sqlitetuf.ErrGenerationNotFound) {
+		t.Fatalf("LoadActiveGeneration() after invalid shared-parent authorization = %v, want no active generation", loadErr)
+	}
+}
+
 func TestOnlineCatalogVerifierPersistsSharedDelegationParents(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeSharedDelegationOnlineRepository(t, fixture)
