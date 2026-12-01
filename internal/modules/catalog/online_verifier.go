@@ -299,6 +299,11 @@ func (verifier *OnlineCatalogVerifier) VerifyDescriptor(
 	descriptor artifact.Descriptor,
 	freshBatch trustedtime.FreshBatch,
 ) (result OnlineVerifiedTarget, returnErr error) {
+	defer func() {
+		if returnErr != nil {
+			verifier.recordOperationFailure("verify", descriptor, returnErr)
+		}
+	}()
 	if verifier == nil || verifier.anchor == nil || verifier.store == nil {
 		return OnlineVerifiedTarget{}, ErrInvalidOnlineCatalogVerifier
 	}
@@ -339,6 +344,11 @@ func (verifier *OnlineCatalogVerifier) DownloadAndMaterializeTarget(
 	freshBatch trustedtime.FreshBatch,
 	resolver *artifact.Resolver,
 ) (result TrustedOnlineMaterializedArtifact, returnErr error) {
+	defer func() {
+		if returnErr != nil {
+			verifier.recordOperationFailure("download_materialize", descriptor, returnErr)
+		}
+	}()
 	if verifier == nil || verifier.anchor == nil || verifier.store == nil {
 		return TrustedOnlineMaterializedArtifact{}, ErrInvalidOnlineCatalogVerifier
 	}
@@ -404,6 +414,62 @@ func (verifier *OnlineCatalogVerifier) DownloadAndMaterializeTarget(
 		installed:  revalidated,
 		provenance: verification.provenance,
 	}, nil
+}
+
+// recordOperationFailure emits one bounded, redacted incident for an online
+// catalog operation. Expected caller input errors and cancellation stay quiet;
+// private-resolver failures are already recorded by the artifact component.
+func (verifier *OnlineCatalogVerifier) recordOperationFailure(
+	operation string,
+	descriptor artifact.Descriptor,
+	err error,
+) {
+	if verifier == nil || verifier.diagnostics == nil || err == nil {
+		return
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, ErrInvalidOnlineCatalogVerifier) ||
+		errors.Is(err, ErrInvalidTargetDescriptor) ||
+		errors.Is(err, artifact.ErrInvalidDescriptor) ||
+		errors.Is(err, artifact.ErrUnsupportedPlatform) ||
+		errors.Is(err, artifact.ErrArtifactAlreadyInstalled) ||
+		errors.Is(err, artifact.ErrArtifactIntegrity) ||
+		errors.Is(err, artifact.ErrArtifactIdentityChanged) ||
+		errors.Is(err, artifact.ErrArtifactPath) ||
+		errors.Is(err, artifact.ErrManagedRootInvalid) ||
+		errors.Is(err, artifact.ErrArtifactMaterializerUnavailable) ||
+		errors.Is(err, artifact.ErrResolverClosed) ||
+		errors.Is(err, ErrOfflineInstalledArtifactResolverUnavailable) {
+		return
+	}
+
+	severity := diagnostics.SeverityError
+	code := "tuf.online.operation_failed"
+	message := "No se pudo completar la operación TUF online."
+
+	switch {
+	case errors.Is(err, ErrMetadataExpiredAtOrBefore):
+		severity = diagnostics.SeverityCritical
+		code = "tuf.online.metadata_expired"
+		message = "La metadata TUF venció o alcanzó el límite de expiración aceptado."
+	case errors.Is(err, ErrOnlineCatalogVerification):
+		severity = diagnostics.SeverityCritical
+		code = "tuf.online.verification_rejected"
+		message = "La cadena de confianza o el binding del catálogo TUF fue rechazado."
+	case errors.Is(err, ErrOnlineTargetChanged):
+		severity = diagnostics.SeverityCritical
+		code = "tuf.online.target_changed"
+		message = "El target TUF cambió respecto de la evidencia materializada."
+	case errors.Is(err, ErrOnlineTrustedTimeUnavailable):
+		code = "tuf.online.trusted_time_unavailable"
+		message = "No se pudo aceptar o persistir tiempo confiable para la operación TUF."
+	}
+
+	cause := "fallo durante la operación TUF online"
+	if descriptor.Validate() == nil {
+		cause = "artefacto=" + descriptor.ID
+	}
+	recordTUFDiagnostic(verifier.diagnostics, severity, code, operation, message, cause)
 }
 
 func (verifier *OnlineCatalogVerifier) verifyDescriptorLocked(
