@@ -126,7 +126,7 @@ Windows se mantiene en `ErrArtifactMaterializerUnavailable`. La investigación p
 - Antes de habilitar capacidad, verificar que el volumen implemente realmente las garantías de seguridad requeridas y probar junctions/reparse points, hardlinks, herencia DACL, handles de escritura/borrado preexistentes, rename no-replace, cancelación y recuperación. Filesystems sin soporte comprobable siguen unavailable.
 
 
-### Endurecimiento de recuperación transaccional — 2026-12-01
+### Endurecimiento de recuperación transaccional — 2026-11-30
 
 La implementación del materializador dejó de descartar silenciosamente errores durante la limpieza y el rollback:
 
@@ -138,7 +138,7 @@ La implementación del materializador dejó de descartar silenciosamente errores
 Evidencia: CI #825 aprobó 6/6 sobre el primer cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main`; CI #831 aprobó 6/6 sobre la cabeza `a35e53c5`, incluyendo las pruebas ampliadas de cleanup/rollback, diagnóstico crítico y cancelación (Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene).
 
 
-### Diagnósticos críticos de materialización — 2026-12-01
+### Diagnósticos críticos de materialización — 2026-11-30
 
 El resolver privado ya puede recibir un `DiagnosticRecorder` mediante `NewPrivateResolverWithDiagnostics`. En el camino de materialización, solo los errores que indican integridad, identidad o almacenamiento protegido se traducen en eventos `CRITICAL` con códigos estables:
 
@@ -153,7 +153,7 @@ Los mensajes son constantes y no incorporan paths, URLs ni errores externos crud
 
 CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene. El commit documental actualiza esta decisión; su propia validación queda en la CI disparada por este cambio.
 
-### Diagnósticos locales de incidentes de materialización — 2026-12-01
+### Diagnósticos locales de incidentes de materialización — 2026-11-30
 
 - `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` optativo. `diagnostics.Logger` satisface la interfaz y puede pasarse explícitamente por el llamador; no existe inyección automática desde el composition root. Un resolver sin recorder conserva comportamiento silencioso.
 - Solo se registran fallos críticos clasificados de integridad, identidad/ruta, raíz privada o almacenamiento. Cancelaciones esperadas, errores de validación del llamador y destinos ya instalados no producen incidentes.
@@ -162,7 +162,7 @@ CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, 
 - Las pruebas con recorder en memoria validan el código y los campos del evento. La prueba de integración con el logger real verifica que el evento queda en el TXT local y que el path de la raíz privada no se filtra; otra prueba verifica que un sink fallido no contamina el error de integridad. La cancelación esperada permanece silenciosa.
 - **Límite:** el composition root de instalación todavía no conecta automáticamente el logger local. Esta capacidad se activa solo cuando un llamador pasa el recorder al constructor.
 
-Evidencia previa: CI #831 aprobó 6/6 sobre la primera versión funcional y CI #832 aprobó 6/6 sobre la documentación anterior. La integración de TXT real y la prueba de sink fallido de esta revisión quedan pendientes de CI del head actual.
+Evidencia: CI #831 aprobó 6/6 sobre la primera versión funcional; CI #832 y #833 aprobaron 6/6 sobre las actualizaciones ADR/roadmap; CI #835 aprobó 6/6 sobre el head `825916be`, incluida la integración del logger TXT real, la sanitización del informe y la preservación del error original si el sink falla.
 
 ## Consecuencias
 
