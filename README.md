@@ -46,6 +46,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 - **Base operativa local:** CLI Go, perfil de dispositivo de solo lectura, contratos, acciones, intervenciones, auditoría, checkpoints y diagnósticos locales.
 - **Primer contrato de Field Offline Tool Pack:** manifiesto versionado, validación JSON Schema/semántica y comando `soptraz validate tool-pack`. Valida referencias, rutas, licencia, fuente GPL y SBOM declarados; no contiene ni ejecuta las herramientas.
+- **Upstream lock Field v0.1:** referencias exactas de osquery 5.24.1 y smartmontools 7.5, assets por plataforma, SHA-256 y firma OpenPGP del fuente. El lock se valida en CI; todavía no descarga, construye ni distribuye binarios. [Ver lock y puertas de build](toolpacks/field-v0.1/README.md).
 - **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
 - **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
