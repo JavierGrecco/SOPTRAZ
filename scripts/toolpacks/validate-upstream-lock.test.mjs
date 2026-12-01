@@ -106,7 +106,7 @@ test("requires every smartmontools OS/architecture build target to be declared",
 test("rejects a published platform being mislabeled as unavailable", () => {
   const lock = copyLock();
   lock.tools[0].supportedTargets.find(target => target.os === "darwin" && target.architecture === "arm64").status = "not-published";
-  assert.throws(() => validateUpstreamLock(lock), /darwin\\/arm64 must have status upstream-asset-pinned/);
+  assert.throws(() => validateUpstreamLock(lock), /darwin\/arm64 must have status upstream-asset-pinned/);
 });
 
 test("rejects an unpinned or missing smartmontools build architecture", () => {
