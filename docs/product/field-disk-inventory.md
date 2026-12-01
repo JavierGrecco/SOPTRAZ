@@ -77,8 +77,13 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Primera implementación read-only en el PR #133; requiere CI del SHA vigente y pruebas en hardware real |
-| macOS | `unsupported`; falta proveedor Disk Arbitration/IOKit y validación Apple Silicon + Intel |
+| macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
 | Windows | `unsupported`; falta proveedor nativo basado en IOCTLs y pruebas de volúmenes multidisco |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
 La implementación y los tests fixture-backed son parte del PR #133. La CI #1097 aprobó 7/7 grupos sobre `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
+
+
+## Próximo adaptador: macOS
+
+La especificación técnica ya está separada en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). La ruta importante es APFS: el volumen vive bajo un contenedor sintetizado que puede importar varios Physical Stores; cada Store puede ser una partición o un AppleRAID Set. El adaptador no aceptará `DADiskCopyWholeDisk` o `IOMediaWhole=true` como prueba de identidad física sin recorrer todos los componentes. Hasta completar ese recorrido, macOS permanece `unsupported`.

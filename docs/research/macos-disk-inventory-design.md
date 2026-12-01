@@ -1,0 +1,105 @@
+# Diseño del adaptador nativo de almacenamiento para macOS
+
+**Estado:** especificación técnica investigada; el adaptador macOS todavía no está implementado. La cobertura de `disk-inventory` sigue siendo Linux únicamente. Esta guía evita que una implementación futura convierta `diskN`, un volumen APFS o una unidad RAID en una supuesta identidad física.
+
+## Decisión técnica
+
+El proveedor debe usar APIs públicas de Darwin desde el proceso macOS, sin simular Linux y sin ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; la captura macOS se separa en un adaptador de plataforma. El patrón de SOPTRAZ ya usado para procesos macOS (`libproc` a través de `purego`) es el punto de partida para resolver APIs C nativas sin introducir una dependencia obligatoria de cgo.
+
+APIs que forman el primer recorrido:
+
+- Disk Arbitration: `DADiskCreateFromBSDName`, `DADiskCreateFromVolumePath`, `DADiskCopyDescription`, `DADiskCopyIOMedia` y `DADiskCopyWholeDisk`.
+- IOKit: `IOServiceGetMatchingService(s)`, `IOBSDNameMatching`, `IORegistryEntryCreateCFProperties`, `IORegistryEntryCreateCFProperty`, `IORegistryEntryGetParentEntry`, `IORegistryEntryGetParentIterator`, `IOIteratorNext`, `IOObjectConformsTo` y `IOObjectRelease`.
+- Core Foundation: lectura tipada de `CFDictionary`, `CFString`, `CFNumber` y `CFBoolean`, más liberación explícita de las referencias retenidas.
+- BSD: `stat(2)` para confirmar el dispositivo de bloques seleccionado y `statfs(2)`/`getfsstat(2)` para relacionar directorios y montajes actuales.
+
+Apple documenta que Disk Arbitration ofrece la descripción del disco, el BSD name y el IOMedia asociado; también advierte que las claves no están presentes necesariamente en todos los dispositivos. Por eso, la ausencia de un campo no puede rellenarse con inferencias. Ver [DADiskCopyDescription](https://developer.apple.com/documentation/diskarbitration/dadiskcopydescription%28_%3A%29), [DADiskCopyIOMedia](https://developer.apple.com/documentation/diskarbitration/dadiskcopyiomedia%28_%3A%29), [DADiskCopyWholeDisk](https://developer.apple.com/documentation/diskarbitration/dadiskcopywholedisk%28_%3A%29) y [guía de Disk Arbitration](https://developer.apple.com/library/archive/documentation/DriversKernelHardware/Conceptual/DiskArbitrationProgGuide/ManipulatingDisks/ManipulatingDisks.html).
+
+## Por qué no alcanza con `diskN` ni `DADiskCopyWholeDisk`
+
+Los nombres BSD `diskN`/`diskNsM` se asignan dinámicamente; identifican una instancia conectada, no el medio de hardware de forma persistente. `DADiskCopyWholeDisk` permite pasar de una partición a su disco contenedor, pero no demuestra que ese objeto sea un disco físico independiente.
+
+La familia IOKit Storage modela medios reales, particiones y volúmenes RAID. El grafo puede tener relaciones uno-a-uno, uno-a-varios, varios-a-uno o varios-a-varios. Además, la propiedad `kIOMediaWholeKey` puede ser verdadera en un disco físico, pero también en una representación RAID. Ver [IOMedia y Filter Schemes](https://developer.apple.com/library/archive/documentation/DeviceDrivers/Conceptual/IOKitFundamentals/Families_Ref/Families_Ref.html).
+
+**Regla del adaptador:** `Whole=true` y `DADiskCopyWholeDisk` sirven para navegación, nunca como prueba final de medio físico. Debe seguirse el grafo hasta todos los dispositivos físicos de transporte y comprobar identidades de hardware independientes. Si un edge, provider, serial o relación queda sin resolver, el resultado es `blocked`.
+
+## Caso APFS: resolver Physical Stores, no el disco sintetizado
+
+APFS es el caso crítico para macOS. Un contenedor importa uno o más *Physical Stores* y exporta volúmenes. Su *Container Reference disk* es un disco entero sintetizado para identificación y **no tiene almacenamiento propio**; no sirve como identidad física. Un Physical Store tampoco tiene por qué ser una partición convencional: puede ser, por ejemplo, un AppleRAID Set. Ver [manual macOS `diskutil(8)`, sección APFS](https://man.freebsd.org/cgi/man.cgi?apropos=0&manpath=macOS+26.7&query=diskutil&sektion=8).
+
+La representación documentada por el código abierto de Apple `bless` es:
+
+```text
+IOMedia (Physical Store 1) ─┐
+                            ├─ AppleAPFSContainerScheme
+IOMedia (Physical Store 2) ─┘          │
+                                      IOMedia (whole disk sintetizado)
+                                                │
+                                      AppleAPFSContainer
+                                                │
+                                      IOMedia (volumen APFS)
+```
+
+La función de Apple `BLAPFSCreatePhysicalStoreBSDsFromVolumeBSD`:
+1. localiza el IOMedia del volumen por su BSD name;
+2. verifica que sea un objeto APFS;
+3. recorre la jerarquía del volumen hacia `AppleAPFSContainerScheme`;
+4. enumera los IOMedia padres de ese scheme y recoge todos los BSD names de Physical Stores.
+
+Fuente de referencia: [Apple Open Source — bless, BLAPFSUtilities.c](https://github.com/apple-oss-distributions/bless/blob/master/libbless/APFS/BLAPFSUtilities.c), función `BLAPFSCreatePhysicalStoreBSDsFromVolumeBSD`. Es una referencia de implementación para estudiar el grafo, no una biblioteca que SOPTRAZ ejecute.
+
+Para un volumen APFS, el proveedor debe:
+- identificar el contenido APFS desde las propiedades del IOMedia, no inferirlo por el nombre `diskN`;
+- resolver **todos** los Physical Stores del contenedor;
+- resolver cada Physical Store hasta sus componentes de hardware; un Store puede ser un AppleRAID Set, por lo que no se puede detener en su BSD name;
+- deduplicar por identidad física, no por el identificador sintetizado del contenedor;
+- bloquear si el contenedor, un Store o un RAID no puede vincularse completamente a los medios físicos finales.
+
+Chromium también identifica las distintas capas APFS mediante los UUID de `MediaContent` (Physical Store, Container, Volume/Snapshot) y recorre propiedades del árbol IOKit; es una segunda referencia práctica para reconocer tipos de nodo, no una prueba de identidad física. Ver [Chromium, drive_info_mac.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/base/files/drive_info_mac.cc).
+
+## Identidad física y privacidad
+
+Orden de preferencia para una identidad de hardware:
+
+1. WWN/EUI/NGUID u otro identificador de dispositivo definido por el transporte y expuesto por IOKit.
+2. Número de serie de hardware expuesto por el árbol de proveedores, acompañado por vendor/model para evitar confusiones entre campos homónimos.
+3. GUID de dispositivo solo cuando se haya demostrado con pruebas de modelos/transportes que identifica el medio físico y no una partición, filesystem, volumen APFS o contenedor sintetizado.
+
+No usar `MediaUUID`, `VolumeUUID`, UUID APFS ni BSD name como identidad física. Una identidad ausente, nula, placeholder, duplicada o distinta entre dos lecturas bloquea la evaluación; no caer a nombre de dispositivo, tamaño, bus path o capacidad como sustituto.
+
+La huella reportada será un SHA-256 determinista con separación de dominio y normalización. Esto es pseudonimización, no anonimización: permite correlacionar informes y se debe tratar como dato sensible. No se publican seriales originales ni rutas completas.
+
+## Destino y montajes
+
+- Para el directorio destino, usar `DADiskCreateFromVolumePath` o `statfs(2)` y validar que el montaje resultante sea local y que su fuente pueda mapearse a medios.
+- Para la enumeración global de montajes, usar `getfsstat(2)`/`getmntinfo(3)`; contrastar cada BSD source con su IOMedia y el medio completo.
+- Para detectar si el origen o alguna partición está montada, no basta con comparar cadenas `diskN`: mapear cada fuente de montaje al árbol físico y comparar el conjunto de medios.
+- APFS con varios Physical Stores solo se acepta cuando se resolvieron todos los stores y componentes. Network, disk images, synthesized media, CoreStorage legado, RAID desconocido o filesystem sin source legible se bloquean.
+- El reporte distingue montado en la tabla de montajes consultada, uso/dependencia observada y exclusividad no demostrada. No se promete ausencia de escritores ni se confunde un snapshot con un dispositivo físico.
+
+Apple describe `getfsstat(2)` como la llamada que devuelve los sistemas de archivos montados y sus `statfs`, `f_mntonname`, `f_mntfromname` y `f_fstypename`: [getfsstat(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getfsstat.2.html).
+
+## Límites de seguridad y salida
+
+El primer proveedor será read-only:
+- no llama a `DADiskUnmount`, `DADiskMount`, eject ni callbacks de aprobación que cambien el estado;
+- no abre `/dev/diskN` para leer/escribir ni solicita exclusividad;
+- no usa `diskutil`, shell, AppleScript o procesos auxiliares;
+- no repara, no desmonta, no desactiva swap y no reserva espacio;
+- libera cada `CFTypeRef` e `io_object_t` exactamente una vez; impone cotas al número de nodos y al tiempo total, y devuelve timeout/partial si una consulta no finaliza;
+- vuelve a comprobar la identidad en una futura fase inmediatamente antes de abrir el dispositivo, pero esa fase no está habilitada.
+
+La salida inicial macOS permanecerá en `review_required` incluso si se pudo resolver la topología. La capa actual de SOPTRAZ no tiene apertura exclusiva read-only, comprobación de escritores, medición de espacio ni GNU ddrescue.
+
+## Pruebas de aceptación antes de declarar soporte macOS
+
+1. Apple Silicon y Mac Intel, runners nativos y pruebas de equipo real.
+2. Disco SATA/NVMe externo, unidad USB con puente SATA/NVMe, varios fabricantes y serial ausente/duplicado.
+3. APFS de un solo Store, APFS con dos Stores/Fusion, volumen cifrado/FileVault y snapshots; comprobar que el contenedor sintetizado no se reporta como medio.
+4. AppleRAID/RAID set como Physical Store: resolver todos los componentes o bloquear.
+5. HFS+, exFAT y APFS para el destino; filesystem de red, disk image y almacenamiento virtual deben bloquear.
+6. Disco origen con particiones montadas, origen sin montar, fuente de swap, desconexión/reconexión, cambio de orden `diskN`, desaparición durante la captura y permisos insuficientes.
+7. Comparar el mapa obtenido con `diskutil list -plist` únicamente como herramienta de laboratorio/manual de referencia; SOPTRAZ no invoca `diskutil` en runtime.
+8. Confirmar que errores de API, campos ausentes, ciclos, padres múltiples, contenedor/store desconocido y límites excedidos resulten `blocked`, nunca `review_required`.
+
+**Estado de implementación:** pendiente. Hasta que todas estas pruebas pasen, macOS debe seguir declarando `unsupported` para `disk-inventory`.
