@@ -380,7 +380,6 @@ func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
 	}
 }
 
-
 func TestCleanupCreatedDirectoriesReportsRemovalFailure(t *testing.T) {
 	rootPath := t.TempDir()
 	root, err := os.OpenRoot(rootPath)
