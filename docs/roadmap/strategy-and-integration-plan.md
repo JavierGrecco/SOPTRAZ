@@ -1,6 +1,8 @@
 # Plan director: estrategia de entrega e integraciones
 
-**Fecha de revisión estratégica:** 2026-12-01  
+**Fecha de revisión estratégica:** 2026-12-01
+
+> La sección 2 conserva una foto histórica del repositorio del 2026-11-29. El estado operativo vigente, la rama principal, los PR y las ramas se mantienen en [active-work.md](active-work.md), actualizado al 2026-12-01.  
 **Propósito:** convertir el roadmap técnico de SOPTRAZ en entregas útiles para el técnico, aprovechando herramientas maduras y evitando reimplementar capacidades que upstream ya resuelve.
 
 ## 1. Decisión ejecutiva
@@ -10,14 +12,14 @@ SOPTRAZ debe dejar de tratar cada categoría de diagnóstico como un motor que n
 1. completar las puertas de confianza M1.4 y el runner restringido M1.5 sin debilitar autenticidad, identidad ni aislamiento;
 2. en paralelo, preparar el registro de herramientas, perfiles de ejecución, adaptadores, query packs y parsers contra herramientas reales;
 3. priorizar el primer paquete Field con osquery (inventario), smartmontools (SMART) e iperf2 (throughput condicionado a auditoría), más señales nativas donde no exista una herramienta adecuada;
-4. integrar System Informer como alternativa abierta para Windows después de revisar su driver, y excluir Sysinternals del bundle;
+4. integrar System Informer como alternativa abierta para Windows después de revisar su driver, y excluir System Informer del bundle;
 5. construir intervención, evidencia, informes y UI alrededor de las herramientas existentes, no duplicando su funcionalidad.
 
 La preparación de integraciones y pruebas de contrato comienza ahora. La descarga y ejecución automáticas siguen bloqueadas hasta cerrar las puertas de confianza y supervisor.
 
 **No se fija un porcentaje global ni una fecha de finalización artificial.** La aceptación se determina por capacidades verificables y pruebas sobre el commit exacto.
 
-## 2. Foto real del repositorio al corte
+## 2. Foto histórica del repositorio — corte 2026-11-29
 
 - Rama principal: `main`, último commit de código `94832dc05e4f23fe573e617330282eaf973245b5` (29-11-2026 UTC). PR #89 integra la composición TUF offline + verificación de bytes locales; PR #91 integra captura/validación acotada de salida; PR #94 añade revalidación de identidad del mismo archivo; PR #96 estabiliza fixture Roughtime UDP→TCP para Race Detector. PR #98 vuelve opaco OfflineVerifiedArtifact, exige el artifact.Resolver concreto y añade RevalidatedOfflineArtifact + supervisor.NewProcessPreflight/RevalidateBeforeLaunch para mantener metadata TUF, bytes y perfil unidos sin ejecutar. CI del PR #98 y post-merge aprobaron 6/6 (runs `46293260236`, `46293494503`); higiene post-merge pasó.
 - Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
@@ -257,13 +259,13 @@ CI verde no reemplaza pruebas sobre hardware físico, archivosystems reales, pol
 ## 9. Próximas tres entregas recomendadas
 
 1. **Cerrar los bloqueos de confianza M1.4 sin inflar su alcance:** aprovisionamiento autenticado de operadores/testigos, rotación/revocación, interoperabilidad, backoff durable, NTS y modelo de deriva/edad. Roughtime sigue experimental y no debe presentarse como producción.
-2. **Cerrar M1.5 contra casos de uso reales:** el runner debe probarse con perfiles concretos de osquery, smartctl e iperf3; argv tipado sin shell, artefacto autenticado, identidad por plataforma, entorno mínimo, timeout, cancelación del árbol, cuotas, salida JSON y auditoría. No construir un runner genérico sin estos consumidores reales.
-3. **Construir el primer paquete de integración Field en paralelo:** Tool Registry + perfiles/query packs + parsers + fixtures anonimizados + licencias/procedencia + pruebas de compatibilidad. Primera habilitación objetivo: osquery y smartmontools, luego iperf2 (si supera auditoría de licencias); System Informer como alternativa abierta de Windows, después de revisar su driver/kernel y funciones online. Sysinternals queda excluido del paquete porque no se puede redistribuir. La UI y los informes presentan resultados reales, disponibilidad y límites.
+2. **Cerrar M1.5 contra casos de uso reales:** el runner debe probarse con perfiles concretos de osquery, smartctl e iperf2; argv tipado sin shell, artefacto autenticado, identidad por plataforma, entorno mínimo, timeout, cancelación del árbol, cuotas, salida JSON y auditoría. No construir un runner genérico sin estos consumidores reales.
+3. **Construir el primer paquete de integración Field en paralelo:** Tool Registry + perfiles/query packs + parsers + fixtures anonimizados + licencias/procedencia + pruebas de compatibilidad. Primera habilitación objetivo: osquery y smartmontools, luego iperf2 (si supera auditoría de licencias); System Informer como alternativa abierta de Windows, después de revisar su driver/kernel y funciones online. Sysinternals queda excluido del paquete porque no se puede redistribuir. La UI y los informes presentan resultados reales, disponibilidad y límites. La estructura del [Field Offline Tool Pack](../architecture/offline-tool-bundles.md) y su brecha de confianza quedan definidos en [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) e [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
 
 El residuo histórico de ramas se controla por separado; no debe bloquear esta entrega funcional ni reintroducir código antiguo.
 
 ## 10. Criterio de éxito de esta estrategia
 
-SOPTRAZ deja de ser solamente una base arquitectónica cuando un técnico puede iniciar una intervención Field y resolver un caso real con herramientas maduras: ejecutar perfiles seguros de osquery/smartctl, comprobar red con pruebas apropiadas, abrir una utilidad oficial de Windows cuando corresponda, entender los resultados normalizados y generar un informe auditable offline.
+SOPTRAZ deja de ser solamente una base arquitectónica cuando un técnico puede iniciar una intervención Field y resolver un caso real con herramientas maduras: ejecutar perfiles seguros de osquery/smartctl, comprobar red con pruebas apropiadas, abrir System Informer cuando corresponda y sus gates estén superados, entender los resultados normalizados y generar un informe auditable offline.
 
 SOPTRAZ no debe competir con cada proyecto upstream ni esconderlo: debe seleccionar la herramienta correcta, asegurar su procedencia y uso, enlazar su salida con el caso y explicar los límites. El valor propio está en la experiencia integrada, la seguridad, el criterio de diagnóstico y la trazabilidad.
