@@ -99,7 +99,7 @@ La guía [Catálogo integral de herramientas para el técnico](../research/techn
 **Decisión de producto:** el técnico sigue un orden de operación local-first: identificar y preservar datos; diagnosticar recursos, eventos, almacenamiento, memoria, temperatura y batería; comprobar hardware con pruebas del fabricante/UEFI; reparar el sistema solo con backup, plan y aprobación; repetir diagnóstico; después avanzar a la red.
 
 **Prioridades propuestas:**
-- P0: osquery/query packs, smartmontools, Memtest86+, diagnóstico UEFI/OEM, SystemRescue/Ventoy, ddrescue y Rescuezilla.
+- P0: backup lógico de archivos (Restic/Kopia), osquery/query packs, smartmontools, Memtest86+, diagnóstico UEFI/OEM, SystemRescue/Ventoy, ddrescue y Rescuezilla.
 - P1: TestDisk/PhotoRec, Clonezilla, GParted, eventos unificados, energía/batería, sensores térmicos, Android Platform-Tools/scrcpy y libimobiledevice/Apple Configurator.
 - P2: stress/benchmark, firmware y borrado seguro, siempre en flujos separados y con consentimiento reforzado.
 

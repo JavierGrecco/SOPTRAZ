@@ -68,6 +68,8 @@ Los self-tests SMART cortos/largos son pruebas activas del dispositivo: no se la
 
 | Herramienta | Función | Riesgo | Decisión |
 |---|---|---|---|
+| **Restic** | Backup de archivos y carpetas en snapshots deduplicados/encriptados; repositorio local en disco USB | No es imagen del disco ni rescata sectores ilegibles; requiere custodiar passphrase/keys y probar restore | **P0 para preservación lógica.** Candidato multiplataforma; usar repositorio local, profile por caso y prueba de restauración |
+| **Kopia** | Backup/restore por snapshots cifrados con CLI y GUI, incluido almacenamiento local | Tampoco sustituye imagen forense ni rescate físico; claves y permisos del repositorio deben quedar bajo control | Alternativa GUI para usuario/técnico; comparar tamaño, licencia, requisitos offline y facilidad de restauración antes de elegir un único motor |
 | **GNU ddrescue** | Recupera sectores legibles de un disco problemático a una imagen/destino y reanuda usando mapfile | Puede leer intensivamente el origen; destino equivocado destruye datos | **P0 para técnico avanzado.** Integrar como procedimiento guiado de rescate, con origen protegido, destino separado, mapfile persistente y confirmación de dispositivos |
 | **Rescuezilla** | Interfaz gráfica de Live USB para imagen, backup y clonación de discos | La restauración/clonación escribe sobre el destino; selección invertida es catastrófica | **P0 como ISO de rescate** separada. Referencia de release observada: 2.6.2 (2026-05-16); verificar release y firma/hash antes de publicar |
 | **Clonezilla Live** | Imagen y clonación avanzada de discos/particiones, restauración por lotes | Interfaz técnica; restauración sobre destino, parámetros y geometría requieren cuidado | P1, medio avanzado alternativo; stable observado 3.3.5-3 (2026-11-26) |
@@ -76,6 +78,8 @@ Los self-tests SMART cortos/largos son pruebas activas del dispositivo: no se la
 | **GParted Live** | Particionar, mover, redimensionar, copiar y revisar filesystems | Operaciones de escritura; errores/alimentación interrumpida pueden dejar el equipo sin arranque | P2, separado del flujo de diagnóstico; requerir imagen y confirmación por operación |
 | **SystemRescue** | Entorno Live con herramientas de almacenamiento, particiones y rescate | Es una distribución completa; los programas incluidos tienen licencias/versiones propias | **P0 como medio de rescate general**, mantener el inventario de paquetes y sus avisos |
 | **Ventoy** | USB multiboot para iniciar varias ISO/WIM/IMG/VHD(x)/EFI | La instalación inicial modifica el USB elegido; Secure Boot, firmware y algunos ISOs requieren configuración | **P0 como preparador de USB**, con selección inequívoca y advertencia de borrado/formateo del USB |
+
+**Preservación de archivos y rescate de disco son recorridos diferentes.** Restic/Kopia protegen archivos accesibles antes de intervenir; ddrescue crea una imagen desde un medio con errores de lectura. Un backup lógico correcto no sustituye la imagen cuando el soporte está físicamente inestable, y una imagen no es suficiente si no se probó que los datos necesarios se pueden recuperar.
 
 **Procedimiento obligatorio ante disco sospechoso:**
 1. Preguntar si hay datos que preservar y si existe backup reciente.
@@ -198,6 +202,25 @@ SOPTRAZ debe admitir registro de herramientas físicas y resultados, aunque no p
 
 Cada instrumento debe guardar modelo, número de serie cuando sea necesario, calibración/estado, incertidumbre, fecha, accesorio utilizado y el resultado. No interpretar la medición de un cargador por sí sola como prueba concluyente de batería o placa.
 
+### 3.12 Periféricos, buses y conectividad física — P1
+
+| Herramienta | Uso | Alcance / decisión |
+|---|---|---|
+| **USB Tree** | Árbol de controladores/hubs USB, velocidad negociada, conexión/desconexión y monitoreo de cambios | Candidato open source para Windows/Linux; validar licencia/builds/arquitectura. No asumir macOS |
+| **USB Device Tree Viewer (UsbTreeView)** | Descriptores y topología USB en Windows, incluidos hubs y dispositivos conectados | Freeware con condiciones de distribución específicas: revisar términos y no modificar binarios; candidato externo, no descargar mediante un downloader propio |
+| usbutils / lsusb | Identificar dispositivos, IDs y topología USB en Linux | Herramienta nativa de entorno Linux; salida normalizada, sin ejecutar acciones sobre dispositivos |
+| system_profiler SPUSBDataType / IORegistry | Enumerar dispositivos USB en macOS | Fuente nativa de lectura; campos según versión/modelo |
+| EDID / información de pantalla | Identificar monitor, resoluciones/refresh declarados y conexión | Diagnóstico de cable/dock/monitor; un EDID inválido no demuestra por sí solo que la pantalla esté rota |
+| Audio/video/cámara/touch local | Probar micrófono, altavoz, webcam, teclado, mouse y pantalla táctil | Probar localmente sin subir grabaciones; pedir consentimiento y no persistir cámara/micrófono por defecto |
+
+Este bloque debe cubrir docks, hubs, adaptadores USB-C, lectoras SD, cámaras, audio, pantallas externas, teclado/trackpad y stylus. Registrar el puerto físico y el accesorio probado cuando el técnico lo identifique; no inferir que un dispositivo falla si no enumera detrás de un hub/cable no verificado.
+
+### 3.13 Backup y análisis forense — P0 / P2
+
+- **Backup de archivos (P0):** Restic o Kopia para snapshots de directorios a un disco local/USB, con deduplicación/cifrado y restauración selectiva. SOPTRAZ debe pedir destino distinto al origen, medir capacidad, confirmar rutas excluidas, definir dónde vive la clave y ejecutar un restore de muestra. Si se pierde la contraseña/clave, el repositorio puede quedar irrecuperable; no prometer recuperación de clave por SOPTRAZ.
+- **Imagen/clonado (P0):** Rescuezilla/Clonezilla para imagen y ddrescue para soportes con errores de lectura. No confundir los tres: backup lógico de archivos, imagen de filesystem/disco y adquisición de sectores dañados resuelven problemas diferentes.
+- **Análisis forense (P2, pack separado):** Autopsy + The Sleuth Kit para analizar imágenes, timelines, filesystem, artefactos y medios. Solo usar con autorización para análisis forense; puede revelar historial web, documentos, identificadores, geolocalización y otros datos sensibles. No debe estar en el flujo de soporte cotidiano ni exportar resultados sin política de privacidad/cadena de custodia.
+
 ## 5. Matriz de integración y prioridad propuesta
 
 | Prioridad | Integración | Entrega SOPTRAZ | Dependencia / gate |
@@ -280,12 +303,12 @@ Consulta realizada el 2026-12-01. Antes de fijar cada versión en un lock, volve
 ### Diagnóstico y rescate
 - [Memtest86+ README](https://www.memtest.org/readme) — [release v9.00](https://www.memtest.org/)
 - [SystemRescue — herramientas incluidas](https://www.system-rescue.org/System-tools/)
-- [GNU ddrescue manual](https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html)
+- [GNU ddrescue manual](https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html)\n- [Restic — repositorio y licencia BSD-2-Clause](https://github.com/restic/restic)\n- [Kopia documentation](https://kopia.io/docs/)
 - [TestDisk / PhotoRec documentation](https://www.cgsecurity.org/testdisk_doc/)
 - [Ventoy](https://www.ventoy.net/)
 - [Clonezilla Live downloads](https://www.clonezilla.org/downloads.php)
 - [Rescuezilla releases](https://github.com/rescuezilla/rescuezilla/releases)
-- [GParted](https://gparted.org/)
+- [GParted](https://gparted.org/)\n- [USB Tree](https://usb-tree.github.io/)\n- [USB Device Tree Viewer](https://www.uwe-sieber.de/usbtreeview_e.html)\n- [Autopsy / The Sleuth Kit](https://sleuthkit.org/autopsy/features.php)
 
 ### Hardware, firmware y sensores
 - [osquery documentation](https://osquery.readthedocs.io/en/stable/)
