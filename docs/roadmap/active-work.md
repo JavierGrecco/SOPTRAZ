@@ -100,7 +100,7 @@ La guía [Catálogo integral de herramientas para el técnico](../research/techn
 
 **Prioridades propuestas:**
 - P0: backup lógico de archivos (Restic/Kopia), osquery/query packs, smartmontools, Memtest86+, diagnóstico UEFI/OEM, SystemRescue/Ventoy, ddrescue y Rescuezilla.
-- P1: TestDisk/PhotoRec, Clonezilla, GParted, eventos unificados, energía/batería, sensores térmicos, Android Platform-Tools/scrcpy y libimobiledevice/Apple Configurator.
+- P1: TestDisk/PhotoRec, Clonezilla, GParted, eventos unificados, energía/batería, sensores térmicos, WinPE/WinDbg, procedimientos Defender Offline por arquitectura y Android Platform-Tools/scrcpy/libimobiledevice.
 - P2: stress/benchmark, firmware y borrado seguro, siempre en flujos separados y con consentimiento reforzado.
 
 **Separación de distribución:** Field Core, Diagnostics Pack, Recovery Media y Mobile Pack. No mezclar ISOs/USB de rescate ni ejecutables grandes en el instalador; cada artefacto conserva versión, origen, licencia, hash/firma, fuentes/NOTICE/SBOM y pruebas por plataforma.

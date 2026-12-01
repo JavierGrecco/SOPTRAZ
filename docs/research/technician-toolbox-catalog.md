@@ -131,6 +131,19 @@ Windows puede repararse sin Internet cuando se dispone de un medio/imagen de ori
 
 **Excluir de perfiles automáticos:** borrar WinSxS, limpiar registro, deshabilitar Defender/Firewall/UAC/Windows Update, eliminar servicios en masa, forzar drivers, desactivar mitigaciones, cambiar BCD/arranque o aplicar scripts de «tweaks» sin contrato verificable. Las decisiones de optimización siguen ADR-0016.
 
+### 3.6.1 Seguridad, malware y análisis de fallas — P1 / P2
+
+| Herramienta | Uso | Límites / decisión |
+|---|---|---|
+| **Microsoft Defender Offline** | Análisis de malware desde un entorno previo al arranque de Windows | Muy útil cuando se sospecha malware persistente; requiere reiniciar y cerrar el trabajo. Microsoft documenta que soporta Windows x64/x86, pero **no Windows 10/11 ARM**. Si BitLocker está activo, confirmar la recovery key antes de iniciar porque el reinicio puede solicitarla. SOPTRAZ no debe invocarlo silenciosamente |
+| **ClamAV** | Escaneo manual de archivos/directorios y copias montadas; admite bases CVD firmadas y firmas YARA | P2 como escáner secundario de artefactos/imagen, no como sustituto del antivirus residente ni garantía de limpieza. El pack offline debe traer base de firmas autenticada con fecha de actualización y mostrar su antigüedad; una base vieja reduce cobertura |
+| **WinDbg** | Análisis de minidumps/kernel dumps y BSOD; extensión !analyze, bugcheck, módulos y stacks | P1 para soporte Windows avanzado. Los símbolos pueden necesitar caché/paquetes preparados; dumps pueden contener datos sensibles, por lo que requieren consentimiento y retención acotada |
+| **Windows ADK + WinPE Add-on** | Crear un medio técnico Windows PE x64/ARM64 con almacenamiento, red, DISM, herramientas de captura y diagnóstico | P1 como medio específico separado. La versión de ADK y WinPE se elige por arquitectura/versión; Microsoft distribuye WinPE como complemento separado y publica servicing updates. Construir y probar imagen offline propia, no descargar componentes en el equipo del cliente |
+| **Windows Startup Repair / BOOTREC / BCDBOOT** | Diagnóstico de arranque y reparación de BCD/códigos de arranque desde WinRE/WinPE | Operaciones mutantes de alto riesgo: primero identificar UEFI/Legacy, GPT/MBR, partición EFI y OS instalado; respaldar BCD y evitar comandos genéricos que puedan empeorar multi-boot |
+| **ESET SysRescue Live** | Antiguo antivirus Live de rescate | **Excluir.** Llegó a fin de vida el 2023-09-29, no recibe actualizaciones ni soporte y sus bases quedan obsoletas |
+
+**Política antimalware:** no declarar «limpio» porque un escáner no detecte amenazas. Registrar motor, versión, fecha/versión de firmas, alcance real de archivos inspeccionados, exclusiones, errores y dispositivos desmontados/no accesibles. No deshabilitar ni excluir SOPTRAZ del antivirus; no poner en cuarentena o borrar automáticamente artefactos antes de preservar evidencia y consentimiento.
+
 ### 3.7 macOS — P0
 
 | Herramienta / procedimiento | Uso | Política |
@@ -297,7 +310,7 @@ Consulta realizada el 2026-12-01. Antes de fijar cada versión en un lock, volve
 - [Windows Recovery Environment](https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-recovery-environment)
 - [PnPUtil: inventariar, exportar, instalar y quitar drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
 - [DISM Driver Servicing](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-driver-servicing-command-line-options-s14?view=windows-11)
-- [Powercfg: batteryreport y sleepstudy](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options?view=windows-11)
+- [Powercfg: batteryreport y sleepstudy](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options?view=windows-11)\n- [Microsoft Defender Offline Scan](https://learn.microsoft.com/en-us/windows/security/threat-protection/microsoft-defender-antivirus/microsoft-defender-offline)\n- [Windows ADK y WinPE Add-on](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install/)\n- [WinDbg: analizar kernel dump](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/analyzing-a-kernel-mode-dump-file-with-windbg)\n- [ClamAV: escaneo manual](https://docs.clamav.net/manual/Usage/Scanning.html) y [firmas CVD](https://docs.clamav.net/manual/Signatures.html)\n- [ESET SysRescue Live — fin de vida](https://support-eol.eset.com/es/sysrescue_live_eol.html)
 - [Sysinternals Suite](https://learn.microsoft.com/en-us/sysinternals/downloads/sysinternals-suite)
 
 ### Diagnóstico y rescate
