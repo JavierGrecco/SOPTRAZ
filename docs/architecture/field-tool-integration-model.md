@@ -25,7 +25,7 @@ No copiar motores completos para luego mantener dos versiones del mismo algoritm
 | Inventario y contexto | Qué equipo es, SO/build, software, servicios, procesos, red local, dispositivos | osquery + APIs nativas complementarias | ficha técnica con cobertura y datos faltantes |
 | Almacenamiento | Disco lento, degradación, SMART, NVMe, espacio y volúmenes | smartmontools + APIs nativas de volúmenes | estado de salud, atributos, errores y límites de acceso |
 | Red | Sin conectividad, DNS, ruta, latencia, pérdida o bajo throughput | APIs nativas + MTR + iperf2; Wireshark/TShark solo a demanda | separar enlace local, gateway, DNS, ruta, peer y rendimiento |
-| Windows avanzado | Inicio, procesos, handles, archivos bloqueados, conexiones y firmas | Sysinternals seleccionadas, sin redistribución | abrir la herramienta adecuada con contexto y guía |
+| Windows avanzado | Inicio, procesos, handles, archivos bloqueados, conexiones y firmas | System Informer como alternativa de código abierto, condicionada a revisión del driver | abrir la herramienta adecuada con contexto y guía |
 | Recuperación | Equipo que no inicia, partición o datos dañados | Ventoy + SystemRescue + Rescuezilla | procedimiento/medio de rescate separado de la app |
 | Intervención e informe | Diagnóstico repetible, prueba de hipótesis y entrega al cliente | SOPTRAZ | timeline, hallazgos, evidencias, recomendaciones e informe |
 
@@ -53,7 +53,7 @@ Una utilidad ausente no bloquea toda la intervención: se registra `unavailable`
 - Definir query packs de osquery y el parser de salida JSON.
 - Definir perfiles `smartctl-read-health` (solo lectura) y códigos de salida; nunca confundir bits de advertencia con error de invocación.
 - Crear fixtures anonimizados de resultados upstream y pruebas del normalizador.
-- Definir el perfil iperf3 para pruebas de peer consentidas, con duración y transferencia máximas.
+- Definir el perfil iperf2 para pruebas de peer consentidas, con duración y transferencia máximas.
 - Verificar licencias, firmas, releases y matrices de plataforma.
 
 ### Puertas de seguridad antes de ejecución automática
@@ -65,7 +65,7 @@ Una utilidad ausente no bloquea toda la intervención: se registra `unavailable`
 ### Primera habilitación
 1. osquery standalone con un conjunto pequeño de consultas aprobadas.
 2. smartctl lectura JSON en dispositivos compatibles.
-3. iperf3 bajo demanda con peer confirmado.
+3. iperf2 bajo demanda con peer confirmado.
 4. Sysinternals como aplicaciones externas oficiales, utilidad por utilidad y sin empaquetarlas.
 5. Herramientas de captura y rescate en fases posteriores y con confirmación explícita.
 
@@ -87,7 +87,7 @@ Una utilidad ausente no bloquea toda la intervención: se registra `unavailable`
 No implementar un clon propio de:
 - base de datos de tablas de hardware/software/procesos que ya expone osquery;
 - lector SMART alternativo mientras smartmontools resuelve el dispositivo;
-- motor de throughput de red cuando iperf3 ya lo hace;
+- motor de throughput de red cuando iperf2 ya lo hace;
 - explorador profundo de procesos/handles de Windows cuando Sysinternals ya provee una herramienta madura;
 - boot manager, clonador o distribución Live que ya existe en Ventoy/SystemRescue/Rescuezilla.
 
