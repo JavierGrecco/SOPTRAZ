@@ -71,6 +71,7 @@ test("downloads an explicitly selected pinned asset and records a redacted recei
     assert.deepEqual(await readFile(join(outputDirectory, tool.toolId, asset.fileName)), body);
     const receipt = JSON.parse(await readFile(result.receiptPath, "utf8"));
     assert.equal(receipt.executionEnabled, false);
+    assert.match(receipt.lockSha256, /^[a-f0-9]{64}$/);
     assert.equal(receipt.assets[0].verification, "sha256-matched");
     assert.equal(receipt.assets[0].finalHost, "release-assets.githubusercontent.com");
     assert.equal(JSON.stringify(receipt).includes("do-not-leak"), false);
@@ -233,5 +234,65 @@ test("rolls back already published assets when a later asset fails verification"
     );
     assert.deepEqual(await readdir(join(outputDirectory, tool.toolId)), []);
     await assert.rejects(readFile(join(outputDirectory, "acquisition-receipt.json")));
+  });
+});
+
+
+test("follows SourceForge mirrors only through the locked HTTPS suffix", async () => {
+  await withOutput(async outputDirectory => {
+    const lock = copyLock();
+    const tool = lock.tools[1];
+    const asset = tool.assets.find(item => item.assetId === "smartmontools-source-7.5");
+    asset.sha256 = createHash("sha256").update(body).digest("hex");
+    const initial = asset.url;
+    const mirror = "https://mirror.dl.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz";
+    const routes = new Map([
+      [initial, new Response(null, { status: 302, headers: { location: mirror } })],
+      [mirror, new Response(body, { status: 200 })]
+    ]);
+    const result = await acquireUpstreamAssets({
+      lock,
+      outputDirectory,
+      assetId: asset.assetId,
+      fetchImpl: makeFetch(routes)
+    });
+    assert.equal(result.assets[0].finalHost, "mirror.dl.sourceforge.net");
+    assert.deepEqual(await readFile(join(outputDirectory, tool.toolId, asset.fileName)), body);
+  });
+});
+
+test("rolls back earlier assets if a later selected asset fails", async () => {
+  await withOutput(async outputDirectory => {
+    const lock = copyLock();
+    const tool = lock.tools[0];
+    tool.assets[0].sha256 = createHash("sha256").update(body).digest("hex");
+    tool.assets[1].sha256 = "0".repeat(64);
+    await assert.rejects(
+      acquireUpstreamAssets({
+        lock,
+        outputDirectory,
+        toolId: tool.toolId,
+        fetchImpl: async () => new Response(body)
+      }),
+      /SHA-256 no coincide/
+    );
+    assert.deepEqual(await readdir(join(outputDirectory, tool.toolId)), []);
+    await assert.rejects(readFile(join(outputDirectory, "acquisition-receipt.json")));
+  });
+});
+
+test("rejects an invalid supplied lock digest", async () => {
+  await withOutput(async outputDirectory => {
+    const lock = copyLock();
+    await assert.rejects(
+      acquireUpstreamAssets({
+        lock,
+        outputDirectory,
+        assetId: "osquery-linux-amd64",
+        lockSha256: "bad-digest",
+        fetchImpl: async () => new Response(body)
+      }),
+      /lockSha256/
+    );
   });
 });

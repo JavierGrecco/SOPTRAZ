@@ -109,6 +109,7 @@ async function fetchPinnedAsset(urlValue, policy, fetchImpl) {
 
 async function writeStreamAndHash(response, temporaryPath, perAssetLimit, remainingTotal) {
   const contentLength = response.headers.get("content-length");
+  let declaredLength = null;
   if (contentLength !== null) {
     if (!/^[0-9]+$/.test(contentLength)) {
       await response.body?.cancel();
@@ -119,6 +120,7 @@ async function writeStreamAndHash(response, temporaryPath, perAssetLimit, remain
       await response.body?.cancel();
       throw new Error("El tamaño declarado supera el límite de descarga");
     }
+    declaredLength = declared;
   }
   if (!response.body) throw new Error("El servidor no devolvió un cuerpo descargable");
 
@@ -139,6 +141,9 @@ async function writeStreamAndHash(response, temporaryPath, perAssetLimit, remain
         if (result.bytesWritten <= 0) throw new Error("No se pudo escribir el archivo temporal");
         offset += result.bytesWritten;
       }
+    }
+    if (declaredLength !== null && bytes !== declaredLength) {
+      throw new Error("El tamaño recibido no coincide con Content-Length");
     }
     await handle.sync();
   } catch (error) {
@@ -169,9 +174,14 @@ export async function acquireUpstreamAssets({
   toolId = null,
   assetId = null,
   all = false,
+  lockSha256 = null,
   fetchImpl = globalThis.fetch
 }) {
   validateUpstreamLock(lock);
+  const effectiveLockSha256 = lockSha256 ?? createHash("sha256").update(JSON.stringify(lock)).digest("hex");
+  if (!/^[a-f0-9]{64}$/.test(effectiveLockSha256)) {
+    throw new Error("lockSha256 debe ser un SHA-256 hexadecimal válido");
+  }
   if (typeof fetchImpl !== "function") throw new Error("No hay un cliente HTTPS disponible");
   const selected = resolveAssetSelection(lock, { toolId, assetId, all });
   const root = await ensureSafeDirectory(outputDirectory);
@@ -186,6 +196,7 @@ export async function acquireUpstreamAssets({
   const receipt = {
     schemaVersion: "1.0.0",
     lockId: lock.lockId,
+    lockSha256: effectiveLockSha256,
     generatedAt: new Date().toISOString(),
     acquisitionMode: "developer-build-only",
     executionEnabled: false,
@@ -292,9 +303,11 @@ function parseArguments(args) {
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   await validateUpstreamLockFile(options.lockPath);
-  const lock = JSON.parse(await readFile(options.lockPath, "utf8"));
+  const lockBytes = await readFile(options.lockPath);
+  const lock = JSON.parse(lockBytes.toString("utf8"));
   const result = await acquireUpstreamAssets({
     lock,
+    lockSha256: createHash("sha256").update(lockBytes).digest("hex"),
     outputDirectory: options.outputDirectory,
     toolId: options.toolId,
     assetId: options.assetId,
