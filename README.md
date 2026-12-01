@@ -57,7 +57,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
+El PR sigue en borrador y necesita revisión de seguridad independiente. La cabeza actual `fa66eaadec4c05f0e3d38b67b64b28b67022c43f` pasó la CI 6/6 (run #46591235540), incluidos los tests Windows de la primitiva NT no-replace. Esa CI valida el helper y sus fixtures, no las puertas DACL/traversal/File ID/share modes/durabilidad ni el permiso para activar materialización en Windows. Una CI verde no sustituye esa revisión.
 
 
 ### Diagnósticos nativos Field disponibles en main
@@ -75,6 +75,10 @@ go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --jso
 ```
 
 Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
+
+### Adquisición de assets Tool Pack en revisión
+
+El [PR #128](https://github.com/JavierGrecco/SOPTRAZ/pull/128) agrega una utilidad de estación de build para descargar assets explícitos del lock upstream, procesar redirecciones HTTPS allowlisted, imponer límites, verificar SHA-256 y publicar sin sobrescribir. No se ejecuta en el equipo del técnico, no extrae archivos ni convierte los assets en un pack importable. En su cabeza actual pasaron los tests Node del lock (17/17), adquisición (14/14) e higiene (14/14); la matriz Go/Windows/macOS/Linux, Race Detector y fuzzing continúa en revisión. Faltan firma OpenPGP, SBOM, fuentes/avisos completos, builds reproducibles smartctl y publicación TUF.
 
 ### Estado de las integraciones Field
 
