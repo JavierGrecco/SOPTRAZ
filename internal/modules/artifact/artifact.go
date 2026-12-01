@@ -303,6 +303,46 @@ func (resolver *Resolver) Close() error {
 }
 
 func (resolver *Resolver) recordIncident(descriptor Descriptor, code, message string) {
+	resolver.recordArtifactIncident("resolve", descriptor, code, message)
+}
+
+// recordMaterializationFailure records only failures that indicate an integrity,
+// identity or protected-storage problem. Expected cancellation, duplicate installs,
+// and caller validation errors remain quiet. Messages are fixed and never include
+// filesystem paths, repository URLs, or raw external errors.
+func (resolver *Resolver) recordMaterializationFailure(descriptor Descriptor, err error) {
+	if err == nil {
+		return
+	}
+	switch {
+	case errors.Is(err, ErrArtifactIntegrity):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.integrity_mismatch",
+			"Los bytes recibidos no coinciden con el descriptor autenticado.",
+		)
+	case errors.Is(err, ErrArtifactIdentityChanged), errors.Is(err, ErrArtifactPath):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.identity_rejected",
+			"No se pudo confirmar la identidad o la ruta privada del artefacto.",
+		)
+	case errors.Is(err, ErrManagedRootInvalid):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.root_rejected",
+			"La raíz privada dejó de cumplir la política de protección.",
+		)
+	case errors.Is(err, ErrArtifactMaterializerUnavailable):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.storage_unavailable",
+			"No se pudo completar o confirmar la escritura privada del artefacto.",
+		)
+	}
+}
+
+func (resolver *Resolver) recordArtifactIncident(operation string, descriptor Descriptor, code, message string) {
 	if resolver == nil || resolver.diagnostics == nil {
 		return
 	}
@@ -311,7 +351,7 @@ func (resolver *Resolver) recordIncident(descriptor Descriptor, code, message st
 	_ = resolver.diagnostics.Record(diagnostics.Event{
 		Severity:  diagnostics.SeverityCritical,
 		Component: "artifact",
-		Operation: "resolve",
+		Operation: operation,
 		Code:      code,
 		Message:   message,
 		Cause:     "artefacto=" + descriptor.ID,

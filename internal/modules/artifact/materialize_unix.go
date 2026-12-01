@@ -234,6 +234,11 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	if err := descriptor.Validate(); err != nil {
 		return ResolvedArtifact{}, err
 	}
+	defer func() {
+		if returnErr != nil {
+			resolver.recordMaterializationFailure(descriptor, returnErr)
+		}
+	}()
 	if descriptor.OS != resolver.platform.OS || descriptor.Architecture != resolver.platform.Architecture {
 		return ResolvedArtifact{}, ErrUnsupportedPlatform
 	}

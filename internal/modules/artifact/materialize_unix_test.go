@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 )
 
 func newPrivateTestResolver(t *testing.T) (*Resolver, string) {
@@ -377,6 +379,74 @@ func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
 	}
 	if successes != 1 || already != 1 {
 		t.Fatalf("successes=%d already-installed=%d, want 1 and 1", successes, already)
+	}
+}
+
+
+type recordingArtifactDiagnosticRecorder struct {
+	events []diagnostics.Event
+}
+
+func (recorder *recordingArtifactDiagnosticRecorder) Record(event diagnostics.Event) error {
+	recorder.events = append(recorder.events, event)
+	return nil
+}
+
+func TestPrivateMaterializerRecordsCriticalIntegrityFailure(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	recorder := &recordingArtifactDiagnosticRecorder{}
+	resolver, err := NewPrivateResolverWithDiagnostics(parent, "managed-artifacts", recorder)
+	if err != nil {
+		t.Fatalf("NewPrivateResolverWithDiagnostics() error = %v", err)
+	}
+	defer resolver.Close()
+
+	content := []byte("bytes that intentionally do not match the authenticated descriptor")
+	descriptor := currentDescriptor(content)
+	descriptor.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+	if _, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content)); !errors.Is(err, ErrArtifactIntegrity) {
+		t.Fatalf("Materialize() error = %v, want ErrArtifactIntegrity", err)
+	}
+	if len(recorder.events) != 1 {
+		t.Fatalf("diagnostic event count = %d, want 1", len(recorder.events))
+	}
+	event := recorder.events[0]
+	if event.Severity != diagnostics.SeverityCritical ||
+		event.Component != "artifact" ||
+		event.Operation != "materialize" ||
+		event.Code != "artifact.materialize.integrity_mismatch" ||
+		event.Cause != "artefacto="+descriptor.ID {
+		t.Fatalf("unexpected diagnostic event: %#v", event)
+	}
+	if strings.Contains(event.Message, parent) || strings.Contains(event.Cause, parent) {
+		t.Fatalf("diagnostic leaked a local path: %#v", event)
+	}
+}
+
+func TestPrivateMaterializerDoesNotRecordExpectedCancellation(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	recorder := &recordingArtifactDiagnosticRecorder{}
+	resolver, err := NewPrivateResolverWithDiagnostics(parent, "managed-artifacts", recorder)
+	if err != nil {
+		t.Fatalf("NewPrivateResolverWithDiagnostics() error = %v", err)
+	}
+	defer resolver.Close()
+
+	content := []byte("cancelled before the first staging read")
+	descriptor := currentDescriptor(content)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := resolver.Materialize(ctx, descriptor, bytes.NewReader(content)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Materialize() error = %v, want context.Canceled", err)
+	}
+	if len(recorder.events) != 0 {
+		t.Fatalf("expected cancellation produced diagnostic events: %#v", recorder.events)
 	}
 }
 
