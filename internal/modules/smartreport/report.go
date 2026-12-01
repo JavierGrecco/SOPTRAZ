@@ -75,6 +75,7 @@ type Report struct {
 	SMARTAvailable     *bool            `json:"smart_available,omitempty"`
 	SMARTEnabled       *bool             `json:"smart_enabled,omitempty"`
 	SMARTPassed        *bool             `json:"smart_passed,omitempty"`
+	DeviceHealthDataAvailable bool        `json:"device_health_data_available"`
 	ATAAttributeAlerts []AttributeAlert `json:"ata_attribute_alerts"`
 	AttributesTruncated bool             `json:"attributes_truncated"`
 	NVMe               *NVMeHealth      `json:"nvme,omitempty"`

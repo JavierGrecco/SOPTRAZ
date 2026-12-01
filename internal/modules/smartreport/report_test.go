@@ -33,7 +33,7 @@ func TestParseHealthyNVMe(t *testing.T) {
 		t.Fatalf("sensitive SMART input copied to report: %s", encoded)
 	}
 	if report.ToolInvoked || report.MutationsApplied { t.Fatalf("report must be read-only: %#v", report) }
-	if report.Device.Path != "" { t.Fatalf("original device path must not be reported: %q", report.Device.Path) }
+	if strings.Contains(string(encoded), "/dev/nvme0") { t.Fatalf("original device path leaked: %s", encoded) }
 }
 
 func TestParseATAHistoricalThresholdIsAttentionNotCritical(t *testing.T) {

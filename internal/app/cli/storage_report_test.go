@@ -29,7 +29,7 @@ func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
 	var report map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatalf("invalid JSON: %v", err) }
 	if report["status"] != "healthy" { t.Fatalf("unexpected status: %#v", report["status"]) }
-	if strings.Contains(stdout.String(), "PRIVATE-SERIAL") { t.Fatalf("serial leaked: %s", stdout.String()) }
+	if strings.Contains(stdout.String(), "PRIVATE-SERIAL") || strings.Contains(stdout.String(), "/dev/nvme0") { t.Fatalf("sensitive device identifier leaked: %s", stdout.String()) }
 	if report["tool_invoked"] != false || report["mutations_applied"] != false {
 		t.Fatalf("report must declare no execution or mutation: %#v", report)
 	}
@@ -56,4 +56,23 @@ func TestStorageReportRejectsInvalidCapture(t *testing.T) {
 		t.Fatalf("Run() code = %d, want 1; stderr=%q", code, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "captura SMART") { t.Fatalf("unexpected error: %q", stderr.String()) }
+}
+
+func TestStorageReportRejectsSymlinkCapture(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.json")
+	link := filepath.Join(dir, "link.json")
+	if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("no se pueden crear symlinks en esta plataforma/entorno: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--input", link}, &stdout, &stderr); code != 1 {
+		t.Fatalf("Run() code = %d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "archivo regular") {
+		t.Fatalf("unexpected symlink error: %q", stderr.String())
+	}
 }
