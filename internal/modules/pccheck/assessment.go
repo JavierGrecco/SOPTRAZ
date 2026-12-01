@@ -195,7 +195,7 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		report.Findings = append(report.Findings, Finding{
 			Code: "service_reported_failed", Severity: SeverityWarning, Category: "services",
 			Title: "Hay servicios informados en estado fallido",
-			Evidence: fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
+			Evidence:       fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
 			Recommendation: "Verificar la función del servicio y sus eventos/logs antes de decidir una intervención. No iniciar, detener ni reconfigurar servicios automáticamente.",
 		})
 	}
