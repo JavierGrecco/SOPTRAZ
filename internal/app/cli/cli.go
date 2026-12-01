@@ -69,7 +69,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
