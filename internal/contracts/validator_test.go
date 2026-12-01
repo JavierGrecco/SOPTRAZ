@@ -231,3 +231,64 @@ func TestProcessProfileRejectsControlCharactersAndExitCodeWithoutSuccess(t *test
 		t.Fatal("process profile must include exit code zero")
 	}
 }
+
+
+func TestToolPackManifestExampleValidates(t *testing.T) {
+	if err := ValidateDocument("tool-pack", readExample(t, "tool-pack-manifest.example.json")); err != nil {
+		t.Fatalf("Tool Pack example should validate: %v", err)
+	}
+}
+
+func TestToolPackRejectsMissingGPLSourceAndDanglingProfile(t *testing.T) {
+	raw := string(readExample(t, "tool-pack-manifest.example.json"))
+
+	withoutSource := strings.Replace(raw, `"kind": "source"`, `"kind": "documentation"`, 1)
+	if err := ValidateDocument("tool-pack", []byte(withoutSource)); err == nil || !strings.Contains(err.Error(), "no incluye fuente correspondiente") {
+		t.Fatalf("GPL tool without source: error = %v", err)
+	}
+
+	danglingProfile := strings.Replace(raw,
+		`"targetPath": "profiles/smartmontools/read-health.json"`,
+		`"targetPath": "profiles/smartmontools/missing.json"`,
+		1,
+	)
+	if err := ValidateDocument("tool-pack", []byte(danglingProfile)); err == nil || !strings.Contains(err.Error(), "no referencia un asset process-profile") {
+		t.Fatalf("dangling process profile: error = %v", err)
+	}
+}
+
+func TestToolPackRejectsUnsafePathsAndDuplicateTools(t *testing.T) {
+	raw := string(readExample(t, "tool-pack-manifest.example.json"))
+
+	unsafePath := strings.Replace(raw,
+		`"targetPath": "tools/osquery/5.24.1/linux-amd64/osqueryi"`,
+		`"targetPath": "../outside/osqueryi"`,
+		1,
+	)
+	if err := ValidateDocument("tool-pack", []byte(unsafePath)); err == nil {
+		t.Fatal("Tool Pack must reject target path traversal")
+	}
+
+	duplicateTool := strings.Replace(raw,
+		`"toolId": "soptraz.smartmontools"`,
+		`"toolId": "soptraz.osquery"`,
+		1,
+	)
+	if err := ValidateDocument("tool-pack", []byte(duplicateTool)); err == nil || !strings.Contains(err.Error(), "toolId duplicado") {
+		t.Fatalf("duplicate tool ID: error = %v", err)
+	}
+}
+
+func TestToolPackRequiresBinaryLicenseAndSBOM(t *testing.T) {
+	raw := string(readExample(t, "tool-pack-manifest.example.json"))
+
+	withoutBinary := strings.Replace(raw, `"kind": "binary"`, `"kind": "dependency"`, 1)
+	if err := ValidateDocument("tool-pack", []byte(withoutBinary)); err == nil || !strings.Contains(err.Error(), "no declara ningún binario") {
+		t.Fatalf("tool without binary: error = %v", err)
+	}
+
+	withoutSBOM := strings.Replace(raw, `"kind": "sbom"`, `"kind": "notice"`, 1)
+	if err := ValidateDocument("tool-pack", []byte(withoutSBOM)); err == nil || !strings.Contains(err.Error(), "no incluye SBOM") {
+		t.Fatalf("tool without SBOM: error = %v", err)
+	}
+}
