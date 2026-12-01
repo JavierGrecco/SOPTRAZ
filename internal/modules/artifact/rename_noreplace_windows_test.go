@@ -6,12 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
 
-func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (windows.Handle, windows.Handle) {
+func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (windows.Handle, windows.Handle, func()) {
 	t.Helper()
 
 	destinationHandle, err := windows.CreateFile(
@@ -26,9 +27,22 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 	if err != nil {
 		t.Fatalf("open destination directory handle: %v", err)
 	}
-	t.Cleanup(func() { _ = windows.CloseHandle(destinationHandle) })
+	var closeOnce sync.Once
+	sourceHandle := windows.Handle(0)
+	closeHandles := func() {
+		closeOnce.Do(func() {
+			if sourceHandle != 0 {
+				_ = windows.CloseHandle(sourceHandle)
+			}
+			if destinationHandle != 0 {
+				_ = windows.CloseHandle(destinationHandle)
+			}
+		})
+	}
+	t.Cleanup(closeHandles)
 
-	sourceHandle, err := windows.CreateFile(
+	var err error
+	sourceHandle, err = windows.CreateFile(
 		windows.StringToUTF16Ptr(sourcePath),
 		windows.DELETE|windows.FILE_GENERIC_READ,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
@@ -40,11 +54,10 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 	if err != nil {
 		t.Fatalf("open source file handle: %v", err)
 	}
-	t.Cleanup(func() { _ = windows.CloseHandle(sourceHandle) })
-	return sourceHandle, destinationHandle
+	return sourceHandle, destinationHandle, closeHandles
 }
 
-func makeWindowsRenameFixture(t *testing.T, existingDestination bool) (string, string, windows.Handle, windows.Handle) {
+func makeWindowsRenameFixture(t *testing.T, existingDestination bool) (string, string, windows.Handle, windows.Handle, func()) {
 	t.Helper()
 	root := t.TempDir()
 	staging := filepath.Join(root, "staging")
@@ -65,13 +78,14 @@ func makeWindowsRenameFixture(t *testing.T, existingDestination bool) (string, s
 			t.Fatal(err)
 		}
 	}
-	sourceHandle, destinationHandle := openWindowsRenameHandles(t, sourcePath, targets)
-	return sourcePath, destinationPath, sourceHandle, destinationHandle
+	sourceHandle, destinationHandle, closeHandles := openWindowsRenameHandles(t, sourcePath, targets)
+	return sourcePath, destinationPath, sourceHandle, destinationHandle, closeHandles
 }
 
 func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
-	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, true)
+	sourcePath, destinationPath, sourceHandle, destinationHandle, closeHandles := makeWindowsRenameFixture(t, true)
 	err := renameNoReplaceWindows(sourceHandle, destinationHandle, "payload.bin")
+	closeHandles()
 	if err == nil {
 		t.Fatal("renameNoReplaceWindows() succeeded over a pre-existing destination")
 	}
@@ -93,8 +107,10 @@ func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
 }
 
 func TestRenameNoReplaceWindowsPublishesWhenDestinationIsAbsent(t *testing.T) {
-	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
-	if err := renameNoReplaceWindows(sourceHandle, destinationHandle, "payload.bin"); err != nil {
+	sourcePath, destinationPath, sourceHandle, destinationHandle, closeHandles := makeWindowsRenameFixture(t, false)
+	err := renameNoReplaceWindows(sourceHandle, destinationHandle, "payload.bin")
+	closeHandles()
+	if err != nil {
 		t.Fatalf("renameNoReplaceWindows() failed: %v", err)
 	}
 	if _, err := os.Lstat(sourcePath); !errors.Is(err, os.ErrNotExist) {
@@ -121,6 +137,7 @@ func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
 	}
 
 	err := renameNoReplaceWindowsWithSetter(sourceHandle, destinationHandle, "payload.bin", setter)
+	closeHandles()
 	if err == nil {
 		t.Fatal("legacy no-replace path overwrote an existing destination")
 	}
@@ -138,7 +155,8 @@ func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
 }
 
 func TestRenameNoReplaceWindowsDoesNotFallbackOnOtherErrors(t *testing.T) {
-	_, _, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
+	_, _, sourceHandle, destinationHandle, closeHandles := makeWindowsRenameFixture(t, false)
+	defer closeHandles()
 	calls := 0
 	accessDenied := windows.NTStatus(0xC0000022)
 	setter := func(windows.Handle, *windows.IO_STATUS_BLOCK, *byte, uint32, uint32) error {
@@ -155,7 +173,8 @@ func TestRenameNoReplaceWindowsDoesNotFallbackOnOtherErrors(t *testing.T) {
 }
 
 func TestRenameNoReplaceWindowsRejectsUnsupportedComponents(t *testing.T) {
-	_, _, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
+	_, _, sourceHandle, destinationHandle, closeHandles := makeWindowsRenameFixture(t, false)
+	defer closeHandles()
 	for _, name := range []string{"", ".", "..", "a/b", "a\\b", "stream:name"} {
 		if err := renameNoReplaceWindows(sourceHandle, destinationHandle, name); !errors.Is(err, ErrArtifactPath) {
 			t.Errorf("name %q error=%v, want ErrArtifactPath", name, err)
