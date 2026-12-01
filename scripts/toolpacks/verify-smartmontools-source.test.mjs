@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { access, mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { readFile as readLockFile } from "node:fs/promises";
-import { verifySmartmontoolsSource } from "./verify-smartmontools-source.mjs";
+import { verifyDetachedSignatureForBuild, verifySmartmontoolsSource } from "./verify-smartmontools-source.mjs";
 
 const lockUrl = new URL("../../toolpacks/field-v0.1/upstream-lock.json", import.meta.url);
 const originalLock = JSON.parse(await readLockFile(lockUrl, "utf8"));
@@ -239,4 +241,118 @@ test("rejects expiry timestamps that are already in the past", async () => {
       /firma OpenPGP está expirada/
     );
   });
+});
+
+async function findGpgExecutable() {
+  const names = process.platform === "win32" ? ["gpg.exe"] : ["gpg"];
+  for (const directory of (process.env.PATH || "").split(delimiter).filter(Boolean)) {
+    for (const name of names) {
+      const candidate = join(directory, name);
+      try {
+        const information = await stat(candidate);
+        if (!information.isFile()) continue;
+        if (process.platform !== "win32") await access(candidate, constants.X_OK);
+        return await realpath(candidate);
+      } catch {
+        // Try the next PATH entry.
+      }
+    }
+  }
+  return null;
+}
+
+const realGpgExecutable = await findGpgExecutable();
+
+test("verifies a real detached signature with an isolated ephemeral GnuPG home", {
+  skip: !realGpgExecutable,
+  timeout: 60_000
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "soptraz-real-gpg-test-"));
+  const signingHome = join(root, "signing-home");
+  const verifyingHome = join(root, "verifying-home");
+  const sourcePath = join(root, "fixture-source.tar.gz");
+  const signaturePath = join(root, "fixture-source.tar.gz.asc");
+  const publicKeyPath = join(root, "fixture-public-key.asc");
+  const fixtureEnvironment = home => {
+    const environment = {
+      PATH: dirname(realGpgExecutable),
+      HOME: home,
+      GNUPGHOME: home,
+      LANG: "C",
+      LC_ALL: "C",
+      TZ: "UTC",
+      TMPDIR: root,
+      TEMP: root,
+      TMP: root
+    };
+    for (const name of ["SYSTEMROOT", "WINDIR"]) {
+      if (process.env[name]) environment[name] = process.env[name];
+    }
+    return environment;
+  };
+  const runFixtureGpg = (home, args) => {
+    const result = spawnSync(realGpgExecutable, [
+      "--batch", "--no-tty", "--no-options", "--disable-dirmngr",
+      "--homedir", home, ...args
+    ], {
+      cwd: root,
+      env: fixtureEnvironment(home),
+      encoding: "utf8",
+      shell: false,
+      windowsHide: true,
+      timeout: 20_000,
+      maxBuffer: 1_048_576
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      throw new Error("GnuPG fixture command failed: " + String(result.stderr || "").slice(0, 500));
+    }
+    return result.stdout || "";
+  };
+
+  try {
+    await mkdir(signingHome, { mode: 0o700 });
+    await mkdir(verifyingHome, { mode: 0o700 });
+    await writeFile(sourcePath, "real OpenPGP fixture source bytes\n", { mode: 0o600 });
+    runFixtureGpg(signingHome, [
+      "--pinentry-mode", "loopback",
+      "--passphrase", "",
+      "--quick-generate-key",
+      "SOPTRAZ CI fixture <fixture@example.invalid>",
+      "ed25519", "sign", "0"
+    ]);
+    const publicKey = runFixtureGpg(signingHome, ["--armor", "--export"]);
+    await writeFile(publicKeyPath, publicKey, { mode: 0o600 });
+    runFixtureGpg(signingHome, [
+      "--pinentry-mode", "loopback",
+      "--passphrase", "",
+      "--armor",
+      "--detach-sign",
+      "--output", signaturePath,
+      sourcePath
+    ]);
+    const listing = runFixtureGpg(signingHome, [
+      "--with-colons", "--fixed-list-mode",
+      "--fingerprint", "--fingerprint",
+      "--list-keys"
+    ]);
+    const fingerprintLine = listing.split(/\r?\n/).find(line => line.startsWith("fpr:"));
+    const expectedFingerprint = fingerprintLine?.split(":")[9]?.toUpperCase();
+    assert.match(expectedFingerprint || "", /^[A-F0-9]{40}$/);
+
+    const result = await verifyDetachedSignatureForBuild({
+      gpgExecutable: realGpgExecutable,
+      workspace: root,
+      gpgHome: verifyingHome,
+      publicKeyPath,
+      signaturePath,
+      sourcePath,
+      expectedFingerprint
+    });
+    assert.equal(result.primaryFingerprint, expectedFingerprint);
+    assert.match(result.signingFingerprint, /^[A-F0-9]{40}$/);
+    assert.ok(result.signatureTimestamp > 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
