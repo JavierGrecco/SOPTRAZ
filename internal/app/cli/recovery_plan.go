@@ -122,7 +122,8 @@ func writeRecoveryPlanText(w io.Writer, plan recoveryplan.Plan) {
 		fmt.Fprintf(w, "Modo: %s\n", plan.Mode)
 	}
 	if plan.RequiredFreeBytes > 0 {
-		fmt.Fprintf(w, "Espacio requerido estimado: %d bytes (incluye una reserva mínima de seguridad)\n", plan.RequiredFreeBytes)
+		fmt.Fprintf(w, "Espacio requerido estimado: %d bytes\n", plan.RequiredFreeBytes)
+		fmt.Fprintf(w, "Reserva de seguridad calculada: %d bytes (máximo entre 1 GiB y 1%% del origen)\n", plan.SafetyReserveBytes)
 		fmt.Fprintf(w, "Espacio libre declarado: %d bytes (no medido por SOPTRAZ)\n", plan.DeclaredAvailableBytes)
 	}
 	fmt.Fprintln(w, "Identidad nativa de discos verificada: no")

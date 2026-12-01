@@ -15,7 +15,8 @@ const (
 	StatusReviewOnly   = "review_required"
 	ModeNew            = "new"
 	ModeResume         = "resume"
-	MinimumFreeReserve = uint64(64 << 20)
+	MinimumFreeReserve = uint64(1 << 30)
+	ReservePercent     = uint64(1)
 )
 
 // Request is an operator-authored description. Stable IDs and free-space values
@@ -54,6 +55,7 @@ type Plan struct {
 	Status                 string    `json:"status"`
 	Mode                   string    `json:"mode,omitempty"`
 	RequiredFreeBytes      uint64    `json:"required_free_bytes,omitempty"`
+	SafetyReserveBytes     uint64    `json:"safety_reserve_bytes,omitempty"`
 	DeclaredAvailableBytes uint64    `json:"declared_available_bytes,omitempty"`
 	NativeIdentityVerified bool      `json:"native_identity_verified"`
 	FreeSpaceVerified      bool      `json:"free_space_verified"`
@@ -162,12 +164,14 @@ func Build(request Request) Plan {
 	}
 
 	if request.Source.CapacityBytes > 0 {
-		if request.Source.CapacityBytes > ^uint64(0)-MinimumFreeReserve {
-			v.block("capacity_overflow", "La capacidad del origen supera el rango admitido para calcular el espacio requerido.")
+		required, reserve, ok := calculateRequiredFreeBytes(request.Source.CapacityBytes)
+		if !ok {
+			v.block("capacity_overflow", "La capacidad del origen supera el rango admitido para calcular la imagen y su reserva.")
 		} else {
-			v.plan.RequiredFreeBytes = request.Source.CapacityBytes + MinimumFreeReserve
+			v.plan.RequiredFreeBytes = required
+			v.plan.SafetyReserveBytes = reserve
 			if request.Destination.AvailableBytes < v.plan.RequiredFreeBytes {
-				v.block("destination_space_insufficient", "El espacio libre declarado no alcanza para la imagen completa y la reserva mínima.")
+				v.block("destination_space_insufficient", "El espacio libre declarado no alcanza para la imagen completa y la reserva calculada.")
 			}
 		}
 	}
@@ -267,6 +271,24 @@ func (v *validator) checkModePaths(mode, image, mapfile string) {
 			v.block("resume_image_empty", "La imagen existente está vacía y no puede servir como destino de reanudación.")
 		}
 	}
+}
+
+
+// calculateRequiredFreeBytes adds a conservative planning reserve to the
+// declared source capacity. It is not a substitute for measuring the target
+// filesystem or monitoring mapfile growth during a future rescue.
+func calculateRequiredFreeBytes(capacity uint64) (required, reserve uint64, ok bool) {
+	reserve = capacity / ReservePercent
+	if capacity%ReservePercent != 0 {
+		reserve++
+	}
+	if reserve < MinimumFreeReserve {
+		reserve = MinimumFreeReserve
+	}
+	if capacity > ^uint64(0)-reserve {
+		return 0, reserve, false
+	}
+	return capacity + reserve, reserve, true
 }
 
 func validIdentifier(value string) bool {

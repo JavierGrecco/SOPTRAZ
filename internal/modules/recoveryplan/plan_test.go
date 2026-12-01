@@ -39,8 +39,8 @@ func TestBuildNewPlanRemainsReviewOnly(t *testing.T) {
 	if plan.NativeIdentityVerified || plan.FreeSpaceVerified || plan.ExecutionEnabled || plan.ToolInvoked || plan.MutationsApplied {
 		t.Fatalf("prevalidation claimed evidence or execution: %#v", plan)
 	}
-	if plan.RequiredFreeBytes != (1<<30)+MinimumFreeReserve {
-		t.Fatalf("required free bytes = %d", plan.RequiredFreeBytes)
+	if plan.RequiredFreeBytes != (1<<30)+MinimumFreeReserve || plan.SafetyReserveBytes != MinimumFreeReserve {
+		t.Fatalf("required free bytes/reserve = %d/%d", plan.RequiredFreeBytes, plan.SafetyReserveBytes)
 	}
 	if !hasFinding(plan, "native_identity_not_verified") || !hasFinding(plan, "destination_space_not_verified") {
 		t.Fatalf("missing review findings: %#v", plan.Findings)
@@ -208,5 +208,27 @@ func TestBuildBlocksNestedSymlinkInOutputPath(t *testing.T) {
 	plan := Build(request)
 	if plan.Status != StatusBlocked || !hasFinding(plan, "output_parent_not_real_directory") {
 		t.Fatalf("nested output symlink was not blocked: %#v", plan)
+	}
+}
+
+func TestBuildUsesOnePercentReserveForLargeSources(t *testing.T) {
+	request := validRequest(t)
+	request.Source.CapacityBytes = 200 << 30
+	request.Destination.AvailableBytes = request.Source.CapacityBytes + 2<<30
+	plan := Build(request)
+	if plan.Status != StatusReviewOnly {
+		t.Fatalf("status = %q, want review_required: %#v", plan.Status, plan.Findings)
+	}
+	if plan.SafetyReserveBytes != 2<<30 || plan.RequiredFreeBytes != request.Destination.AvailableBytes {
+		t.Fatalf("large-source reserve/required = %d/%d", plan.SafetyReserveBytes, plan.RequiredFreeBytes)
+	}
+}
+
+func TestBuildBlocksFreeSpaceCalculationOverflow(t *testing.T) {
+	request := validRequest(t)
+	request.Source.CapacityBytes = ^uint64(0)
+	plan := Build(request)
+	if plan.Status != StatusBlocked || !hasFinding(plan, "capacity_overflow") {
+		t.Fatalf("overflow was not blocked: %#v", plan)
 	}
 }

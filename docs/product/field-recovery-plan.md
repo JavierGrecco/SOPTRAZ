@@ -45,7 +45,7 @@ En sistemas donde la API no usa rutas POSIX, `device_path` debe expresarse con l
 
 - La imagen, el mapfile y `mapfile.bak` no deben existir: el planificador evita recomendar una sobrescritura.
 - La imagen y el mapfile deben estar dentro de la carpeta raíz del destino.
-- Se exige espacio declarado equivalente al tamaño completo del origen más una reserva mínima de 64 MiB.
+- Se exige espacio declarado equivalente al tamaño completo del origen más una reserva de planificación igual al mayor valor entre 1 GiB y el 1 % de la capacidad declarada.
 - El destino debe declarar una identidad distinta de la del origen.
 - La carpeta raíz y la carpeta de salida deben existir como directorios reales y no ser enlaces simbólicos.
 
@@ -54,6 +54,8 @@ En sistemas donde la API no usa rutas POSIX, `device_path` debe expresarse con l
 Además de los campos anteriores, usar `"mode": "resume"` e incluir `expected_source_stable_id` y `expected_destination_stable_id`, copiados del registro previo de la misma sesión. Los valores actuales deben coincidir con ambos identificadores esperados. La imagen y el mapfile deben existir como archivos regulares y el mapfile no puede estar vacío.
 
 El planificador no analiza todavía la gramática ni la coherencia interna del mapfile, no calcula su hash, no confirma que pertenezca a esa imagen y no garantiza que sea seguro reutilizarlo. La salida solo identifica un candidato que necesita revisión.
+
+La reserva de 1 GiB / 1 % es un margen de planificación, no una garantía matemática de espacio suficiente. El crecimiento del mapfile, los metadatos del sistema de archivos y los requisitos de preasignación pueden superar ese margen. Un futuro runner deberá medir espacio real antes de iniciar y vigilarlo durante la captura, con parada segura antes de agotar el volumen.
 
 ## Qué valida y qué no
 
@@ -81,6 +83,32 @@ La primera integración operativa, cuando supere los gates, tendrá como único 
 El mapfile es imprescindible para reanudar una recuperación interrumpida; GNU ddrescue también puede crear una copia `.bak` del mapfile al actualizarlo. No debe reutilizarse un mapfile de otro caso y, después de reconectar dispositivos o reiniciar, hay que volver a identificar el origen y el destino. Véase el [manual oficial de GNU ddrescue](https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html).
 
 En la siguiente etapa se evaluará la adquisición nativa de identidad y capacidad por plataforma, y el uso de `ddrescuelog` para validar el estado del mapfile. La herramienta deberá llegar desde un paquete verificado con versión y hash fijados; no se buscará por `PATH` ni se descargará en el equipo del cliente.
+
+## Investigación del inventario nativo por plataforma
+
+La identificación no puede basarse en nombres efímeros como `/dev/sdX`, `/dev/diskN` o `\\.\PhysicalDriveN`. Se necesita una cadena entre la ruta usada para leer y la identidad del medio físico, y otra cadena desde la carpeta destino hasta todos sus discos físicos subyacentes. Si el sistema no puede resolver esa topología sin ambigüedad, SOPTRAZ debe bloquear el rescate.
+
+| Plataforma | Fuentes nativas a integrar | Condición de bloqueo |
+|---|---|---|
+| Linux | `stat(2)` para major/minor; `/sys/dev/block/<major>:<minor>` y árbol `/sys/devices`; atributos WWID/serial cuando existan; topología de particiones, `slaves` para device-mapper/MD; `/proc/self/mountinfo` para resolver el volumen de destino. | Identificador estable ausente, destino en loop/overlay/red, topología LVM/RAID/multipath no resuelta, o backing device compartido con el origen. |
+| macOS | Disk Arbitration: `DADiskCopyDescription`, `DADiskCopyWholeDisk`, `DADiskCopyIOMedia`; propiedades de medio como UUID, tamaño, Whole y BSD name; IOKit para seguir el vínculo al medio físico. | UUID o relación física no disponible/ambigua, medio removido/cambiado, o fuente todavía montada/activa. No confiar solo en el nombre `diskN`. |
+| Windows | `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` para todos los discos físicos que respaldan un volumen; `IOCTL_DISK_GET_LENGTH_INFO` para capacidad; `IOCTL_STORAGE_QUERY_PROPERTY` y descriptores/IDs de dispositivo para identificar el medio. | Volumen respaldado por discos que no pueden enumerarse todos, ID estable ausente, o extents que se superponen con el disco origen. |
+
+**Linux.** El kernel expone en sysfs un árbol de dispositivos; `/sys/dev/block` permite resolver un major/minor a su objeto en `/sys/devices`. La futura implementación recorrerá la relación padre/partición y los dispositivos esclavos de capas de almacenamiento, no asumirá que el filesystem destino corresponde a un único `/dev` simple. Si no puede identificar todos los medios físicos (por ejemplo, algunos volúmenes multi-dispositivo o capas virtuales), marcará destino no compatible en lugar de adivinar.
+
+**macOS.** Disk Arbitration expone descripciones de disco y permite obtener el medio IOKit y el disco completo asociado. Las claves de descripción varían según el hardware, por lo que la ausencia de UUID u otra identidad fuerte debe quedar como desconocida, no sustituirse automáticamente por un BSD name. La implementación debe probarse en Apple Silicon e Intel con USB, SATA/NVMe externo, APFS y discos con varias particiones.
+
+**Windows.** Un volumen puede abarcar más de un disco; no alcanza con resolver una letra de unidad. `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` devuelve sus extents y el proveedor debe manejar también respuestas de buffer incompleto. Los identificadores únicos DUID pueden combinar identificadores VPD y número de serie, pero no todos los controladores USB/RAID exponen VPD page 0x83; si el driver no ofrece una identidad suficiente, la operación debe quedar no soportada.
+
+**Origen sin montar.** La guía oficial de ddrescue advierte que no se debe recuperar desde una partición montada en lectura/escritura y recomienda que el medio origen no esté montado ni siquiera en solo lectura. SOPTRAZ no desmontará volúmenes automáticamente: si el disco origen tiene algún volumen montado o en uso, se bloquea y se orienta al técnico a iniciar un entorno de recuperación apropiado.
+
+## Candidato upstream de GNU ddrescue
+
+La versión a evaluar es **GNU ddrescue 1.30**, anunciada por el mantenedor el 4 de enero de 2026. La distribución oficial publica `ddrescue-1.30.tar.lz` y su firma detached `.sig`; el anuncio publica el SHA-256 `2264622d309d6c87a1cfc19148292b8859a688e9bc02d4702f5cd4f288745542` y la huella de la clave del mantenedor `1D41C14B272A2219A739FA4F8FE99503132D7742`. El código está bajo GPL-2.0-or-later e incluye `ddrescuelog`, que puede leer/analizar mapfiles.
+
+**Estado de SOPTRAZ:** es una selección técnica upstream, todavía no incorporada al `upstream-lock.json` ni distribuida como Tool Pack. El entorno usado para esta revisión no pudo descargar el archivo binario del mirror; por eso no afirmo haber calculado el hash de los bytes ni verificado criptográficamente la firma en esta ejecución. Antes de añadir el asset al lock hay que descargarlo desde el origen oficial, volver a comprobar SHA-256 y validar la firma GPG en un keyring temporal contra la huella completa. El flujo de adquisición actual admite GitHub y SourceForge, por lo que habrá que ampliar y probar explícitamente el allowlist HTTPS para GNU FTP y su política de redirecciones; no se agregará un host comodín.
+
+La primera integración empaquetará únicamente `ddrescue` y `ddrescuelog`, sin servicios residentes ni acceso a red. Se compilará desde fuente con toolchains fijadas, `SOURCE_DATE_EPOCH`, receta y SBOM. El manual oficial recomienda usar un mapfile, documenta que el destino puede ser un archivo o dispositivo y advierte sobre el uso de Cygwin en Windows por errores de permisos engañosos. Por eso la decisión inicial es: Linux/macOS mediante builds nativos verificados; Windows se evaluará primero mediante un medio de rescate POSIX/WinPE aprobado, no con un `ddrescue.exe` no oficial ni suponiendo que Cygwin ofrece acceso físico fiable.
 
 ## Camino para habilitar ejecución
 
