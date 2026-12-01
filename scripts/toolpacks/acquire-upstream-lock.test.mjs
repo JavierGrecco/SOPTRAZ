@@ -180,7 +180,7 @@ test("requires one explicit selection", async () => {
   });
 });
 
-test("smartmontools selection downloads only signed source inputs, not planned builds", async () => {
+test("smartmontools selection downloads source, signature and the exact public key, not planned builds", async () => {
   await withOutput(async outputDirectory => {
     const lock = copyLock();
     const calls = [];
@@ -197,9 +197,9 @@ test("smartmontools selection downloads only signed source inputs, not planned b
         return new Response(content);
       }
     });
-    assert.equal(result.assets.length, 2);
-    assert.deepEqual(result.assets.map(item => item.kind).sort(), ["openpgp-signature", "signed-source-archive"]);
-    assert.equal(calls.length, 2);
+    assert.equal(result.assets.length, 3);
+    assert.deepEqual(result.assets.map(item => item.kind).sort(), ["openpgp-public-key", "openpgp-signature", "signed-source-archive"]);
+    assert.equal(calls.length, 3);
   });
 });
 

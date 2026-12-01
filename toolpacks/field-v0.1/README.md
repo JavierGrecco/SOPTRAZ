@@ -32,11 +32,11 @@ Las sumas se encuentran en `upstream-lock.json` y deben comprobarse contra los b
 
 ## smartmontools 7.5
 
-Se fija el fuente `smartmontools-7.5.tar.gz`, licencia GPL-2.0-or-later, archivo de firma `.asc` y huella OpenPGP completa:
+Se fija el fuente `smartmontools-7.5.tar.gz`, licencia GPL-2.0-or-later, archivo de firma `.asc`, el documento de clave pública upstream con SHA-256 y la huella OpenPGP completa:
 
 `0C95 77FD 2C4C FCB4 B9A5 9964 0A30 812E FF3A EFF5`
 
-El pipeline deberá verificar primero el SHA-256 del archivo de firma, importar la clave upstream desde el documento fijado, comprobar que la huella coincide exactamente y validar la firma del archivo fuente. El hash por sí solo no reemplaza la firma del publicador.
+La adquisición guarda el fuente, la firma y el documento de clave pública desde sus URLs fijadas, comprobando SHA-256 para los tres. La siguiente etapa debe importar esa clave en un keyring aislado, comprobar que la huella primaria coincide exactamente y validar la firma del archivo fuente. El hash por sí solo no reemplaza la firma del publicador.
 
 El paquete de SOPTRAZ incluirá **solo `smartctl`**. Se excluyen `smartd` y `update-smart-drivedb`; no se configurarán servicios, consultas online, auto-updates ni self-tests. Para cumplir GPL, cada paquete debe incluir el código fuente correspondiente, avisos y los parches/scripts de build que se distribuyan.
 
