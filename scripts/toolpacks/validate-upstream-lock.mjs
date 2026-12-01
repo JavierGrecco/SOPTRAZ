@@ -8,7 +8,6 @@ const sha256Pattern = /^[a-f0-9]{64}$/;
 const fingerprintPattern = /^[A-F0-9]{40}$/;
 const supportedOperatingSystems = new Set(["windows", "darwin", "linux"]);
 const supportedArchitectures = new Set(["amd64", "arm64"]);
-const sourcePlatform = { os: "source", architecture: "source" };
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -78,7 +77,13 @@ export function validateUpstreamLock(lock) {
     ? policy.allowedRedirectHostSuffixes
     : []);
   if (!redirectSuffixes.has(".dl.sourceforge.net")) {
-    errors.push("SourceForge's HTTPS mirror suffix must be explicitly allowlisted for controlled redirects");
+    errors.push("SourceForge HTTPS mirror suffix must be explicitly allowlisted for controlled redirects");
+  }
+  if ([...allowedHosts].some(host => !["github.com", "downloads.sourceforge.net"].includes(host))) {
+    errors.push("allowHosts contains an origin outside the initial upstream allowlist");
+  }
+  if ([...redirectSuffixes].some(suffix => suffix !== ".dl.sourceforge.net")) {
+    errors.push("allowedRedirectHostSuffixes contains an unapproved redirect suffix");
   }
 
   if (!Array.isArray(lock.tools) || lock.tools.length < 2 || lock.tools.length > 16) {
@@ -131,8 +136,11 @@ export function validateUpstreamLock(lock) {
       assetKinds.set(asset.kind, asset);
 
       const assetUrl = requireHttpsUrl(asset.url, `${assetLabel}.url`, allowedHosts, errors);
-      if (assetUrl && decodeURIComponent(assetUrl.pathname.split("/").at(-1) || "") !== asset.fileName) {
+      if (assetUrl && assetUrl.pathname.split("/").at(-1) !== asset.fileName) {
         errors.push(`${assetLabel}.fileName must match the final URL path component`);
+      }
+      if (!["binary-archive", "signed-source-archive", "openpgp-signature"].includes(asset.kind)) {
+        errors.push(`${assetLabel}.kind is not an approved upstream asset kind`);
       }
       if (asset.os === "source" || asset.architecture === "source") {
         if (asset.os !== "source" || asset.architecture !== "source") {
@@ -156,8 +164,33 @@ export function validateUpstreamLock(lock) {
         errors.push("osquery must be pinned to the audited 5.24.1 release");
       }
       if (tool.license?.selectedOption !== "Apache-2.0") errors.push("osquery must explicitly select its Apache-2.0 license option");
-      for (const pair of ["windows/amd64", "windows/arm64", "linux/amd64", "linux/arm64", "darwin/arm64"]) {
-        if (!platformAssets.has(pair)) errors.push(`osquery is missing its pinned upstream asset for ${pair}`);
+      const targetStates = new Map();
+      for (const target of Array.isArray(tool.supportedTargets) ? tool.supportedTargets : []) {
+        const pair = platformKey(target.os, target.architecture);
+        if (targetStates.has(pair)) errors.push(`osquery supported target is duplicated: ${pair}`);
+        targetStates.set(pair, target.status);
+      }
+      const expectedTargetStates = new Map([
+        ["windows/amd64", "upstream-asset-pinned"],
+        ["windows/arm64", "upstream-asset-pinned"],
+        ["linux/amd64", "upstream-asset-pinned"],
+        ["linux/arm64", "upstream-asset-pinned"],
+        ["darwin/arm64", "upstream-asset-pinned"],
+        ["darwin/amd64", "not-published"]
+      ]);
+      if (targetStates.size !== expectedTargetStates.size) {
+        errors.push("osquery must explicitly declare the five pinned assets and the unpublished macOS x64 target");
+      }
+      for (const [pair, expectedStatus] of expectedTargetStates) {
+        if (targetStates.get(pair) !== expectedStatus) {
+          errors.push(`osquery target ${pair} must have status ${expectedStatus}`);
+        }
+        if (expectedStatus === "upstream-asset-pinned" && !platformAssets.has(pair)) {
+          errors.push(`osquery is missing its pinned upstream asset for ${pair}`);
+        }
+        if (expectedStatus === "not-published" && platformAssets.has(pair)) {
+          errors.push(`osquery marks ${pair} as unpublished but includes a binary asset`);
+        }
       }
       if (tool.residentService !== false || tool.extensionsEnabled !== false || tool.userDefinedQueries !== false) {
         errors.push("osquery must remain standalone with daemon, extensions and user-defined queries disabled");
@@ -199,6 +232,10 @@ export function validateUpstreamLock(lock) {
         if (verification.signatureSha256 !== signatureAsset?.sha256) {
           errors.push("smartmontools signature digest must match the locked signature asset");
         }
+        if (verification.signatureUrl !== signatureAsset?.url ||
+            verification.signatureFileName !== signatureAsset?.fileName) {
+          errors.push("smartmontools signature URL and file name must match the locked signature asset");
+        }
         const keyUrl = requireHttpsUrl(verification.publicKeyUrl, `${label}.sourceVerification.publicKeyUrl`, allowedHosts, errors);
         if (keyUrl && keyUrl.pathname !== "/smartmontools/smartmontools/blob/main/doc/old/SmartmontoolsSigningKey_2021.txt") {
           errors.push("smartmontools signing key must come from the pinned upstream key document");
@@ -209,6 +246,11 @@ export function validateUpstreamLock(lock) {
         errors.push("smartmontools must declare all six Windows/macOS/Linux x64/ARM64 build targets");
       } else {
         const targetKeys = new Set();
+        const expectedBuildTargets = new Set([
+          "windows/amd64", "windows/arm64",
+          "linux/amd64", "linux/arm64",
+          "darwin/amd64", "darwin/arm64"
+        ]);
         for (const target of buildTargets) {
           const key = platformKey(target.os, target.architecture);
           if (!supportedOperatingSystems.has(target.os) || !supportedArchitectures.has(target.architecture)) {
@@ -219,6 +261,9 @@ export function validateUpstreamLock(lock) {
           if (!["planned", "built", "tested", "verified"].includes(target.status)) {
             errors.push(`smartmontools has an invalid build target status for ${key}`);
           }
+        }
+        for (const key of expectedBuildTargets) {
+          if (!targetKeys.has(key)) errors.push(`smartmontools build target is missing: ${key}`);
         }
       }
     }
