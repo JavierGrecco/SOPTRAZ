@@ -49,6 +49,9 @@ func TestProbeReturnsIPv4AndIPv6AddressesFromExplicitName(t *testing.T) {
 	if !result.ActiveNetworkTest {
 		t.Fatal("lookup must be marked as an active network test")
 	}
+	if result.MutationsApplied {
+		t.Fatal("DNS diagnostic must not mutate host configuration")
+	}
 }
 
 func TestProbeCapsReportedAddresses(t *testing.T) {

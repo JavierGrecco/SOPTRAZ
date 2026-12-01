@@ -41,6 +41,7 @@ type Result struct {
 	ErrorCode          string    `json:"error_code,omitempty"`
 	TimeoutMS          int64     `json:"timeout_ms"`
 	ActiveNetworkTest  bool      `json:"active_network_test"`
+	MutationsApplied  bool      `json:"mutations_applied"`
 	ScopeNote          string    `json:"scope_note"`
 	PrivacyNotice      string    `json:"privacy_notice"`
 }
@@ -76,6 +77,7 @@ func Probe(ctx context.Context, name string, timeout time.Duration, resolver IPR
 		ResolvedAddresses: []string{},
 		TimeoutMS:         timeout.Milliseconds(),
 		ActiveNetworkTest: true,
+		MutationsApplied:  false,
 		ScopeNote:         "Prueba activa solicitada por el técnico: realiza una consulta lógica al resolver configurado en el sistema y devuelve registros de dirección disponibles. El sistema operativo puede emitir varias consultas DNS, aplicar dominios de búsqueda o reintentos propios. No cambia la configuración.",
 		PrivacyNotice:     "El nombre consultado y las direcciones devueltas se incluyen porque fueron solicitados para esta prueba. Revisar el resultado antes de compartirlo.",
 	}

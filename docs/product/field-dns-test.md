@@ -24,7 +24,7 @@ go run ./cmd/soptraz dns-test --name example.com --json
 - Devuelve direcciones IPv4/IPv6, tiempo de resolución, estado y código de error estable.
 - Acepta nombres locales de una etiqueta y nombres terminados en punto. Los nombres internacionalizados deben proporcionarse en formato IDNA ASCII (punycode).
 - Limita a ocho las direcciones mostradas y el timeout a 500 ms–10 s (3 s por defecto).
-- Devuelve errores normalizados; no incluye el texto de error nativo del resolver ni lee/expone la lista de servidores DNS.
+- Devuelve errores normalizados, declara `mutations_applied=false`; no incluye el texto de error nativo del resolver ni lee/expone la lista de servidores DNS.
 
 ## Límites y privacidad
 
