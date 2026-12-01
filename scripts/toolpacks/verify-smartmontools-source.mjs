@@ -107,7 +107,8 @@ async function readPinnedAsset(inputDirectory, asset, maximumBytes) {
   }
 
   const noFollow = Number.isInteger(constants.O_NOFOLLOW) ? constants.O_NOFOLLOW : 0;
-  const handle = await open(filePath, constants.O_RDONLY | noFollow);
+  const nonBlocking = Number.isInteger(constants.O_NONBLOCK) ? constants.O_NONBLOCK : 0;
+  const handle = await open(filePath, constants.O_RDONLY | noFollow | nonBlocking);
   try {
     const opened = await handle.stat({ bigint: true });
     const currentPath = await lstat(filePath, { bigint: true });
@@ -355,8 +356,9 @@ function requireOneSignature(statuses, expectedFingerprint) {
   if (!/^[0-9]+$/.test(expirationTimestamp)) {
     throw new Error("VALIDSIG no contiene una expiración de firma interpretable");
   }
-  if (Number(expirationTimestamp) !== 0 &&
-      Number(expirationTimestamp) <= Math.floor(Date.now() / 1000)) {
+  const expiration = Number(expirationTimestamp);
+  if (!Number.isSafeInteger(expiration) || (expiration !== 0 &&
+      expiration <= Math.floor(Date.now() / 1000))) {
     throw new Error("La firma OpenPGP está expirada");
   }
   return {
