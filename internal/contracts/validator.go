@@ -26,6 +26,7 @@ var schemaFiles = map[string]string{
 	"checkpoint":      "schemas/audit-checkpoint.schema.json",
 	"artifact":        "schemas/artifact-descriptor.schema.json",
 	"process-profile": "schemas/process-profile.schema.json",
+	"tool-pack":       "schemas/tool-pack-manifest.schema.json",
 }
 
 var (
@@ -91,7 +92,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)
@@ -105,6 +106,11 @@ func ValidateDocument(kind string, raw []byte) error {
 	if kind == "action" {
 		if err := validateActionParameterSchemas(document); err != nil {
 			return fmt.Errorf("esquema de parámetros/respuesta inválido: %w", err)
+		}
+	}
+	if kind == "tool-pack" {
+		if err := validateToolPackManifest(document); err != nil {
+			return fmt.Errorf("manifiesto de Tool Pack inválido: %w", err)
 		}
 	}
 	if kind == "process-profile" {

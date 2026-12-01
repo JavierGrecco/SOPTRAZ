@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1.0.0",
+  "packId": "soptraz.field.pack.diagnostics-core",
+  "packVersion": "0.1.0",
+  "name": "Field Diagnostics Core",
+  "description": "Fixture de contrato; las rutas TUF son ilustrativas y no representan binarios ya publicados ni integrados.",
+  "createdAt": "2026-12-01T00:00:00Z",
+  "tools": [
+    {
+      "toolId": "soptraz.osquery",
+      "upstreamName": "osquery",
+      "upstreamUrl": "https://github.com/osquery/osquery",
+      "upstreamVersion": "5.24.1",
+      "licenseExpression": "Apache-2.0",
+      "networkAccess": "none",
+      "privilegeMode": "standard_user",
+      "backgroundService": false,
+      "extensionsEnabled": false,
+      "userDefinedQueries": false,
+      "assets": [
+        {
+          "targetPath": "tools/osquery/5.24.1/linux-amd64/osqueryi",
+          "kind": "binary",
+          "os": "linux",
+          "architecture": "amd64"
+        },
+        {
+          "targetPath": "licenses/osquery/LICENSE",
+          "kind": "license"
+        },
+        {
+          "targetPath": "licenses/osquery/NOTICE",
+          "kind": "notice"
+        },
+        {
+          "targetPath": "sbom/osquery/5.24.1.spdx.json",
+          "kind": "sbom"
+        },
+        {
+          "targetPath": "query-packs/osquery/host-inventory.json",
+          "kind": "query-pack"
+        },
+        {
+          "targetPath": "profiles/osquery/os-version.json",
+          "kind": "process-profile"
+        }
+      ],
+      "profiles": [
+        {
+          "profileId": "soptraz.process.osquery.os-version",
+          "targetPath": "profiles/osquery/os-version.json"
+        }
+      ]
+    },
+    {
+      "toolId": "soptraz.smartmontools",
+      "upstreamName": "smartmontools",
+      "upstreamUrl": "https://github.com/smartmontools/smartmontools",
+      "upstreamVersion": "7.5",
+      "licenseExpression": "GPL-2.0-only",
+      "networkAccess": "none",
+      "privilegeMode": "optional_admin",
+      "backgroundService": false,
+      "extensionsEnabled": false,
+      "userDefinedQueries": false,
+      "assets": [
+        {
+          "targetPath": "tools/smartmontools/7.5/linux-amd64/smartctl",
+          "kind": "binary",
+          "os": "linux",
+          "architecture": "amd64"
+        },
+        {
+          "targetPath": "licenses/smartmontools/COPYING",
+          "kind": "license"
+        },
+        {
+          "targetPath": "sources/smartmontools/7.5/source.tar.xz",
+          "kind": "source"
+        },
+        {
+          "targetPath": "sbom/smartmontools/7.5.spdx.json",
+          "kind": "sbom"
+        },
+        {
+          "targetPath": "profiles/smartmontools/read-health.json",
+          "kind": "process-profile"
+        }
+      ],
+      "profiles": [
+        {
+          "profileId": "soptraz.process.smartctl.device-health",
+          "targetPath": "profiles/smartmontools/read-health.json"
+        }
+      ]
+    }
+  ]
+}
