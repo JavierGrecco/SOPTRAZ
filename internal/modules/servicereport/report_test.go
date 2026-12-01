@@ -43,7 +43,7 @@ func TestCollectNormalizesSortsAndSanitizesServices(t *testing.T) {
 	if report.Services[1].Name != "unknown" || report.Services[1].State != "unknown" {
 		t.Fatalf("unknown state must be preserved as unknown: %#v", report.Services[1])
 	}
-	if report.Services[2].Name != "zeta" || report.Services[2].State != "running" {
+	if report.Services[2].Name != "zeta" || report.Services[2].State != "active" {
 		t.Fatalf("last service was not normalized: %#v", report.Services[2])
 	}
 	if report.Services[2].DisplayName != "Zeta service" {
