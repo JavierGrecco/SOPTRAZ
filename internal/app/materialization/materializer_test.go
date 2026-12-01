@@ -290,3 +290,91 @@ func TestMaterializerComposesOneDiagnosticsLoggerAcrossOnlineTUFAndPrivateResolv
 		t.Fatalf("VerifyDescriptor() after close = %v, want ErrMaterializerClosed", err)
 	}
 }
+
+
+func TestMaterializerReopensSamePrivateRootAfterRestart(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("private materialization is deliberately unavailable on this platform")
+	}
+
+	parent := t.TempDir()
+	reportDirectory := t.TempDir()
+	storePath := filepath.Join(t.TempDir(), "catalog-trust.sqlite")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+
+	logger, err := diagnostics.Open(reportDirectory, "materialization-restart-test")
+	if err != nil {
+		t.Fatalf("open diagnostics logger: %v", err)
+	}
+	defer func() {
+		if err := logger.Close(); err != nil {
+			t.Errorf("close diagnostics logger: %v", err)
+		}
+	}()
+
+	store, err := sqlitetuf.Open(context.Background(), storePath)
+	if err != nil {
+		t.Fatalf("open TUF trust store: %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close TUF trust store: %v", err)
+		}
+	}()
+
+	config := Config{
+		ArtifactParent: parent,
+		ArtifactRoot:   "managed-artifacts",
+		Anchor:         materializerTestAnchor(t),
+		Store:          store,
+		RepositoryID:   "materialization-restart-test",
+		TUF: catalog.TUFClientConfig{
+			MetadataURL:               server.URL + "/metadata",
+			RequestTimeout:            2 * time.Second,
+			RetryCount:                1,
+			AllowInsecureLoopbackHTTP: true,
+		},
+		TimePolicy:  materializerTestPolicy(),
+		Diagnostics: logger,
+	}
+
+	first, err := New(config)
+	if err != nil {
+		t.Fatalf("first materializer startup: %v", err)
+	}
+	firstRoot := first.resolver.rootPath
+	firstInfo, err := os.Stat(firstRoot)
+	if err != nil {
+		t.Fatalf("stat first private root: %v", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first materializer: %v", err)
+	}
+
+	restarted, err := New(config)
+	if err != nil {
+		t.Fatalf("materializer startup after restart: %v", err)
+	}
+	defer func() {
+		if err := restarted.Close(); err != nil {
+			t.Errorf("close restarted materializer: %v", err)
+		}
+	}()
+
+	if restarted.resolver.rootPath != firstRoot {
+		t.Fatalf("reopened private root = %q, want original %q", restarted.resolver.rootPath, firstRoot)
+	}
+	secondInfo, err := os.Stat(restarted.resolver.rootPath)
+	if err != nil {
+		t.Fatalf("stat reopened private root: %v", err)
+	}
+	if !os.SameFile(firstInfo, secondInfo) {
+		t.Fatal("restart replaced the existing private root instead of reopening the same filesystem object")
+	}
+	if err := restarted.resolver.MaterializerAvailable(); err != nil {
+		t.Fatalf("reopened resolver is not materializer-capable: %v", err)
+	}
+}
