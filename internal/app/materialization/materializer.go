@@ -95,7 +95,6 @@ func New(config Config) (*Materializer, error) {
 	return &Materializer{verifier: verifier, resolver: resolver}, nil
 }
 
-
 func recordCompositionFailure(recorder DiagnosticRecorder, err error) {
 	if recorder == nil || err == nil {
 		return
