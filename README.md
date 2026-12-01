@@ -59,7 +59,7 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 ### Integración consolidada en revisión, todavía fuera de `main`
 
-El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 91 archivos, cambios secuenciales en una única rama y sin divergencia respecto de `main`; conserva las tres integraciones originales y sus gates sin rutas conflictivas.
+El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 100 archivos, cambios secuenciales en una única rama y sin divergencia respecto de `main`; conserva las tres integraciones originales y sus gates sin rutas conflictivas.
 
 Incluye capacidades que deben seguir diferenciadas por su nivel de habilitación:
 
@@ -69,9 +69,9 @@ Incluye capacidades que deben seguir diferenciadas por su nivel de habilitación
 - **Inventario local de servicios (en desarrollo, fuera de `main`):** `soptraz service-report [--limit 1..500] [--json]`. Windows consulta SCM y marca la salida `partial` porque Windows puede omitir silenciosamente servicios no consultables; Linux usa systemd por D-Bus sin `systemctl`; macOS declara `unsupported` hasta que haya una API pública general. Es read-only y no cambia servicios.
 - **Prueba DNS (en revisión, fuera de `main`):** `soptraz dns-test --name host [--timeout 500ms..10s] [--json]`. Consulta el resolver del sistema para un nombre explícito, informa direcciones IPv4/IPv6 y códigos de error normalizados, limita la salida a ocho direcciones y no cambia la configuración DNS.
 - **Normalizador SMART (en revisión, fuera de `main`):** `soptraz storage-report --input captura-smartctl.json [--json]` analiza una captura local de `smartctl -j -x`, separa alertas de fallos de acceso, interpreta ATA/NVMe y omite serial/WWN/argv y la ruta original del dispositivo. No ejecuta smartctl ni está disponible en `main`; genera además un plan de preservación advisory (backup verificado o imagen con mapfile según evidencia), siempre con ejecución deshabilitada. Para automatizarlo faltan el Tool Pack verificado y los runners de captura/rescate. [Guía SMART](docs/product/field-storage-report.md) · [Plan de preservación](docs/product/field-preservation-plan.md).
+- **Prevalidación del rescate (en revisión, fuera de `main`):** `soptraz recovery-plan --input plan-rescate.json [--json]` comprueba que el origen y destino no declaren la misma identidad, que la imagen y el mapfile estén dentro del destino, que no se sobrescriban archivos en un rescate nuevo y que el espacio declarado alcance para una imagen completa más reserva. La identidad y el espacio siguen siendo declaraciones manuales: no se consultan discos ni se ejecuta GNU ddrescue. El modo reanudación exige declarar las identidades esperadas y conservar imagen/mapfile; el contenido del mapfile aún requiere verificación. [Guía de prevalidación de rescate](docs/product/field-recovery-plan.md).
 
 Las antiguas PR #109 y #132 se cierran como supersedidas por la consolidación; su contenido queda preservado en #133. **Nada de esto convierte el catálogo en runner:** no hay ejecución de herramientas externas, shell libre ni reparaciones habilitadas. El PR consolidado permanece en draft hasta completar CI sobre su SHA exacto y las revisiones/gates de seguridad correspondientes.
-
 
 ### Diagnósticos nativos Field disponibles en main
 
@@ -92,7 +92,6 @@ Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No eq
 ### Siguiente vertical de Field
 
 El orden de trabajo de Field empieza por la **salud local del PC**: el PR consolidado #133 incorpora `soptraz pc-check`, que reúne recursos, procesos y servicios en una evaluación offline de solo lectura, y un normalizador de capturas SMART ATA/NVMe. Ambos siguen fuera de `main` hasta superar sus gates; el normalizador todavía no ejecuta smartctl. Después se completarán eventos/logs integrados, temperatura, batería, drivers y comprobaciones de integridad; recién con el equipo caracterizado se avanzará a DNS, gateway, rutas y conectividad.
-
 
 ### Adquisición de assets upstream disponible en main (estación de build)
 
@@ -156,29 +155,6 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 - [Estrategia de integración](docs/architecture/integration-strategy.md)
 - [Modelo operativo de integración Field](docs/architecture/field-tool-integration-model.md)
 - [Catálogo integral de herramientas para el técnico](docs/research/technician-toolbox-catalog.md)
+- [Prevalidación del rescate de discos](docs/product/field-recovery-plan.md)
 - [Paquetes de herramientas offline Field](docs/architecture/offline-tool-bundles.md)
 - [ADR-0023: distribución offline de herramientas](docs/decisions/ADR-0023-offline-tool-distribution.md)
-- [ADR-0024: adaptadores nativos por plataforma](docs/decisions/ADR-0024-platform-native-adapters.md)
-- [Contratos ejecutables](docs/contracts/README.md)
-- [Calidad y pruebas](docs/quality/testing-strategy.md)
-- [Informe local de servicios](docs/product/field-service-report.md)
-- [Incidente de capacidad de runners macOS y recuperación CI](docs/quality/macos-runner-capacity.md)
-- [Roadmap](docs/roadmap/README.md)
-- [Registro de decisiones](docs/decisions/README.md)
-- [Contribución](CONTRIBUTING.md)
-- [Seguridad](SECURITY.md)
-
-## Estado de calidad
-
-No se declara ninguna capacidad como estable hasta contar con pruebas automatizadas, evidencia de compatibilidad y documentación. Las herramientas de terceros conservan su identidad, licencia y ciclo de actualización; una integración no implica que SOPTRAZ sea autor o garante del software externo.
-
-## Recursos de la entrega Field
-
-- [Informe técnico local de Field](docs/product/field-system-report.md)
-- [Diagnóstico inicial de salud del PC](docs/product/field-pc-check.md)
-- [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
-
-## Diagnósticos de red
-
-- [Prueba de conectividad TCP de Field](docs/product/field-network-test.md)
-- [Prueba DNS de Field](docs/product/field-dns-test.md)
