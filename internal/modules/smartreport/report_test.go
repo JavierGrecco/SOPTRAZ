@@ -21,19 +21,31 @@ func TestParseHealthyNVMe(t *testing.T) {
 		}
 	}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatalf("Parse() error = %v", err) }
-	if report.Status != StatusHealthy { t.Fatalf("status = %q, want healthy", report.Status) }
-	if report.Source.Version != "7.5" { t.Fatalf("smartctl version = %q", report.Source.Version) }
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if report.Status != StatusHealthy {
+		t.Fatalf("status = %q, want healthy", report.Status)
+	}
+	if report.Source.Version != "7.5" {
+		t.Fatalf("smartctl version = %q", report.Source.Version)
+	}
 	if report.NVMe == nil || report.NVMe.PowerOnHours == nil || *report.NVMe.PowerOnHours != 1200 {
 		t.Fatalf("NVMe metrics missing: %#v", report.NVMe)
 	}
 	encoded, err := json.Marshal(report)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(encoded), "SECRET-SERIAL") || strings.Contains(string(encoded), "argv") {
 		t.Fatalf("sensitive SMART input copied to report: %s", encoded)
 	}
-	if report.ToolInvoked || report.MutationsApplied { t.Fatalf("report must be read-only: %#v", report) }
-	if strings.Contains(string(encoded), "/dev/nvme0") { t.Fatalf("original device path leaked: %s", encoded) }
+	if report.ToolInvoked || report.MutationsApplied {
+		t.Fatalf("report must be read-only: %#v", report)
+	}
+	if strings.Contains(string(encoded), "/dev/nvme0") {
+		t.Fatalf("original device path leaked: %s", encoded)
+	}
 }
 
 func TestParseATAHistoricalThresholdIsAttentionNotCritical(t *testing.T) {
@@ -50,8 +62,12 @@ func TestParseATAHistoricalThresholdIsAttentionNotCritical(t *testing.T) {
 		]}
 	}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatalf("Parse() error = %v", err) }
-	if report.Status != StatusAttention { t.Fatalf("status = %q, want attention", report.Status) }
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if report.Status != StatusAttention {
+		t.Fatalf("status = %q, want attention", report.Status)
+	}
 	if len(report.ATAAttributeAlerts) != 1 || report.ATAAttributeAlerts[0].Severity != "warning" {
 		t.Fatalf("unexpected attribute alerts: %#v", report.ATAAttributeAlerts)
 	}
@@ -71,8 +87,12 @@ func TestParseCurrentATAThresholdIsCritical(t *testing.T) {
 		]}
 	}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusCritical { t.Fatalf("status = %q, want critical", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusCritical {
+		t.Fatalf("status = %q, want critical", report.Status)
+	}
 }
 
 func TestNVMeCriticalWarningIsCritical(t *testing.T) {
@@ -83,8 +103,12 @@ func TestNVMeCriticalWarningIsCritical(t *testing.T) {
 		"nvme_smart_health_information_log":{"critical_warning":12,"temperature":40}
 	}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusCritical { t.Fatalf("status = %q, want critical", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusCritical {
+		t.Fatalf("status = %q, want critical", report.Status)
+	}
 }
 
 func TestDeviceAccessFailureDoesNotClaimDiskFailure(t *testing.T) {
@@ -94,8 +118,12 @@ func TestDeviceAccessFailureDoesNotClaimDiskFailure(t *testing.T) {
 		"device":{"name":"/dev/sda"}
 	}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnavailable { t.Fatalf("status = %q, want unavailable", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnavailable {
+		t.Fatalf("status = %q, want unavailable", report.Status)
+	}
 	if len(report.Findings) == 0 || report.Findings[0].Severity != "unknown" {
 		t.Fatalf("missing access failure finding: %#v", report.Findings)
 	}
@@ -104,23 +132,35 @@ func TestDeviceAccessFailureDoesNotClaimDiskFailure(t *testing.T) {
 func TestUnrecognizedNVMeBitsRemainUnknown(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"smart_status":{"passed":true},"nvme_smart_health_information_log":{"critical_warning":32}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnknown { t.Fatalf("status = %q, want unknown", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnknown {
+		t.Fatalf("status = %q, want unknown", report.Status)
+	}
 }
 
 func TestExplicitSMARTFailureIsCritical(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"smart_status":{"passed":false}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusCritical { t.Fatalf("status = %q, want critical", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusCritical {
+		t.Fatalf("status = %q, want critical", report.Status)
+	}
 }
 
 func TestInputControlCharactersAreRemovedFromDisplayFields(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"name":"/dev/disk/by-id/PRIVATE-SERIAL"},"model_name":"Model\u001b[31m","smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	encoded, err := json.Marshal(report)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(encoded), "\\u001b") || strings.Contains(string(encoded), "PRIVATE-SERIAL") {
 		t.Fatalf("untrusted display input was retained: %s", encoded)
 	}
@@ -129,39 +169,59 @@ func TestInputControlCharactersAreRemovedFromDisplayFields(t *testing.T) {
 func TestHealthyATARequiresDeviceAttributeTable(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"ATA"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":5,"name":"Reallocated_Sector_Ct","value":100,"worst":100,"thresh":10,"when_failed":"-"}]}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusHealthy || !report.DeviceHealthDataAvailable {
-		t.Fatalf("status = %q, data available=%t", report.Status, report.DeviceHealthDataAvailable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusHealthy || !report.HealthDataAvailable {
+		t.Fatalf("status = %q, data available=%t", report.Status, report.HealthDataAvailable)
 	}
 }
 
 func TestSCSIProtocolIsNotReportedHealthy(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"SCSI"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnsupported { t.Fatalf("status = %q, want unsupported", report.Status) }
-	if report.DeviceHealthDataAvailable { t.Fatal("SCSI data should not be marked available") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnsupported {
+		t.Fatalf("status = %q, want unsupported", report.Status)
+	}
+	if report.HealthDataAvailable {
+		t.Fatal("SCSI data should not be marked available")
+	}
 }
 
 func TestNVMeWithoutCriticalWarningRemainsUnknown(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"protocol":"NVMe"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"nvme_smart_health_information_log":{"temperature":35}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnknown { t.Fatalf("status = %q, want unknown", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnknown {
+		t.Fatalf("status = %q, want unknown", report.Status)
+	}
 }
 
 func TestSMARTPassedWithoutSupportStateRemainsUnknown(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"smart_status":{"passed":true}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnknown { t.Fatalf("status = %q, want unknown", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnknown {
+		t.Fatalf("status = %q, want unknown", report.Status)
+	}
 }
 
 func TestMissingHealthRemainsUnknown(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0}}`
 	report, err := Parse([]byte(input))
-	if err != nil { t.Fatal(err) }
-	if report.Status != StatusUnknown { t.Fatalf("status = %q, want unknown", report.Status) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnknown {
+		t.Fatalf("status = %q, want unknown", report.Status)
+	}
 }
 
 func TestRejectsUnsupportedJSONFormat(t *testing.T) {
@@ -170,11 +230,15 @@ func TestRejectsUnsupportedJSONFormat(t *testing.T) {
 		`{"json_format_version":[1,1]}`,
 		`{"json_format_version":[1]}`,
 	} {
-		if _, err := Parse([]byte(input)); err == nil { t.Fatalf("Parse(%s) succeeded, want error", input) }
+		if _, err := Parse([]byte(input)); err == nil {
+		t.Fatalf("Parse(%s) succeeded, want error", input)
+	}
 	}
 }
 
 func TestRejectsExitStatusOutsideByteRange(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"exit_status":256}}`
-	if _, err := Parse([]byte(input)); err == nil { t.Fatal("Parse() succeeded, want error") }
+	if _, err := Parse([]byte(input)); err == nil {
+		t.Fatal("Parse() succeeded, want error")
+	}
 }

@@ -11,13 +11,13 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	StatusHealthy = "healthy"
-	StatusAttention = "attention"
-	StatusCritical = "critical"
-	StatusUnknown = "unknown"
-	StatusUnavailable = "unavailable"
-	StatusUnsupported = "unsupported"
+	SchemaVersion          = "1.0.0"
+	StatusHealthy          = "healthy"
+	StatusAttention        = "attention"
+	StatusCritical         = "critical"
+	StatusUnknown          = "unknown"
+	StatusUnavailable      = "unavailable"
+	StatusUnsupported      = "unsupported"
 	maximumAttributeAlerts = 32
 )
 
@@ -46,23 +46,23 @@ type AttributeAlert struct {
 }
 
 type NVMeHealth struct {
-	CriticalWarning      *int    `json:"critical_warning,omitempty"`
-	TemperatureCelsius   *int    `json:"temperature_celsius,omitempty"`
-	AvailableSpare       *int    `json:"available_spare_percent,omitempty"`
-	SpareThreshold       *int    `json:"available_spare_threshold_percent,omitempty"`
-	PercentageUsed       *int    `json:"percentage_used_estimate,omitempty"`
-	MediaErrors          *uint64 `json:"media_errors,omitempty"`
-	ErrorLogEntries      *uint64 `json:"error_log_entries,omitempty"`
-	PowerOnHours         *uint64 `json:"power_on_hours,omitempty"`
-	UnsafeShutdowns      *uint64 `json:"unsafe_shutdowns,omitempty"`
+	CriticalWarning    *int    `json:"critical_warning,omitempty"`
+	TemperatureCelsius *int    `json:"temperature_celsius,omitempty"`
+	AvailableSpare     *int    `json:"available_spare_percent,omitempty"`
+	SpareThreshold     *int    `json:"available_spare_threshold_percent,omitempty"`
+	PercentageUsed     *int    `json:"percentage_used_estimate,omitempty"`
+	MediaErrors        *uint64 `json:"media_errors,omitempty"`
+	ErrorLogEntries    *uint64 `json:"error_log_entries,omitempty"`
+	PowerOnHours       *uint64 `json:"power_on_hours,omitempty"`
+	UnsafeShutdowns    *uint64 `json:"unsafe_shutdowns,omitempty"`
 }
 
 type Source struct {
-	Version            string `json:"version,omitempty"`
-	ExitStatus         *int   `json:"exit_status,omitempty"`
-	ExitStatusDecoded  []string `json:"exit_status_decoded"`
-	JSONFormatMajor    int    `json:"json_format_major"`
-	JSONFormatMinor    int    `json:"json_format_minor"`
+	Version           string   `json:"version,omitempty"`
+	ExitStatus        *int     `json:"exit_status,omitempty"`
+	ExitStatusDecoded []string `json:"exit_status_decoded"`
+	JSONFormatMajor   int      `json:"json_format_major"`
+	JSONFormatMinor   int      `json:"json_format_minor"`
 }
 
 type Report struct {
@@ -75,20 +75,20 @@ type Report struct {
 	SMARTAvailable     *bool            `json:"smart_available,omitempty"`
 	SMARTEnabled       *bool             `json:"smart_enabled,omitempty"`
 	SMARTPassed        *bool             `json:"smart_passed,omitempty"`
-	DeviceHealthDataAvailable bool        `json:"device_health_data_available"`
+	HealthDataAvailable bool        `json:"device_health_data_available"`
 	ATAAttributeAlerts []AttributeAlert `json:"ata_attribute_alerts"`
 	AttributesTruncated bool             `json:"attributes_truncated"`
-	NVMe               *NVMeHealth      `json:"nvme,omitempty"`
-	Findings           []Finding        `json:"findings"`
-	ToolInvoked        bool             `json:"tool_invoked"`
-	MutationsApplied   bool             `json:"mutations_applied"`
-	ScopeNote          string           `json:"scope_note"`
-	PrivacyNote        string           `json:"privacy_note"`
+	NVMe                *NVMeHealth      `json:"nvme,omitempty"`
+	Findings            []Finding        `json:"findings"`
+	ToolInvoked         bool             `json:"tool_invoked"`
+	MutationsApplied    bool             `json:"mutations_applied"`
+	ScopeNote           string           `json:"scope_note"`
+	PrivacyNote         string           `json:"privacy_note"`
 }
 
 type rawDocument struct {
 	JSONFormatVersion []int `json:"json_format_version"`
-	Smartctl struct {
+	Smartctl          struct {
 		Version    []int `json:"version"`
 		ExitStatus *int  `json:"exit_status"`
 	} `json:"smartctl"`
@@ -100,9 +100,9 @@ type rawDocument struct {
 		Type     string `json:"type"`
 		Protocol string `json:"protocol"`
 	} `json:"device"`
-	ModelName      string `json:"model_name"`
-	Firmware       string `json:"firmware_version"`
-	SmartSupport   *struct {
+	ModelName    string `json:"model_name"`
+	Firmware     string `json:"firmware_version"`
+	SmartSupport *struct {
 		Available *bool `json:"available"`
 		Enabled   *bool `json:"enabled"`
 	} `json:"smart_support"`
@@ -111,24 +111,24 @@ type rawDocument struct {
 	} `json:"smart_status"`
 	ATAAttributes *struct {
 		Table []struct {
-			ID        int    `json:"id"`
-			Name      string `json:"name"`
-			Value     *int   `json:"value"`
-			Worst     *int   `json:"worst"`
-			Threshold *int   `json:"thresh"`
+			ID         int    `json:"id"`
+			Name       string `json:"name"`
+			Value      *int   `json:"value"`
+			Worst      *int   `json:"worst"`
+			Threshold  *int   `json:"thresh"`
 			WhenFailed string `json:"when_failed"`
 		} `json:"table"`
 	} `json:"ata_smart_attributes"`
 	NVMeHealth *struct {
-		CriticalWarning    *int    `json:"critical_warning"`
-		Temperature        *int    `json:"temperature"`
-		AvailableSpare     *int    `json:"available_spare"`
-		SpareThreshold     *int    `json:"available_spare_threshold"`
-		PercentageUsed     *int    `json:"percentage_used"`
-		MediaErrors        *uint64 `json:"media_errors"`
-		ErrorLogEntries    *uint64 `json:"num_err_log_entries"`
-		PowerOnHours       *uint64 `json:"power_on_hours"`
-		UnsafeShutdowns    *uint64 `json:"unsafe_shutdowns"`
+		CriticalWarning *int    `json:"critical_warning"`
+		Temperature     *int    `json:"temperature"`
+		AvailableSpare  *int    `json:"available_spare"`
+		SpareThreshold  *int    `json:"available_spare_threshold"`
+		PercentageUsed  *int    `json:"percentage_used"`
+		MediaErrors     *uint64 `json:"media_errors"`
+		ErrorLogEntries *uint64 `json:"num_err_log_entries"`
+		PowerOnHours    *uint64 `json:"power_on_hours"`
+		UnsafeShutdowns *uint64 `json:"unsafe_shutdowns"`
 	} `json:"nvme_smart_health_information_log"`
 }
 
@@ -160,17 +160,17 @@ func Parse(data []byte) (Report, error) {
 
 	now := time.Now().UTC()
 	report := Report{
-		SchemaVersion:       SchemaVersion,
-		GeneratedAt:         now,
-		Status:              StatusUnknown,
-		Device:              Device{Model: clean(raw.ModelName), Firmware: clean(raw.Firmware), Type: clean(raw.Device.Type), Protocol: clean(raw.Device.Protocol)},
-		Source:              Source{Version: versionString(raw.Smartctl.Version), ExitStatus: raw.Smartctl.ExitStatus, ExitStatusDecoded: []string{}, JSONFormatMajor: 1, JSONFormatMinor: 0},
-		ATAAttributeAlerts:  []AttributeAlert{},
-		Findings:            []Finding{},
-		ToolInvoked:         false,
-		MutationsApplied:    false,
-		ScopeNote:           "Análisis local de una captura JSON ya existente. SOPTRAZ no invocó smartctl, no abrió dispositivos ni realizó pruebas, escrituras o reparaciones.",
-		PrivacyNote:         "No se exportan número de serie, WWN, argumentos originales ni la ruta o identificador original del dispositivo. La captura fuente puede contenerlos y debe tratarse como sensible.",
+		SchemaVersion:      SchemaVersion,
+		GeneratedAt:        now,
+		Status:             StatusUnknown,
+		Device:             Device{Model: clean(raw.ModelName), Firmware: clean(raw.Firmware), Type: clean(raw.Device.Type), Protocol: clean(raw.Device.Protocol)},
+		Source:             Source{Version: versionString(raw.Smartctl.Version), ExitStatus: raw.Smartctl.ExitStatus, ExitStatusDecoded: []string{}, JSONFormatMajor: 1, JSONFormatMinor: 0},
+		ATAAttributeAlerts: []AttributeAlert{},
+		Findings:           []Finding{},
+		ToolInvoked:        false,
+		MutationsApplied:   false,
+		ScopeNote:          "Análisis local de una captura JSON ya existente. SOPTRAZ no invocó smartctl, no abrió dispositivos ni realizó pruebas, escrituras o reparaciones.",
+		PrivacyNote:        "No se exportan número de serie, WWN, argumentos originales ni la ruta o identificador original del dispositivo. La captura fuente puede contenerlos y debe tratarse como sensible.",
 	}
 	if raw.LocalTime != nil && raw.LocalTime.UnixTime != nil && *raw.LocalTime.UnixTime > 0 {
 		captured := time.Unix(*raw.LocalTime.UnixTime, 0).UTC()
@@ -202,30 +202,30 @@ func Parse(data []byte) (Report, error) {
 
 	switch strings.ToUpper(clean(raw.Device.Protocol)) {
 	case "ATA":
-		report.DeviceHealthDataAvailable = raw.ATAAttributes != nil && len(raw.ATAAttributes.Table) > 0
+		report.HealthDataAvailable = raw.ATAAttributes != nil && len(raw.ATAAttributes.Table) > 0
 	case "NVME":
-		report.DeviceHealthDataAvailable = raw.NVMeHealth != nil && raw.NVMeHealth.CriticalWarning != nil
+		report.HealthDataAvailable = raw.NVMeHealth != nil && raw.NVMeHealth.CriticalWarning != nil
 	case "":
 		report.addFinding("device_protocol_unknown", "unknown", "Protocolo del dispositivo desconocido", "La captura no identifica el protocolo del dispositivo; no se puede aplicar una regla de salud específica.")
 	default:
 		report.Status = StatusUnsupported
 		report.addFinding("device_protocol_unsupported", "unknown", "Protocolo fuera del alcance", "Este normalizador solo interpreta estructuras ATA y NVMe; no se extrapola el estado SMART de otros protocolos.")
 	}
-	if !report.DeviceHealthDataAvailable && report.Status != StatusUnsupported && raw.Device.Protocol != "" {
+	if !report.HealthDataAvailable && report.Status != StatusUnsupported && raw.Device.Protocol != "" {
 		report.addFinding("device_health_data_missing", "unknown", "Datos de salud específicos ausentes", "Falta la tabla de atributos ATA o el indicador critical_warning de NVMe; el resultado general no basta para certificar el dispositivo.")
 	}
 
 	if raw.NVMeHealth != nil {
 		report.NVMe = &NVMeHealth{
-			CriticalWarning: raw.NVMeHealth.CriticalWarning,
+			CriticalWarning:    raw.NVMeHealth.CriticalWarning,
 			TemperatureCelsius: raw.NVMeHealth.Temperature,
-			AvailableSpare: raw.NVMeHealth.AvailableSpare,
-			SpareThreshold: raw.NVMeHealth.SpareThreshold,
-			PercentageUsed: raw.NVMeHealth.PercentageUsed,
-			MediaErrors: raw.NVMeHealth.MediaErrors,
-			ErrorLogEntries: raw.NVMeHealth.ErrorLogEntries,
-			PowerOnHours: raw.NVMeHealth.PowerOnHours,
-			UnsafeShutdowns: raw.NVMeHealth.UnsafeShutdowns,
+			AvailableSpare:     raw.NVMeHealth.AvailableSpare,
+			SpareThreshold:     raw.NVMeHealth.SpareThreshold,
+			PercentageUsed:     raw.NVMeHealth.PercentageUsed,
+			MediaErrors:        raw.NVMeHealth.MediaErrors,
+			ErrorLogEntries:    raw.NVMeHealth.ErrorLogEntries,
+			PowerOnHours:       raw.NVMeHealth.PowerOnHours,
+			UnsafeShutdowns:    raw.NVMeHealth.UnsafeShutdowns,
 		}
 		report.assessNVMe()
 	}
@@ -300,7 +300,7 @@ func (r *Report) assessNVMe() {
 			r.addFinding("nvme_critical_warning_invalid", "unknown", "Indicador NVMe inválido", "El campo critical_warning está fuera del rango de un byte.")
 		} else {
 			for _, item := range []struct {
-				mask int
+				mask                               int
 				code, title, description, severity string
 			}{
 				{0x01, "nvme_spare_below_threshold", "Reserva NVMe por debajo del umbral", "La reserva disponible comunicada por el controlador está por debajo del umbral.", "warning"},
@@ -338,7 +338,7 @@ func (r *Report) decodeExitStatus() {
 	}
 	value := *r.Source.ExitStatus
 	for _, item := range []struct {
-		mask int
+		mask                                      int
 		label, code, severity, title, description string
 	}{
 		{0x01, "command_or_internal_error", "smartctl_command_error", "unknown", "Error de invocación de smartctl", "smartctl informa que la línea de comandos no se pudo interpretar o que ocurrió un error interno."},
@@ -372,7 +372,7 @@ func (r *Report) assessSMARTState() {
 		}
 	}
 	if r.SMARTPassed != nil && *r.SMARTPassed && r.Source.ExitStatus != nil && *r.Source.ExitStatus == 0 &&
-		r.SMARTAvailable != nil && *r.SMARTAvailable && r.SMARTEnabled != nil && *r.SMARTEnabled && r.DeviceHealthDataAvailable {
+		r.SMARTAvailable != nil && *r.SMARTAvailable && r.SMARTEnabled != nil && *r.SMARTEnabled && r.HealthDataAvailable {
 		r.Status = StatusHealthy
 		return
 	}

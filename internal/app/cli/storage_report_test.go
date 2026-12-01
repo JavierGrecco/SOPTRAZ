@@ -20,16 +20,24 @@ func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
 		"nvme_smart_health_information_log":{"critical_warning":0,"temperature":38,"available_spare":100,"available_spare_threshold":10,"percentage_used":7,"media_errors":0,"num_err_log_entries":0}
 	}`
 	path := filepath.Join(t.TempDir(), "smart.json")
-	if err := os.WriteFile(path, []byte(input), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	var stdout, stderr bytes.Buffer
 	if code := Run([]string{"storage-report", "--input", path, "--json"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
 	var report map[string]any
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatalf("invalid JSON: %v", err) }
-	if report["status"] != "healthy" { t.Fatalf("unexpected status: %#v", report["status"]) }
-	if strings.Contains(stdout.String(), "PRIVATE-SERIAL") || strings.Contains(stdout.String(), "/dev/nvme0") { t.Fatalf("sensitive device identifier leaked: %s", stdout.String()) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if report["status"] != "healthy" {
+		t.Fatalf("unexpected status: %#v", report["status"])
+	}
+	if strings.Contains(stdout.String(), "PRIVATE-SERIAL") || strings.Contains(stdout.String(), "/dev/nvme0") {
+		t.Fatalf("sensitive device identifier leaked: %s", stdout.String())
+	}
 	if report["tool_invoked"] != false || report["mutations_applied"] != false {
 		t.Fatalf("report must declare no execution or mutation: %#v", report)
 	}
@@ -50,12 +58,16 @@ func TestStorageReportRequiresInputAndRejectsDuplicateOptions(t *testing.T) {
 
 func TestStorageReportRejectsInvalidCapture(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.json")
-	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var stdout, stderr bytes.Buffer
 	if code := Run([]string{"storage-report", "--input", path}, &stdout, &stderr); code != 1 {
 		t.Fatalf("Run() code = %d, want 1; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "captura SMART") { t.Fatalf("unexpected error: %q", stderr.String()) }
+	if !strings.Contains(stderr.String(), "captura SMART") {
+		t.Fatalf("unexpected error: %q", stderr.String())
+	}
 }
 
 func TestStorageReportRejectsSymlinkCapture(t *testing.T) {
