@@ -41,7 +41,6 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 	}
 	t.Cleanup(closeHandles)
 
-	var err error
 	sourceHandle, err = windows.CreateFile(
 		windows.StringToUTF16Ptr(sourcePath),
 		windows.DELETE|windows.FILE_GENERIC_READ,
@@ -126,7 +125,7 @@ func TestRenameNoReplaceWindowsPublishesWhenDestinationIsAbsent(t *testing.T) {
 }
 
 func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
-	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, true)
+	sourcePath, destinationPath, sourceHandle, destinationHandle, closeHandles := makeWindowsRenameFixture(t, true)
 	var classes []uint32
 	setter := func(handle windows.Handle, status *windows.IO_STATUS_BLOCK, buffer *byte, size uint32, class uint32) error {
 		classes = append(classes, class)
