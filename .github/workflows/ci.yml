@@ -99,6 +99,8 @@ jobs:
         run: node scripts/toolpacks/validate-upstream-lock.mjs
       - name: Test Field upstream lock validation
         run: node --test scripts/toolpacks/validate-upstream-lock.test.mjs
+      - name: Test Field upstream acquisition pipeline
+        run: node --test scripts/toolpacks/acquire-upstream-lock.test.mjs
 
   fuzz:
     name: Offline verifier, audit and process output fuzzing

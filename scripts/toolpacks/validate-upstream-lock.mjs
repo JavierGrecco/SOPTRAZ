@@ -73,6 +73,26 @@ export function validateUpstreamLock(lock) {
   if (!allowedHosts.has("github.com") || !allowedHosts.has("raw.githubusercontent.com") || !allowedHosts.has("downloads.sourceforge.net")) {
     errors.push("allowHosts must include the official GitHub, raw GitHub and SourceForge download hosts");
   }
+  const redirectHosts = new Set(Array.isArray(policy?.allowedRedirectHosts) ? policy.allowedRedirectHosts : []);
+  if (!redirectHosts.has("release-assets.githubusercontent.com")) {
+    errors.push("allowedRedirectHosts must explicitly include the official GitHub release asset host");
+  }
+  if ([...redirectHosts].some(host => host !== "release-assets.githubusercontent.com")) {
+    errors.push("allowedRedirectHosts contains an unapproved redirect host");
+  }
+  if (!Number.isSafeInteger(policy?.maxRedirects) || policy.maxRedirects < 0 || policy.maxRedirects > 5) {
+    errors.push("maxRedirects must be an integer between 0 and 5");
+  }
+  if (!Number.isSafeInteger(policy?.maxDownloadBytes) || policy.maxDownloadBytes < 1 || policy.maxDownloadBytes > 536870912) {
+    errors.push("maxDownloadBytes must be between 1 byte and 512 MiB");
+  }
+  if (!Number.isSafeInteger(policy?.maxTotalDownloadBytes) || policy.maxTotalDownloadBytes < 1 || policy.maxTotalDownloadBytes > 2147483648) {
+    errors.push("maxTotalDownloadBytes must be between 1 byte and 2 GiB");
+  }
+  if (!Number.isSafeInteger(policy?.downloadTimeoutMs) || policy.downloadTimeoutMs < 1000 || policy.downloadTimeoutMs > 300000) {
+    errors.push("downloadTimeoutMs must be between 1000 and 300000");
+  }
+
   const redirectSuffixes = new Set(Array.isArray(policy?.allowedRedirectHostSuffixes)
     ? policy.allowedRedirectHostSuffixes
     : []);

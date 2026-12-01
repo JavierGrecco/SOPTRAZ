@@ -16,7 +16,14 @@
     "executionEnabled": false,
     "allowedRedirectHostSuffixes": [
       ".dl.sourceforge.net"
-    ]
+    ],
+    "allowedRedirectHosts": [
+      "release-assets.githubusercontent.com"
+    ],
+    "maxRedirects": 5,
+    "maxDownloadBytes": 268435456,
+    "maxTotalDownloadBytes": 1073741824,
+    "downloadTimeoutMs": 120000
   },
   "tools": [
     {
