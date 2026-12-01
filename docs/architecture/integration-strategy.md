@@ -16,8 +16,10 @@
 
 - **osquery:** existe un fixture de contrato y pruebas del catálogo que usan el nombre del artefacto como dato. No hay binario, pack de consultas productivas ni ejecución desde SOPTRAZ.
 - **smartmontools:** candidato para SMART/health; no hay adaptador ni binario integrado.
-- **Microsoft Sysinternals:** candidato para diagnóstico avanzado de Windows; no hay integración ejecutable ni permiso para redistribuir.
-- **iperf3, Wireshark/TShark, MTR:** candidatos para diagnósticos de red; ninguno está integrado.
+- **System Informer:** alternativa abierta MIT candidata para diagnóstico avanzado de procesos en Windows; no hay integración ejecutable y falta auditar el driver y sus funciones online.
+- **Microsoft Sysinternals:** excluido del bundle: los términos/FAQ de Microsoft no permiten redistribuirlo con software de terceros sin permiso.
+- **iperf2:** candidato para pruebas de throughput cross-platform, todavía sin integración ni auditoría final de licencias/builds.
+- **Wireshark/TShark y MTR:** candidatos de diagnóstico avanzado de red; ninguno está integrado.
 - **Ventoy, SystemRescue y Rescuezilla:** candidatos para recuperación mediante medios externos; no forman parte del escritorio Field.
 - **GLPI, Fleet, Action1, PDQ y MeshCentral:** conectores futuros de Hub, no utilidades locales de Field.
 
@@ -31,8 +33,8 @@ SOPTRAZ es la **capa de orquestación y experiencia técnica**, no un reemplazo 
 |---|---|
 | Obtener señales de hardware, SO, procesos y software | osquery, APIs nativas o herramienta especializada |
 | Consultar salud SMART/NVMe | smartmontools |
-| Medir ancho de banda entre dos puntos | iperf3 |
-| Diagnóstico profundo específico de Windows | herramienta Sysinternals elegida, bajo las condiciones de licencia |
+| Medir ancho de banda entre dos puntos | iperf2 (candidato) |
+| Diagnóstico profundo específico de Windows | System Informer (candidato) y APIs nativas |
 | Crear la intervención, ordenar pruebas y registrar el contexto | SOPTRAZ |
 | Unificar estados, errores, resultados y evidencia | SOPTRAZ |
 | Explicar límites, correlacionar hallazgos y sugerir el siguiente paso | SOPTRAZ |
@@ -46,7 +48,7 @@ La regla es simple: **reutilizar el motor; desarrollar el adaptador y el flujo**
 Cada herramienta se integra por uno de estos caminos explícitos:
 
 1. **Biblioteca embebida:** solo si upstream ofrece API pública estable, licencia compatible y aislamiento suficiente. No integrar por copiar archivos fuente sin un plan de mantenimiento.
-2. **Proceso externo administrado:** SOPTRAZ obtiene el binario desde una fuente aprobada, verifica procedencia y hash, aplica un perfil fijo tipado y lo ejecuta mediante el runner. Es el camino previsto para osquery, smartctl e iperf3.
+2. **Proceso externo administrado:** SOPTRAZ obtiene el binario desde una fuente aprobada, verifica procedencia y hash, aplica un perfil fijo tipado y lo ejecuta mediante el runner. Es el camino previsto para osquery, smartctl e iperf2.
 3. **Aplicación externa del técnico:** SOPTRAZ detecta o enlaza la herramienta instalada y abre la utilidad oficial; no captura ni automatiza funciones que no tengan contrato seguro y probado. Es el camino inicial para varias utilidades Sysinternals.
 4. **Medio de arranque/recuperación:** abrir documentación y guiar al técnico a un USB o ISO oficial. Ventoy, SystemRescue y Rescuezilla pertenecen a este nivel, no se embeben en Field.
 5. **Conector API:** consumir un producto existente de la organización (por ejemplo, GLPI/Fleet) sin reconstruir sus funciones.
@@ -59,12 +61,12 @@ No se debe descargar ni iniciar un ejecutable desde la UI por una ruta libre, ni
 |---:|---|---|---|---|
 | 1 | [osquery](https://github.com/osquery/osquery) | Inventario de hardware/software, procesos, servicios, usuarios, módulos y señales de red en Windows/macOS/Linux | CLI standalone, consultas versionadas y preaprobadas, salida JSON; adaptador read-only | Sin daemon residente, extensiones ni SQL libre; validar tablas por SO y permisos. La licencia upstream ofrece Apache-2.0 o GPL-2.0-only: seleccionar y conservar avisos |
 | 2 | [smartmontools](https://github.com/smartmontools/smartmontools) | Salud de discos ATA/SATA, SCSI/SAS y NVMe | `smartctl` en modo lectura con salida JSON; normalizar estado y atributos sin reinterpretar ausencia de datos como salud | No iniciar `smartd`; no lanzar self-tests, escrituras ni cambios de configuración en la primera entrega. GPL-2.0; revisar obligaciones de redistribución |
-| 3 | [iperf3](https://github.com/esnet/iperf) | Throughput TCP/UDP/SCTP entre dos extremos | Perfil acotado, duración/bytes limitados, peer visible y consentimiento | No es un test de Internet por sí solo: requiere un servidor compatible y genera tráfico medible. BSD-3-Clause; compatibilidad por SO se valida en CI/lab |
-| 4 | [Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/) | Inspección avanzada de procesos, arranque, handles, red, archivos y diagnóstico Windows | Enlaces y apertura de utilidades seleccionadas ya instaladas; integración por utilidad y caso de uso | No redistribuir ni empaquetar: los términos/FAQ de Microsoft prohíben publicar o transferir las herramientas sin permiso. Algunas utilidades permiten cambios, por lo que no se les asignará etiqueta global read-only |
+| 3 | [iperf2](https://sourceforge.net/projects/iperf2/) | Throughput TCP/UDP, jitter y pérdida entre dos extremos | Perfil acotado, duración/bytes limitados, peer visible y consentimiento | Candidato para Windows/macOS/Linux; auditar licencia por archivo, binarios y builds reproducibles antes de redistribuir |
+| 4 | [System Informer](https://github.com/winsiderss/systeminformer) | Inspección avanzada de procesos/handles/actividad Windows | Pack Windows opcional, tras revisar el driver y componentes | Licencia declarada MIT; v4.0 incorpora driver kernel y OnlineChecks. No habilitar hasta revisar permisos, firma y perfil sin tráfico externo |
 | 5 | [MTR](https://github.com/traviscross/mtr) / [Wireshark](https://www.wireshark.org/) | Ruta, pérdida/latencia y análisis de tráfico | Adaptadores opt-in posteriores | Captura puede requerir privilegios y revelar información sensible; filtros, cuotas, interfaces y consentimiento obligatorios |
 | 6 | [Ventoy](https://github.com/ventoy/Ventoy), [SystemRescue](https://www.system-rescue.org/) y [Rescuezilla](https://rescuezilla.com/) | Arranque, rescate, particionado y clonación | Guías y enlaces a fuentes oficiales; flujos de preparación separados | No simular una operación dentro de Field ni escribir un USB/disco sin confirmación explícita y revisión propia |
 
-Sysinternals queda excluido del paquete por sus términos de no redistribución. Las versiones concretas no se fijan por una mención documental: al implementar se registran release exacta, arquitectura, firma, hash, licencia, fuente/SBOM/avisos y prueba de laboratorio. Los packs deben poder importarse desde USB para funcionar offline. El proveedor upstream conserva la autoría y su ciclo de releases.
+Sysinternals queda excluido del paquete por sus términos de no redistribución; System Informer es la alternativa abierta a evaluar. Las versiones concretas no se fijan por una mención documental: al implementar se registran release exacta, arquitectura, firma, hash, licencia, fuente/SBOM/avisos y prueba de laboratorio. Los packs deben poder importarse desde USB para funcionar offline. El proveedor upstream conserva la autoría y su ciclo de releases.
 
 ## Arquitectura del adaptador y resultado común
 
