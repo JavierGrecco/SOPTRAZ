@@ -13,8 +13,8 @@ import (
 func baselineReports() (fieldinventory.Report, processinventory.Report, servicereport.Report) {
 	system := fieldinventory.Report{
 		CollectionStatus: fieldinventory.CollectionOK,
-		Host: fieldinventory.HostInfo{OS: "darwin", Architecture: "arm64"},
-		CPU: fieldinventory.CPUInfo{ModelNames: []string{"Apple M-series"}},
+		Host:             fieldinventory.HostInfo{OS: "darwin", Architecture: "arm64"},
+		CPU:              fieldinventory.CPUInfo{ModelNames: []string{"Apple M-series"}},
 		Memory: fieldinventory.MemoryInfo{
 			Available: true, TotalBytes: 16 * 1024 * 1024 * 1024,
 			AvailableBytes: 4 * 1024 * 1024 * 1024, UsedBytes: 12 * 1024 * 1024 * 1024,

@@ -22,14 +22,14 @@ func TestPCCheckRejectsUnknownAndRepeatedArguments(t *testing.T) {
 
 func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	report := pccheck.Report{
-		Status: pccheck.StatusIncomplete,
-		Summary: "La captura no cubre todas las fuentes.",
+		Status:      pccheck.StatusIncomplete,
+		Summary:     "La captura no cubre todas las fuentes.",
 		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported"},
 		Findings: []pccheck.Finding{{
 			Severity: pccheck.SeverityUnknown, Title: "Inventario parcial",
 			Evidence: "Servicios no soportados", Recommendation: "No inferir estado.",
 		}},
-		ScopeNote: "Solo lectura; sin Internet.",
+		ScopeNote:          "Solo lectura; sin Internet.",
 		InterpretationNote: "No certifica salud.",
 	}
 	var output bytes.Buffer
