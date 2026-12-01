@@ -1,0 +1,315 @@
+// Package pccheck combines local host, process and service snapshots into a
+// conservative first-pass assessment for technicians.
+package pccheck
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+)
+
+const SchemaVersion = "1.0.0"
+
+const (
+	StatusAttention = "attention"
+	StatusIncomplete = "incomplete"
+	StatusNoMajorFindings = "no_major_findings"
+
+	SeverityCritical = "critical"
+	SeverityWarning = "warning"
+	SeverityInfo = "info"
+	SeverityUnknown = "unknown"
+)
+
+type CollectionSummary struct {
+	System    string `json:"system"`
+	Processes string `json:"processes"`
+	Services  string `json:"services"`
+}
+
+type HostSummary struct {
+	OS              string `json:"os,omitempty"`
+	Platform        string `json:"platform,omitempty"`
+	PlatformVersion string `json:"platform_version,omitempty"`
+	Architecture    string `json:"architecture,omitempty"`
+	CPUModel        string `json:"cpu_model,omitempty"`
+	PhysicalCores   *int   `json:"physical_cores,omitempty"`
+	LogicalCores    *int   `json:"logical_cores,omitempty"`
+}
+
+type Finding struct {
+	Code           string `json:"code"`
+	Severity       string `json:"severity"`
+	Category       string `json:"category"`
+	Title          string `json:"title"`
+	Evidence       string `json:"evidence"`
+	Recommendation string `json:"recommendation"`
+}
+
+type Report struct {
+	SchemaVersion       string            `json:"schema_version"`
+	GeneratedAt         time.Time         `json:"generated_at"`
+	Status              string            `json:"status"`
+	Summary             string            `json:"summary"`
+	Host                HostSummary       `json:"host"`
+	Collections         CollectionSummary `json:"collections"`
+	Findings            []Finding         `json:"findings"`
+	MutationsApplied    bool              `json:"mutations_applied"`
+	ActiveNetworkTests  bool              `json:"active_network_tests"`
+	ScopeNote           string            `json:"scope_note"`
+	InterpretationNote  string            `json:"interpretation_note"`
+}
+
+// Assess applies intentionally conservative, transparent heuristics to
+// independent read-only snapshots. A missing signal is never treated as
+// evidence that a component is healthy.
+func Assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report) Report {
+	report := Report{
+		SchemaVersion: SchemaVersion,
+		GeneratedAt: time.Now().UTC(),
+		Status: StatusNoMajorFindings,
+		Host: HostSummary{
+			OS: system.Host.OS,
+			Platform: system.Host.Platform,
+			PlatformVersion: system.Host.PlatformVersion,
+			Architecture: system.Host.Architecture,
+			PhysicalCores: system.CPU.PhysicalCores,
+			LogicalCores: system.CPU.LogicalCores,
+		},
+		Collections: CollectionSummary{
+			System: system.CollectionStatus,
+			Processes: processes.CollectionStatus,
+			Services: services.CollectionStatus,
+		},
+		Findings: []Finding{},
+		MutationsApplied: false,
+		ActiveNetworkTests: false,
+		ScopeNote: "Primera evaluación local y de solo lectura. No requiere Internet, no ejecuta comandos externos, no realiza pruebas DNS/TCP ni modifica archivos, procesos, servicios, discos o configuración. No inicia reparaciones.",
+		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Un resultado sin alertas no certifica que el equipo esté sano. Los datos ausentes, parciales o no soportados permanecen explícitos y nunca se interpretan como estado correcto.",
+	}
+	if len(system.CPU.ModelNames) > 0 {
+		report.Host.CPUModel = system.CPU.ModelNames[0]
+	}
+
+	if system.CollectionStatus != fieldinventory.CollectionOK {
+		report.Findings = append(report.Findings, Finding{
+			Code: "system_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Title: "Inventario del equipo incompleto",
+			Evidence: "Estado de captura: " + nonEmpty(system.CollectionStatus, "desconocido"),
+			Recommendation: "Revisar las advertencias del informe técnico específico. No asumir que los campos no disponibles están en buen estado.",
+		})
+	}
+	if processes.CollectionStatus != processinventory.CollectionOK {
+		report.Findings = append(report.Findings, Finding{
+			Code: "process_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Title: "Inventario de procesos incompleto",
+			Evidence: "Estado de captura: " + nonEmpty(processes.CollectionStatus, "desconocido"),
+			Recommendation: "Repetir la captura y revisar permisos o límites informados. No finalizar procesos solo por ausencia de datos.",
+		})
+	}
+	if services.CollectionStatus != servicereport.CollectionOK {
+		report.Findings = append(report.Findings, Finding{
+			Code: "service_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Title: "Inventario de servicios parcial o no soportado",
+			Evidence: "Estado de captura: " + nonEmpty(services.CollectionStatus, "desconocido"),
+			Recommendation: "Consultar la cobertura específica de este sistema operativo. Un servicio que no aparece no se considera inexistente ni detenido.",
+		})
+	}
+
+	if system.Memory.Available && system.Memory.TotalBytes > 0 && validPercent(system.Memory.UsedPercent) {
+		switch {
+		case system.Memory.AvailableBytes == 0 || system.Memory.UsedPercent >= 98:
+			report.Findings = append(report.Findings, Finding{
+				Code: "memory_availability_critical", Severity: SeverityCritical, Category: "memory",
+				Title: "Disponibilidad de RAM extremadamente baja",
+				Evidence: fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles de %s", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes), formatBytes(system.Memory.TotalBytes)),
+				Recommendation: "Revisar primero los procesos de mayor memoria y la carga de trabajo. Guardar el trabajo antes de cerrar aplicaciones; SOPTRAZ no finaliza procesos automáticamente.",
+			})
+		case system.Memory.UsedPercent >= 95:
+			report.Findings = append(report.Findings, Finding{
+				Code: "memory_availability_low", Severity: SeverityWarning, Category: "memory",
+				Title: "Poca RAM disponible en esta captura",
+				Evidence: fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes)),
+				Recommendation: "Inspeccionar los procesos de mayor RSS y comprobar si la carga es sostenida. No usar limpiadores de RAM ni terminar procesos a ciegas.",
+			})
+		case system.Memory.UsedPercent >= 85:
+			report.Findings = append(report.Findings, Finding{
+				Code: "memory_usage_elevated", Severity: SeverityInfo, Category: "memory",
+				Title: "Uso de RAM elevado",
+				Evidence: fmt.Sprintf("%.1f%% de RAM ocupada", system.Memory.UsedPercent),
+				Recommendation: "Comparar con una segunda captura durante la carga habitual y revisar los procesos principales si se percibe lentitud.",
+			})
+		}
+	}
+
+	for _, volume := range system.Volumes {
+		if volume.TotalBytes == 0 || !validPercent(volume.UsedPercent) {
+			continue
+		}
+		switch {
+		case volume.FreeBytes == 0:
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_volume_full", Severity: SeverityCritical, Category: "storage",
+				Title: "Volumen sin espacio libre",
+				Evidence: fmt.Sprintf("%s: 100%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar")),
+				Recommendation: "Identificar qué ocupa el espacio y verificar respaldos antes de liberar archivos. No borrar datos ni limpiar carpetas automáticamente.",
+			})
+		case volume.UsedPercent >= 95:
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_free_space_low", Severity: SeverityWarning, Category: "storage",
+				Title: "Espacio libre reducido",
+				Evidence: fmt.Sprintf("%s: %.1f%% ocupado; %s libres", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent, formatBytes(volume.FreeBytes)),
+				Recommendation: "Revisar archivos grandes, temporales y respaldos con el usuario. Confirmar el destino y la copia de seguridad antes de eliminar algo.",
+			})
+		case volume.UsedPercent >= 85:
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_usage_elevated", Severity: SeverityInfo, Category: "storage",
+				Title: "Volumen con espacio en descenso",
+				Evidence: fmt.Sprintf("%s: %.1f%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent),
+				Recommendation: "Vigilar la evolución del espacio y planificar una limpieza revisada, sin borrado automático.",
+			})
+		}
+	}
+
+	failedServices := make([]string, 0)
+	for _, service := range services.Services {
+		if service.State == "failed" {
+			name := strings.TrimSpace(service.Name)
+			if name != "" {
+				failedServices = append(failedServices, name)
+			}
+		}
+	}
+	sort.Strings(failedServices)
+	if len(failedServices) > 0 {
+		display := failedServices
+		if len(display) > 8 {
+			display = display[:8]
+		}
+		report.Findings = append(report.Findings, Finding{
+			Code: "service_reported_failed", Severity: SeverityWarning, Category: "services",
+			Title: "Hay servicios informados en estado fallido",
+			Evidence: fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
+			Recommendation: "Verificar la función del servicio y sus eventos/logs antes de decidir una intervención. No iniciar, detener ni reconfigurar servicios automáticamente.",
+		})
+	}
+
+	largest := largestProcesses(processes.Processes, 5)
+	if len(largest) > 0 {
+		entries := make([]string, 0, len(largest))
+		for _, process := range largest {
+			if process.RSSBytes == nil {
+				continue
+			}
+			name := nonEmpty(strings.TrimSpace(process.Name), "proceso sin nombre")
+			entries = append(entries, fmt.Sprintf("%s (PID %d, %s)", name, process.PID, formatBytes(*process.RSSBytes)))
+		}
+		if len(entries) > 0 {
+			report.Findings = append(report.Findings, Finding{
+				Code: "largest_processes_observed", Severity: SeverityInfo, Category: "processes",
+				Title: "Principales consumidores de memoria observados",
+				Evidence: strings.Join(entries, "; "),
+				Recommendation: "Confirmar si estas aplicaciones corresponden al trabajo esperado. El ranking por RAM no demuestra una falla y no justifica finalizar procesos.",
+			})
+		}
+	}
+
+	sort.Slice(report.Findings, func(i, j int) bool {
+		left, right := report.Findings[i], report.Findings[j]
+		if severityRank(left.Severity) != severityRank(right.Severity) {
+			return severityRank(left.Severity) < severityRank(right.Severity)
+		}
+		if left.Category != right.Category {
+			return left.Category < right.Category
+		}
+		return left.Code < right.Code
+	})
+
+	hasAttention := false
+	hasIncomplete := false
+	for _, finding := range report.Findings {
+		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {
+			hasAttention = true
+		}
+		if finding.Severity == SeverityUnknown {
+			hasIncomplete = true
+		}
+	}
+	switch {
+	case hasAttention:
+		report.Status = StatusAttention
+		report.Summary = "Se detectaron señales que conviene revisar antes de optimizar o intervenir."
+	case hasIncomplete:
+		report.Status = StatusIncomplete
+		report.Summary = "La captura no cubre todas las fuentes; no hay base suficiente para concluir que el equipo esté sano."
+	default:
+		report.Status = StatusNoMajorFindings
+		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
+	}
+	return report
+}
+
+func largestProcesses(processes []processinventory.ProcessInfo, limit int) []processinventory.ProcessInfo {
+	items := make([]processinventory.ProcessInfo, 0, len(processes))
+	for _, process := range processes {
+		if process.RSSBytes != nil {
+			items = append(items, process)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if *items[i].RSSBytes != *items[j].RSSBytes {
+			return *items[i].RSSBytes > *items[j].RSSBytes
+		}
+		return items[i].PID < items[j].PID
+	})
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items
+}
+
+func validPercent(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= 100
+}
+
+func severityRank(value string) int {
+	switch value {
+	case SeverityCritical:
+		return 0
+	case SeverityWarning:
+		return 1
+	case SeverityInfo:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func nonEmpty(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
+func formatBytes(value uint64) string {
+	const unit = 1024
+	if value < unit {
+		return fmt.Sprintf("%d B", value)
+	}
+	size := float64(value)
+	units := []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}
+	for _, label := range units {
+		size /= unit
+		if size < unit || label == units[len(units)-1] {
+			return fmt.Sprintf("%.1f %s", size, label)
+		}
+	}
+	return fmt.Sprintf("%d B", value)
+}

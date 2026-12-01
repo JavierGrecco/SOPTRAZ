@@ -21,7 +21,7 @@ Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR
 
 ## 1.1. Entrega Field: integración-first y paquetes offline (2026-12-01)
 
-La prioridad es **integrar proyectos especializados completos como paquetes locales**, no desarrollar clones propios ni dejar al técnico resolviendo dependencias en la PC del cliente. SOPTRAZ conserva orquestación, perfiles, permisos, evidencia, auditoría, informes y UX; cada motor upstream mantiene su identidad y ciclo de releases.
+La prioridad funcional de Field queda ordenada así: **primero diagnosticar la PC local y recuperar su estabilidad; después optimizar con evidencia; finalmente diagnosticar la red**. La prioridad de integración sigue siendo aprovechar proyectos especializados completos como paquetes locales, no desarrollar clones propios ni dejar al técnico resolviendo dependencias en la PC del cliente. SOPTRAZ conserva orquestación, perfiles, permisos, evidencia, auditoría, informes y UX; cada motor upstream mantiene su identidad y ciclo de releases.
 
 - **Upstream realmente integrado en `main`:** TUF/go-tuf v2.6.0, para autenticar metadata y artefactos. No es una utilidad de diagnóstico.
 - **Primera pieza propia de empaquetado integrada:** contrato `tool-pack` con JSON Schema, validación semántica y CLI. Valida el inventario declarado del pack; no descarga ni importa archivos ni acredita que un binario esté instalado.
@@ -72,6 +72,25 @@ Especificación: [Informe local de servicios](../product/field-service-report.md
 ### 1.2.3. Prueba DNS específica — en revisión en PR #133
 
 `go run ./cmd/soptraz dns-test --name example.com [--json]` consulta el resolver configurado del sistema operativo y devuelve direcciones IPv4/IPv6, duración y errores normalizados. El timeout está limitado a 500 ms–10 s, la salida a ocho direcciones y no se exponen errores nativos ni se modifica DNS. Es una consulta activa explícita: el sistema puede efectuar varias consultas A/AAAA, usar dominios de búsqueda y reintentar internamente; SOPTRAZ no promete un único paquete DNS. No está todavía en `main`. Especificación: [Prueba DNS de Field](../product/field-dns-test.md).
+
+### 1.2.4. Diagnóstico inicial de salud del PC — en revisión en PR #133
+
+El orden de trabajo se ajusta a la operación real del técnico: **primero comprobar la máquina, incluso completamente offline; después optimizar; por último investigar la red**. En el PR #133 se agrega:
+
+```sh
+go run ./cmd/soptraz pc-check
+go run ./cmd/soptraz pc-check --json
+```
+
+- Agrega un evaluador común que combina inventario local del sistema, procesos y servicios; las tres capturas se ejecutan en paralelo con timeouts acotados.
+- Prioriza señales verificables: RAM con disponibilidad muy baja, volúmenes sin espacio y servicios que la API nativa informa explícitamente como `failed`. También muestra los procesos con mayor RAM como contexto, no como culpables.
+- No interpreta un servicio detenido como falla, no usa CPU acumulada como porcentaje instantáneo y no promete que un resultado sin alertas certifique que el equipo esté sano.
+- Fuente no disponible, parcial o no soportada (por ejemplo, inventario general de servicios en macOS) queda marcada como desconocida/incompleta.
+- No requiere Internet, no prueba DNS/TCP, no realiza cambios ni repara automáticamente. SMART, temperatura, batería, eventos, drivers e integridad del SO siguen pendientes de fuentes reales y pruebas por plataforma.
+
+Especificación: [Diagnóstico inicial de salud del PC](../product/field-pc-check.md). El comando depende de la rama que contiene `process-report` y `service-report`; permanece fuera de `main` y requiere CI multiplataforma sobre el SHA exacto.
+
+**Secuencia siguiente:** (1) robustecer el baseline local con eventos/logs, almacenamiento SMART y salud térmica/batería; (2) generar planes de reparación con precondiciones, riesgo, backup y verificación posterior, sin habilitar ejecución todavía; (3) cerrar supervisor, rollback y gates antes de aplicar cambios; (4) recién entonces pasar a DNS, gateway, rutas y conectividad.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

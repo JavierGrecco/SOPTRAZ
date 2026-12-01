@@ -1,0 +1,43 @@
+package cli
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+)
+
+func TestPCCheckRejectsUnknownAndRepeatedArguments(t *testing.T) {
+	for _, args := range [][]string{{"pc-check", "--repair"}, {"pc-check", "--json", "--json"}} {
+		var stdout, stderr bytes.Buffer
+		if code := runPCCheck(args, &stdout, &stderr); code != 2 {
+			t.Fatalf("runPCCheck(%v) = %d, want 2", args, code)
+		}
+		if !strings.Contains(stderr.String(), "uso: soptraz pc-check [--json]") {
+			t.Fatalf("unexpected usage for %v: %q", args, stderr.String())
+		}
+	}
+}
+
+func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
+	report := pccheck.Report{
+		Status: pccheck.StatusIncomplete,
+		Summary: "La captura no cubre todas las fuentes.",
+		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported"},
+		Findings: []pccheck.Finding{{
+			Severity: pccheck.SeverityUnknown, Title: "Inventario parcial",
+			Evidence: "Servicios no soportados", Recommendation: "No inferir estado.",
+		}},
+		ScopeNote: "Solo lectura; sin Internet.",
+		InterpretationNote: "No certifica salud.",
+	}
+	var output bytes.Buffer
+	writePCCheckText(&output, report)
+	text := output.String()
+	for _, expected := range []string{"datos incompletos", "Servicios no soportados", "Solo lectura", "No certifica salud", "Cambios aplicados: no"} {
+		if !strings.Contains(text, expected) {
+			t.Errorf("pc-check text is missing %q: %s", expected, text)
+		}
+	}
+}

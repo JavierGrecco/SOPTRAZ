@@ -90,7 +90,7 @@ Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No eq
 
 ### Siguiente vertical de Field
 
-El inventario de procesos y el inventario read-only de servicios están en el PR consolidado #133 y todavía no forman parte de `main`. El siguiente foco de utilidad diaria, después de cerrar esa primera dupla, será salud del sistema operativo: eventos/logs relevantes, filtros seguros, diagnósticos de DNS/gateway/rutas y revisión de almacenamiento/SMART sin escritura.
+El orden de trabajo de Field empieza por la **salud local del PC**: el PR consolidado #133 incorpora `soptraz pc-check`, que reúne recursos, procesos y servicios en una evaluación offline de solo lectura. Sigue fuera de `main` hasta superar sus gates. Después se completarán eventos/logs, SMART, temperatura, batería, drivers y comprobaciones de integridad; recién con el equipo caracterizado se avanzará a DNS, gateway, rutas y conectividad.
 
 
 ### Adquisición de assets upstream disponible en main (estación de build)
@@ -173,6 +173,7 @@ No se declara ninguna capacidad como estable hasta contar con pruebas automatiza
 ## Recursos de la entrega Field
 
 - [Informe técnico local de Field](docs/product/field-system-report.md)
+- [Diagnóstico inicial de salud del PC](docs/product/field-pc-check.md)
 - [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
 
 ## Diagnósticos de red

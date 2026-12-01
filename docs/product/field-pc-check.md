@@ -1,0 +1,54 @@
+# Diagnóstico inicial de salud del PC
+
+**Comando:** `soptraz pc-check [--json]`  
+**Estado:** implementación en revisión dentro del PR #133; no está aún en `main`.  
+**Diseño:** primera pasada local, offline y de solo lectura.
+
+## Objetivo
+
+Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita saber si el propio equipo tiene recursos agotados, procesos que merecen revisión o servicios reportados como fallidos. `pc-check` reúne señales ya capturadas por Field y las ordena en un único informe. No reemplaza los informes especializados ni afirma que el PC esté sano.
+
+## Qué analiza
+
+- **Sistema y recursos:** sistema operativo, plataforma, CPU, RAM, memoria virtual y volúmenes montados; utiliza el inventario local existente.
+- **Procesos:** nombre, PID y RAM residente para mostrar los mayores consumidores. Los tiempos de CPU siguen siendo acumulados, no porcentajes instantáneos.
+- **Servicios:** detecta servicios cuya fuente nativa informa explícitamente el estado `failed`. Un servicio detenido no se clasifica como error por ese solo hecho.
+
+La captura de las tres fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+
+## Criterios de lectura
+
+Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.
+
+Los principales procesos por RAM se muestran como contexto, no como culpables. No se usa el tiempo acumulado de CPU para inferir carga instantánea y no se implementa “limpieza de RAM”.
+
+## Uso
+
+~~~sh
+go run ./cmd/soptraz pc-check
+go run ./cmd/soptraz pc-check --json
+~~~
+
+No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
+
+## Qué todavía no cubre
+
+- Salud física de SSD/HDD y contadores SMART.
+- Temperaturas, ventiladores y throttling térmico.
+- Salud de batería y ciclos por modelo/plataforma.
+- Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
+- Drivers, firmware, integridad de archivos y componentes del sistema operativo.
+- Medición temporal de CPU, I/O, latencia y presión de memoria.
+
+Estas capacidades se incorporarán en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. SMART depende del cierre del Tool Pack smartmontools y su verificación de firma; no se simula como disponible antes de eso.
+
+## Flujo de trabajo previsto
+
+1. Capturar baseline local, conservar las evidencias y marcar incertidumbres.
+2. Analizar eventos, almacenamiento/SMART, batería, temperatura, procesos, servicios y drivers.
+3. Generar un plan de comprobaciones y reparaciones con precondiciones, riesgo, impacto, respaldo y verificación posterior.
+4. Solicitar aprobación antes de cada cambio; ejecutar solamente cuando el supervisor seguro, rollback y soporte de plataforma estén cerrados.
+5. Verificar el resultado y comparar contra el baseline inicial.
+6. Recién después, pasar a DNS, adaptadores, gateway, rutas y pruebas activas de red.
+
+No hay reparación automática habilitada por esta utilidad.

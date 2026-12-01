@@ -37,10 +37,11 @@ Las direcciones IP locales no se incluyen por defecto. La opción **--include-ne
 
 ## Siguientes verticales
 
-1. Añadir red de diagnóstico pasivo y pruebas activas únicamente bajo solicitud explícita (DNS, gateway y TCP a destino elegido).
-2. Incorporar salud de almacenamiento: SMART de lectura con smartctl, una vez que el paquete offline, procedencia y política last-known-good estén aceptados.
-3. Agregar eventos/logs y servicios por sistema operativo, manteniendo límites de recolección y redacción.
-4. Unificar intervenciones, evidencia y exportación de informes.
-5. Conectar el flujo a la interfaz Field sin duplicar lógica de diagnóstico.
+1. Consolidar primero la salud local del PC con `pc-check`: recursos, procesos y servicios, todos read-only y sin requerir Internet. La implementación está en revisión en PR #133 y todavía no forma parte de `main`.
+2. Añadir eventos/logs, SMART de lectura con smartctl, temperatura, batería, drivers e integridad del sistema mediante fuentes reales por plataforma. SMART depende de cerrar la verificación criptográfica y distribución offline del Tool Pack.
+3. Construir un plan de reparación explicable con precondiciones, riesgo, respaldo, rollback y verificación posterior; no habilitar mutaciones hasta cerrar el supervisor seguro.
+4. Unificar intervenciones, evidencias, comparación antes/después y exportación de informes.
+5. Después de caracterizar el equipo, avanzar a DNS, gateway, rutas y pruebas activas de red únicamente bajo solicitud explícita.
+6. Conectar el flujo a la interfaz Field sin duplicar lógica de diagnóstico.
 
-La biblioteca gopsutil se usa como adaptador multiplataforma para señales locales. Su licencia y avisos están en THIRD_PARTY_NOTICES.md.
+
