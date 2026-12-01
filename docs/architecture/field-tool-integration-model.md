@@ -66,7 +66,7 @@ Una utilidad ausente no bloquea toda la intervención: se registra `unavailable`
 1. osquery standalone con un conjunto pequeño de consultas aprobadas.
 2. smartctl lectura JSON en dispositivos compatibles.
 3. iperf2 bajo demanda con peer confirmado.
-4. Sysinternals como aplicaciones externas oficiales, utilidad por utilidad y sin empaquetarlas.
+4. System Informer como herramienta Windows candidata al pack, solo después de auditar driver/kernel, firma, permisos y funciones online. Sysinternals queda excluido por no redistribución.
 5. Herramientas de captura y rescate en fases posteriores y con confirmación explícita.
 
 ## 5. Reglas de comportamiento seguro
@@ -88,7 +88,7 @@ No implementar un clon propio de:
 - base de datos de tablas de hardware/software/procesos que ya expone osquery;
 - lector SMART alternativo mientras smartmontools resuelve el dispositivo;
 - motor de throughput de red cuando iperf2 ya lo hace;
-- explorador profundo de procesos/handles de Windows cuando Sysinternals ya provee una herramienta madura;
+- explorador profundo de procesos/handles de Windows cuando System Informer y las APIs nativas cubren el caso;
 - boot manager, clonador o distribución Live que ya existe en Ventoy/SystemRescue/Rescuezilla.
 
 Sí implementar cuando corresponda:
