@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
@@ -87,7 +88,7 @@ func revalidateOfflineArtifact(
 	if err := validateOfflineArtifactBinding(metadata, previous.Descriptor, previous); err != nil {
 		return RevalidatedOfflineArtifact{}, err
 	}
-	current, err := resolver.Revalidate(previous)
+	current, err := resolver.RevalidateWithHashes(previous, metadata.Target.contentHashes())
 	if err != nil {
 		return RevalidatedOfflineArtifact{}, fmt.Errorf("revalidar identidad y bytes del artefacto instalado: %w", err)
 	}
@@ -127,6 +128,71 @@ func validateOfflineArtifactBinding(
 	return nil
 }
 
+// MaterializeVerifiedArtifact authenticates the descriptor from the
+// persisted TUF generation, then copies the supplied target stream into a
+// newly-created private artifact root. The materializer independently checks
+// exact signed size and SHA-256 while copying. Only after publication and
+// same-file revalidation does this method issue composite opaque evidence.
+//
+// The source must be the bytes for the exact TUF target named by descriptor;
+// the reader is treated as untrusted input and cannot change the accepted
+// digest. A trusted-time high-water is deliberately not rolled back if the
+// subsequent local materialization fails.
+func (verifier *OfflineCatalogVerifier) MaterializeVerifiedArtifact(
+	ctx context.Context,
+	descriptor artifact.Descriptor,
+	freshBatch trustedtime.FreshBatch,
+	resolver *artifact.Resolver,
+	source io.Reader,
+) (OfflineVerifiedArtifact, error) {
+	if resolver == nil {
+		return OfflineVerifiedArtifact{}, ErrOfflineInstalledArtifactResolverUnavailable
+	}
+	if source == nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("%w: flujo de bytes ausente", artifact.ErrArtifactMaterializerUnavailable)
+	}
+	if ctx == nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("%w: contexto ausente", ErrInvalidOfflineCatalogVerifier)
+	}
+	if err := ctx.Err(); err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+	if err := resolver.MaterializerAvailable(); err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("resolver privado no disponible antes de consumir el lote temporal: %w", err)
+	}
+	metadata, err := verifier.VerifyDescriptor(ctx, descriptor, freshBatch)
+	if err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+
+	verifiedSource, err := newVerifiedTargetReader(source, metadata.Target)
+	if err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("preparar verificación de todos los hashes TUF: %w", err)
+	}
+	installed, err := resolver.Materialize(ctx, descriptor, verifiedSource)
+	if err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("materializar bytes del target TUF autenticado: %w", err)
+	}
+	if err := validateOfflineArtifactBinding(metadata, descriptor, installed); err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+	revalidated, err := resolver.RevalidateWithHashes(installed, metadata.Target.contentHashes())
+	if err != nil {
+		return OfflineVerifiedArtifact{}, fmt.Errorf("revalidar artefacto publicado: %w", err)
+	}
+	if err := validateOfflineArtifactBinding(metadata, descriptor, revalidated); err != nil {
+		return OfflineVerifiedArtifact{}, err
+	}
+	return OfflineVerifiedArtifact{
+		metadata:  metadata,
+		installed: revalidated,
+		resolver:  resolver,
+	}, nil
+}
+
 // VerifyInstalledArtifact first authenticates the descriptor through the
 // offline TUF replay and then asks the concrete confined artifact resolver to
 // verify the installed file's platform, path, size and SHA-256. Requiring the
@@ -153,7 +219,7 @@ func (verifier *OfflineCatalogVerifier) VerifyInstalledArtifact(
 		return OfflineVerifiedArtifact{}, err
 	}
 
-	installed, err := resolver.Resolve(descriptor)
+	installed, err := resolver.ResolveWithHashes(descriptor, metadata.Target.contentHashes())
 	if err != nil {
 		return OfflineVerifiedArtifact{}, fmt.Errorf("verificar bytes locales del target autenticado: %w", err)
 	}

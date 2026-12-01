@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-01  
-**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD es `70deb9318f525c54090c63e4e0ae0b9ab4524df1`. Integra system-report, network-test, el upstream lock osquery/smartmontools y adquisición build-only. PR #128 y #129 están integrados; PR #129 fijó el archivo de clave pública y la adquisición de los tres inputs smartmontools. El CI post-merge de #129 aprobó (#46658977508) y la higiene post-merge también (#46658977490). PR #109 se sincronizó con main mediante merge real de dos padres `8c096f0bda675de59d5af161dc2d6dfb372beada`: head anterior del PR como primer padre y main como segundo. Comparación actual: 208 commits ahead, 0 behind, 42 archivos; CI #46660544641 aprobó 6/6 en Windows/macOS/Linux, Race Detector, fuzzing e higiene. El PR sigue en draft: no se cierra hasta revisión de seguridad independiente y seis puertas Windows (DACL, traversal/reparse, File ID, share modes, no-replace y durabilidad NTFS). No hay runner, shell, PATH ni ejecución de herramientas externas.
+**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`. En `main` están el informe de equipo, la prueba TCP, el diagnóstico horario, el contrato/lock de Tool Packs y la adquisición de assets de estación de build. El trabajo antes dividido entre PR #109 (materialización privada), #132 (verificación OpenPGP smartmontools) y #133 (inventario de procesos) fue consolidado en **un único PR y una única rama activa**: [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), 79 archivos, un commit lógico sobre `main`, 0 commits detrás y sin superposición de rutas entre los tres cambios. PR #109 y #132 se cierran como supersedidos tras preservar sus contenidos en #133. La consolidación permanece en draft hasta completar CI sobre el SHA exacto y revisión de seguridad. No habilita runner, shell, PATH ni ejecución de herramientas externas; Windows materializer permanece fail-closed, smartmontools no está verificado contra bytes de release reales y el proceso-report no se declara disponible en `main`. **Inventario de trabajo: `main` + una sola rama activa (`feat/field-process-report`).**
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -42,6 +42,32 @@ Estas funciones están realmente integradas en `main`, no son fixtures ni refere
 PR #125, #126 y #127 aprobaron su matriz de Windows/macOS/Linux, Race Detector, fuzzing y controles de ramas antes de integrarse. Sus informes y límites están en [diagnóstico local](../product/field-system-report.md), [conectividad TCP](../product/field-network-test.md) y [lock del Tool Pack](../../toolpacks/field-v0.1/README.md).
 
 **Aún no hay un Offline Tool Pack instalable.** Osquery, smartctl, iperf2 y System Informer no se deben presentar como herramientas externas ya instaladas. Falta materializar los bytes, validar su integridad y firma/procedencia según corresponda, adjuntar dependencias/licencias/fuentes/SBOM y probar importación por USB y uso tras reinicio sin Internet.
+
+### 1.2.1. Inventario local de procesos dentro de la rama consolidada
+
+El PR [#133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) conserva `soptraz process-report [--limit 1..100] [--json]` junto con materialización TUF y verificación OpenPGP smartmontools. Sigue en draft y fuera de `main` hasta completar la CI exacta Windows/macOS/Linux, Race Detector, fuzzing e higiene.
+
+- Lee PID, nombre, estado, memoria residente/virtual, número de hilos y tiempos acumulados de CPU usuario/sistema. En macOS utiliza directamente `libproc` (`proc_listpids`, `proc_pidinfo` y `mach_timebase_info`) para evitar el camino de gopsutil que puede ejecutar `ps`; Linux y Windows conservan el adaptador de gopsutil sobre APIs nativas.
+- Limita la inspección a 1.024 procesos, la concurrencia a ocho y la salida a 100 entradas (25 por defecto). Ordena por RSS descendente y luego PID; declara truncamiento o recolección parcial.
+- No lee argumentos/líneas de comandos, entorno, usuario, rutas ejecutables, directorio actual, archivos abiertos, sockets ni conexiones.
+- No inicia, detiene, suspende, reanuda, termina ni cambia prioridades; no ejecuta comandos externos ni abre red.
+- El porcentaje instantáneo de CPU no se calcula: solo se informan segundos acumulados desde el inicio del proceso.
+
+La especificación está en [informe local de procesos](../product/field-process-report.md). La implementación distingue fuentes por plataforma: `libproc` directo en macOS y gopsutil en Linux/Windows. El PR se compactó en el único commit `7a50bba2d634562c8b703a2066d196e4a5363e0c` y la CI #46682383082 está en cola; los intentos previos pertenecen a SHAs intermedios y no validan esta cabeza. Hasta que la CI exacta pase y el PR se integre, esta función no forma parte de `main`.
+
+
+
+### 1.2.2. Inventario local de servicios del sistema — en implementación
+
+El PR #133 incorpora `soptraz service-report [--limit 1..500] [--json]` como siguiente utilidad diaria read-only. Comparte un DTO versionado y un normalizador, pero obtiene los datos con APIs nativas:
+
+- **Windows:** Service Control Manager mediante `EnumServicesStatusEx`, solo con `SC_MANAGER_ENUMERATE_SERVICE`, servicios Win32, estado, tipo, descripción y PID. Por contrato de Windows, los servicios sin permiso individual `SERVICE_QUERY_STATUS` pueden omitirse silenciosamente; por eso el informe declara `partial` siempre y no interpreta ausencias como inexistencia. No consulta startup type, ruta, cuenta ni configuración.
+- **Linux:** D-Bus local a systemd (`ListUnits` + `ListUnitFiles`); no ejecuta `systemctl`. Las unidades instaladas pero no cargadas quedan en `unknown`, no se adivina `stopped`.
+- **macOS:** `unsupported` explícito. No usa APIs privadas de launchd, shell ni inferencias por nombre de proceso; se reabrirá solo cuando exista una API pública general y una prueba reproducible.
+- **Contrato/seguridad:** orden estable, límite de 4.096 registros inspeccionados, salida 1–500, timeout CLI 12 s, campos desconocidos explícitos, nombres sanitizados, no incluye rutas/argumentos/cuentas y `mutations_applied=false`.
+- **Calidad:** tests comunes de normalización, estados, truncamiento, permisos, cancelación y sanitización; test Windows SCM nativo, test Linux D-Bus opcional y test de `unsupported` en macOS. La validación CI de esta cabeza todavía está pendiente.
+
+Especificación: [Informe local de servicios](../product/field-service-report.md). Issue de seguimiento: [#134](https://github.com/JavierGrecco/SOPTRAZ/issues/134). Todavía no está en `main`.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 
@@ -99,14 +125,11 @@ El lock upstream, el informe técnico, la prueba de conectividad y adquisición 
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #109 — descarga y materialización privada de targets TUF](https://github.com/JavierGrecco/SOPTRAZ/pull/109) | Abierto en draft, sincronizado en `8c096f0bda675de59d5af161dc2d6dfb372beada` con dos padres (PR previo `57347e...` + main `70deb9...`). Comparación actual: 208 commits ahead, 0 behind, 42 archivos; GitHub informa mergeable=true. CI #46660544641 aprobó 6/6 sobre el SHA actual. Windows no-replace usa NtSetInformationFile (clase 65, flags/reserved cero) y fallback clase 10 con ReplaceIfExists=FALSE solo ante NTSTATUS de clase no soportada. No hay revisión de seguridad independiente. | Mantener draft hasta revisión independiente y cierre de las seis puertas ADR-0022 (DACL, traversal/reparse, File ID, share modes, no-replace y durabilidad NTFS). Mantener ErrArtifactMaterializerUnavailable en Windows; completar composition root/provisión TUF y resolver identidad/TOCTOU del futuro runner. LaunchAuthorized() == false; no shell, PATH ni ejecución. |
-
-| PR #113 — actualización de seguridad go-tuf v2.6.0 | **Integrado** en `main` como `2498890be61e2f5d9ba2c58296568e57cf0b3c22`. CI #790 y post-merge #791 aprobaron 6/6; Branch hygiene #83 aprobó 14/14 y eliminó la rama exacta. | Hito completado; #109 sincronizado mediante PR #114 y CI #800 aprobó 6/6 en su cabeza actual. |
-| [PR #31 — recuperación y diagnósticos históricos](https://github.com/JavierGrecco/SOPTRAZ/pull/31) | **Cerrado como supersedido** el 2026-11-29; head histórico `90028e81a6a392d8285f3218ce0854cb9370cfbf`; 185 commits exclusivos al corte anterior, 88 detrás de `main`. Su código no se importa: las capacidades ya están integradas en PRs posteriores y la investigación útil se recuperó en #102. PR #115 conserva la punta como padre de archivo sin cambiar el árbol del producto. | Después de integrar PR #115, Branch hygiene debe retirar `fix/tuf-crash-stage-recovery`; el historial queda alcanzable desde `main`. |
+| [PR #133 — consolidación Field (TUF + OpenPGP + procesos + servicios)](https://github.com/JavierGrecco/SOPTRAZ/pull/133) | Una única rama activa sobre `main`, un commit lógico y 79 archivos: conserva las tres integraciones originales y añade ADR-0024, evidencia de runners, recuperación segura de CI, cobertura Darwin ARM64/Intel y `service-report` (SCM Windows, systemd D-Bus Linux, macOS unsupported). | Mantener draft hasta CI exacta incluyendo el nuevo módulo de servicios, pruebas nativas Windows/macOS y revisión independiente. Los gates ADR-0022 siguen bloqueando materialización Windows/runner; verificar bytes reales de smartmontools y completar SBOM/sources/NOTICE. No shell, PATH ni ejecución externa. |
 | PR #115 — archivo de historia de ramas | **Integrado** en `main` como `e601a2ff073b0733b965ccebe6a30141bc872617`. Preservó las puntas históricas como padres Git adicionales sin importar archivos. CI #801 aprobó 6/6. Branch hygiene #84 aprobó 14/14, eliminó `docs/offline-verifier-status`, `fix/tuf-crash-stage-recovery` y `maintenance/archive-historical-branch-ancestry` (`deleted=3, skipped=2`). | Hito cerrado. Las dos puntas siguen alcanzables como ancestros Git; quedan únicamente `main` y la rama abierta #109. |
-| **main** | HEAD `70deb9318f525c54090c63e4e0ae0b9ab4524df1`. Informe local, prueba TCP, lock y adquisición build-only disponibles; clave pública smartmontools fijada como asset adicional. CI post-merge #46658977508 6/6; higiene #46658977490 aprobada. PR #109 sincronizado y con CI 6/6, pero sigue draft. | Mantener #109 en draft hasta revisión independiente y cierre de gates Windows. No habilitar ejecución ni runner. |
+| **main** | HEAD `7382d77cd5a14f7510c21fbe1312ae911605d7be`. Informe técnico, prueba TCP, diagnóstico horario, lock y adquisición build-only disponibles. | Es la única base estable. Integrar la rama consolidada solo después de CI exacta y revisión/gates; no habilitar ejecución externa antes de cerrar M1.4/M1.5. |
 
-Inventario después de PR #130 y de la sincronización de #109: dos ramas persistentes, `main` y `feat/private-artifact-materializer` (PR #109, draft). Las ramas cortas de #129 y #130 se eliminaron tras sus merges. PR #109 está alineado con main por un merge de dos padres; no rebasear ni force-push. Mantener una sola rama de producto abierta hasta resolver las puertas de seguridad.
+Inventario operativo vigente: `main` + una sola rama activa, `feat/field-process-report` (PR #133). Los cambios de #109 y #132 están preservados en el mismo árbol del PR consolidado y sus PR separados se cierran como supersedidos. Tras verificar la consolidación se neutralizarán sus refs antiguas contra `main`; la retirada física de refs debe hacerse con la operación de eliminación de ramas de GitHub, que no está expuesta por el conector disponible. No crear ramas nuevas para subtrabajos: incorporar el trabajo secuencialmente en esta rama y cerrar cada etapa antes de abrir otra.
 
 **Advertencia sobre PR #31:** el PR se cerró como supersedido después de comparar sus 51 archivos con `main`. El código de diagnósticos, trust store/locks, tiempo, Roughtime, persistencia y root capture está superado por versiones integradas. Las investigaciones técnicas exclusivas y la evidencia histórica de CI se reescribieron contra el estado vigente y quedaron integradas en PR #102. PR #115 preservó la punta `90028e81...` como ancestro sin importar el árbol; Branch hygiene #84 eliminó el nombre `fix/tuf-crash-stage-recovery`. No recuperar código ni cherry-pickear commits antiguos.
 
@@ -412,6 +435,13 @@ La investigación TUF/offline, Sigstore strict-offline, discusiones python-tuf, 
 ---
 
 **Regla de mantenimiento:** cada vez que se integre un hito, actualizar este archivo y el resumen del README en el mismo PR. Sacar la tarea completada de la cola activa, añadirla a “Hitos integrados” y dejar una referencia objetiva. Cuando la cola quede vacía, M1.4 solo se cierra después de verificar todos sus criterios de aceptación y la revisión final de seguridad.
+
+
+### Incidente CI macOS — 2026-12-01
+
+Los runs #46689468028 y el primer intento de #46691957747 finalizaron cancelados porque el job macOS no obtuvo runner y llegó a su final con cero pasos. El segundo intento de #46691957747 aprobó macOS ARM64, incluido `go vet`, el probe Darwin ACL y `go test ./...`; #46695834409 aprobó macOS Intel, Ubuntu, Windows, Race Detector, fuzzing e higiene, aunque su job ARM64 volvió a quedar sin runner. La investigación externa confirma una falla intermitente de asignación/capacidad en los pools macOS, no en el código ni en las imágenes; ver [informe de capacidad macOS](../quality/macos-runner-capacity.md).
+
+Medidas incluidas en #133: matriz nativa ARM64 + Intel (`macos-latest`, `macos-26-intel`), cross-build Darwin ARM64/amd64 desde Ubuntu y workflow de reintento que exige `cancelled`, `steps=[]`, `runner_id=0`, anotación explícita `was not acquired by Runner` y todos los otros jobs exitosos/omitidos, con máximo cinco intentos y solo con respuesta completa de jobs. El reintento por `workflow_run` solo se activa después de integrar su workflow en `main`; no disfraza fallos reales de tests como fallos de infraestructura.
 
 ## Puerta pendiente: materializador Windows
 

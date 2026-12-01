@@ -36,6 +36,10 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 - **JSON Schema / OpenAPI**: contratos versionados entre componentes y lenguajes.
 - **Ollama**: adaptador opcional para modelos locales.
 
+### Integraciones multiplataforma
+
+SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada sistema usa su API/adapter real y entrega un contrato versionado y normalizado al mismo motor de dominio; no fingimos que macOS es Linux/Windows ni usamos los datos de una VM como si fueran del anfitrión. Si una biblioteca upstream no cubre un OS, primero buscamos inyectar un provider nativo; si no es posible, aislamos un adapter/fork pequeño, o declaramos esa capacidad parcial/no disponible. La cobertura se valida por capacidad, sistema y arquitectura. [ADR-0024: adaptadores nativos y análisis portable](docs/decisions/ADR-0024-platform-native-adapters.md).
+
 ## Estado del proyecto
 
 > **Estado general:** desarrollo activo; todavía no es un producto listo para producción.
@@ -53,11 +57,18 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 - **Diagnóstico nativo Field:** informe técnico local de equipo y prueba TCP dirigida por el técnico, ambas disponibles desde la CLI y sin necesidad de Hub.
 - **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
 
-### En revisión, todavía fuera de `main`
+### Integración consolidada en revisión, todavía fuera de `main`
 
-El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
+El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 79 archivos, un commit lógico sobre el `main` actual y sin rutas superpuestas entre los tres conjuntos de cambios.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. Se sincronizó mediante merge de dos padres en `8c096f0bda675de59d5af161dc2d6dfb372beada` (head previo `57347e...` + main `70deb9...`): quedó 0 commits detrás, con 42 archivos de cambio y mergeable=true. La CI #46660544641 aprobó 6/6 sobre esta cabeza exacta. Esa CI valida código y tests, no sustituye las puertas DACL/traversal/File ID/share modes/durabilidad ni habilita materialización Windows.
+Incluye tres capacidades que deben seguir diferenciadas por su nivel de habilitación:
+
+- **Materialización privada de artefactos TUF:** staging, hash set completo, revalidación de identidad y publicación controlada. Linux/macOS tienen cobertura específica; **Windows permanece deshabilitado y fail-closed** hasta completar DACL, handles, traversal/reparse, File ID, share modes, no-replace y durabilidad NTFS, además de revisión independiente.
+- **Verificación OpenPGP de smartmontools en estación de build:** el verificador y sus tests están incluidos, pero todavía no se ha acreditado la firma de los bytes del release real ni generado el paquete completo con SBOM, fuentes y avisos. No habilita smartctl ni ejecución en equipos cliente.
+- **Informe local de procesos:** `soptraz process-report [--limit 1..100] [--json]`, con PID, nombre, estado, RAM residente/virtual, hilos y CPU acumulada. En macOS consulta `libproc` directamente; no invoca `ps`. Es read-only y no recopila argumentos, entorno, usuarios, rutas ejecutables ni archivos abiertos. La CI ahora compila Darwin ARM64/Intel desde Ubuntu y prueba macOS ARM64 e Intel; la recuperación automática solo reintentará jobs sin runner asignado (`runner_id=0`), sin pasos, con anotación explícita de fallo de adquisición y una respuesta completa de la API, cuando esa política esté integrada en `main`.
+- **Inventario local de servicios (en desarrollo, fuera de `main`):** `soptraz service-report [--limit 1..500] [--json]`. Windows consulta SCM y marca la salida `partial` porque Windows puede omitir silenciosamente servicios no consultables; Linux usa systemd por D-Bus sin `systemctl`; macOS declara `unsupported` hasta que haya una API pública general. Es read-only y no cambia servicios.
+
+Las antiguas PR #109 y #132 se cierran como supersedidas por la consolidación; su contenido queda preservado en #133. **Nada de esto convierte el catálogo en runner:** no hay ejecución de herramientas externas, shell libre ni reparaciones habilitadas. El PR consolidado permanece en draft hasta completar CI sobre su SHA exacto y las revisiones/gates de seguridad correspondientes.
 
 
 ### Diagnósticos nativos Field disponibles en main
@@ -75,6 +86,11 @@ go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --jso
 ```
 
 Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
+
+### Siguiente vertical de Field
+
+El inventario de procesos y el inventario read-only de servicios están en el PR consolidado #133 y todavía no forman parte de `main`. El siguiente foco de utilidad diaria, después de cerrar esa primera dupla, será salud del sistema operativo: eventos/logs relevantes, filtros seguros, diagnósticos de DNS/gateway/rutas y revisión de almacenamiento/SMART sin escritura.
+
 
 ### Adquisición de assets upstream disponible en main (estación de build)
 
@@ -139,8 +155,11 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 - [Modelo operativo de integración Field](docs/architecture/field-tool-integration-model.md)
 - [Paquetes de herramientas offline Field](docs/architecture/offline-tool-bundles.md)
 - [ADR-0023: distribución offline de herramientas](docs/decisions/ADR-0023-offline-tool-distribution.md)
+- [ADR-0024: adaptadores nativos por plataforma](docs/decisions/ADR-0024-platform-native-adapters.md)
 - [Contratos ejecutables](docs/contracts/README.md)
 - [Calidad y pruebas](docs/quality/testing-strategy.md)
+- [Informe local de servicios](docs/product/field-service-report.md)
+- [Incidente de capacidad de runners macOS y recuperación CI](docs/quality/macos-runner-capacity.md)
 - [Roadmap](docs/roadmap/README.md)
 - [Registro de decisiones](docs/decisions/README.md)
 - [Contribución](CONTRIBUTING.md)

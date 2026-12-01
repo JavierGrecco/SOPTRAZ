@@ -1,11 +1,14 @@
 package catalog
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -65,6 +68,7 @@ func makeTUFRepositoryFixture(t *testing.T, timestampExpiry time.Time) tufReposi
 	targetPath := "osquery/5.24.1/linux-amd64/osqueryi"
 	targetBytes := []byte("trusted osquery fixture payload")
 	targetDigest := sha256.Sum256(targetBytes)
+	targetSHA512 := sha512.Sum512(targetBytes)
 	descriptor := artifact.Descriptor{
 		SchemaVersion: artifact.ArtifactDescriptorSchemaVersion,
 		ID:            "soptraz.osquery",
@@ -85,7 +89,10 @@ func makeTUFRepositoryFixture(t *testing.T, timestampExpiry time.Time) tufReposi
 	targets := metadata.Targets(expiry)
 	targets.Signed.Targets[targetPath] = &metadata.TargetFiles{
 		Length: int64(len(targetBytes)),
-		Hashes: metadata.Hashes{"sha256": metadata.HexBytes(targetDigest[:])},
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(targetDigest[:]),
+			"sha512": metadata.HexBytes(targetSHA512[:]),
+		},
 		Custom: &custom,
 	}
 	if _, err := targets.Sign(targetsKey.signer); err != nil {
@@ -285,6 +292,74 @@ func applyValidMetadataChain(t *testing.T, session *MetadataSession, fixture tuf
 	}
 }
 
+func TestVerifiedTargetReaderChecksAllTUFHashes(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	sha512Digest := sha512.Sum512(payload)
+	target := VerifiedTarget{
+		Path:   "tools/example",
+		Length: int64(len(payload)),
+		SHA256: hex.EncodeToString(sha256Digest[:]),
+		hashes: []verifiedTargetHash{
+			{algorithm: "sha256", digest: append([]byte(nil), sha256Digest[:]...)},
+			{algorithm: "sha512", digest: append([]byte(nil), sha512Digest[:]...)},
+		},
+	}
+
+	reader, err := newVerifiedTargetReader(bytes.NewReader(payload), target)
+	if err != nil {
+		t.Fatalf("newVerifiedTargetReader() = %v", err)
+	}
+	actual, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read target with valid SHA-256 and SHA-512 = %v", err)
+	}
+	if !bytes.Equal(actual, payload) {
+		t.Fatalf("verified bytes = %q, want %q", actual, payload)
+	}
+
+	badSHA512 := append([]byte(nil), sha512Digest[:]...)
+	badSHA512[0] ^= 0xff
+	target.hashes[1].digest = badSHA512
+	reader, err = newVerifiedTargetReader(bytes.NewReader(payload), target)
+	if err != nil {
+		t.Fatalf("newVerifiedTargetReader() with signed hash set = %v", err)
+	}
+	if _, err := io.ReadAll(reader); !errors.Is(err, ErrTargetHashMismatch) {
+		t.Fatalf("read target with mismatched secondary SHA-512 = %v, want ErrTargetHashMismatch", err)
+	}
+}
+
+func TestVerifiedTargetMetadataRejectsUnsupportedHashAlgorithm(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	_, err := verifiedTargetFromMetadata("tools/example", &metadata.TargetFiles{
+		Length: int64(len(payload)),
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(sha256Digest[:]),
+			"md5":    metadata.HexBytes(make([]byte, 16)),
+		},
+	})
+	if !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("verifiedTargetFromMetadata() error = %v, want ErrInvalidTarget", err)
+	}
+}
+
+func TestVerifiedTargetMetadataRejectsMalformedSHA512(t *testing.T) {
+	payload := []byte("authenticated target bytes")
+	sha256Digest := sha256.Sum256(payload)
+	_, err := verifiedTargetFromMetadata("tools/example", &metadata.TargetFiles{
+		Length: int64(len(payload)),
+		Hashes: metadata.Hashes{
+			"sha256": metadata.HexBytes(sha256Digest[:]),
+			"sha512": metadata.HexBytes(make([]byte, 32)),
+		},
+	})
+	if !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("verifiedTargetFromMetadata() error = %v, want ErrInvalidTarget", err)
+	}
+}
+
 func TestMetadataSessionVerifiesSignedArtifactDescriptor(t *testing.T) {
 	fixture := makeTUFRepositoryFixture(t, time.Now().UTC().AddDate(0, 0, 1))
 	session := newFixtureSession(t, fixture)
@@ -296,6 +371,9 @@ func TestMetadataSessionVerifiesSignedArtifactDescriptor(t *testing.T) {
 	}
 	if target.Path != fixture.targetPath || target.Length != int64(len(fixture.targetBytes)) || target.SHA256 != fixture.targetSHA256 {
 		t.Fatalf("unexpected verified target: %#v", target)
+	}
+	if len(target.hashes) != 2 || target.hashes[0].algorithm != "sha256" || target.hashes[1].algorithm != "sha512" {
+		t.Fatalf("verified target did not retain the complete signed TUF hash set: %#v", target.hashes)
 	}
 }
 
