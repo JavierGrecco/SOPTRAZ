@@ -172,6 +172,31 @@ El caso negativo firma `shared` con la clave autorizada por `left`, pero configu
 
 Evidencia: CI #846 aprobó 6/6 sobre `a6c7811b` con el caso positivo y CI #849 aprobó 6/6 sobre `bf308ef1` con el caso adversarial. Ambas ejecuciones cubren Windows, macOS y Ubuntu, Race Detector, fuzzing y branch hygiene. Esto valida la ruta de protocolo y el replay, no habilita materialización Windows ni ejecución de procesos.
 
+
+### Composición de aplicación, ciclo de vida y diagnósticos TUF online — 2026-11-30
+
+La capa de aplicación introduce `internal/app/materialization.Materializer` como punto único para componer el verificador TUF online y el resolver privado. Su configuración recibe explícitamente un `TrustAnchor` ya fijado, el trust store SQLite persistente, el ID del repositorio, la política de tiempo, la raíz privada y un recorder de diagnósticos.
+
+El constructor copia la configuración TUF e inyecta el mismo recorder en `OnlineCatalogVerifier` y en `artifact.Resolver`. La aplicación es dueña de ambos adaptadores y `Materializer.Close` espera a las operaciones en curso y libera sus recursos. El trust store y el logger siguen siendo propiedad del llamador: no se cierran desde el compositor para evitar invalidar otros servicios del runtime.
+
+El ciclo de vida de la raíz privada usa `OpenOrCreatePrivateResolverWithDiagnostics`:
+- Si no existe, crea una raíz nueva debajo de un padre inspeccionado por descriptor y aplica el proceso de inicialización privado ya definido.
+- Si existe, no la adopta por nombre: pasa por `OpenPrivateResolverWithDiagnostics`, que vuelve a validar canonicalización, marcador, árbol, ACL y permisos exactos.
+- Si otra instancia gana la carrera de creación, el proceso que pierde solo reabre después de esa misma validación. Una carpeta preexistente sin marcador o que no cumple la política se rechaza y no se borra ni se repara automáticamente.
+- En Windows y sistemas no auditados continúa devolviendo `ErrArtifactMaterializerUnavailable`.
+
+El verificador online utiliza el recorder best-effort y registra únicamente categorías con mensajes fijos:
+- `tuf.online.repository_unavailable` (`ERROR`): el repositorio no entrega metadata (por ejemplo, HTTP 503); no se confunde con un rechazo criptográfico.
+- `tuf.online.metadata_expired`, `tuf.online.verification_rejected` y `tuf.online.target_changed` (`CRITICAL`): expiración, cadena/binding no aceptado o target distinto durante revalidación.
+- `tuf.online.trusted_time_unavailable` y `tuf.online.operation_failed` (`ERROR`): problemas para aceptar tiempo o completar la operación.
+- Cancelaciones, deadlines, validación esperable del llamador y errores que ya registra el resolver no generan un segundo evento TUF.
+
+Los eventos no incluyen URL, path, metadata cruda, respuesta HTTP ni errores externos. La causa solo contiene el ID validado del artefacto o una descripción fija. El recorder nunca reemplaza el error de confianza, descarga o materialización.
+
+**Límite de integración:** este compositor es un caso de uso reutilizable de la capa de aplicación, no un comando de instalación terminado. `cmd/soptraz` continúa siendo de solo lectura; todavía falta provisionar el root TUF de producción, decidir dónde abrir y proteger el trust store, construir el proveedor temporal FreshBatch desde configuración administrada y conectar el ciclo de vida del compositor al arranque/cierre de la aplicación. No se inicia ningún proceso.
+
+Evidencia: CI #855 aprobó 6/6 para composición, logger compartido y ciclo de vida de raíz; CI #856 aprobó 6/6 después de registrar también el cambio de target durante revalidación. Ambas matrices ejecutaron Windows/macOS/Ubuntu, Race Detector, cinco campañas de fuzz e higiene. La aprobación Windows cubre compilación y pruebas comunes; no habilita el materializador en Windows.
+
 ## Consecuencias
 
 **Beneficios**
@@ -185,7 +210,7 @@ Evidencia: CI #846 aprobó 6/6 sobre `a6c7811b` con el caso positivo y CI #849 a
 - Linux solo admite los filesystems enumerados y requiere que la consulta ACL sea verificable.
 - macOS requiere CGO y soporte de su probe ACL.
 - Un reader bloqueado debe ser cancelable por su propia fuente.
-- La descarga online de metadata delegada y targets está disponible mediante `TUFClient` (ruta basada en reloj local, no apta para el gate temporal) y `OnlineCatalogVerifier` (FreshBatch/high-water). El protocolo probado cubre dos rotaciones root consecutivas, consistent snapshot versionado, URL de target con hash prefix y parent-hash mismatch. No existe todavía un composition root de instalación ni runner, y no se crea ni ejecuta ningún proceso.
+- La descarga online de metadata delegada y targets está disponible mediante `TUFClient` (ruta basada en reloj local, no apta para el gate temporal) y `OnlineCatalogVerifier` (FreshBatch/high-water). El protocolo probado cubre dos rotaciones root consecutivas, consistent snapshot versionado, URL de target con hash prefix, parent-hash mismatch y roles compartidos. Existe el compositor de aplicación `internal/app/materialization`, que conecta el verificador y el resolver con un logger local común y crea/reabre raíces privadas validadas; todavía no está llamado desde la CLI porque faltan provisión del root de producción, trust store de runtime y proveedor FreshBatch configurado. No hay runner y no se crea ni ejecuta ningún proceso.
 - El fetcher contextual conserva cancelación en metadata delegada y cuerpo de target. Un target cancelado no deja binario en la caché normal, staging residual ni publicación parcial. `TUFClient.Close` cierra conexiones HTTP inactivas.
 - La ruta inicial `TUFClient` continúa usando reloj local y no puede satisfacer el gate temporal. `OnlineCatalogVerifier` ofrece la ruta con FreshBatch/high-water; aun así, el supervisor requiere nueva revalidación y no autoriza launch hasta implementar preflight/composition root y controles de identidad/TOCTOU revisados.
 - La apertura del lock de materialización usa creación exclusiva o apertura existente, reintenta la colisión de creación y comprueba `SameFile`; cubre la carrera entre dos instancias de Resolver que se observó en CI macOS #750 y volvió a pasar en #755.
@@ -198,6 +223,8 @@ Evidencia: CI #846 aprobó 6/6 sobre `a6c7811b` con el caso positivo y CI #849 a
 - CI #780: recuperación del prefijo válido de rotaciones root; v2 se conserva, v3 no autorizada se rechaza, high-water se mantiene y no hay generación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46346364583).
 - CI #846: diagnóstico de materialización (categorías, redacción y errores esperables silenciosos) y delegación online compartida (`left`/`right`, descarga única y persistencia de padres) — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46561419881).
 - CI #849: rechazo de una delegación compartida cuando el segundo padre exige una clave distinta; no se crea generación activa — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46563786856).
+- CI #855: compositor de aplicación, inyección de logger común y ciclo de vida crear/reabrir de raíz privada validada — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46565978114).
+- CI #856: diagnóstico `tuf.online.target_changed` cuando el target difiere durante revalidación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46566307299).
 - La cabeza `0d485f090bdd21505cb8fe65e90b1770afa39724` sincroniza la rama con `main` `eb2a462` mediante merge commit. CI #783 aprobó 6/6 sobre ese SHA en Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. El PR sigue en draft hasta revisión de seguridad independiente y aceptación explícita de los límites por plataforma.
 
 ## Referencias

@@ -54,12 +54,12 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
+El PR sigue en borrador y necesita revisión de seguridad independiente. Añade el compositor de aplicación `internal/app/materialization`, que inyecta un único logger TXT en TUF y el resolver y crea/reabre raíces privadas solo tras validar su marcador y permisos. El verificador online registra fallos TUF con categorías redactadas, incluido el cambio de target durante revalidación. La CLI todavía no inicializa este compositor: faltan provisión del root de producción, configuración del trust store y proveedor FreshBatch en el arranque. CI #855 y #856 aprobaron 6/6; una CI verde no sustituye la revisión independiente.
 
 ### Qué falta para cerrar estas etapas
 
 - **M1.4 — confianza de producción:** provisión autenticada, rotación y revocación de testigos/operadores; interoperabilidad y vectores Roughtime; backoff durable y modelo de deriva del reloj; NTS; pruebas físicas de pérdida de energía/espacio y un ancla anti-rollback externa.
-- **M1.5 — herramientas y ejecución segura:** cerrar los controles Windows y las garantías de identidad/TOCTOU por sistema operativo; completar la composición de componentes y los roles TUF de borde; diseñar, revisar y probar el futuro runner y su aislamiento. La integración ejecutable de osquery todavía no existe.
+- **M1.5 — herramientas y ejecución segura:** conectar el compositor de aplicación al arranque una vez provisionados el root TUF de producción, el trust store local y el proveedor FreshBatch; cerrar los controles Windows y las garantías de identidad/TOCTOU por sistema operativo; diseñar, revisar y probar el futuro runner y su aislamiento. La integración ejecutable de osquery todavía no existe.
 
 ### Límite de seguridad actual
 
