@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 )
 
 func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
@@ -86,5 +88,28 @@ func TestStorageReportRejectsSymlinkCapture(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "archivo regular") {
 		t.Fatalf("unexpected symlink error: %q", stderr.String())
+	}
+}
+
+func TestStorageReportRejectsOversizedCapture(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oversized.json")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(contracts.MaxDocumentBytes + 1); err != nil {
+		file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--input", path}, &stdout, &stderr); code != 1 {
+		t.Fatalf("Run() code = %d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "supera el límite") {
+		t.Fatalf("unexpected size-limit error: %q", stderr.String())
 	}
 }

@@ -69,3 +69,6 @@ Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico
 ## Cobertura de regresión
 
 Las pruebas del parser cubren: NVMe saludable, ATA con umbral histórico y actual, advertencia crítica NVMe, errores de apertura separados del estado físico, bits NVMe desconocidos, ausencia de datos, SMART no habilitado/no disponible, protocolo SCSI no soportado, ausencia de la tabla ATA o del indicador NVMe, versiones JSON futuras rechazadas, serial/ruta/argv no exportados y eliminación de caracteres de control. La CLI incluye pruebas para el tamaño máximo, archivos regulares, rechazo de symlinks cuando la plataforma permite crearlos, opciones repetidas y JSON inválido.
+
+
+El JSON incluye `device_health_data_available`: es `true` solo cuando existe la evidencia mínima ATA/NVMe requerida para interpretar ese protocolo. No representa un resultado saludable; el estado final también exige SMART disponible y habilitado, resultado general aprobado, salida cero y ausencia de advertencias/incompletitudes.
