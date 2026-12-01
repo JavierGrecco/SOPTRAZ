@@ -64,3 +64,8 @@ Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico
 - [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
 - [Guía upstream de instalación y lectura JSON](https://github.com/smartmontools/smartmontools/blob/main/doc/INSTALL.md)
 - [Lock upstream SOPTRAZ](../../toolpacks/field-v0.1/upstream-lock.json)
+
+
+## Cobertura de regresión
+
+Las pruebas del parser cubren: NVMe saludable, ATA con umbral histórico y actual, advertencia crítica NVMe, errores de apertura separados del estado físico, bits NVMe desconocidos, ausencia de datos, SMART no habilitado/no disponible, protocolo SCSI no soportado, ausencia de la tabla ATA o del indicador NVMe, versiones JSON futuras rechazadas, serial/ruta/argv no exportados y eliminación de caracteres de control. La CLI verifica también tamaño máximo, archivo regular, rechazo de symlinks, opciones repetidas y JSON inválido.
