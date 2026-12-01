@@ -87,6 +87,18 @@ test("requires a signed smartmontools source and its pinned key fingerprint", ()
   missingSignature.tools[1].assets = missingSignature.tools[1].assets.filter(asset => asset.kind !== "openpgp-signature");
   assert.throws(() => validateUpstreamLock(missingSignature), /requires an OpenPGP signature asset/);
 
+  const missingKey = copyLock();
+  missingKey.tools[1].assets = missingKey.tools[1].assets.filter(asset => asset.kind !== "openpgp-public-key");
+  assert.throws(() => validateUpstreamLock(missingKey), /requires a pinned OpenPGP public key asset/);
+
+  const badKeyDigest = copyLock();
+  badKeyDigest.tools[1].sourceVerification.publicKeySha256 = "not-a-digest";
+  assert.throws(() => validateUpstreamLock(badKeyDigest), /publicKeySha256 has an invalid format/);
+
+  const mismatchedKey = copyLock();
+  mismatchedKey.tools[1].sourceVerification.publicKeySha256 = "0".repeat(64);
+  assert.throws(() => validateUpstreamLock(mismatchedKey), /public key digest must match/);
+
   const badFingerprint = copyLock();
   badFingerprint.tools[1].sourceVerification.publicKeyFingerprint = "1234";
   assert.throws(() => validateUpstreamLock(badFingerprint), /publicKeyFingerprint has an invalid format/);
