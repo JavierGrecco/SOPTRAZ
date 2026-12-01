@@ -84,6 +84,7 @@ async function fetchPinnedAsset(urlValue, policy, fetchImpl) {
     const response = await fetchImpl(current, {
       method: "GET",
       redirect: "manual",
+      headers: { "accept-encoding": "identity" },
       signal: AbortSignal.timeout(policy.downloadTimeoutMs)
     });
     if (redirectStatuses.has(response.status)) {
@@ -154,7 +155,12 @@ async function publishWithoutReplace(temporaryPath, outputPath) {
   // A same-filesystem hard link is atomic and fails with EEXIST. There is
   // deliberately no rename/replace fallback on filesystems without hard links.
   await link(temporaryPath, outputPath);
-  await unlink(temporaryPath);
+  try {
+    await unlink(temporaryPath);
+  } catch (error) {
+    await unlink(outputPath).catch(() => {});
+    throw error;
+  }
 }
 
 export async function acquireUpstreamAssets({
@@ -185,66 +191,72 @@ export async function acquireUpstreamAssets({
     executionEnabled: false,
     assets: []
   };
+  const publishedPaths = [];
   let totalBytes = 0;
-  for (const item of selected) {
-    const selectedToolId = item.toolId;
-    const asset = item.asset;
-    const relativePath = selectedToolId + sep + asset.fileName;
-    const outputPath = await ensureNoSymlinkPath(root, relativePath);
-    const temporaryPath = outputPath + ".part-" + randomUUID();
-    const fetched = await fetchPinnedAsset(asset.url, lock.policy, fetchImpl);
-    const downloaded = await writeStreamAndHash(
-      fetched.response,
-      temporaryPath,
-      lock.policy.maxDownloadBytes,
-      lock.policy.maxTotalDownloadBytes - totalBytes
-    );
-    if (downloaded.sha256 !== asset.sha256) {
-      await unlink(temporaryPath).catch(() => {});
-      throw new Error("SHA-256 no coincide para " + asset.assetId + "; el archivo temporal fue descartado");
-    }
-    try {
-      await publishWithoutReplace(temporaryPath, outputPath);
-    } catch (error) {
-      await unlink(temporaryPath).catch(() => {});
-      if (error?.code === "EEXIST") {
-        throw new Error("El asset " + asset.assetId + " ya existe; no se sobrescribió");
+  let receiptTemporary = null;
+  try {
+    for (const item of selected) {
+      const selectedToolId = item.toolId;
+      const asset = item.asset;
+      const relativePath = selectedToolId + sep + asset.fileName;
+      const outputPath = await ensureNoSymlinkPath(root, relativePath);
+      const temporaryPath = outputPath + ".part-" + randomUUID();
+      const fetched = await fetchPinnedAsset(asset.url, lock.policy, fetchImpl);
+      const downloaded = await writeStreamAndHash(
+        fetched.response,
+        temporaryPath,
+        lock.policy.maxDownloadBytes,
+        lock.policy.maxTotalDownloadBytes - totalBytes
+      );
+      if (downloaded.sha256 !== asset.sha256) {
+        await unlink(temporaryPath).catch(() => {});
+        throw new Error("SHA-256 no coincide para " + asset.assetId + "; el archivo temporal fue descartado");
       }
-      throw error;
+      try {
+        await publishWithoutReplace(temporaryPath, outputPath);
+      } catch (error) {
+        await unlink(temporaryPath).catch(() => {});
+        if (error?.code === "EEXIST") {
+          throw new Error("El asset " + asset.assetId + " ya existe; no se sobrescribió");
+        }
+        throw error;
+      }
+      publishedPaths.push(outputPath);
+      totalBytes += downloaded.bytes;
+      receipt.assets.push({
+        toolId: selectedToolId,
+        assetId: asset.assetId,
+        fileName: asset.fileName,
+        kind: asset.kind,
+        os: asset.os,
+        architecture: asset.architecture,
+        bytes: downloaded.bytes,
+        sha256: downloaded.sha256,
+        initialHost: new URL(asset.url).hostname,
+        finalHost: fetched.finalHost,
+        redirectCount: fetched.redirectCount,
+        verification: "sha256-matched",
+        executed: false
+      });
     }
-    totalBytes += downloaded.bytes;
-    receipt.assets.push({
-      toolId: selectedToolId,
-      assetId: asset.assetId,
-      fileName: asset.fileName,
-      kind: asset.kind,
-      os: asset.os,
-      architecture: asset.architecture,
-      bytes: downloaded.bytes,
-      sha256: downloaded.sha256,
-      initialHost: new URL(asset.url).hostname,
-      finalHost: fetched.finalHost,
-      redirectCount: fetched.redirectCount,
-      verification: "sha256-matched",
-      executed: false
-    });
-  }
 
-  const receiptTemporary = receiptPath + ".part-" + randomUUID();
-  const receiptHandle = await open(receiptTemporary, "wx", 0o600);
-  try {
-    await receiptHandle.writeFile(JSON.stringify(receipt, null, 2) + "\n");
-    await receiptHandle.sync();
-  } finally {
-    await receiptHandle.close();
-  }
-  try {
+    receiptTemporary = receiptPath + ".part-" + randomUUID();
+    const receiptHandle = await open(receiptTemporary, "wx", 0o600);
+    try {
+      await receiptHandle.writeFile(JSON.stringify(receipt, null, 2) + "\n");
+      await receiptHandle.sync();
+    } finally {
+      await receiptHandle.close();
+    }
     await publishWithoutReplace(receiptTemporary, receiptPath);
+    return { receiptPath, assets: receipt.assets, totalBytes };
   } catch (error) {
-    await unlink(receiptTemporary).catch(() => {});
+    if (receiptTemporary) await unlink(receiptTemporary).catch(() => {});
+    for (const outputPath of publishedPaths.reverse()) {
+      await unlink(outputPath).catch(() => {});
+    }
     throw error;
   }
-  return { receiptPath, assets: receipt.assets, totalBytes };
 }
 
 function parseArguments(args) {

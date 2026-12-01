@@ -214,3 +214,24 @@ test("validates redirect policy before making any HTTP request", async () => {
     assert.equal(calls, 0);
   });
 });
+
+
+test("rolls back already published assets when a later asset fails verification", async () => {
+  await withOutput(async outputDirectory => {
+    const lock = copyLock();
+    const tool = lock.tools[0];
+    tool.assets[0].sha256 = createHash("sha256").update(body).digest("hex");
+    tool.assets[1].sha256 = "0".repeat(64);
+    await assert.rejects(
+      acquireUpstreamAssets({
+        lock,
+        outputDirectory,
+        toolId: tool.toolId,
+        fetchImpl: async () => new Response(body)
+      }),
+      /SHA-256 no coincide/
+    );
+    assert.deepEqual(await readdir(join(outputDirectory, tool.toolId)), []);
+    await assert.rejects(readFile(join(outputDirectory, "acquisition-receipt.json")));
+  });
+});
