@@ -29,6 +29,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"checkpoint", "audit-checkpoint.example.json"},
 		{"artifact", "artifact-descriptor.example.json"},
 		{"process-profile", "process-profile.example.json"},
+		{"tool-pack", "tool-pack-manifest.example.json"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
