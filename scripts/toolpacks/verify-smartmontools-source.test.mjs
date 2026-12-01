@@ -119,11 +119,11 @@ test("verifies the detached signature against the single pinned primary fingerpr
 });
 
 test("rejects any input whose bytes do not match the upstream lock before invoking GnuPG", async () => {
-  await withFixture(async ({ inputDirectory, lock }) => {
+  await withFixture(async ({ inputDirectory, gpgExecutable, lock }) => {
     await writeFile(join(inputDirectory, "smartmontools-7.5.tar.gz"), "tampered source");
     const mock = mockGpg();
     await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: "/usr/bin/gpg", runCommand: mock.runner }),
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
       /SHA-256 no coincide/
     );
     assert.equal(mock.calls.length, 0);
@@ -147,7 +147,7 @@ test("rejects more than one imported primary key", async () => {
 });
 
 test("rejects a primary fingerprint that differs from the pinned one", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const mock = mockGpg({ keyListing: publicKeyListing("1111111111111111111111111111111111111111") });
     await assert.rejects(
       verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
@@ -158,7 +158,7 @@ test("rejects a primary fingerprint that differs from the pinned one", async () 
 });
 
 test("rejects an expired, revoked, disabled or invalid imported primary key", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     for (const validity of ["r", "e", "d", "i", "n"]) {
       const mock = mockGpg({ keyListing: publicKeyListing(expectedPrimary, validity) });
       await assert.rejects(
@@ -170,7 +170,7 @@ test("rejects an expired, revoked, disabled or invalid imported primary key", as
 });
 
 test("rejects bad, unknown, expired and revoked signature statuses", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     for (const status of ["BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG", "REVKEYSIG", "NO_PUBKEY", "KEYEXPIRED", "KEYREVOKED"]) {
       const mock = mockGpg({ verifyStatus: "[GNUPG:] " + status + " deadbeef Fixture\n" });
       await assert.rejects(
@@ -182,7 +182,7 @@ test("rejects bad, unknown, expired and revoked signature statuses", async () =>
 });
 
 test("rejects missing, multiple, wrong-primary and wrong-class VALIDSIG evidence", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const cases = [
       { name: "missing", output: "[GNUPG:] NEWSIG\n" },
       { name: "multiple", output: validStatus() + validStatus() },
@@ -199,7 +199,7 @@ test("rejects missing, multiple, wrong-primary and wrong-class VALIDSIG evidence
 });
 
 test("rejects a GOODSIG identifier that does not match VALIDSIG signer fingerprint", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const output = validStatus().replace(signingSubkey.slice(-16), "1111111111111111");
     const mock = mockGpg({ verifyStatus: output });
     await assert.rejects(
@@ -210,7 +210,7 @@ test("rejects a GOODSIG identifier that does not match VALIDSIG signer fingerpri
 });
 
 test("rejects a relative GnuPG executable path", async () => {
-  await withFixture(async ({ inputDirectory, lock }) => {
+  await withFixture(async ({ inputDirectory, gpgExecutable, lock }) => {
     await assert.rejects(
       verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable: "gpg", runCommand: async () => { throw new Error("must not run"); } }),
       /ruta absoluta/
@@ -219,7 +219,7 @@ test("rejects a relative GnuPG executable path", async () => {
 });
 
 test("rejects a nonzero GnuPG exit even if a status line looks valid", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const mock = mockGpg({ verifyExit: 2, verifyStatus: validStatus() });
     await assert.rejects(
       verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
@@ -229,7 +229,7 @@ test("rejects a nonzero GnuPG exit even if a status line looks valid", async () 
 });
 
 test("rejects expiry timestamps that are already in the past", async () => {
-  await withFixture(async ({ root, inputDirectory, lock }) => {
+  await withFixture(async ({ root, inputDirectory, gpgExecutable, lock }) => {
     const expired = validStatus().replace(" " + signatureTimestamp + " 0 4", " " + signatureTimestamp + " 1 4");
     const mock = mockGpg({ verifyStatus: expired });
     await assert.rejects(
