@@ -16,7 +16,7 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 
 	destinationHandle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(destinationDir),
-		windows.FILE_TRAVERSE|windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE,
+		windows.FILE_WRITE_DATA|windows.FILE_TRAVERSE|windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
 		nil,
 		windows.OPEN_EXISTING,
