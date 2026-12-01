@@ -348,7 +348,6 @@ func TestValidateAcceptsReadOnlyProcessProfileExample(t *testing.T) {
 	}
 }
 
-
 func TestSystemReportJSONUsesPrivacySafeDefaults(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := Run([]string{"system-report", "--json"}, &stdout, &stderr); code != 0 {
