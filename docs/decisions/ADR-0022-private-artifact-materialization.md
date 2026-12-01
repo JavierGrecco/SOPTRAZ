@@ -193,6 +193,14 @@ El verificador online utiliza el recorder best-effort y registra únicamente cat
 
 Los eventos no incluyen URL, path, metadata cruda, respuesta HTTP ni errores externos. La causa solo contiene el ID validado del artefacto o una descripción fija. El recorder nunca reemplaza el error de confianza, descarga o materialización.
 
+La inicialización también pasa por el recorder común. Si no se puede construir el verificador, abrir el trust store o admitir la raíz privada, `Materializer.New` registra una categoría de composición con mensaje y causa fijos, y devuelve el error original:
+- `artifact.materialize.root_rejected` (`CRITICAL`) cuando la raíz existente no conserva marcador, árbol o permisos privados.
+- `tuf.repository.binding_conflict` y `tuf.repository.store_corrupt` (`CRITICAL`) ante un vínculo de repositorio incompatible o un almacén de confianza corrupto.
+- `artifact.materialize.storage_unavailable` (`ERROR`) cuando Linux/macOS no pueden verificar el filesystem o padre privado. La falta conocida de implementación en Windows y otros sistemas no genera un incidente repetitivo.
+- `tuf.repository.store_unavailable`, `tuf.online.bootstrap_failed` o `materialization.compose.failed` (`ERROR`) para fallos generales de inicialización.
+
+La prueba de composición crea deliberadamente una carpeta existente sin marcador privado. El constructor la rechaza, escribe el incidente TXT correspondiente y no divulga rutas, base SQLite, directorio de informes ni URL. Un sink que falla sigue siendo best-effort y no reemplaza el error de inicialización.
+
 **Límite de integración:** este compositor es un caso de uso reutilizable de la capa de aplicación, no un comando de instalación terminado. `cmd/soptraz` continúa siendo de solo lectura; todavía falta provisionar el root TUF de producción, decidir dónde abrir y proteger el trust store, construir el proveedor temporal FreshBatch desde configuración administrada y conectar el ciclo de vida del compositor al arranque/cierre de la aplicación. No se inicia ningún proceso.
 
 Evidencia: CI #855 aprobó 6/6 para composición, logger compartido y ciclo de vida de raíz; CI #856 aprobó 6/6 después de registrar también el cambio de target durante revalidación. Ambas matrices ejecutaron Windows/macOS/Ubuntu, Race Detector, cinco campañas de fuzz e higiene. La aprobación Windows cubre compilación y pruebas comunes; no habilita el materializador en Windows.
@@ -225,6 +233,7 @@ Evidencia: CI #855 aprobó 6/6 para composición, logger compartido y ciclo de v
 - CI #849: rechazo de una delegación compartida cuando el segundo padre exige una clave distinta; no se crea generación activa — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46563786856).
 - CI #855: compositor de aplicación, inyección de logger común y ciclo de vida crear/reabrir de raíz privada validada — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46565978114).
 - CI #856: diagnóstico `tuf.online.target_changed` cuando el target difiere durante revalidación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46566307299).
+- CI #859: incidente crítico redactado cuando falla la composición por raíz existente no administrada; el error original permanece intacto — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46567134287).
 - La cabeza `0d485f090bdd21505cb8fe65e90b1770afa39724` sincroniza la rama con `main` `eb2a462` mediante merge commit. CI #783 aprobó 6/6 sobre ese SHA en Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. El PR sigue en draft hasta revisión de seguridad independiente y aceptación explícita de los límites por plataforma.
 
 ## Referencias
