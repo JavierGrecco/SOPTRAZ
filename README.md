@@ -74,7 +74,8 @@ Las antiguas PR #109 y #132 se cierran como supersedidas por la consolidación; 
 ### Diagnósticos nativos Field disponibles en main
 
 - **Informe técnico —** `soptraz system-report`: reúne sistema operativo/arquitectura, CPU, RAM y memoria virtual, volúmenes y adaptadores de red. Ofrece texto y JSON. Es de solo lectura; las IP se omiten por defecto y no recopila hostname, ID de host ni MAC.
-- **Prueba de conectividad —** `soptraz network-test --target host:puerto`: resuelve DNS cuando se indica un nombre o salta DNS cuando se indica una IP literal; realiza un solo intento TCP contra un único destino. El límite configurable es 500 ms–10 s. No escanea puertos, no reintenta ni cambia la configuración. Es una prueba activa y solo se ejecuta cuando el técnico indica expresamente el destino.
+- **Prueba de conectividad —** `soptraz network-test --target host:puerto`: resuelve DNS cuando se indica un nombre o salta DNS cuando se indica una IP literal; realiza un solo intento TCP contra un único destino. El límite configurable es 500 ms–10 s. No escanea puertos, no reintenta ni cambia la configuración.
+- **Prueba DNS —** `soptraz dns-test --name host [--timeout 500ms..10s] [--json]`: consulta el resolver del sistema para un nombre explícito, informa A/AAAA y errores normalizados, limita la salida a ocho direcciones y no cambia la configuración DNS. Se incorpora en el PR #133; no está todavía en `main`. Es una prueba activa y solo se ejecuta cuando el técnico indica expresamente el destino.
 
 Ejemplos:
 
