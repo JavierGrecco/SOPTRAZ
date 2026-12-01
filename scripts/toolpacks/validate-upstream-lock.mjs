@@ -71,7 +71,7 @@ export function validateUpstreamLock(lock) {
 
   const allowedHosts = new Set(Array.isArray(policy?.allowHosts) ? policy.allowHosts : []);
   if (!allowedHosts.has("github.com") || !allowedHosts.has("raw.githubusercontent.com") || !allowedHosts.has("downloads.sourceforge.net")) {
-    errors.push("allowHosts must include the exact official GitHub and SourceForge download hosts");
+    errors.push("allowHosts must include the official GitHub, raw GitHub and SourceForge download hosts");
   }
   const redirectSuffixes = new Set(Array.isArray(policy?.allowedRedirectHostSuffixes)
     ? policy.allowedRedirectHostSuffixes
@@ -256,7 +256,7 @@ export function validateUpstreamLock(lock) {
           errors.push("smartmontools signature URL and file name must match the locked signature asset");
         }
         const keyUrl = requireHttpsUrl(verification.publicKeyUrl, `${label}.sourceVerification.publicKeyUrl`, allowedHosts, errors);
-        if (keyUrl && keyUrl.hostname !== "raw.githubusercontent.com" || keyUrl.pathname !== "/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt") {
+        if (keyUrl && (keyUrl.hostname !== "raw.githubusercontent.com" || keyUrl.pathname !== "/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt")) {
           errors.push("smartmontools signing key must come from the pinned upstream key document");
         }
       }
