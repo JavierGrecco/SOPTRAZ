@@ -43,6 +43,21 @@ type HostSummary struct {
 	LogicalCores    *int   `json:"logical_cores,omitempty"`
 }
 
+type ProcessSummary struct {
+	Total     int  `json:"total"`
+	Inspected int  `json:"inspected"`
+	Returned  int  `json:"returned"`
+	Limit     int  `json:"limit"`
+	Truncated bool `json:"truncated"`
+}
+
+type ServiceSummary struct {
+	Inspected int  `json:"inspected"`
+	Returned  int  `json:"returned"`
+	Limit     int  `json:"limit"`
+	Truncated bool `json:"truncated"`
+}
+
 type Finding struct {
 	Code           string `json:"code"`
 	Severity       string `json:"severity"`
@@ -58,6 +73,10 @@ type Report struct {
 	Status              string            `json:"status"`
 	Summary             string            `json:"summary"`
 	Host                HostSummary       `json:"host"`
+	Memory              fieldinventory.MemoryInfo `json:"memory"`
+	Volumes             []fieldinventory.VolumeInfo `json:"volumes"`
+	Processes           ProcessSummary    `json:"processes"`
+	Services            ServiceSummary    `json:"services"`
 	Collections         CollectionSummary `json:"collections"`
 	Findings            []Finding         `json:"findings"`
 	MutationsApplied    bool              `json:"mutations_applied"`
@@ -81,6 +100,16 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 			Architecture: system.Host.Architecture,
 			PhysicalCores: system.CPU.PhysicalCores,
 			LogicalCores: system.CPU.LogicalCores,
+		},
+		Memory: system.Memory,
+		Volumes: append([]fieldinventory.VolumeInfo{}, system.Volumes...),
+		Processes: ProcessSummary{
+			Total: processes.TotalProcesses, Inspected: processes.InspectedCount,
+			Returned: processes.ReturnedCount, Limit: processes.Limit, Truncated: processes.Truncated,
+		},
+		Services: ServiceSummary{
+			Inspected: services.InspectedCount, Returned: services.ReturnedCount,
+			Limit: services.Limit, Truncated: services.Truncated,
 		},
 		Collections: CollectionSummary{
 			System: system.CollectionStatus,

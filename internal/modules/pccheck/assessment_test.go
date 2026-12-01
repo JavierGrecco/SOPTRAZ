@@ -36,6 +36,12 @@ func TestAssessReportsNoMajorSignalsWithoutClaimingHealthy(t *testing.T) {
 	if strings.Contains(strings.ToLower(report.Summary), "sano") || !strings.Contains(strings.ToLower(report.Summary), "no se detectaron señales") {
 		t.Fatalf("summary overstates health or is unexpected: %q", report.Summary)
 	}
+	if report.Memory.TotalBytes != system.Memory.TotalBytes || len(report.Volumes) != len(system.Volumes) {
+		t.Fatalf("resource baseline not preserved: memory=%d volumes=%d", report.Memory.TotalBytes, len(report.Volumes))
+	}
+	if report.Processes.Total != processes.TotalProcesses || report.Services.Inspected != services.InspectedCount {
+		t.Fatalf("inventory counts not preserved: processes=%#v services=%#v", report.Processes, report.Services)
+	}
 	if report.MutationsApplied || report.ActiveNetworkTests {
 		t.Fatalf("mutations=%v active_network_tests=%v, both must be false", report.MutationsApplied, report.ActiveNetworkTests)
 	}

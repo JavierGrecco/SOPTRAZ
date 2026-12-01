@@ -71,6 +71,31 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 	fmt.Fprintf(w, "  Recolección: sistema=%s | procesos=%s | servicios=%s\n",
 		valueOrUnknown(report.Collections.System), valueOrUnknown(report.Collections.Processes), valueOrUnknown(report.Collections.Services))
 	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "RECURSOS")
+	if report.Memory.Available {
+		fmt.Fprintf(w, "  RAM: %.1f%% ocupada | %s disponibles de %s\n",
+			report.Memory.UsedPercent, formatBytes(report.Memory.AvailableBytes), formatBytes(report.Memory.TotalBytes))
+	} else {
+		fmt.Fprintln(w, "  RAM: no disponible")
+	}
+	if report.Memory.SwapAvailable {
+		fmt.Fprintf(w, "  Memoria virtual: %.1f%% usada | %s de %s\n",
+			report.Memory.SwapUsedPercent, formatBytes(report.Memory.SwapUsedBytes), formatBytes(report.Memory.SwapTotalBytes))
+	} else {
+		fmt.Fprintln(w, "  Memoria virtual: no disponible")
+	}
+	if len(report.Volumes) == 0 {
+		fmt.Fprintln(w, "  Volúmenes: no disponibles")
+	}
+	for _, volume := range report.Volumes {
+		fmt.Fprintf(w, "  %s: %s libres de %s (%.1f%% ocupado)\n",
+			volume.MountPoint, formatBytes(volume.FreeBytes), formatBytes(volume.TotalBytes), volume.UsedPercent)
+	}
+	fmt.Fprintf(w, "  Procesos: %d detectados, %d inspeccionados, %d mostrados\n",
+		report.Processes.Total, report.Processes.Inspected, report.Processes.Returned)
+	fmt.Fprintf(w, "  Servicios: %d inspeccionados, %d mostrados\n",
+		report.Services.Inspected, report.Services.Returned)
+	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "HALLAZGOS")
 	if len(report.Findings) == 0 {
 		fmt.Fprintln(w, "  No se detectaron señales prioritarias con los datos disponibles.")

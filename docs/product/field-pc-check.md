@@ -29,6 +29,8 @@ go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 ~~~
 
+El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario y los hallazgos ordenados por severidad. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
+
 No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
 
 ## Qué todavía no cubre
