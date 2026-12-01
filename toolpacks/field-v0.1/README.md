@@ -1,6 +1,6 @@
 # Field Offline Tool Pack v0.1 — referencias upstream fijadas
 
-**Estado:** upstream lock revisado y validación estática en preparación. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
+**Estado:** upstream lock y validador estático integrados en main; pipeline de adquisición disponible solo para estaciones de build. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
 
 ## Qué fija este lock
 
@@ -32,11 +32,11 @@ Las sumas se encuentran en `upstream-lock.json` y deben comprobarse contra los b
 
 ## smartmontools 7.5
 
-Se fija el fuente `smartmontools-7.5.tar.gz`, licencia GPL-2.0-or-later, archivo de firma `.asc` y huella OpenPGP completa:
+Se fija el fuente `smartmontools-7.5.tar.gz`, licencia GPL-2.0-or-later, archivo de firma `.asc`, el documento de clave pública upstream con SHA-256 y la huella OpenPGP completa:
 
 `0C95 77FD 2C4C FCB4 B9A5 9964 0A30 812E FF3A EFF5`
 
-El pipeline deberá verificar primero el SHA-256 del archivo de firma, importar la clave upstream desde el documento fijado, comprobar que la huella coincide exactamente y validar la firma del archivo fuente. El hash por sí solo no reemplaza la firma del publicador.
+La adquisición guarda el fuente, la firma y el documento de clave pública desde sus URLs fijadas, comprobando SHA-256 para los tres. La siguiente etapa debe importar esa clave en un keyring aislado, comprobar que la huella primaria coincide exactamente y validar la firma del archivo fuente. El hash por sí solo no reemplaza la firma del publicador.
 
 El paquete de SOPTRAZ incluirá **solo `smartctl`**. Se excluyen `smartd` y `update-smart-drivedb`; no se configurarán servicios, consultas online, auto-updates ni self-tests. Para cumplir GPL, cada paquete debe incluir el código fuente correspondiente, avisos y los parches/scripts de build que se distribuyan.
 
@@ -51,7 +51,7 @@ node scripts/toolpacks/validate-upstream-lock.mjs
 node --test scripts/toolpacks/validate-upstream-lock.test.mjs
 ```
 
-La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, firmas y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes**: eso se hará en un paso posterior del pipeline.
+La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, referencias de firma y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes, y tampoco comprueba criptográficamente firmas OpenPGP**.
 
 ## Puertas antes de generar paquetes
 
@@ -71,3 +71,15 @@ La validación es local y no accede a la red. Comprueba estructura, pins, oríge
 - [smartmontools source signature](https://sourceforge.net/projects/smartmontools/files/smartmontools/7.5/smartmontools-7.5.tar.gz.asc)
 - [smartmontools signing key document](https://github.com/smartmontools/smartmontools/blob/main/doc/old/SmartmontoolsSigningKey_2021.txt)
 
+
+
+## Adquisición de assets upstream (solo estación de build)
+
+La herramienta descarga solo assets elegidos del lock, desde orígenes HTTPS allowlisted. Requiere selección explícita por --asset, --tool o --all; no usa aliases latest. Las redirecciones se procesan manualmente con hosts/sufijos permitidos y máximo de saltos. Cada archivo se limita por tamaño y tiempo, se hashea durante la escritura y solo se publica si su SHA-256 coincide con el lock. La publicación usa un hard link atómico en el mismo filesystem y falla si el destino ya existe; no hay fallback que sobrescriba.
+
+Ejemplos:
+
+    node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
+    node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
+
+La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. La selección smartmontools recoge tres inputs fijados: archivo fuente, firma detached y clave pública. Sus SHA-256 se comparan con el lock; **la comprobación criptográfica OpenPGP sigue pendiente**. No extrae archivos, no ejecuta binarios, no genera SBOM/NOTICE/source bundles ni crea un pack TUF importable. El recibo JSON registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.

@@ -16,7 +16,14 @@
     "executionEnabled": false,
     "allowedRedirectHostSuffixes": [
       ".dl.sourceforge.net"
-    ]
+    ],
+    "allowedRedirectHosts": [
+      "release-assets.githubusercontent.com"
+    ],
+    "maxRedirects": 5,
+    "maxDownloadBytes": 268435456,
+    "maxTotalDownloadBytes": 1073741824,
+    "downloadTimeoutMs": 120000
   },
   "tools": [
     {
@@ -152,7 +159,9 @@
         "signatureFileName": "smartmontools-7.5.tar.gz.asc",
         "signatureSha256": "c6aa00d6c9d5b85b49d38a352087fe1b114df277eb5b49cf71d99679f8dd5f44",
         "publicKeyUrl": "https://raw.githubusercontent.com/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt",
-        "publicKeyFingerprint": "0C9577FD2C4CFCB4B9A599640A30812EFF3AEFF5"
+        "publicKeyFingerprint": "0C9577FD2C4CFCB4B9A599640A30812EFF3AEFF5",
+        "publicKeyFileName": "SmartmontoolsSigningKey_2021.txt",
+        "publicKeySha256": "c6dc6978cfa93c179cd02d23bb830c065ff277d0be079914f8d48a640973fe7b"
       },
       "assets": [
         {
@@ -170,6 +179,15 @@
           "url": "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc",
           "sha256": "c6aa00d6c9d5b85b49d38a352087fe1b114df277eb5b49cf71d99679f8dd5f44",
           "kind": "openpgp-signature",
+          "os": "source",
+          "architecture": "source"
+        },
+        {
+          "assetId": "smartmontools-public-key-2021",
+          "fileName": "SmartmontoolsSigningKey_2021.txt",
+          "url": "https://raw.githubusercontent.com/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt",
+          "sha256": "c6dc6978cfa93c179cd02d23bb830c065ff277d0be079914f8d48a640973fe7b",
+          "kind": "openpgp-public-key",
           "os": "source",
           "architecture": "source"
         }

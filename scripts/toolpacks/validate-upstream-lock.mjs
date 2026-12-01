@@ -73,6 +73,26 @@ export function validateUpstreamLock(lock) {
   if (!allowedHosts.has("github.com") || !allowedHosts.has("raw.githubusercontent.com") || !allowedHosts.has("downloads.sourceforge.net")) {
     errors.push("allowHosts must include the official GitHub, raw GitHub and SourceForge download hosts");
   }
+  const redirectHosts = new Set(Array.isArray(policy?.allowedRedirectHosts) ? policy.allowedRedirectHosts : []);
+  if (!redirectHosts.has("release-assets.githubusercontent.com")) {
+    errors.push("allowedRedirectHosts must explicitly include the official GitHub release asset host");
+  }
+  if ([...redirectHosts].some(host => host !== "release-assets.githubusercontent.com")) {
+    errors.push("allowedRedirectHosts contains an unapproved redirect host");
+  }
+  if (!Number.isSafeInteger(policy?.maxRedirects) || policy.maxRedirects < 0 || policy.maxRedirects > 5) {
+    errors.push("maxRedirects must be an integer between 0 and 5");
+  }
+  if (!Number.isSafeInteger(policy?.maxDownloadBytes) || policy.maxDownloadBytes < 1 || policy.maxDownloadBytes > 536870912) {
+    errors.push("maxDownloadBytes must be between 1 byte and 512 MiB");
+  }
+  if (!Number.isSafeInteger(policy?.maxTotalDownloadBytes) || policy.maxTotalDownloadBytes < 1 || policy.maxTotalDownloadBytes > 2147483648) {
+    errors.push("maxTotalDownloadBytes must be between 1 byte and 2 GiB");
+  }
+  if (!Number.isSafeInteger(policy?.downloadTimeoutMs) || policy.downloadTimeoutMs < 1000 || policy.downloadTimeoutMs > 300000) {
+    errors.push("downloadTimeoutMs must be between 1000 and 300000");
+  }
+
   const redirectSuffixes = new Set(Array.isArray(policy?.allowedRedirectHostSuffixes)
     ? policy.allowedRedirectHostSuffixes
     : []);
@@ -147,7 +167,7 @@ export function validateUpstreamLock(lock) {
       if (assetUrl && assetUrl.pathname.split("/").at(-1) !== asset.fileName) {
         errors.push(`${assetLabel}.fileName must match the final URL path component`);
       }
-      if (!["binary-archive", "signed-source-archive", "openpgp-signature"].includes(asset.kind)) {
+      if (!["binary-archive", "signed-source-archive", "openpgp-signature", "openpgp-public-key"].includes(asset.kind)) {
         errors.push(`${assetLabel}.kind is not an approved upstream asset kind`);
       }
       if (asset.os === "source" || asset.architecture === "source") {
@@ -228,6 +248,7 @@ export function validateUpstreamLock(lock) {
       }
       const sourceAsset = assetKinds.get("signed-source-archive");
       const signatureAsset = assetKinds.get("openpgp-signature");
+      const publicKeyAsset = assetKinds.get("openpgp-public-key");
       const verification = tool.sourceVerification;
       if (!sourceAsset || sourceAsset.os !== "source" || sourceAsset.architecture !== "source") {
         errors.push("smartmontools requires a source archive asset");
@@ -237,6 +258,9 @@ export function validateUpstreamLock(lock) {
       }
       if (!signatureAsset || signatureAsset.os !== "source" || signatureAsset.architecture !== "source") {
         errors.push("smartmontools requires an OpenPGP signature asset");
+      }
+      if (!publicKeyAsset || publicKeyAsset.os !== "source" || publicKeyAsset.architecture !== "source") {
+        errors.push("smartmontools requires a pinned OpenPGP public key asset");
       }
       if (signatureAsset?.url !== "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc") {
         errors.push("smartmontools signature must use the pinned official 7.5 SourceForge path");
@@ -258,6 +282,15 @@ export function validateUpstreamLock(lock) {
         const keyUrl = requireHttpsUrl(verification.publicKeyUrl, `${label}.sourceVerification.publicKeyUrl`, allowedHosts, errors);
         if (keyUrl && (keyUrl.hostname !== "raw.githubusercontent.com" || keyUrl.pathname !== "/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt")) {
           errors.push("smartmontools signing key must come from the pinned upstream key document");
+        }
+        requireString(verification.publicKeyFileName, `${label}.sourceVerification.publicKeyFileName`, errors);
+        requireString(verification.publicKeySha256, `${label}.sourceVerification.publicKeySha256`, errors, sha256Pattern);
+        if (publicKeyAsset?.url !== verification.publicKeyUrl ||
+            publicKeyAsset?.fileName !== verification.publicKeyFileName) {
+          errors.push("smartmontools public key URL and file name must match the pinned public key asset");
+        }
+        if (publicKeyAsset?.sha256 !== verification.publicKeySha256) {
+          errors.push("smartmontools public key digest must match the pinned public key asset");
         }
       }
       const buildTargets = tool.buildTargets;

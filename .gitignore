@@ -31,3 +31,4 @@ reports-local/
 .vscode/
 .DS_Store
 Thumbs.db
+.field-toolpack-artifacts/
