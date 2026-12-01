@@ -380,6 +380,81 @@ func TestPrivateMaterializerSerializesSeparateResolvers(t *testing.T) {
 	}
 }
 
+
+func TestCleanupCreatedDirectoriesReportsRemovalFailure(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := root.Mkdir("nested", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, "nested", "keep"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cleanupCreatedDirectories(root, []string{"nested"}); err == nil {
+		t.Fatal("cleanupCreatedDirectories() returned nil after a non-empty directory could not be removed")
+	}
+	if _, err := root.Lstat("nested"); err != nil {
+		t.Fatalf("non-empty directory should remain after failed removal, Lstat() error = %v", err)
+	}
+}
+
+func TestCleanupCreatedDirectoriesRemovesInReverseOrder(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := root.Mkdir("outer", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Mkdir(filepath.Join("outer", "inner"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := cleanupCreatedDirectories(root, []string{"outer", filepath.Join("outer", "inner")}); err != nil {
+		t.Fatalf("cleanupCreatedDirectories() error = %v", err)
+	}
+	if _, err := root.Lstat("outer"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("outer directory remains, Lstat() error = %v", err)
+	}
+}
+
+func TestRemovePublishedArtifactDoesNotDeleteReplacement(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	if err := os.WriteFile(filepath.Join(rootPath, "stage"), []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stagedInfo, err := root.Lstat("stage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootPath, "published"), []byte("replacement"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removePublishedArtifactIfSame(root, "published", stagedInfo); !errors.Is(err, ErrArtifactIdentityChanged) {
+		t.Fatalf("removePublishedArtifactIfSame() error = %v, want ErrArtifactIdentityChanged", err)
+	}
+	got, err := os.ReadFile(filepath.Join(rootPath, "published"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "replacement" {
+		t.Fatalf("replacement contents = %q, want replacement", got)
+	}
+}
+
 func TestCopyContextRejectsReaderWithoutProgress(t *testing.T) {
 	reader := noProgressReader{}
 	if _, err := copyContext(context.Background(), io.Discard, reader, io.Discard, 1); !errors.Is(err, io.ErrNoProgress) {

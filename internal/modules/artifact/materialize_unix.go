@@ -264,7 +264,13 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	cleanupCreatedDirs := true
 	defer func() {
 		if cleanupCreatedDirs {
-			cleanupCreatedDirectories(resolver.root, createdDirs)
+			if cleanupErr := cleanupCreatedDirectories(resolver.root, createdDirs); cleanupErr != nil {
+				returnErr = errors.Join(
+					returnErr,
+					fmt.Errorf("%w: no se pudieron limpiar los directorios creados: %w", ErrArtifactMaterializerUnavailable, cleanupErr),
+				)
+				result = ResolvedArtifact{}
+			}
 		}
 	}()
 
@@ -282,11 +288,13 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 	stageOwned := true
 	defer func() {
 		if stageOwned {
-			if file != nil {
-				_ = file.Close()
+			if cleanupErr := cleanupStageFile(resolver.root, stagePath, file); cleanupErr != nil {
+				returnErr = errors.Join(
+					returnErr,
+					fmt.Errorf("%w: no se pudo limpiar el staging temporal: %w", ErrArtifactMaterializerUnavailable, cleanupErr),
+				)
+				result = ResolvedArtifact{}
 			}
-			_ = resolver.root.Remove(stagePath)
-			_ = syncDirectory(resolver.root, privateStageDir)
 		}
 	}()
 
@@ -339,10 +347,12 @@ func (resolver *Resolver) materializeLocked(ctx context.Context, descriptor Desc
 		if published {
 			// Remove only the exact inode published by this transaction; never
 			// unlink a replacement that appeared after publication.
-			info, statErr := resolver.root.Lstat(relativePath)
-			if statErr == nil && os.SameFile(stagedInfo, info) {
-				_ = resolver.root.Remove(relativePath)
-				_ = syncDirectory(resolver.root, pathpkgDir(relativePath))
+			if cleanupErr := removePublishedArtifactIfSame(resolver.root, relativePath, stagedInfo); cleanupErr != nil {
+				returnErr = errors.Join(
+					returnErr,
+					fmt.Errorf("%w: no se pudo revertir la publicación fallida: %w", ErrArtifactMaterializerUnavailable, cleanupErr),
+				)
+				result = ResolvedArtifact{}
 			}
 		}
 	}()
@@ -375,6 +385,9 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 		return nil, nil
 	}
 	created := make([]string, 0, len(parts))
+	cleanupOnFailure := func(primary error) ([]string, error) {
+		return nil, errors.Join(primary, cleanupCreatedDirectories(resolver.root, created))
+	}
 	current := ""
 	for _, part := range parts {
 		if current == "" {
@@ -386,40 +399,77 @@ func ensureArtifactParents(resolver *Resolver, relativePath string) ([]string, e
 		info, err := resolver.root.Lstat(rel)
 		if errors.Is(err, fs.ErrNotExist) {
 			if err := resolver.root.Mkdir(rel, 0o700); err != nil {
-				cleanupCreatedDirectories(resolver.root, created)
-				return nil, fmt.Errorf("%w: no se pudo crear un directorio privado", ErrArtifactMaterializerUnavailable)
+				return cleanupOnFailure(fmt.Errorf("%w: no se pudo crear un directorio privado", ErrArtifactMaterializerUnavailable))
 			}
 			created = append(created, rel)
 			if err := syncDirectory(resolver.root, pathpkgDir(rel)); err != nil {
-				cleanupCreatedDirectories(resolver.root, created)
-				return nil, fmt.Errorf("%w: fsync del directorio padre recién creado falló", ErrArtifactMaterializerUnavailable)
+				return cleanupOnFailure(fmt.Errorf("%w: fsync del directorio padre recién creado falló: %w", ErrArtifactMaterializerUnavailable, err))
 			}
 			info, err = resolver.root.Lstat(rel)
 		}
 		if err != nil || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 || !info.IsDir() {
-			cleanupCreatedDirectories(resolver.root, created)
-			return nil, fmt.Errorf("%w: directorio destino no válido", ErrArtifactPath)
+			return cleanupOnFailure(fmt.Errorf("%w: directorio destino no válido", ErrArtifactPath))
 		}
 		if info.Mode().Perm()&0o077 != 0 {
-			cleanupCreatedDirectories(resolver.root, created)
-			return nil, fmt.Errorf("%w: directorio administrado no es privado", ErrArtifactMaterializerUnavailable)
+			return cleanupOnFailure(fmt.Errorf("%w: directorio administrado no es privado", ErrArtifactMaterializerUnavailable))
 		}
 		absolute := filepath.Join(resolver.rootPath, rel)
 		canonical, inspectErr := protectedtree.InspectDirectory(absolute)
 		if inspectErr != nil || canonical != absolute {
-			cleanupCreatedDirectories(resolver.root, created)
-			return nil, fmt.Errorf("%w: ancestro destino no verificable: %v", ErrArtifactMaterializerUnavailable, inspectErr)
+			return cleanupOnFailure(fmt.Errorf("%w: ancestro destino no verificable: %v", ErrArtifactMaterializerUnavailable, inspectErr))
 		}
 	}
 	return created, nil
 }
 
-func cleanupCreatedDirectories(root *os.Root, directories []string) {
+func cleanupCreatedDirectories(root *os.Root, directories []string) error {
+	var cleanupErr error
 	for i := len(directories) - 1; i >= 0; i-- {
 		relative := directories[i]
-		_ = root.Remove(relative)
-		_ = syncDirectory(root, pathpkgDir(relative))
+		if err := root.Remove(relative); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remover directorio %q: %w", relative, err))
+		}
+		if err := syncDirectory(root, pathpkgDir(relative)); err != nil {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("sincronizar padre de %q: %w", relative, err))
+		}
 	}
+	return cleanupErr
+}
+
+func cleanupStageFile(root *os.Root, relative string, file *os.File) error {
+	var cleanupErr error
+	if file != nil {
+		if err := file.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("cerrar staging %q: %w", relative, err))
+		}
+	}
+	if err := root.Remove(relative); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remover staging %q: %w", relative, err))
+	}
+	if err := syncDirectory(root, privateStageDir); err != nil {
+		cleanupErr = errors.Join(cleanupErr, fmt.Errorf("sincronizar staging: %w", err))
+	}
+	return cleanupErr
+}
+
+func removePublishedArtifactIfSame(root *os.Root, relative string, stagedInfo os.FileInfo) error {
+	info, err := root.Lstat(relative)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspeccionar publicación %q: %w", relative, err)
+	}
+	if stagedInfo == nil || !os.SameFile(stagedInfo, info) {
+		return ErrArtifactIdentityChanged
+	}
+	if err := root.Remove(relative); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remover publicación %q: %w", relative, err)
+	}
+	if err := syncDirectory(root, pathpkgDir(relative)); err != nil {
+		return fmt.Errorf("sincronizar padre de publicación %q: %w", relative, err)
+	}
+	return nil
 }
 
 func syncAbsoluteDirectory(absolute string) error {
