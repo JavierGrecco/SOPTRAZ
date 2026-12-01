@@ -518,7 +518,6 @@ func TestRevalidateRejectsCallerModifiedResolvedArtifact(t *testing.T) {
 	}
 }
 
-
 type artifactDiagnosticCapture struct {
 	events []diagnostics.Event
 }
