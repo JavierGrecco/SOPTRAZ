@@ -1,6 +1,6 @@
 # Trabajo activo y guía de continuidad
 
-**Actualizado:** 2026-11-30  
+**Actualizado:** 2026-12-01  
 **Estado global:** SOPTRAZ sigue en desarrollo. El núcleo del verificador offline M1.4 está integrado, pero aún no se acepta como producción: faltan provisión de confianza, orquestación y garantías externas. La primera pieza de materialización privada de M1.5 continúa en revisión en PR #109 (draft), fuera de `main`; descarga y prepara targets TUF verificados, pero no ejecuta procesos. Windows permanece fail-closed. Go-tuf v2.6.0 y la validación de nombres delegados están integrados en `main`. PR #115 preservó la historia de ramas antiguas sin importar sus archivos. PR #117 simplificó README y roadmap y se integró como `5abbb48`; CI #813 y post-merge #814 aprobaron 6/6, y Branch hygiene #86 aprobó 14/14 y eliminó su rama temporal. PR #119 corrigió una carrera del helper de pruebas de terminación abrupta: el marcador `ready` ahora se publica mediante rename después de escribir el contenido completo. CI #817 aprobó 6/6; el merge quedó en `main` como `208365e`, Branch hygiene #87 aprobó 14/14 y el CI post-merge #818 aprobó 6/6. El PR documental #118 se sincronizó con el arreglo de macOS y CI #819 aprobó 6/6 sobre esa cabeza. El README es el resumen de entrada; esta guía mantiene la continuidad técnica.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
@@ -15,8 +15,23 @@
 6. [Identidad del ejecutable en el lanzamiento](../research/process-launch-identity.md): investigación y matriz de aceptación M1.5 por sistema operativo.
 7. [Seguridad de rutas del trust store SQLite](../architecture/sqlite-trust-store-path-security.md): controles concretos Linux/macOS/Windows y límites de la reapertura por SQLite.
 8. [Investigación de tiempo confiable](../research/trusted-time-provider-poc.md): estado real de Roughtime, NTS, FreshBatch y puertas de producción.
+9. [Modelo operativo de integración Field](../architecture/field-tool-integration-model.md) y [estrategia de integración](../architecture/integration-strategy.md): qué herramientas upstream reutilizar, qué ya está integrado y qué gates impiden aún su ejecución.
 
 Para M1.4, las decisiones que no deben reinterpretarse en código están en [ADR-0015 TUF](../decisions/ADR-0015-tuf-artifact-catalog.md), [ADR-0017 SQLite](../decisions/ADR-0017-tuf-sqlite-trust-store.md) y su [guía de seguridad de rutas](../architecture/sqlite-trust-store-path-security.md), [ADR-0019 verificador offline](../decisions/ADR-0019-offline-tuf-catalog-verifier.md), [ADR-0020 tiempo confiable](../decisions/ADR-0020-trusted-time-and-clock-recovery.md), [ADR-0021 diagnóstico horario del SO](../decisions/ADR-0021-os-time-diagnostics.md), [persistencia TUF](../architecture/tuf-state-persistence.md), [contrato de tiempo confiable](../architecture/trusted-time-provider.md) y su [investigación de proveedores](../research/trusted-time-provider-poc.md).
+
+## 1.1. Dirección de entrega Field: integración-first (2026-12-01)
+
+La prioridad de Field se ajusta a una regla: **usar proyectos maduros para resolver el dominio técnico y desarrollar SOPTRAZ para orquestación, seguridad, evidencia, informes y experiencia de usuario**. No construir un inventario, motor SMART, benchmark de red o clon de herramientas de Windows si existe un upstream adecuado.
+
+- **Integrado realmente en `main` como proyecto upstream:** TUF/go-tuf v2.6.0 para confianza/verificación de artefactos. No es una utilidad de diagnóstico.
+- **Todavía no integrado como herramienta ejecutable:** osquery, smartmontools, iperf3, Sysinternals, MTR/Wireshark, Ventoy, SystemRescue y Rescuezilla. Los fixtures y las menciones en documentos no equivalen a una integración funcional.
+- **Primera selección Field:** osquery para inventario; smartmontools para SMART; iperf3 para throughput con un peer explícito; Sysinternals como aplicaciones oficiales instaladas/enlazadas, sin redistribución. Rescate con medios externos en una etapa posterior.
+- **Trabajo que empieza en paralelo ahora:** registro de herramientas, perfiles tipados, query packs aprobados, parser JSON, fixtures anonimizados, verificación de licencias/procedencia y pruebas de compatibilidad.
+- **Puerta que sigue cerrada:** no descargar ni ejecutar automáticamente binarios de terceros ni habilitar reparaciones desde Field hasta completar M1.4/M1.5, los controles de materialización por plataforma y la revisión de seguridad.
+
+El alcance funcional y sus criterios están en [Issue #120 — Field v0.1](https://github.com/JavierGrecco/SOPTRAZ/issues/120). El detalle de paquetes, dependencias y criterios de aceptación está en [modelo operativo Field](../architecture/field-tool-integration-model.md). Este cambio reemplaza la idea de desarrollar una vertical de diagnóstico propietaria antes de considerar herramientas externas.
+
+La rama `main` verificada al 2026-12-01 es `e23aa7941ab9d5ca7badc0d8ed7c550af799c541`. PR #109 sigue en draft: su materializador privado no equivale a un runner y no habilita la ejecución de utilidades.
 
 ## 2. Estado real al corte
 
