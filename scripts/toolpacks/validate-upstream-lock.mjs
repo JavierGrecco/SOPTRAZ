@@ -109,6 +109,14 @@ export function validateUpstreamLock(lock) {
     const repositoryUrl = requireHttpsUrl(tool.upstreamRepository, `${label}.upstreamRepository`, allowedHosts, errors);
     const releaseUrl = requireHttpsUrl(tool.upstreamReleaseUrl, `${label}.upstreamReleaseUrl`, allowedHosts, errors);
     if (!repositoryUrl || !releaseUrl) continue;
+    if (tool.toolId === "soptraz.osquery" &&
+        (repositoryUrl.pathname !== "/osquery/osquery" || repositoryUrl.hostname !== "github.com")) {
+      errors.push("osquery upstream repository must be the official GitHub project");
+    }
+    if (tool.toolId === "soptraz.smartmontools" &&
+        (repositoryUrl.pathname !== "/smartmontools/smartmontools" || repositoryUrl.hostname !== "github.com")) {
+      errors.push("smartmontools upstream repository must be the official GitHub project");
+    }
     if (tool.networkAccess !== "none") errors.push(`${label}.networkAccess must be none`);
     if (tool.residentService !== false) errors.push(`${label}.residentService must be false`);
     if (!Array.isArray(tool.assets) || tool.assets.length < 1 || tool.assets.length > 64) {
@@ -164,6 +172,7 @@ export function validateUpstreamLock(lock) {
         errors.push("osquery must be pinned to the audited 5.24.1 release");
       }
       if (tool.license?.selectedOption !== "Apache-2.0") errors.push("osquery must explicitly select its Apache-2.0 license option");
+      if (!/^[0-9a-f]{7,40}$/.test(tool.upstreamCommit || "")) errors.push("osquery must pin its source commit");
       const targetStates = new Map();
       for (const target of Array.isArray(tool.supportedTargets) ? tool.supportedTargets : []) {
         const pair = platformKey(target.os, target.architecture);
@@ -209,6 +218,7 @@ export function validateUpstreamLock(lock) {
           tool.license?.correspondingSourceRequired !== true) {
         errors.push("smartmontools must preserve GPL-2.0-or-later and corresponding source");
       }
+      if (tool.sourceCommit !== "f276b24") errors.push("smartmontools must pin the RELEASE_7_5 source commit prefix");
       if (tool.componentsIncluded?.length !== 1 || tool.componentsIncluded[0] !== "smartctl") {
         errors.push("the initial smartmontools package may include only smartctl");
       }
@@ -222,13 +232,22 @@ export function validateUpstreamLock(lock) {
       if (!sourceAsset || sourceAsset.os !== "source" || sourceAsset.architecture !== "source") {
         errors.push("smartmontools requires a source archive asset");
       }
+      if (sourceAsset?.url !== "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz") {
+        errors.push("smartmontools source must use the pinned official 7.5 SourceForge path");
+      }
       if (!signatureAsset || signatureAsset.os !== "source" || signatureAsset.architecture !== "source") {
         errors.push("smartmontools requires an OpenPGP signature asset");
+      }
+      if (signatureAsset?.url !== "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc") {
+        errors.push("smartmontools signature must use the pinned official 7.5 SourceForge path");
       }
       if (!isRecord(verification) || verification.signatureFormat !== "OpenPGP") {
         errors.push("smartmontools requires OpenPGP source verification");
       } else {
         requireString(verification.publicKeyFingerprint, `${label}.sourceVerification.publicKeyFingerprint`, errors, fingerprintPattern);
+        if (verification.publicKeyFingerprint !== "0C9577FD2C4FCB4B9A599640A30812EFF3AEFF5") {
+          errors.push("smartmontools signing key fingerprint does not match the audited upstream release key");
+        }
         if (verification.signatureSha256 !== signatureAsset?.sha256) {
           errors.push("smartmontools signature digest must match the locked signature asset");
         }
