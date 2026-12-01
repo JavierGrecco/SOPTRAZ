@@ -84,6 +84,7 @@ type Report struct {
 	MutationsApplied    bool             `json:"mutations_applied"`
 	ScopeNote           string           `json:"scope_note"`
 	PrivacyNote         string           `json:"privacy_note"`
+	PreservationPlan    PreservationPlan `json:"preservation_plan"`
 }
 
 type rawDocument struct {
@@ -255,6 +256,7 @@ func Parse(data []byte) (Report, error) {
 	if report.Status == StatusUnknown && len(report.Findings) == 0 {
 		report.addFinding("smart_data_insufficient", "unknown", "Datos SMART insuficientes", "La captura no contiene indicadores suficientes para determinar la salud del dispositivo.")
 	}
+	report.PreservationPlan = BuildPreservationPlan(report)
 	return report, nil
 }
 

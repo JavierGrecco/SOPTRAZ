@@ -118,6 +118,24 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 		fmt.Fprintf(w, "  [%s] %s — %s\n", finding.Severity, finding.Title, finding.Description)
 	}
 	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "PLAN DE PRESERVACIÓN")
+	fmt.Fprintf(w, "Prioridad: %s — %s\n", report.PreservationPlan.Priority, report.PreservationPlan.Title)
+	fmt.Fprintf(w, "Motivo: %s\n", report.PreservationPlan.Reason)
+	fmt.Fprintf(w, "Detenerse antes de reparar: %t | mantener origen de solo lectura: %t\n",
+		report.PreservationPlan.StopBeforeRepair, report.PreservationPlan.KeepSourceReadOnly)
+	fmt.Fprintf(w, "Imagen de disco recomendada: %t | mapfile obligatorio: %t\n",
+		report.PreservationPlan.RecommendDiskImage, report.PreservationPlan.MapfileRequired)
+	for index, action := range report.PreservationPlan.Actions {
+		fmt.Fprintf(w, "  %d. %s\n", index+1, action)
+	}
+	if len(report.PreservationPlan.Avoid) > 0 {
+		fmt.Fprintln(w, "EVITAR")
+		for _, item := range report.PreservationPlan.Avoid {
+			fmt.Fprintf(w, "  - %s\n", item)
+		}
+	}
+	fmt.Fprintln(w, "Ejecución automática del plan: deshabilitada")
+	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintln(w, report.PrivacyNote)
 	fmt.Fprintln(w, "Cambios aplicados: no")

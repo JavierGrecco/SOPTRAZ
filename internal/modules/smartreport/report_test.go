@@ -24,6 +24,9 @@ func TestParseHealthyNVMe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
+	if report.PreservationPlan.Priority != "routine" || report.PreservationPlan.ExecutionEnabled {
+		t.Fatalf("healthy report has unsafe preservation plan: %#v", report.PreservationPlan)
+	}
 	if report.Status != StatusHealthy {
 		t.Fatalf("status = %q, want healthy", report.Status)
 	}
@@ -240,5 +243,44 @@ func TestRejectsExitStatusOutsideByteRange(t *testing.T) {
 	input := `{"json_format_version":[1,0],"smartctl":{"exit_status":256}}`
 	if _, err := Parse([]byte(input)); err == nil {
 		t.Fatal("Parse() succeeded, want error")
+	}
+}
+
+func TestCollectionFailureOverridesHistoricalWarning(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":34},"device":{"protocol":"ATA"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":197,"name":"Current_Pending_Sector","value":100,"worst":95,"thresh":0,"when_failed":"In_the_past"}]}}`
+	report, err := Parse([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnavailable {
+		t.Fatalf("status = %q, want unavailable when device access failed", report.Status)
+	}
+	if report.PreservationPlan.Priority != "cannot_assess" || report.PreservationPlan.ExecutionEnabled {
+		t.Fatalf("inaccessible device received unsafe plan: %#v", report.PreservationPlan)
+	}
+}
+
+func TestIncompleteCollectionOverridesHistoricalWarning(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":36},"device":{"protocol":"ATA"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":197,"name":"Current_Pending_Sector","value":100,"worst":95,"thresh":0,"when_failed":"In_the_past"}]}}`
+	report, err := Parse([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusUnknown {
+		t.Fatalf("status = %q, want unknown when collection is incomplete", report.Status)
+	}
+	if report.PreservationPlan.Priority != "cannot_assess" {
+		t.Fatalf("incomplete collection received non-conservative plan: %#v", report.PreservationPlan)
+	}
+}
+
+func TestCriticalHealthFindingIsNotDowngradedByAccessFailure(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":10},"smart_status":{"passed":false},"device":{"protocol":"ATA"},"ata_smart_attributes":{"table":[{"id":5,"name":"Reallocated_Sector_Ct","value":1,"worst":1,"thresh":10,"when_failed":"FAILING_NOW"}]}}`
+	report, err := Parse([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != StatusCritical || report.PreservationPlan.Priority != "urgent" {
+		t.Fatalf("critical health evidence was downgraded: status=%q plan=%#v", report.Status, report.PreservationPlan)
 	}
 }

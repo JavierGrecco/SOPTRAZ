@@ -40,6 +40,10 @@ func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
 	if strings.Contains(stdout.String(), "PRIVATE-SERIAL") || strings.Contains(stdout.String(), "/dev/nvme0") {
 		t.Fatalf("sensitive device identifier leaked: %s", stdout.String())
 	}
+	plan, ok := report["preservation_plan"].(map[string]any)
+	if !ok || plan["execution_enabled"] != false || plan["priority"] != "routine" {
+		t.Fatalf("missing or unsafe preservation plan: %#v", report["preservation_plan"])
+	}
 	if report["tool_invoked"] != false || report["mutations_applied"] != false {
 		t.Fatalf("report must declare no execution or mutation: %#v", report)
 	}
@@ -111,5 +115,22 @@ func TestStorageReportRejectsOversizedCapture(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "supera el límite") {
 		t.Fatalf("unexpected size-limit error: %q", stderr.String())
+	}
+}
+
+func TestStorageReportTextShowsPreservationInstructions(t *testing.T) {
+	input := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":8},"device":{"protocol":"NVMe"},"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":false},"nvme_smart_health_information_log":{"critical_warning":4}}`
+	path := filepath.Join(t.TempDir(), "critical.json")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--input", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"PLAN DE PRESERVACIÓN", "Prioridad: urgent", "GNU ddrescue", "mapfile obligatorio: true", "Ejecución automática del plan: deshabilitada"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Fatalf("report missing %q: %s", expected, stdout.String())
+		}
 	}
 }

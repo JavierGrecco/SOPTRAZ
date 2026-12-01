@@ -39,6 +39,8 @@ Los bits NVMe que indican fiabilidad degradada, medio en solo lectura o fallo de
 
 ## Reglas de seguridad y límites
 
+El informe incluye `preservation_plan` con prioridad, motivo, acciones, condiciones del destino y operaciones a evitar. `execution_enabled` permanece siempre en `false`: el planificador no lanza ddrescue, no copia archivos y no modifica dispositivos.
+
 - No se ejecuta smartctl, no se abre un dispositivo y no se realizan self-tests.
 - No se ejecutan CHKDSK, fsck, benchmarks, escaneos de superficie, desfragmentación ni reparaciones.
 - El JSON normalizado omite número de serie, WWN, argumentos originales y la ruta/identificador original del dispositivo. La captura fuente puede contener esos valores: tratarla como sensible y no compartirla sin revisarla.
@@ -73,4 +75,4 @@ Las pruebas del parser cubren: NVMe saludable, ATA con umbral histórico y actua
 
 El JSON incluye `device_health_data_available`: es `true` solo cuando existe la evidencia mínima ATA/NVMe requerida para interpretar ese protocolo. No representa un resultado saludable; el estado final también exige SMART disponible y habilitado, resultado general aprobado, salida cero y ausencia de advertencias/incompletitudes.
 
-**Estado de verificación:** parser, CLI y matriz multiplataforma pendientes de CI sobre el HEAD exacto de esta rama.
+**Plan de preservación:** el JSON y la salida de texto incluyen un plan conservador (`preservation_plan`). Prioriza imagen con mapfile ante alertas críticas, backup lógico verificado ante advertencias históricas y estado no evaluable cuando faltan datos o el dispositivo no es accesible. No ejecuta ninguna acción. Ver [Plan de preservación](field-preservation-plan.md).

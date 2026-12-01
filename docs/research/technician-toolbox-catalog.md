@@ -79,15 +79,15 @@ Los self-tests SMART cortos/largos son pruebas activas del dispositivo: no se la
 | **SystemRescue** | Entorno Live con herramientas de almacenamiento, particiones y rescate | Es una distribución completa; los programas incluidos tienen licencias/versiones propias | **P0 como medio de rescate general**, mantener el inventario de paquetes y sus avisos |
 | **Ventoy** | USB multiboot para iniciar varias ISO/WIM/IMG/VHD(x)/EFI | La instalación inicial modifica el USB elegido; Secure Boot, firmware y algunos ISOs requieren configuración | **P0 como preparador de USB**, con selección inequívoca y advertencia de borrado/formateo del USB |
 
-**Preservación de archivos y rescate de disco son recorridos diferentes.** Restic/Kopia protegen archivos accesibles antes de intervenir; ddrescue crea una imagen desde un medio con errores de lectura. Un backup lógico correcto no sustituye la imagen cuando el soporte está físicamente inestable, y una imagen no es suficiente si no se probó que los datos necesarios se pueden recuperar.
+**Preservación de archivos y rescate de disco son recorridos diferentes.** El planificador y sus precondiciones están definidos en [Plan de preservación](../product/field-preservation-plan.md); todavía no hay runner ddrescue, comandos autogenerados ni selección automática de dispositivos. Restic/Kopia protegen archivos accesibles antes de intervenir; ddrescue crea una imagen desde un medio con errores de lectura. Un backup lógico correcto no sustituye la imagen cuando el soporte está físicamente inestable, y una imagen no es suficiente si no se probó que los datos necesarios se pueden recuperar.
 
 **Procedimiento obligatorio ante disco sospechoso:**
 1. Preguntar si hay datos que preservar y si existe backup reciente.
 2. Identificar modelo/serial/capacidad y distinguir origen de destino.
 3. Desmontar/no montar en escritura siempre que sea posible; evitar automontaje del sistema Live.
 4. Confirmar que el destino tiene capacidad suficiente y está físicamente separado.
-5. Ejecutar ddrescue con mapfile, primero recuperando zonas fáciles; no forzar ciclos de reintento ilimitados.
-6. Verificar imagen, registrar sectores pendientes/irrecuperables y recién trabajar sobre una copia.
+5. Ejecutar ddrescue con mapfile persistente en almacenamiento estable separado del origen; comenzar por recuperación de zonas legibles y no forzar ciclos de reintento ilimitados.
+6. Verificar imagen, registrar sectores pendientes/irrecuperables, conservar una imagen maestra y recién trabajar sobre una segunda copia.
 
 ### 3.4 Memoria, CPU, GPU y estabilidad térmica — P0 / P1
 
