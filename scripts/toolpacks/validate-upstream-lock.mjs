@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultLockPath = resolve(scriptDirectory, "../../toolpacks/field-v0.1/upstream-lock.json");
 const sha256Pattern = /^[a-f0-9]{64}$/;
-const fingerprintPattern = /^[A-F0-9]{40}$/;
+const fingerprintPattern = /^[A-Fa-f0-9]{40}$/;
 const supportedOperatingSystems = new Set(["windows", "darwin", "linux"]);
 const supportedArchitectures = new Set(["amd64", "arm64"]);
 
@@ -134,7 +134,7 @@ export function validateUpstreamLock(lock) {
         errors.push(`${assetLabel} must be an object`);
         continue;
       }
-      requireString(asset.assetId, `${assetLabel}.assetId`, errors, /^[a-z0-9][a-z0-9-]{1,79}$/);
+      requireString(asset.assetId, `${assetLabel}.assetId`, errors, /^[a-z0-9][a-z0-9.-]{1,79}$/);
       requireString(asset.fileName, `${assetLabel}.fileName`, errors, /^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$/);
       requireString(asset.sha256, `${assetLabel}.sha256`, errors, sha256Pattern);
       if (assetIds.has(asset.assetId)) errors.push(`${assetLabel}.assetId is duplicated`);
@@ -245,7 +245,7 @@ export function validateUpstreamLock(lock) {
         errors.push("smartmontools requires OpenPGP source verification");
       } else {
         requireString(verification.publicKeyFingerprint, `${label}.sourceVerification.publicKeyFingerprint`, errors, fingerprintPattern);
-        if (verification.publicKeyFingerprint !== "0C9577FD2C4FCB4B9A599640A30812EFF3AEFF5") {
+        if (verification.publicKeyFingerprint !== "0C9577FD2C4CFCB4B9A599640A30812EFF3AEFF5") {
           errors.push("smartmontools signing key fingerprint does not match the audited upstream release key");
         }
         if (verification.signatureSha256 !== signatureAsset?.sha256) {
