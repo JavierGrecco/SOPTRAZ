@@ -41,7 +41,7 @@ type Result struct {
 	ErrorCode          string    `json:"error_code,omitempty"`
 	TimeoutMS          int64     `json:"timeout_ms"`
 	ActiveNetworkTest  bool      `json:"active_network_test"`
-	MutationsApplied  bool      `json:"mutations_applied"`
+	MutationsApplied   bool      `json:"mutations_applied"`
 	ScopeNote          string    `json:"scope_note"`
 	PrivacyNotice      string    `json:"privacy_notice"`
 }
