@@ -264,5 +264,5 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
 	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. Ninguno modifica la configuración.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado.")
 }

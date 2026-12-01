@@ -37,7 +37,6 @@ Estas funciones están realmente integradas en `main`, no son fixtures ni refere
 
 - **Informe técnico:** `go run ./cmd/soptraz system-report` o `--json`. Reúne sistema operativo/arquitectura, CPU, núcleos, RAM, memoria virtual, volúmenes persistentes y adaptadores de red. Es de solo lectura; omite IP por defecto y no recolecta hostname, ID de host ni MAC. Incluye advertencias cuando una fuente no está disponible.
 - **Prueba de conectividad:** `go run ./cmd/soptraz network-test --target 192.168.1.1:443`. Distingue DNS de TCP; una IP literal no necesita DNS. Ejecuta un único intento TCP contra un único destino indicado por el técnico, con límite de 500 ms a 10 s. No escanea, no reintenta ni cambia la configuración.
-- **Prueba DNS (en PR #133):** `go run ./cmd/soptraz dns-test --name example.com [--json]`. Consulta explícitamente el resolver configurado, devuelve direcciones IPv4/IPv6 y códigos de error sin revelar errores nativos ni cambiar DNS. El límite es 500 ms–10 s y muestra hasta ocho direcciones. No está todavía en `main`.
 - **Lock upstream:** `toolpacks/field-v0.1/upstream-lock.json` fija osquery 5.24.1 y smartmontools 7.5, assets por plataforma, orígenes y hashes. Es control de procedencia/versiones, no materializa ni ejecuta los binarios.
 
 PR #125, #126 y #127 aprobaron su matriz de Windows/macOS/Linux, Race Detector, fuzzing y controles de ramas antes de integrarse. Sus informes y límites están en [diagnóstico local](../product/field-system-report.md), [conectividad TCP](../product/field-network-test.md) y [lock del Tool Pack](../../toolpacks/field-v0.1/README.md).
@@ -69,6 +68,10 @@ El PR #133 incorpora `soptraz service-report [--limit 1..500] [--json]` como sig
 - **Calidad:** tests comunes de normalización, estados, truncamiento, permisos, cancelación y sanitización; test Windows SCM nativo, test Linux D-Bus opcional y test de `unsupported` en macOS. La validación CI de esta cabeza todavía está pendiente.
 
 Especificación: [Informe local de servicios](../product/field-service-report.md). Issue de seguimiento: [#134](https://github.com/JavierGrecco/SOPTRAZ/issues/134). Todavía no está en `main`.
+
+### 1.2.3. Prueba DNS específica — en revisión en PR #133
+
+`go run ./cmd/soptraz dns-test --name example.com [--json]` consulta el resolver configurado del sistema operativo y devuelve direcciones IPv4/IPv6, duración y errores normalizados. El timeout está limitado a 500 ms–10 s, la salida a ocho direcciones y no se exponen errores nativos ni se modifica DNS. Es una consulta activa explícita: el sistema puede efectuar varias consultas A/AAAA, usar dominios de búsqueda y reintentar internamente; SOPTRAZ no promete un único paquete DNS. No está todavía en `main`. Especificación: [Prueba DNS de Field](../product/field-dns-test.md).
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

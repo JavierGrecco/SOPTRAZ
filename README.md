@@ -61,12 +61,13 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 79 archivos, un commit lógico sobre el `main` actual y sin rutas superpuestas entre los tres conjuntos de cambios.
 
-Incluye tres capacidades que deben seguir diferenciadas por su nivel de habilitación:
+Incluye capacidades que deben seguir diferenciadas por su nivel de habilitación:
 
 - **Materialización privada de artefactos TUF:** staging, hash set completo, revalidación de identidad y publicación controlada. Linux/macOS tienen cobertura específica; **Windows permanece deshabilitado y fail-closed** hasta completar DACL, handles, traversal/reparse, File ID, share modes, no-replace y durabilidad NTFS, además de revisión independiente.
 - **Verificación OpenPGP de smartmontools en estación de build:** el verificador y sus tests están incluidos, pero todavía no se ha acreditado la firma de los bytes del release real ni generado el paquete completo con SBOM, fuentes y avisos. No habilita smartctl ni ejecución en equipos cliente.
 - **Informe local de procesos:** `soptraz process-report [--limit 1..100] [--json]`, con PID, nombre, estado, RAM residente/virtual, hilos y CPU acumulada. En macOS consulta `libproc` directamente; no invoca `ps`. Es read-only y no recopila argumentos, entorno, usuarios, rutas ejecutables ni archivos abiertos. La CI ahora compila Darwin ARM64/Intel desde Ubuntu y prueba macOS ARM64 e Intel; la recuperación automática solo reintentará jobs sin runner asignado (`runner_id=0`), sin pasos, con anotación explícita de fallo de adquisición y una respuesta completa de la API, cuando esa política esté integrada en `main`.
 - **Inventario local de servicios (en desarrollo, fuera de `main`):** `soptraz service-report [--limit 1..500] [--json]`. Windows consulta SCM y marca la salida `partial` porque Windows puede omitir silenciosamente servicios no consultables; Linux usa systemd por D-Bus sin `systemctl`; macOS declara `unsupported` hasta que haya una API pública general. Es read-only y no cambia servicios.
+- **Prueba DNS (en revisión, fuera de `main`):** `soptraz dns-test --name host [--timeout 500ms..10s] [--json]`. Consulta el resolver del sistema para un nombre explícito, informa direcciones IPv4/IPv6 y códigos de error normalizados, limita la salida a ocho direcciones y no cambia la configuración DNS.
 
 Las antiguas PR #109 y #132 se cierran como supersedidas por la consolidación; su contenido queda preservado en #133. **Nada de esto convierte el catálogo en runner:** no hay ejecución de herramientas externas, shell libre ni reparaciones habilitadas. El PR consolidado permanece en draft hasta completar CI sobre su SHA exacto y las revisiones/gates de seguridad correspondientes.
 
@@ -75,7 +76,6 @@ Las antiguas PR #109 y #132 se cierran como supersedidas por la consolidación; 
 
 - **Informe técnico —** `soptraz system-report`: reúne sistema operativo/arquitectura, CPU, RAM y memoria virtual, volúmenes y adaptadores de red. Ofrece texto y JSON. Es de solo lectura; las IP se omiten por defecto y no recopila hostname, ID de host ni MAC.
 - **Prueba de conectividad —** `soptraz network-test --target host:puerto`: resuelve DNS cuando se indica un nombre o salta DNS cuando se indica una IP literal; realiza un solo intento TCP contra un único destino. El límite configurable es 500 ms–10 s. No escanea puertos, no reintenta ni cambia la configuración.
-- **Prueba DNS —** `soptraz dns-test --name host [--timeout 500ms..10s] [--json]`: consulta el resolver del sistema para un nombre explícito, informa A/AAAA y errores normalizados, limita la salida a ocho direcciones y no cambia la configuración DNS. Se incorpora en el PR #133; no está todavía en `main`. Es una prueba activa y solo se ejecuta cuando el técnico indica expresamente el destino.
 
 Ejemplos:
 
@@ -178,3 +178,4 @@ No se declara ninguna capacidad como estable hasta contar con pruebas automatiza
 ## Diagnósticos de red
 
 - [Prueba de conectividad TCP de Field](docs/product/field-network-test.md)
+- [Prueba DNS de Field](docs/product/field-dns-test.md)
