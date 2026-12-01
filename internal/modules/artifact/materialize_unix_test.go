@@ -772,7 +772,7 @@ func TestRenamePrivateNoReplaceRefusesExistingDestination(t *testing.T) {
 		t.Fatalf("renamePrivateNoReplace() error = %v, want fs.ErrExist", err)
 	}
 	for path, want := range map[string]string{
-		filepath.Join(rootPath, "staging", "source"): "authenticated payload",
+		filepath.Join(rootPath, "staging", "source"):   "authenticated payload",
 		filepath.Join(rootPath, "targets", "artifact"): "pre-existing payload",
 	} {
 		got, readErr := os.ReadFile(path)
