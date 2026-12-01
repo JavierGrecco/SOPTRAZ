@@ -129,24 +129,24 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 	if system.CollectionStatus != fieldinventory.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
 			Code: "system_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
-			Title:                   "Inventario del equipo incompleto",
-			Evidence:             "Estado de captura: " + nonEmpty(system.CollectionStatus, "desconocido"),
+			Title:          "Inventario del equipo incompleto",
+			Evidence:       "Estado de captura: " + nonEmpty(system.CollectionStatus, "desconocido"),
 			Recommendation: "Revisar las advertencias del informe técnico específico. No asumir que los campos no disponibles están en buen estado.",
 		})
 	}
 	if processes.CollectionStatus != processinventory.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
 			Code: "process_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
-			Title:                   "Inventario de procesos incompleto",
-			Evidence:             "Estado de captura: " + nonEmpty(processes.CollectionStatus, "desconocido"),
+			Title:          "Inventario de procesos incompleto",
+			Evidence:       "Estado de captura: " + nonEmpty(processes.CollectionStatus, "desconocido"),
 			Recommendation: "Repetir la captura y revisar permisos o límites informados. No finalizar procesos solo por ausencia de datos.",
 		})
 	}
 	if services.CollectionStatus != servicereport.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
 			Code: "service_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
-			Title:                   "Inventario de servicios parcial o no soportado",
-			Evidence:             "Estado de captura: " + nonEmpty(services.CollectionStatus, "desconocido"),
+			Title:          "Inventario de servicios parcial o no soportado",
+			Evidence:       "Estado de captura: " + nonEmpty(services.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura específica de este sistema operativo. Un servicio que no aparece no se considera inexistente ni detenido.",
 		})
 	}
@@ -156,22 +156,22 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		case system.Memory.AvailableBytes == 0 || system.Memory.UsedPercent >= 98:
 			report.Findings = append(report.Findings, Finding{
 				Code: "memory_availability_critical", Severity: SeverityCritical, Category: "memory",
-				Title:                   "Disponibilidad de RAM extremadamente baja",
-				Evidence:             fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles de %s", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes), formatBytes(system.Memory.TotalBytes)),
+				Title:          "Disponibilidad de RAM extremadamente baja",
+				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles de %s", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes), formatBytes(system.Memory.TotalBytes)),
 				Recommendation: "Revisar primero los procesos de mayor memoria y la carga de trabajo. Guardar el trabajo antes de cerrar aplicaciones; SOPTRAZ no finaliza procesos automáticamente.",
 			})
 		case system.Memory.UsedPercent >= 95:
 			report.Findings = append(report.Findings, Finding{
 				Code: "memory_availability_low", Severity: SeverityWarning, Category: "memory",
-				Title:                   "Poca RAM disponible en esta captura",
-				Evidence:             fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes)),
+				Title:          "Poca RAM disponible en esta captura",
+				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes)),
 				Recommendation: "Inspeccionar los procesos de mayor RSS y comprobar si la carga es sostenida. No usar limpiadores de RAM ni terminar procesos a ciegas.",
 			})
 		case system.Memory.UsedPercent >= 85:
 			report.Findings = append(report.Findings, Finding{
 				Code: "memory_usage_elevated", Severity: SeverityInfo, Category: "memory",
-				Title:                   "Uso de RAM elevado",
-				Evidence:             fmt.Sprintf("%.1f%% de RAM ocupada", system.Memory.UsedPercent),
+				Title:          "Uso de RAM elevado",
+				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada", system.Memory.UsedPercent),
 				Recommendation: "Comparar con una segunda captura durante la carga habitual y revisar los procesos principales si se percibe lentitud.",
 			})
 		}
@@ -185,22 +185,22 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		case volume.FreeBytes == 0:
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_volume_full", Severity: SeverityCritical, Category: "storage",
-				Title:                   "Volumen sin espacio libre",
-				Evidence:             fmt.Sprintf("%s: 100%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar")),
+				Title:          "Volumen sin espacio libre",
+				Evidence:       fmt.Sprintf("%s: 100%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar")),
 				Recommendation: "Identificar qué ocupa el espacio y verificar respaldos antes de liberar archivos. No borrar datos ni limpiar carpetas automáticamente.",
 			})
 		case volume.UsedPercent >= 95:
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_free_space_low", Severity: SeverityWarning, Category: "storage",
-				Title:                   "Espacio libre reducido",
-				Evidence:             fmt.Sprintf("%s: %.1f%% ocupado; %s libres", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent, formatBytes(volume.FreeBytes)),
+				Title:          "Espacio libre reducido",
+				Evidence:       fmt.Sprintf("%s: %.1f%% ocupado; %s libres", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent, formatBytes(volume.FreeBytes)),
 				Recommendation: "Revisar archivos grandes, temporales y respaldos con el usuario. Confirmar el destino y la copia de seguridad antes de eliminar algo.",
 			})
 		case volume.UsedPercent >= 85:
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_usage_elevated", Severity: SeverityInfo, Category: "storage",
-				Title:                   "Volumen con espacio en descenso",
-				Evidence:             fmt.Sprintf("%s: %.1f%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent),
+				Title:          "Volumen con espacio en descenso",
+				Evidence:       fmt.Sprintf("%s: %.1f%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent),
 				Recommendation: "Vigilar la evolución del espacio y planificar una limpieza revisada, sin borrado automático.",
 			})
 		}
@@ -223,8 +223,8 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		}
 		report.Findings = append(report.Findings, Finding{
 			Code: "service_reported_failed", Severity: SeverityWarning, Category: "services",
-			Title:                   "Hay servicios informados en estado fallido",
-			Evidence:                   fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
+			Title:          "Hay servicios informados en estado fallido",
+			Evidence:       fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
 			Recommendation: "Verificar la función del servicio y sus eventos/logs antes de decidir una intervención. No iniciar, detener ni reconfigurar servicios automáticamente.",
 		})
 	}
@@ -242,8 +242,8 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		if len(entries) > 0 {
 			report.Findings = append(report.Findings, Finding{
 				Code: "largest_processes_observed", Severity: SeverityInfo, Category: "processes",
-				Title:                   "Principales consumidores de memoria observados",
-				Evidence:             strings.Join(entries, "; "),
+				Title:          "Principales consumidores de memoria observados",
+				Evidence:       strings.Join(entries, "; "),
 				Recommendation: "Confirmar si estas aplicaciones corresponden al trabajo esperado. El ranking por RAM no demuestra una falla y no justifica finalizar procesos.",
 			})
 		}
