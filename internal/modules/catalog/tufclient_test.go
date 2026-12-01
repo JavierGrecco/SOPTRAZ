@@ -28,8 +28,9 @@ type delegatedRepositoryFixture struct {
 	rootSigner       testSigningKey
 	topTargetsSigner testSigningKey
 	timestampSigner  testSigningKey
-	snapshotSigner   testSigningKey
-	timestampJSON    []byte
+	snapshotSigner        testSigningKey
+	delegatedTargetsSigner testSigningKey
+	timestampJSON         []byte
 	metadata         map[string][]byte
 	descriptor       artifact.Descriptor
 	targetPath       string
@@ -174,8 +175,9 @@ func makeDelegatedRepositoryFixture(t *testing.T) delegatedRepositoryFixture {
 		rootSigner:       rootKey,
 		topTargetsSigner: topTargetsKey,
 		timestampSigner:  timestampKey,
-		snapshotSigner:   snapshotKey,
-		timestampJSON:    timestampJSON,
+		snapshotSigner:        snapshotKey,
+		delegatedTargetsSigner: delegatedTargetsKey,
+		timestampJSON:         timestampJSON,
 		metadata: map[string][]byte{
 			"timestamp.json": timestampJSON,
 			"snapshot.json":  snapshotJSON,
