@@ -450,6 +450,95 @@ func TestPrivateMaterializerDoesNotRecordExpectedCancellation(t *testing.T) {
 	}
 }
 
+
+type failingArtifactDiagnosticRecorder struct {
+	err error
+}
+
+func (recorder *failingArtifactDiagnosticRecorder) Record(diagnostics.Event) error {
+	return recorder.err
+}
+
+func TestPrivateMaterializerWritesCriticalIncidentToLocalTextReport(t *testing.T) {
+	diagnosticsDir := filepath.Join(t.TempDir(), "diagnostics")
+	logger, err := diagnostics.Open(diagnosticsDir, "materializer-test")
+	if err != nil {
+		t.Fatalf("diagnostics.Open() error = %v", err)
+	}
+	loggerClosed := false
+	defer func() {
+		if !loggerClosed {
+			if err := logger.Close(); err != nil {
+				t.Errorf("close diagnostics logger: %v", err)
+			}
+		}
+	}()
+
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	resolver, err := NewPrivateResolverWithDiagnostics(parent, "managed-artifacts", logger)
+	if err != nil {
+		t.Fatalf("NewPrivateResolverWithDiagnostics() error = %v", err)
+	}
+	defer func() {
+		if err := resolver.Close(); err != nil {
+			t.Errorf("close private resolver: %v", err)
+		}
+	}()
+
+	content := []byte("payload that must not match the signed descriptor")
+	descriptor := currentDescriptor(content)
+	descriptor.SHA256 = strings.Repeat("0", 64)
+	if _, err := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content)); !errors.Is(err, ErrArtifactIntegrity) {
+		t.Fatalf("Materialize() error = %v, want ErrArtifactIntegrity", err)
+	}
+
+	reportPath := logger.Path()
+	if err := logger.Close(); err != nil {
+		t.Fatalf("close diagnostics logger: %v", err)
+	}
+	loggerClosed = true
+	report, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatalf("read local diagnostics report: %v", err)
+	}
+	reportText := string(report)
+	if !strings.Contains(reportText, "artifact.materialize.integrity_mismatch") ||
+		!strings.Contains(reportText, "Los bytes recibidos no coinciden con el descriptor autenticado.") {
+		t.Fatalf("local TXT report does not contain the critical materialization event: %s", reportText)
+	}
+	if strings.Contains(reportText, parent) {
+		t.Fatalf("local TXT report leaked the managed root path: %s", reportText)
+	}
+}
+
+func TestPrivateMaterializerPreservesIntegrityErrorWhenDiagnosticSinkFails(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sinkErr := errors.New("diagnostic sink closed")
+	recorder := &failingArtifactDiagnosticRecorder{err: sinkErr}
+	resolver, err := NewPrivateResolverWithDiagnostics(parent, "managed-artifacts", recorder)
+	if err != nil {
+		t.Fatalf("NewPrivateResolverWithDiagnostics() error = %v", err)
+	}
+	defer resolver.Close()
+
+	content := []byte("payload with a wrong digest")
+	descriptor := currentDescriptor(content)
+	descriptor.SHA256 = strings.Repeat("0", 64)
+	_, materializeErr := resolver.Materialize(context.Background(), descriptor, bytes.NewReader(content))
+	if !errors.Is(materializeErr, ErrArtifactIntegrity) {
+		t.Fatalf("Materialize() error = %v, want ErrArtifactIntegrity", materializeErr)
+	}
+	if errors.Is(materializeErr, sinkErr) || strings.Contains(materializeErr.Error(), sinkErr.Error()) {
+		t.Fatalf("diagnostic sink error replaced or contaminated the primary error: %v", materializeErr)
+	}
+}
+
 func TestCleanupStageFileClosesAndRemovesTemporaryFile(t *testing.T) {
 	rootPath := t.TempDir()
 	root, err := os.OpenRoot(rootPath)

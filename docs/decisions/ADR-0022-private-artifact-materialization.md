@@ -155,13 +155,14 @@ CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, 
 
 ### Diagnósticos locales de incidentes de materialización — 2026-12-01
 
-- `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` optativo conectado al logger local. Un resolver sin recorder conserva comportamiento silencioso.
+- `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` optativo. `diagnostics.Logger` satisface la interfaz y puede pasarse explícitamente por el llamador; no existe inyección automática desde el composition root. Un resolver sin recorder conserva comportamiento silencioso.
 - Solo se registran fallos críticos clasificados de integridad, identidad/ruta, raíz privada o almacenamiento. Cancelaciones esperadas, errores de validación del llamador y destinos ya instalados no producen incidentes.
 - Los eventos usan códigos estables y mensajes fijos; no incluyen paths absolutos, URLs, datos crudos ni texto del sistema operativo. El identificador validado del artefacto se usa como causa.
 - El registro es best-effort: si el sink falla o está cerrado, el resultado original del resolver/materializador no cambia.
-- Las pruebas comprueban el evento `CRITICAL` en el informe TXT local, ausencia de paths, y que un sink cerrado no reemplace el error de integridad.
+- Las pruebas con recorder en memoria validan el código y los campos del evento. La prueba de integración con el logger real verifica que el evento queda en el TXT local y que el path de la raíz privada no se filtra; otra prueba verifica que un sink fallido no contamina el error de integridad. La cancelación esperada permanece silenciosa.
+- **Límite:** el composition root de instalación todavía no conecta automáticamente el logger local. Esta capacidad se activa solo cuando un llamador pasa el recorder al constructor.
 
-Evidencia: CI #831 aprobó 6/6 sobre el cambio funcional y CI #832 aprobó 6/6 sobre esta documentación.
+Evidencia previa: CI #831 aprobó 6/6 sobre la primera versión funcional y CI #832 aprobó 6/6 sobre la documentación anterior. La integración de TXT real y la prueba de sink fallido de esta revisión quedan pendientes de CI del head actual.
 
 ## Consecuencias
 
