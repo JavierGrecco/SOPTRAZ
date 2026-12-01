@@ -242,11 +242,9 @@ func makeLinuxInventoryFixture(t *testing.T, sameDisk, mounted bool) (linuxSourc
 	deviceRoot := filepath.Join(sysRoot, "devices", "pci0000:00", "block")
 	sourceNodePath := filepath.Join(deviceRoot, "sda")
 	destinationDisk := "sdb"
-	destinationMinor := uint32(16)
 	partitionMinor := uint32(17)
 	if sameDisk {
 		destinationDisk = "sda"
-		destinationMinor = 0
 		partitionMinor = 1
 	}
 	destinationDiskPath := filepath.Join(deviceRoot, destinationDisk)
