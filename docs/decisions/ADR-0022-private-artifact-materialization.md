@@ -138,31 +138,24 @@ La implementación del materializador dejó de descartar silenciosamente errores
 Evidencia: CI #825 aprobó 6/6 sobre el primer cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main`; CI #831 aprobó 6/6 sobre la cabeza `a35e53c5`, incluyendo las pruebas ampliadas de cleanup/rollback, diagnóstico crítico y cancelación (Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene).
 
 
-### Diagnósticos críticos de materialización — 2026-11-30
+### Diagnósticos locales de materialización — 2026-12-01
 
-El resolver privado ya puede recibir un `DiagnosticRecorder` mediante `NewPrivateResolverWithDiagnostics`. En el camino de materialización, solo los errores que indican integridad, identidad o almacenamiento protegido se traducen en eventos `CRITICAL` con códigos estables:
+`NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` opcional. `diagnostics.Logger` satisface la interfaz y puede pasarse explícitamente por el llamador; un resolver sin recorder conserva comportamiento silencioso.
+
+Solo se convierten en eventos `CRITICAL` los fallos clasificados que indican una condición de integridad o seguridad del almacenamiento:
 
 - `artifact.materialize.integrity_mismatch`: los bytes recibidos no coinciden con el descriptor autenticado.
 - `artifact.materialize.identity_rejected`: no se pudo confirmar la identidad o ruta privada del artefacto.
 - `artifact.materialize.root_rejected`: la raíz privada dejó de satisfacer su política.
 - `artifact.materialize.storage_unavailable`: no se pudo completar o confirmar la escritura privada.
 
-Los mensajes son constantes y no incorporan paths, URLs ni errores externos crudos. La cancelación esperable, el destino ya instalado y los errores de validación de entrada no generan eventos críticos. Las pruebas verifican la emisión de un evento ante digest incorrecto y la ausencia de evento ante cancelación.
+Los códigos son estables y los mensajes fijos. No se registran paths absolutos, URLs, datos crudos ni errores externos del sistema operativo; la causa contiene solo el ID validado del artefacto. Cancelaciones esperadas, errores de validación del llamador y destinos ya instalados no generan incidentes.
 
-**Límite de integración:** la capacidad es opt-in. El composition root de instalación todavía no existe y no pasa automáticamente el logger local; el llamador que construya el resolver debe proporcionar explícitamente el recorder. Por tanto, esta entrega implementa y prueba el contrato de diagnóstico, pero no afirma que la ruta de instalación del producto ya esté conectada de extremo a extremo.
+El registro es best-effort: si el sink está cerrado o falla, el resultado original del resolver/materializador no cambia. El composition root de instalación todavía no existe y no inyecta automáticamente el logger; el llamador debe pasar el recorder al constructor. Por eso esta entrega implementa y prueba la capacidad optativa, pero no afirma que la ruta de instalación esté conectada por defecto.
 
-CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene. El commit documental actualiza esta decisión; su propia validación queda en la CI disparada por este cambio.
+Las pruebas cubren recorder en memoria, evento `CRITICAL` en un informe TXT real, ausencia de paths locales, cancelación silenciosa y preservación del error primario cuando el sink falla.
 
-### Diagnósticos locales de incidentes de materialización — 2026-11-30
-
-- `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` optativo. `diagnostics.Logger` satisface la interfaz y puede pasarse explícitamente por el llamador; no existe inyección automática desde el composition root. Un resolver sin recorder conserva comportamiento silencioso.
-- Solo se registran fallos críticos clasificados de integridad, identidad/ruta, raíz privada o almacenamiento. Cancelaciones esperadas, errores de validación del llamador y destinos ya instalados no producen incidentes.
-- Los eventos usan códigos estables y mensajes fijos; no incluyen paths absolutos, URLs, datos crudos ni texto del sistema operativo. El identificador validado del artefacto se usa como causa.
-- El registro es best-effort: si el sink falla o está cerrado, el resultado original del resolver/materializador no cambia.
-- Las pruebas con recorder en memoria validan el código y los campos del evento. La prueba de integración con el logger real verifica que el evento queda en el TXT local y que el path de la raíz privada no se filtra; otra prueba verifica que un sink fallido no contamina el error de integridad. La cancelación esperada permanece silenciosa.
-- **Límite:** el composition root de instalación todavía no conecta automáticamente el logger local. Esta capacidad se activa solo cuando un llamador pasa el recorder al constructor.
-
-Evidencia: CI #831 aprobó 6/6 sobre la primera versión funcional; CI #832 y #833 aprobaron 6/6 sobre las actualizaciones ADR/roadmap; CI #835 aprobó 6/6 sobre el head `825916be`, incluida la integración del logger TXT real, la sanitización del informe y la preservación del error original si el sink falla.
+Evidencia: CI #831 aprobó 6/6 sobre la primera instrumentación funcional; #832 y #833 aprobaron 6/6 sobre las actualizaciones documentales; #835 aprobó 6/6 sobre el código con integración TXT real y sink fallido; #836 aprobó 6/6 sobre el ADR anterior; #837 aprobó 6/6 sobre el roadmap actualizado.
 
 ## Consecuencias
 
