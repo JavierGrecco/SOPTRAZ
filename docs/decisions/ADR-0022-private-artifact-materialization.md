@@ -138,7 +138,7 @@ La implementación del materializador dejó de descartar silenciosamente errores
 Evidencia: CI #825 aprobó 6/6 sobre el primer cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main`; CI #831 aprobó 6/6 sobre la cabeza `a35e53c5`, incluyendo las pruebas ampliadas de cleanup/rollback, diagnóstico crítico y cancelación (Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene).
 
 
-### Diagnósticos locales de materialización — 2026-12-01
+### Diagnósticos locales de materialización — 2026-11-30
 
 `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` opcional. `diagnostics.Logger` satisface la interfaz y puede pasarse explícitamente por el llamador; un resolver sin recorder conserva comportamiento silencioso.
 
@@ -153,9 +153,22 @@ Los códigos son estables y los mensajes fijos. No se registran paths absolutos,
 
 El registro es best-effort: si el sink está cerrado o falla, el resultado original del resolver/materializador no cambia. El composition root de instalación todavía no existe y no inyecta automáticamente el logger; el llamador debe pasar el recorder al constructor. Por eso esta entrega implementa y prueba la capacidad optativa, pero no afirma que la ruta de instalación esté conectada por defecto.
 
-Las pruebas cubren recorder en memoria, evento `CRITICAL` en un informe TXT real, ausencia de paths locales, cancelación silenciosa y preservación del error primario cuando el sink falla.
+Las pruebas cubren recorder en memoria, evento `CRITICAL` en un informe TXT real, ausencia de paths locales, cancelación silenciosa, preservación del error primario cuando el sink falla y una tabla de regresión para los cuatro códigos críticos estables. También comprueban que cancelaciones, deadlines, destinos ya instalados, descriptores inválidos y errores del llamador no se conviertan en alertas críticas, y que ni el mensaje ni la causa expongan rutas o errores externos.
 
-Evidencia: CI #831 aprobó 6/6 sobre la primera instrumentación funcional; #832 y #833 aprobaron 6/6 sobre las actualizaciones documentales; #835 aprobó 6/6 sobre el código con integración TXT real y sink fallido; #836 aprobó 6/6 sobre el ADR anterior; #837 aprobó 6/6 sobre el roadmap actualizado.
+Evidencia: CI #831 aprobó 6/6 sobre la primera instrumentación funcional; #832 y #833 aprobaron 6/6 sobre las actualizaciones documentales; #835 aprobó 6/6 sobre el código con integración TXT real y sink fallido; #846 aprobó 6/6 con la matriz completa de categorías y redacción.
+
+
+### Delegaciones compartidas en el flujo online — 2026-11-30
+
+Se añadió un repositorio TUF de prueba con dos ramas firmadas que alcanzan el mismo rol `shared` desde padres distintos (`left` y `right`). La verificación online debe:
+- Descargar `shared.json` una sola vez y reutilizar sus bytes ya acotados.
+- Aplicar la autorización criptográfica del rol para cada relación padre→hijo, no asumir que el primer padre autoriza automáticamente al segundo.
+- Conservar ambos padres en la generación durable SQLite.
+- Completar el replay independiente con go-tuf antes de emitir `OnlineVerifiedTarget`.
+
+El target final se ubica en un rol descendiente de `right`, por lo que el caso ejercita el recorrido depth-first después de volver a visitar `shared` a través del segundo padre. El test falla si falta alguna descarga esperada, si el rol compartido se descarga más de una vez o si la generación no conserva exactamente los dos padres.
+
+Evidencia: CI #846 aprobó 6/6 sobre `a6c7811b`; la prueba de integración se ejecutó dentro de las matrices Ubuntu, macOS y Windows, junto con Race Detector, fuzzing y branch hygiene. Esto valida la ruta de protocolo y el replay, no habilita materialización Windows ni ejecución de procesos.
 
 ## Consecuencias
 
@@ -181,6 +194,7 @@ Evidencia: CI #831 aprobó 6/6 sobre la primera instrumentación funcional; #832
 - CI #767: integración end-to-end del binding supervisor con FreshBatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46343041063).
 - CI #777: consistent snapshot, rotaciones root v2→v3, metadata versionada, hash-prefix SHA-256 y rechazo de parent-hash mismatch — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46345258179).
 - CI #780: recuperación del prefijo válido de rotaciones root; v2 se conserva, v3 no autorizada se rechaza, high-water se mantiene y no hay generación — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46346364583).
+- CI #846: diagnóstico de materialización (categorías, redacción y errores esperables silenciosos) y delegación online compartida (`left`/`right`, descarga única y persistencia de padres) — [6/6](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46561419881).
 - La cabeza `0d485f090bdd21505cb8fe65e90b1770afa39724` sincroniza la rama con `main` `eb2a462` mediante merge commit. CI #783 aprobó 6/6 sobre ese SHA en Windows/macOS/Ubuntu, Race Detector, fuzzing e higiene. El PR sigue en draft hasta revisión de seguridad independiente y aceptación explícita de los límites por plataforma.
 
 ## Referencias
