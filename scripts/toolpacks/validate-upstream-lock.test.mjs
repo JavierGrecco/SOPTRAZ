@@ -102,3 +102,25 @@ test("requires every smartmontools OS/architecture build target to be declared",
   lock.tools[1].buildTargets.pop();
   assert.throws(() => validateUpstreamLock(lock), /must declare all six/);
 });
+
+test("rejects a published platform being mislabeled as unavailable", () => {
+  const lock = copyLock();
+  lock.tools[0].supportedTargets.find(target => target.os === "darwin" && target.architecture === "arm64").status = "not-published";
+  assert.throws(() => validateUpstreamLock(lock), /darwin\\/arm64 must have status upstream-asset-pinned/);
+});
+
+test("rejects an unpinned or missing smartmontools build architecture", () => {
+  const lock = copyLock();
+  lock.tools[1].buildTargets[0].architecture = "386";
+  assert.throws(() => validateUpstreamLock(lock), /invalid build target/);
+});
+
+test("rejects a signature that points at another source or a different key", () => {
+  const lock = copyLock();
+  lock.tools[1].sourceVerification.signatureUrl = "https://downloads.sourceforge.net/project/other/file.asc";
+  assert.throws(() => validateUpstreamLock(lock), /signature URL and file name must match/);
+
+  const keyLock = copyLock();
+  keyLock.tools[1].sourceVerification.publicKeyFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+  assert.throws(() => validateUpstreamLock(keyLock), /publicKeyFingerprint/);
+});
