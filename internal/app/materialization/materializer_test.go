@@ -80,6 +80,86 @@ func materializerTestPolicy() trustedtime.Policy {
 	}
 }
 
+
+func TestMaterializerConstructionFailureWritesRedactedPrivateRootIncident(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("private-root validation is deliberately unavailable on this platform")
+	}
+
+	parent := t.TempDir()
+	const rootLeaf = "managed-artifacts"
+	unmanagedRoot := filepath.Join(parent, rootLeaf)
+	if err := os.Mkdir(unmanagedRoot, 0o700); err != nil {
+		t.Fatalf("create unmanaged root: %v", err)
+	}
+	reportDirectory := t.TempDir()
+	storePath := filepath.Join(t.TempDir(), "catalog-trust.sqlite")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+
+	logger, err := diagnostics.Open(reportDirectory, "materialization-composition-failure-test")
+	if err != nil {
+		t.Fatalf("open diagnostics logger: %v", err)
+	}
+	defer func() {
+		if err := logger.Close(); err != nil {
+			t.Errorf("close diagnostics logger: %v", err)
+		}
+	}()
+
+	store, err := sqlitetuf.Open(context.Background(), storePath)
+	if err != nil {
+		t.Fatalf("open TUF trust store: %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close TUF trust store: %v", err)
+		}
+	}()
+
+	_, err = New(Config{
+		ArtifactParent: parent,
+		ArtifactRoot:   rootLeaf,
+		Anchor:         materializerTestAnchor(t),
+		Store:          store,
+		RepositoryID:   "materializer-composition-failure-test",
+		TUF: catalog.TUFClientConfig{
+			MetadataURL:               server.URL + "/metadata",
+			RequestTimeout:            2 * time.Second,
+			RetryCount:                1,
+			AllowInsecureLoopbackHTTP: true,
+		},
+		TimePolicy:  materializerTestPolicy(),
+		Diagnostics: logger,
+	})
+	if !errors.Is(err, artifact.ErrManagedRootInvalid) {
+		t.Fatalf("New() error = %v, want ErrManagedRootInvalid", err)
+	}
+
+	raw, err := os.ReadFile(logger.Path())
+	if err != nil {
+		t.Fatalf("read diagnostics report: %v", err)
+	}
+	report := string(raw)
+	for _, expected := range []string{
+		"Componente: artifact",
+		"Operación: open_root",
+		"Código: artifact.materialize.root_rejected",
+		"Descripción: La raíz privada existente no conserva el marcador, el árbol o los permisos requeridos.",
+	} {
+		if !strings.Contains(report, expected) {
+			t.Errorf("composition failure report missing %q: %s", expected, report)
+		}
+	}
+	for _, sensitive := range []string{parent, unmanagedRoot, reportDirectory, storePath, server.URL} {
+		if strings.Contains(report, sensitive) {
+			t.Errorf("composition failure report exposed %q: %s", sensitive, report)
+		}
+	}
+}
+
 func TestMaterializerComposesOneDiagnosticsLoggerAcrossOnlineTUFAndPrivateResolver(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("private materialization is deliberately unavailable on this platform")

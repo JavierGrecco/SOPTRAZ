@@ -75,6 +75,7 @@ func New(config Config) (*Materializer, error) {
 		TimePolicy:   config.TimePolicy,
 	})
 	if err != nil {
+		recordCompositionFailure(config.Diagnostics, err)
 		return nil, fmt.Errorf("componer verificador TUF online: %w", err)
 	}
 
@@ -84,6 +85,7 @@ func New(config Config) (*Materializer, error) {
 		config.Diagnostics,
 	)
 	if err != nil {
+		recordCompositionFailure(config.Diagnostics, err)
 		return nil, errors.Join(
 			fmt.Errorf("componer raíz privada de artefactos: %w", err),
 			verifier.Close(),
@@ -91,6 +93,71 @@ func New(config Config) (*Materializer, error) {
 	}
 
 	return &Materializer{verifier: verifier, resolver: resolver}, nil
+}
+
+
+func recordCompositionFailure(recorder DiagnosticRecorder, err error) {
+	if recorder == nil || err == nil {
+		return
+	}
+
+	event := diagnostics.Event{
+		Severity:  diagnostics.SeverityError,
+		Component: "materialization",
+		Operation: "compose",
+		Code:      "materialization.compose.failed",
+		Message:   "No se pudo inicializar el flujo privado de artefactos verificados.",
+		Cause:     "fallo durante la composición de componentes",
+	}
+	switch {
+	case errors.Is(err, artifact.ErrManagedRootInvalid):
+		event.Severity = diagnostics.SeverityCritical
+		event.Component = "artifact"
+		event.Operation = "open_root"
+		event.Code = "artifact.materialize.root_rejected"
+		event.Message = "La raíz privada existente no conserva el marcador, el árbol o los permisos requeridos."
+		event.Cause = "falló la validación de la raíz privada administrada"
+	case errors.Is(err, sqlitetuf.ErrRepositoryConflict):
+		event.Severity = diagnostics.SeverityCritical
+		event.Component = "catalog.tuf"
+		event.Operation = "bootstrap"
+		event.Code = "tuf.repository.binding_conflict"
+		event.Message = "La configuración persistida del repositorio TUF no coincide con el ancla o el origen configurado."
+		event.Cause = "conflicto con el vínculo de confianza TUF persistido"
+	case errors.Is(err, sqlitetuf.ErrCorruptTrustStore):
+		event.Severity = diagnostics.SeverityCritical
+		event.Component = "catalog.tuf"
+		event.Operation = "bootstrap"
+		event.Code = "tuf.repository.store_corrupt"
+		event.Message = "El almacén local de confianza TUF no superó las comprobaciones de integridad."
+		event.Cause = "falló la validación del almacén de confianza local"
+	case errors.Is(err, artifact.ErrArtifactMaterializerUnavailable):
+		// Windows and unaudited platforms intentionally fail closed. Their
+		// known lack of a materializer is a capability boundary, not an
+		// incident worth writing on every normal startup.
+		if platform := artifact.CurrentPlatform().OS; platform != "linux" && platform != "darwin" {
+			return
+		}
+		event.Component = "artifact"
+		event.Operation = "open_root"
+		event.Code = "artifact.materialize.storage_unavailable"
+		event.Message = "El filesystem o el directorio padre no permite verificar una raíz privada segura."
+		event.Cause = "no se pudo verificar el almacenamiento privado"
+	case errors.Is(err, sqlitetuf.ErrInvalidTrustStore), errors.Is(err, sqlitetuf.ErrSchemaTooNew):
+		event.Component = "catalog.tuf"
+		event.Operation = "bootstrap"
+		event.Code = "tuf.repository.store_unavailable"
+		event.Message = "No se pudo abrir o preparar el almacén local de confianza TUF."
+		event.Cause = "falló la apertura del almacén de confianza local"
+	case errors.Is(err, catalog.ErrInvalidOnlineCatalogVerifier):
+		event.Component = "catalog.tuf"
+		event.Operation = "bootstrap"
+		event.Code = "tuf.online.bootstrap_failed"
+		event.Message = "No se pudo inicializar la configuración del verificador TUF online."
+		event.Cause = "falló la validación de configuración o del ancla TUF"
+	}
+
+	_ = recorder.Record(event)
 }
 
 // VerifyDescriptor checks the target against current online TUF metadata and
