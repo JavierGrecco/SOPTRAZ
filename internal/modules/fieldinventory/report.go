@@ -100,17 +100,16 @@ type Warning struct {
 // Collect uses operating-system APIs through gopsutil. It does not start child
 // processes, open network connections, or mutate host settings.
 func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
-	report := Report{
-		SchemaVersion:    SchemaVersion,
-		GeneratedAt:      time.Now().UTC(),
-		Host:             HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
-		CPU:               CPUInfo{ModelNames: []string{}, VendorIDs: []string{}},
-		Volumes:           []VolumeInfo{},
-		Network:           []NetworkInfo{},
-		Warnings:          []Warning{},
-		MutationsApplied:  false,
-		ScopeNote:         "Snapshot local de solo lectura. No ejecuta comandos externos, no abre conexiones de red, no cambia configuraciones y no escribe en discos. No incluye todavía SMART, eventos detallados del sistema ni métricas individuales de cada proceso.",
-	}
+	report := Report{}
+	report.SchemaVersion = SchemaVersion
+	report.GeneratedAt = time.Now().UTC()
+	report.Host = HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH}
+	report.CPU = CPUInfo{ModelNames: []string{}, VendorIDs: []string{}}
+	report.Volumes = []VolumeInfo{}
+	report.Network = []NetworkInfo{}
+	report.Warnings = []Warning{}
+	report.MutationsApplied = false
+	report.ScopeNote = "Snapshot local de solo lectura. No ejecuta comandos externos, no abre conexiones de red, no cambia configuraciones y no escribe en discos. No incluye todavía SMART, eventos detallados del sistema ni métricas individuales de cada proceso."
 	if includeNetworkAddresses {
 		report.PrivacyNotice = "No se recolectan hostname, ID de host ni direcciones MAC. Las IP locales se incluyen porque se solicitaron expresamente. Revisar los puntos de montaje y las direcciones antes de compartir el informe."
 	} else {
