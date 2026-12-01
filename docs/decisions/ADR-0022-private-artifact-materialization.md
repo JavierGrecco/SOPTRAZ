@@ -153,6 +153,16 @@ Los mensajes son constantes y no incorporan paths, URLs ni errores externos crud
 
 CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene. El commit documental actualiza esta decisión; su propia validación queda en la CI disparada por este cambio.
 
+### Diagnósticos locales de incidentes de materialización — 2026-12-01
+
+- `NewResolverWithDiagnostics` y `NewPrivateResolverWithDiagnostics` aceptan un `DiagnosticRecorder` optativo conectado al logger local. Un resolver sin recorder conserva comportamiento silencioso.
+- Solo se registran fallos críticos clasificados de integridad, identidad/ruta, raíz privada o almacenamiento. Cancelaciones esperadas, errores de validación del llamador y destinos ya instalados no producen incidentes.
+- Los eventos usan códigos estables y mensajes fijos; no incluyen paths absolutos, URLs, datos crudos ni texto del sistema operativo. El identificador validado del artefacto se usa como causa.
+- El registro es best-effort: si el sink falla o está cerrado, el resultado original del resolver/materializador no cambia.
+- Las pruebas comprueban el evento `CRITICAL` en el informe TXT local, ausencia de paths, y que un sink cerrado no reemplace el error de integridad.
+
+Evidencia: CI #831 aprobó 6/6 sobre el cambio funcional y CI #832 aprobó 6/6 sobre esta documentación.
+
 ## Consecuencias
 
 **Beneficios**
