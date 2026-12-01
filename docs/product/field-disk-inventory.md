@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. CI #1097 aprobó 7/7 grupos sobre el SHA exacto `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. CI #1100 aprobó 7/7 grupos sobre el SHA exacto `f1bb7da6216e2585cdc777147d8e0407a8b7b958`. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -76,12 +76,12 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 
 | Plataforma | Estado |
 |---|---|
-| Linux | Primera implementación read-only en el PR #133; requiere CI del SHA vigente y pruebas en hardware real |
+| Linux | Primera implementación read-only en el PR #133; CI #1100 aprobada; faltan pruebas en hardware real |
 | macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed son parte del PR #133. La CI #1097 aprobó 7/7 grupos sobre `461685b5f19ddeca7f5448a893d8438f1ea5bb4e`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
+La implementación y los tests fixture-backed son parte del PR #133. La CI #1100 aprobó 7/7 grupos sobre `f1bb7da6216e2585cdc777147d8e0407a8b7b958`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
 ## Próximo adaptador: macOS
