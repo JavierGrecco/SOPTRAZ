@@ -15,18 +15,18 @@ func validRequest(t *testing.T) Request {
 	}
 	return Request{
 		SchemaVersion: SchemaVersion,
-		Mode: ModeNew,
+		Mode:          ModeNew,
 		Source: Source{
-			StableID: "wwn:source-001",
-			DevicePath: "/dev/disk/by-id/source-001",
+			StableID:      "wwn:source-001",
+			DevicePath:    "/dev/disk/by-id/source-001",
 			CapacityBytes: 1 << 30,
 		},
 		Destination: Destination{
-			StableID: "filesystem:destination-001",
-			RootPath: root,
+			StableID:       "filesystem:destination-001",
+			RootPath:       root,
 			AvailableBytes: (1 << 30) + MinimumFreeReserve,
 		},
-		ImagePath: filepath.Join(caseDir, "source.img"),
+		ImagePath:   filepath.Join(caseDir, "source.img"),
 		MapfilePath: filepath.Join(caseDir, "source.map"),
 	}
 }
@@ -133,7 +133,7 @@ func TestBuildResumeRequiresMatchingRecordedIdentitiesAndExistingMapfile(t *test
 
 	request.ExpectedSourceStableID = "wwn:other-disk"
 	plan = Build(request)
-	if plan.Status != StatusBlocked || !hasFinding(plan, "resume_source_identity_mismatch") {
+	if plan.Status != StatusBlocked || plan.ResumeCandidate || !hasFinding(plan, "resume_source_identity_mismatch") {
 		t.Fatalf("source identity mismatch did not block resume: %#v", plan)
 	}
 }
@@ -182,4 +182,31 @@ func hasFinding(plan Plan, code string) bool {
 		}
 	}
 	return false
+}
+
+func TestBuildBlocksImagePathEqualToSourcePath(t *testing.T) {
+	request := validRequest(t)
+	request.Source.DevicePath = request.ImagePath
+	plan := Build(request)
+	if plan.Status != StatusBlocked || !hasFinding(plan, "source_image_collision") {
+		t.Fatalf("image/source collision was not blocked: %#v", plan)
+	}
+}
+
+func TestBuildBlocksNestedSymlinkInOutputPath(t *testing.T) {
+	request := validRequest(t)
+	realDir := filepath.Join(request.Destination.RootPath, "real-case")
+	if err := os.Mkdir(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(request.Destination.RootPath, "alias-case")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	request.ImagePath = filepath.Join(linkDir, "source.img")
+	request.MapfilePath = filepath.Join(linkDir, "source.map")
+	plan := Build(request)
+	if plan.Status != StatusBlocked || !hasFinding(plan, "output_parent_not_real_directory") {
+		t.Fatalf("nested output symlink was not blocked: %#v", plan)
+	}
 }

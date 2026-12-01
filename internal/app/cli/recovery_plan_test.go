@@ -33,18 +33,18 @@ func validCLIRecoveryRequest(t *testing.T) recoveryplan.Request {
 	}
 	return recoveryplan.Request{
 		SchemaVersion: recoveryplan.SchemaVersion,
-		Mode: recoveryplan.ModeNew,
+		Mode:          recoveryplan.ModeNew,
 		Source: recoveryplan.Source{
-			StableID: "wwn:source",
-			DevicePath: "/dev/disk/by-id/source",
+			StableID:      "wwn:source",
+			DevicePath:    "/dev/disk/by-id/source",
 			CapacityBytes: 1 << 30,
 		},
 		Destination: recoveryplan.Destination{
-			StableID: "filesystem:destination",
-			RootPath: root,
+			StableID:       "filesystem:destination",
+			RootPath:       root,
 			AvailableBytes: (1 << 30) + recoveryplan.MinimumFreeReserve,
 		},
-		ImagePath: filepath.Join(caseDir, "disk.img"),
+		ImagePath:   filepath.Join(caseDir, "disk.img"),
 		MapfilePath: filepath.Join(caseDir, "disk.map"),
 	}
 }

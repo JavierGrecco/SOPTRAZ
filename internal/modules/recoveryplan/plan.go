@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	SchemaVersion     = "1.0.0"
-	StatusBlocked     = "blocked"
-	StatusReviewOnly  = "review_required"
-	ModeNew           = "new"
+	SchemaVersion      = "1.0.0"
+	StatusBlocked      = "blocked"
+	StatusReviewOnly   = "review_required"
+	ModeNew            = "new"
 	ModeResume         = "resume"
 	MinimumFreeReserve = uint64(64 << 20)
 )
@@ -32,14 +32,14 @@ type Request struct {
 }
 
 type Source struct {
-	StableID     string `json:"stable_id"`
-	DevicePath   string `json:"device_path"`
+	StableID      string `json:"stable_id"`
+	DevicePath    string `json:"device_path"`
 	CapacityBytes uint64 `json:"capacity_bytes"`
 }
 
 type Destination struct {
-	StableID     string `json:"stable_id"`
-	RootPath     string `json:"root_path"`
+	StableID       string `json:"stable_id"`
+	RootPath       string `json:"root_path"`
 	AvailableBytes uint64 `json:"available_bytes"`
 }
 
@@ -50,19 +50,19 @@ type Finding struct {
 }
 
 type Plan struct {
-	SchemaVersion              string    `json:"schema_version"`
-	Status                     string    `json:"status"`
-	Mode                       string    `json:"mode,omitempty"`
-	RequiredFreeBytes          uint64    `json:"required_free_bytes,omitempty"`
-	DeclaredAvailableBytes     uint64    `json:"declared_available_bytes,omitempty"`
-	NativeIdentityVerified     bool      `json:"native_identity_verified"`
-	FreeSpaceVerified          bool      `json:"free_space_verified"`
-	ResumeCandidate            bool      `json:"resume_candidate"`
-	ExecutionEnabled           bool      `json:"execution_enabled"`
-	ToolInvoked                bool      `json:"tool_invoked"`
-	MutationsApplied           bool      `json:"mutations_applied"`
-	Findings                   []Finding `json:"findings"`
-	ScopeNote                  string    `json:"scope_note"`
+	SchemaVersion          string    `json:"schema_version"`
+	Status                 string    `json:"status"`
+	Mode                   string    `json:"mode,omitempty"`
+	RequiredFreeBytes      uint64    `json:"required_free_bytes,omitempty"`
+	DeclaredAvailableBytes uint64    `json:"declared_available_bytes,omitempty"`
+	NativeIdentityVerified bool      `json:"native_identity_verified"`
+	FreeSpaceVerified      bool      `json:"free_space_verified"`
+	ResumeCandidate        bool      `json:"resume_candidate"`
+	ExecutionEnabled       bool      `json:"execution_enabled"`
+	ToolInvoked            bool      `json:"tool_invoked"`
+	MutationsApplied       bool      `json:"mutations_applied"`
+	Findings               []Finding `json:"findings"`
+	ScopeNote              string    `json:"scope_note"`
 }
 
 type validator struct {
@@ -111,7 +111,8 @@ func Build(request Request) Plan {
 		v.block("source_destination_identity_collision", "Origen y destino declaran la misma identidad; no se puede continuar.")
 	}
 
-	if _, ok := cleanAbsolutePath(request.Source.DevicePath); !ok {
+	sourcePath, sourcePathOK := cleanAbsolutePath(request.Source.DevicePath)
+	if !sourcePathOK {
 		v.block("source_path_invalid", "La ruta del dispositivo de origen debe ser absoluta y válida.")
 	}
 	if request.Source.CapacityBytes == 0 {
@@ -147,6 +148,15 @@ func Build(request Request) Plan {
 	if imageOK && mapfileOK && samePath(image, mapfile) {
 		v.block("image_mapfile_collision", "La imagen y el mapfile no pueden ser el mismo archivo.")
 	}
+	if sourcePathOK && imageOK && samePath(sourcePath, image) {
+		v.block("source_image_collision", "La ruta de la imagen coincide con la ruta declarada del origen.")
+	}
+	if sourcePathOK && mapfileOK && samePath(sourcePath, mapfile) {
+		v.block("source_mapfile_collision", "La ruta del mapfile coincide con la ruta declarada del origen.")
+	}
+	if imageOK && mapfileOK && samePath(mapfile, image+".bak") {
+		v.block("mapfile_image_backup_collision", "El mapfile no puede ocupar la ruta de copia de seguridad de la imagen.")
+	}
 	if mapfileOK && imageOK && samePath(image, mapfile+".bak") {
 		v.block("image_mapfile_backup_collision", "La imagen no puede ocupar la ruta de copia de seguridad del mapfile.")
 	}
@@ -163,8 +173,10 @@ func Build(request Request) Plan {
 	}
 
 	if imageOK && mapfileOK {
-		v.checkOutputParent(image)
-		v.checkOutputParent(mapfile)
+		if rootOK {
+			v.checkOutputParent(root, image)
+			v.checkOutputParent(root, mapfile)
+		}
 		v.checkModePaths(request.Mode, image, mapfile)
 	}
 
@@ -187,6 +199,7 @@ func Build(request Request) Plan {
 	for _, finding := range v.plan.Findings {
 		if finding.Severity == "blocker" {
 			v.plan.Status = StatusBlocked
+			v.plan.ResumeCandidate = false
 			break
 		}
 	}
@@ -201,15 +214,28 @@ func (v *validator) review(code, message string) {
 	v.plan.Findings = append(v.plan.Findings, Finding{Code: code, Severity: "review", Message: message})
 }
 
-func (v *validator) checkOutputParent(path string) {
+func (v *validator) checkOutputParent(root, path string) {
 	parent := filepath.Dir(path)
-	info, err := os.Lstat(parent)
+	rel, err := filepath.Rel(root, parent)
 	if err != nil {
-		v.block("output_parent_unavailable", "La carpeta que contendrá la imagen o el mapfile debe existir antes de crear el plan.")
+		v.block("output_parent_unavailable", "No se pudo resolver la carpeta que contendrá la imagen o el mapfile.")
 		return
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		v.block("output_parent_not_real_directory", "La carpeta de salida debe ser un directorio real y no un enlace simbólico.")
+	current := root
+	if rel == "." {
+		return
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			v.block("output_parent_unavailable", "La carpeta que contendrá la imagen o el mapfile debe existir antes de crear el plan.")
+			return
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			v.block("output_parent_not_real_directory", "Cada componente de la carpeta de salida debe ser un directorio real y no un enlace simbólico.")
+			return
+		}
 	}
 }
 
