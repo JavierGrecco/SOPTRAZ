@@ -80,7 +80,6 @@ func materializerTestPolicy() trustedtime.Policy {
 	}
 }
 
-
 func TestMaterializerConstructionFailureWritesRedactedPrivateRootIncident(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("private-root validation is deliberately unavailable on this platform")
