@@ -196,35 +196,89 @@ func TestRoughtimeProviderResetsBackoffOnlyAfterVerifiedResponse(t *testing.T) {
 	})
 }
 
+func reserveRTPUDPBlackhole(t *testing.T, excludedTCPPorts map[string]struct{}) net.PacketConn {
+	t.Helper()
+	for attempt := 0; attempt < 128; attempt++ {
+		connection, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("reserve silent UDP endpoint: %v", err)
+		}
+		_, port, splitErr := net.SplitHostPort(connection.LocalAddr().String())
+		if splitErr != nil {
+			_ = connection.Close()
+			t.Fatalf("parse silent UDP endpoint %q: %v", connection.LocalAddr(), splitErr)
+		}
+		if _, collision := excludedTCPPorts[port]; collision {
+			_ = connection.Close()
+			continue
+		}
+		t.Cleanup(func() {
+			if err := connection.Close(); err != nil {
+				t.Errorf("close silent UDP endpoint: %v", err)
+			}
+		})
+		return connection
+	}
+	t.Fatal("could not reserve a UDP port outside the TCP witness listener set")
+	return nil
+}
+
+func TestReserveRTPUDPBlackholeAvoidsTCPListenerPorts(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve TCP listener: %v", err)
+	}
+	defer listener.Close()
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection := reserveRTPUDPBlackhole(t, map[string]struct{}{port: {}})
+	_, udpPort, err := net.SplitHostPort(connection.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if udpPort == port {
+		t.Fatalf("UDP blackhole reused TCP listener's numeric port %s", port)
+	}
+}
+
 func TestRoughtimeProviderFallsBackToTCPWhenUDPDoesNotRespond(t *testing.T) {
 	recorder := newRTPRecorder()
 	witnesses := make([]RoughtimeWitness, 0, 3)
 	for index := 0; index < 3; index++ {
-		// Reserve independent UDP and TCP endpoints. Keep the UDP blackhole
-		// bound without reading or replying while the TCP fixture listens on its
-		// own ephemeral port. Windows can exclude an ephemeral UDP port from the
-		// TCP bindable range, so the transports must not reuse the same port.
-		udpBlackhole, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("reserve silent UDP endpoint: %v", err)
-		}
-		t.Cleanup(func() {
-			if err := udpBlackhole.Close(); err != nil {
-				t.Errorf("close silent UDP endpoint: %v", err)
-			}
-		})
-		witness := newRTPTCPWitness(
+		// Reserve every TCP listener before assigning UDP ports. TCP and UDP
+		// have separate socket namespaces, so they can receive the same numeric
+		// port on loopback; an automatic TCP fallback to a UDP blackhole could
+		// otherwise reach another witness's listener and present the wrong SRV.
+		witnesses = append(witnesses, newRTPTCPWitness(
 			t,
 			fmt.Sprintf("fallback-%d", index),
 			fmt.Sprintf("fallback-operator-%d", index),
 			recorder,
-		)
+		))
+	}
+
+	tcpPorts := make(map[string]struct{}, len(witnesses))
+	for _, witness := range witnesses {
+		for _, endpoint := range witness.Endpoints {
+			if endpoint.Transport != "tcp" {
+				continue
+			}
+			_, port, err := net.SplitHostPort(endpoint.Address)
+			if err != nil {
+				t.Fatalf("parse TCP witness endpoint %q: %v", endpoint.Address, err)
+			}
+			tcpPorts[port] = struct{}{}
+		}
+	}
+	for index := range witnesses {
+		udpBlackhole := reserveRTPUDPBlackhole(t, tcpPorts)
 		udpEndpoint := RoughtimeEndpoint{
 			Transport: "udp",
 			Address:   udpBlackhole.LocalAddr().String(),
 		}
-		witness.Endpoints = append([]RoughtimeEndpoint{udpEndpoint}, witness.Endpoints...)
-		witnesses = append(witnesses, witness)
+		witnesses[index].Endpoints = append([]RoughtimeEndpoint{udpEndpoint}, witnesses[index].Endpoints...)
 	}
 	provider, err := NewRoughtimeProvider(RoughtimeProviderConfig{
 		Witnesses: witnesses, ExchangeTimeout: 150 * time.Millisecond,
