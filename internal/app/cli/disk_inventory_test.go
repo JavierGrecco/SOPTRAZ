@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -52,17 +53,32 @@ func validDiskInventorySnapshot() diskinventory.Snapshot {
 	}
 }
 
+func absoluteDiskInventoryPaths(t *testing.T) (string, string) {
+	t.Helper()
+	root := t.TempDir()
+	source, err := filepath.Abs(filepath.Join(root, "source-device"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination, err := filepath.Abs(filepath.Join(root, "destination"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source, destination
+}
+
 func TestDiskInventoryCommandEmitsReviewOnlyJSON(t *testing.T) {
+	sourcePath, destinationPath := absoluteDiskInventoryPaths(t)
 	source := &fakeDiskInventorySource{snapshot: validDiskInventorySnapshot()}
 	var stdout, stderr bytes.Buffer
 	code := runDiskInventoryWithSource(
-		[]string{"disk-inventory", "--source", "/dev/sda", "--destination", "/mnt/recovery", "--json"},
+		[]string{"disk-inventory", "--source", sourcePath, "--destination", destinationPath, "--json"},
 		&stdout, &stderr, source,
 	)
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
-	if !source.called || source.source != "/dev/sda" || source.destination != "/mnt/recovery" {
+	if !source.called || source.source != sourcePath || source.destination != destinationPath {
 		t.Fatalf("unexpected source invocation: %#v", source)
 	}
 	var report diskinventory.Report
@@ -76,12 +92,13 @@ func TestDiskInventoryCommandEmitsReviewOnlyJSON(t *testing.T) {
 }
 
 func TestDiskInventoryCommandBlocksSharedPhysicalMedia(t *testing.T) {
+	sourcePath, destinationPath := absoluteDiskInventoryPaths(t)
 	snapshot := validDiskInventorySnapshot()
 	snapshot.Destination.PhysicalMedia[0].StableID = snapshot.Source.PhysicalMedia[0].StableID
 	source := &fakeDiskInventorySource{snapshot: snapshot}
 	var stdout, stderr bytes.Buffer
 	code := runDiskInventoryWithSource(
-		[]string{"disk-inventory", "--source", "/dev/sda", "--destination", "/mnt/recovery"},
+		[]string{"disk-inventory", "--source", sourcePath, "--destination", destinationPath},
 		&stdout, &stderr, source,
 	)
 	if code != 1 ||

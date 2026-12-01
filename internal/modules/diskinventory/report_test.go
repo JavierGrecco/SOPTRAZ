@@ -2,6 +2,7 @@ package diskinventory
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 )
 
@@ -43,9 +44,24 @@ func validSnapshot() Snapshot {
 	}
 }
 
+func absoluteInventoryPaths(t *testing.T) (string, string) {
+	t.Helper()
+	root := t.TempDir()
+	source, err := filepath.Abs(filepath.Join(root, "source-device"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination, err := filepath.Abs(filepath.Join(root, "destination"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source, destination
+}
+
 func TestCollectConfirmsSeparateMediaButNeverEnablesExecution(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	source := &fakeSource{snapshot: validSnapshot()}
-	report := Collect(context.Background(), source, "/dev/sda", "/mnt/recovery")
+	report := Collect(context.Background(), source, sourcePath, destinationPath)
 	if !source.called {
 		t.Fatal("native source was not called")
 	}
@@ -61,20 +77,22 @@ func TestCollectConfirmsSeparateMediaButNeverEnablesExecution(t *testing.T) {
 }
 
 func TestCollectBlocksSharedPhysicalMedia(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	snapshot := validSnapshot()
 	snapshot.Destination.PhysicalMedia[0].StableID = snapshot.Source.PhysicalMedia[0].StableID
-	report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, "/dev/sda", "/mnt/other-partition")
+	report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, sourcePath, destinationPath)
 	if report.Assessment != AssessmentBlocked || !report.PhysicalMediaOverlap || report.MediaIndependenceConfirmed {
 		t.Fatalf("shared media not blocked: %#v", report)
 	}
 }
 
 func TestCollectBlocksMountedOrBusySource(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	for _, snapshot := range []Snapshot{
 		func() Snapshot { s := validSnapshot(); s.SourceMounted = true; return s }(),
 		func() Snapshot { s := validSnapshot(); s.SourceBusy = true; return s }(),
 	} {
-		report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, "/dev/sda", "/mnt/recovery")
+		report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, sourcePath, destinationPath)
 		if report.Assessment != AssessmentBlocked {
 			t.Fatalf("unsafe source state not blocked: %#v", report)
 		}
@@ -82,13 +100,14 @@ func TestCollectBlocksMountedOrBusySource(t *testing.T) {
 }
 
 func TestCollectBlocksUnknownIdentityOrIncompleteEvidence(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	for _, snapshot := range []Snapshot{
 		func() Snapshot { s := validSnapshot(); s.TopologyComplete = false; return s }(),
 		func() Snapshot { s := validSnapshot(); s.Source.PhysicalMedia[0].StableID = ""; return s }(),
 		func() Snapshot { s := validSnapshot(); s.SourceUseCheckComplete = false; return s }(),
 		func() Snapshot { s := validSnapshot(); s.Destination.ReadOnly = true; return s }(),
 	} {
-		report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, "/dev/sda", "/mnt/recovery")
+		report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, sourcePath, destinationPath)
 		if report.Assessment != AssessmentBlocked {
 			t.Fatalf("incomplete or unsafe evidence not blocked: %#v", report)
 		}
@@ -96,25 +115,28 @@ func TestCollectBlocksUnknownIdentityOrIncompleteEvidence(t *testing.T) {
 }
 
 func TestCollectRejectsRelativePathsBeforeCallingAdapter(t *testing.T) {
+	_, destinationPath := absoluteInventoryPaths(t)
 	source := &fakeSource{snapshot: validSnapshot()}
-	report := Collect(context.Background(), source, "sda", "/mnt/recovery")
+	report := Collect(context.Background(), source, "sda", destinationPath)
 	if source.called || report.Assessment != AssessmentBlocked {
 		t.Fatalf("relative path reached adapter: %#v", report)
 	}
 }
 
 func TestCollectRejectsUnsupportedAdapter(t *testing.T) {
-	report := Collect(context.Background(), &fakeSource{err: ErrSourceUnsupported}, "/dev/sda", "/mnt/recovery")
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
+	report := Collect(context.Background(), &fakeSource{err: ErrSourceUnsupported}, sourcePath, destinationPath)
 	if report.CollectionStatus != CollectionUnsupported || report.Assessment != AssessmentBlocked {
 		t.Fatalf("unsupported adapter not blocked: %#v", report)
 	}
 }
 
 func TestCollectHonorsCancelledContext(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	source := &fakeSource{snapshot: validSnapshot()}
-	report := Collect(ctx, source, "/dev/sda", "/mnt/recovery")
+	report := Collect(ctx, source, sourcePath, destinationPath)
 	if source.called || report.Assessment != AssessmentBlocked || report.CollectionStatus != CollectionTimedOut {
 		t.Fatalf("cancel not handled: %#v", report)
 	}
