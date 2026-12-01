@@ -104,9 +104,11 @@ test("verifies the detached signature against the single pinned primary fingerpr
       lock,
       inputDirectory,
       gpgExecutable,
+      lockSha256: "a".repeat(64),
       runCommand: mock.runner
     });
     assert.equal(result.verification, "openpgp-signature-verified");
+    assert.equal(result.lockSha256, "a".repeat(64));
     assert.equal(result.publicKey.primaryFingerprint, expectedPrimary);
     assert.equal(result.signingFingerprint, signingSubkey);
     assert.equal(result.executionEnabled, false);
