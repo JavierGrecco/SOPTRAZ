@@ -46,7 +46,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 - **Base operativa local:** CLI Go, perfil de dispositivo de solo lectura, contratos, acciones, intervenciones, auditoría, checkpoints y diagnósticos locales.
 - **Primer contrato de Field Offline Tool Pack:** manifiesto versionado, validación JSON Schema/semántica y comando `soptraz validate tool-pack`. Valida referencias, rutas, licencia, fuente GPL y SBOM declarados; no contiene ni ejecuta las herramientas.
-- **Upstream lock Field v0.1:** referencias exactas de osquery 5.24.1 y smartmontools 7.5, assets por plataforma, SHA-256 y referencia de firma OpenPGP. PR #129 (abierto, CI 6/6) agrega el archivo de clave pública de smartmontools fijado también por SHA-256; la firma del fuente todavía no se verifica con GPG. El lock no proporciona por sí solo binarios instalados. [Ver lock y puertas de build](toolpacks/field-v0.1/README.md).
+- **Upstream lock Field v0.1:** referencias exactas de osquery 5.24.1 y smartmontools 7.5, assets por plataforma, SHA-256 y firma OpenPGP fijada. PR #129 quedó integrado como `2b37b31431907a245d06a26a8c1a9b59cf30f641`: la clave pública smartmontools también está fijada como asset por SHA-256 y se adquiere junto al fuente y la firma. La firma todavía no se verifica con GPG y el lock no proporciona por sí solo binarios instalados. [Ver lock y puertas de build](toolpacks/field-v0.1/README.md).
 - **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
 - **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
@@ -57,10 +57,8 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. La cabeza actual es `57347e0326b2266268c877c7f5e04d579d8e36ad`, seis commits detrás de `main`; no hay CI asociada a ese SHA. La última CI consultada (#873, run [46572689099](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46572689099)) pasó 6/6 sobre un head anterior. Los tests del helper no prueban las puertas DACL/traversal/File ID/share modes/durabilidad ni habilitan materialización Windows.
+El PR sigue en borrador y necesita revisión de seguridad independiente. La cabeza actual es `57347e0326b2266268c877c7f5e04d579d8e36ad`, siete commits detrás de `main`; no hay CI asociada a ese SHA. La última CI consultada (#873, run [46572689099](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46572689099)) pasó 6/6 sobre un head anterior. Los tests del helper no prueban las puertas DACL/traversal/File ID/share modes/durabilidad ni habilitan materialización Windows.
 
-
-El [PR #129](https://github.com/JavierGrecco/SOPTRAZ/pull/129) añade en una rama de revisión el asset de clave pública smartmontools y exige su SHA-256 en el lock. Su CI 6/6 pasó, pero todavía no se integró ni ejecuta GPG: la validación criptográfica de la firma sigue pendiente.
 
 ### Diagnósticos nativos Field disponibles en main
 
@@ -89,7 +87,7 @@ node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --
 
 Aplica HTTPS, redirecciones manuales a hosts/sufijos allowlisted, límites de saltos/tiempo/tamaño, SHA-256 en streaming, publicación atómica sin reemplazo y rollback de archivos si falla una selección múltiple. El recibo incluye el SHA-256 del lock y de cada asset, y marca `executed=false`. CI del PR #128 aprobó 6/6 en Windows/macOS/Linux, Race Detector, fuzzing e higiene.
 
-**Límite:** se probó con respuestas de red simuladas, no mediante descarga real de los releases en esta sesión. No extrae ni ejecuta, no verifica todavía la firma OpenPGP de smartmontools, no genera SBOM/NOTICE/source bundles, no construye smartctl y no crea un paquete TUF importable. PR #129, aún en revisión, agrega la clave pública fijada por hash a los inputs descargables; no cambia este límite criptográfico. No debe confundirse con un descargador en runtime del equipo del técnico.
+**Límite:** se probó con respuestas de red simuladas, no mediante descarga real de los releases en esta sesión. No extrae ni ejecuta, no verifica todavía la firma OpenPGP de smartmontools, no genera SBOM/NOTICE/source bundles, no construye smartctl y no crea un paquete TUF importable. Tras PR #129, los inputs de smartmontools incluyen fuente, firma y clave pública fijados por SHA-256; esto no equivale a comprobar criptográficamente la firma. No debe confundirse con un descargador en runtime del equipo del técnico.
 
 ### Estado de las integraciones Field
 
