@@ -2,17 +2,17 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"context"
-	"time"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/networkprobe"
 	moduleprofile "github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceprofile"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/networkprobe"
 	platformprofile "github.com/JavierGrecco/SOPTRAZ/internal/platform/deviceprofile"
 )
 
@@ -400,7 +400,6 @@ func TestSystemReportRejectsUnknownArguments(t *testing.T) {
 		t.Fatalf("unexpected usage message: %q", stderr.String())
 	}
 }
-
 
 func TestNetworkTestRequiresExplicitTargetAndRejectsUnknownOptions(t *testing.T) {
 	called := false
