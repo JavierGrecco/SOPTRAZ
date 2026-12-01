@@ -512,7 +512,7 @@ export async function verifySmartmontoolsSource({
         fileName: publicKey.fileName,
         bytes: publicKeyInput.bytes.byteLength,
         sha256: publicKeyInput.sha256,
-        primaryFingerprint: importedFingerprint
+        primaryFingerprint: verification.primaryFingerprint
       },
       signingFingerprint: verification.signingFingerprint,
       signatureCreatedAt: new Date(verification.signatureTimestamp * 1000).toISOString(),
