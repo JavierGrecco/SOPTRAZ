@@ -448,7 +448,12 @@ func (verifier *OnlineCatalogVerifier) recordOperationFailure(
 	code := "tuf.online.operation_failed"
 	message := "No se pudo completar la operación TUF online."
 
-	switch {
+	var httpDownloadErr *metadata.ErrDownloadHTTP
+	if errors.As(err, &httpDownloadErr) {
+		code = "tuf.online.repository_unavailable"
+		message = "No se pudo obtener metadata del repositorio TUF."
+	} else {
+		switch {
 	case errors.Is(err, ErrMetadataExpiredAtOrBefore):
 		severity = diagnostics.SeverityCritical
 		code = "tuf.online.metadata_expired"
@@ -464,6 +469,7 @@ func (verifier *OnlineCatalogVerifier) recordOperationFailure(
 	case errors.Is(err, ErrOnlineTrustedTimeUnavailable):
 		code = "tuf.online.trusted_time_unavailable"
 		message = "No se pudo aceptar o persistir tiempo confiable para la operación TUF."
+		}
 	}
 
 	cause := "fallo durante la operación TUF online"

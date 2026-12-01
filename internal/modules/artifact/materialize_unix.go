@@ -39,7 +39,7 @@ func NewPrivateResolver(parent, leaf string) (*Resolver, error) {
 // reporting enabled. The parent is inspected by descriptor before mkdir;
 // the new root is created with owner-only permissions and inspected again.
 func NewPrivateResolverWithDiagnostics(parent, leaf string, recorder DiagnosticRecorder) (*Resolver, error) {
-	if !portablePathComponent(leaf) || leaf == "." || leaf == ".." || strings.ContainsAny(leaf, "/\\") {
+	if !validPrivateRootLeaf(leaf) {
 		return nil, fmt.Errorf("%w: nombre de raíz privada inválido", ErrManagedRootInvalid)
 	}
 	absoluteParent, err := filepath.Abs(parent)
@@ -100,10 +100,58 @@ func NewPrivateResolverWithDiagnostics(parent, leaf string, recorder DiagnosticR
 	return resolver, nil
 }
 
+// OpenOrCreatePrivateResolver creates a private artifact root when absent,
+// or reopens an existing root only after validating its marker and full tree.
+func OpenOrCreatePrivateResolver(parent, leaf string) (*Resolver, error) {
+	return OpenOrCreatePrivateResolverWithDiagnostics(parent, leaf, nil)
+}
+
+// OpenOrCreatePrivateResolverWithDiagnostics is the application lifecycle
+// constructor. Existing paths are never adopted unless they pass the same
+// descriptor-bound private-root validation used by OpenPrivateResolver.
+func OpenOrCreatePrivateResolverWithDiagnostics(parent, leaf string, recorder DiagnosticRecorder) (*Resolver, error) {
+	if !validPrivateRootLeaf(leaf) {
+		return nil, fmt.Errorf("%w: nombre de raíz privada inválido", ErrManagedRootInvalid)
+	}
+	absoluteParent, err := filepath.Abs(parent)
+	if err != nil {
+		return nil, fmt.Errorf("%w: no se pudo resolver el directorio padre", ErrManagedRootInvalid)
+	}
+	canonicalParent, err := protectedtree.InspectDirectory(filepath.Clean(absoluteParent))
+	if err != nil {
+		return nil, fmt.Errorf("%w: el directorio padre no es verificable: %v", ErrArtifactMaterializerUnavailable, err)
+	}
+	rootPath := filepath.Join(canonicalParent, leaf)
+	if _, err := os.Lstat(rootPath); err == nil {
+		return OpenPrivateResolverWithDiagnostics(rootPath, recorder)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: no se pudo comprobar el destino", ErrArtifactMaterializerUnavailable)
+	}
+
+	resolver, err := NewPrivateResolverWithDiagnostics(canonicalParent, leaf, recorder)
+	if errors.Is(err, ErrManagedRootAlreadyExists) {
+		// Another SOPTRAZ instance may have created the same protected root
+		// after the initial Lstat. Reopen only through the full validation path.
+		return OpenPrivateResolverWithDiagnostics(rootPath, recorder)
+	}
+	return resolver, err
+}
+
+func validPrivateRootLeaf(leaf string) bool {
+	return portablePathComponent(leaf) && leaf != "." && leaf != ".." &&
+		!strings.ContainsAny(leaf, "/\\")
+}
+
 // OpenPrivateResolver reopens a root originally created by
 // NewPrivateResolver. It requires the private-root marker and revalidates the
 // complete directory/ACL tree before enabling future materialization.
 func OpenPrivateResolver(rootPath string) (*Resolver, error) {
+	return OpenPrivateResolverWithDiagnostics(rootPath, nil)
+}
+
+// OpenPrivateResolverWithDiagnostics reopens a previously created private root
+// and attaches the current execution's diagnostics recorder.
+func OpenPrivateResolverWithDiagnostics(rootPath string, recorder DiagnosticRecorder) (*Resolver, error) {
 	absolute, err := filepath.Abs(rootPath)
 	if err != nil {
 		return nil, ErrManagedRootInvalid
@@ -113,7 +161,7 @@ func OpenPrivateResolver(rootPath string) (*Resolver, error) {
 	if err != nil || canonical != absolute {
 		return nil, fmt.Errorf("%w: la raíz existente no es verificable: %v", ErrArtifactMaterializerUnavailable, err)
 	}
-	resolver, err := newResolverWithDiagnostics(absolute, CurrentPlatform(), DefaultMaxArtifactBytes, nil)
+	resolver, err := newResolverWithDiagnostics(absolute, CurrentPlatform(), DefaultMaxArtifactBytes, recorder)
 	if err != nil {
 		return nil, fmt.Errorf("%w: no se pudo abrir la raíz existente", ErrArtifactMaterializerUnavailable)
 	}

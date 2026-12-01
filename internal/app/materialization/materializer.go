@@ -28,7 +28,7 @@ type DiagnosticRecorder interface {
 
 var (
 	ErrInvalidMaterializerConfig = errors.New("configuración del materializador de aplicación inválida")
-	ErrMaterializerClosed         = errors.New("materializador de aplicación cerrado")
+	ErrMaterializerClosed        = errors.New("materializador de aplicación cerrado")
 )
 
 // Config contains dependencies provisioned outside the materialization flow.
@@ -78,7 +78,7 @@ func New(config Config) (*Materializer, error) {
 		return nil, fmt.Errorf("componer verificador TUF online: %w", err)
 	}
 
-	resolver, err := artifact.NewPrivateResolverWithDiagnostics(
+	resolver, err := artifact.OpenOrCreatePrivateResolverWithDiagnostics(
 		config.ArtifactParent,
 		config.ArtifactRoot,
 		config.Diagnostics,

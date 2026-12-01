@@ -252,6 +252,44 @@ func TestPrivateResolverUsesCanonicalParentWhenInputIsSymlink(t *testing.T) {
 	}
 }
 
+func TestOpenOrCreatePrivateResolverCreatesAndReopensPrivateRoot(t *testing.T) {
+	parent := t.TempDir()
+	first, err := OpenOrCreatePrivateResolver(parent, "managed-artifacts")
+	if err != nil {
+		t.Fatalf("OpenOrCreatePrivateResolver() create error = %v", err)
+	}
+	if err := first.MaterializerAvailable(); err != nil {
+		t.Fatalf("created resolver is not materializer-capable: %v", err)
+	}
+	rootPath := first.rootPath
+	if err := first.Close(); err != nil {
+		t.Fatalf("close created resolver: %v", err)
+	}
+
+	reopened, err := OpenOrCreatePrivateResolverWithDiagnostics(parent, "managed-artifacts", &recordingArtifactDiagnosticRecorder{})
+	if err != nil {
+		t.Fatalf("OpenOrCreatePrivateResolverWithDiagnostics() reopen error = %v", err)
+	}
+	defer reopened.Close()
+	if reopened.rootPath != rootPath {
+		t.Fatalf("reopened root = %q, want original root %q", reopened.rootPath, rootPath)
+	}
+	if err := reopened.MaterializerAvailable(); err != nil {
+		t.Fatalf("reopened resolver is not materializer-capable: %v", err)
+	}
+}
+
+func TestOpenOrCreatePrivateResolverRejectsUnmanagedExistingDirectory(t *testing.T) {
+	parent := t.TempDir()
+	rootPath := filepath.Join(parent, "managed-artifacts")
+	if err := os.Mkdir(rootPath, 0o700); err != nil {
+		t.Fatalf("create unmanaged existing directory: %v", err)
+	}
+	if _, err := OpenOrCreatePrivateResolver(parent, "managed-artifacts"); !errors.Is(err, ErrManagedRootInvalid) {
+		t.Fatalf("OpenOrCreatePrivateResolver() error = %v, want ErrManagedRootInvalid", err)
+	}
+}
+
 func TestPrivateResolverCannotAdoptExistingRoot(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "managed-artifacts")

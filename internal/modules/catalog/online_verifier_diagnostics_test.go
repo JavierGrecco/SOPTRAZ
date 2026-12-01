@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"net/http"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
 type onlineVerifierDiagnosticCapture struct {
@@ -76,6 +78,13 @@ func TestOnlineVerifierOperationFailureClassifiesAndRedacts(t *testing.T) {
 			severity: diagnostics.SeverityError,
 			code:     "tuf.online.trusted_time_unavailable",
 			message:  "No se pudo aceptar o persistir tiempo confiable para la operación TUF.",
+		},
+		{
+			name:     "repository HTTP unavailable",
+			err:      errors.Join(ErrOnlineCatalogVerification, &metadata.ErrDownloadHTTP{StatusCode: http.StatusServiceUnavailable, URL: privateURL}),
+			severity: diagnostics.SeverityError,
+			code:     "tuf.online.repository_unavailable",
+			message:  "No se pudo obtener metadata del repositorio TUF.",
 		},
 		{
 			name:     "transport or other failure",

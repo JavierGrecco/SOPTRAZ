@@ -188,7 +188,7 @@ func TestMaterializerComposesOneDiagnosticsLoggerAcrossOnlineTUFAndPrivateResolv
 	for _, expected := range []string{
 		"Componente: catalog.tuf",
 		"Operación: verify",
-		"Código: tuf.online.operation_failed",
+		"Código: tuf.online.repository_unavailable",
 		"Componente: artifact",
 		"Operación: resolve",
 		"Código: artifact.integrity_mismatch",

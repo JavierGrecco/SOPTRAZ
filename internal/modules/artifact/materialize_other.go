@@ -17,7 +17,19 @@ func NewPrivateResolverWithDiagnostics(string, string, DiagnosticRecorder) (*Res
 	return nil, ErrArtifactMaterializerUnavailable
 }
 
+func OpenOrCreatePrivateResolver(string, string) (*Resolver, error) {
+	return nil, ErrArtifactMaterializerUnavailable
+}
+
+func OpenOrCreatePrivateResolverWithDiagnostics(string, string, DiagnosticRecorder) (*Resolver, error) {
+	return nil, ErrArtifactMaterializerUnavailable
+}
+
 func OpenPrivateResolver(string) (*Resolver, error) {
+	return nil, ErrArtifactMaterializerUnavailable
+}
+
+func OpenPrivateResolverWithDiagnostics(string, DiagnosticRecorder) (*Resolver, error) {
 	return nil, ErrArtifactMaterializerUnavailable
 }
 
