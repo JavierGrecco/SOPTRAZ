@@ -243,3 +243,40 @@ Evidencia: CI #855 aprobó 6/6 para composición, logger compartido y ciclo de v
 - [ADR-0020 — tiempo confiable y recuperación del reloj](ADR-0020-trusted-time-and-clock-recovery.md).
 - [Investigación de identidad del ejecutable en el lanzamiento](../research/process-launch-identity.md).
 - [PR #109 — materializador privado](https://github.com/JavierGrecco/SOPTRAZ/pull/109).
+
+
+## Limitación upstream: descarga de targets en memoria — 2026-12-01
+
+### Evidencia comprobada en go-tuf v2.6.0
+
+Se inspeccionó el código de la etiqueta exacta usada por SOPTRAZ (`github.com/theupdateframework/go-tuf/v2 v2.6.0`):
+
+- [`Updater.DownloadTargetContext`](https://github.com/theupdateframework/go-tuf/blob/v2.6.0/metadata/updater/updater.go#L287-L342) devuelve `(string, []byte, error)`, descarga el target a memoria y llama a `TargetFiles.VerifyLengthHashes(data)` antes de devolverlo.
+- [`fetcher.Fetcher.DownloadFile`](https://github.com/theupdateframework/go-tuf/blob/v2.6.0/metadata/fetcher/fetcher.go#L39-L56) y `ContextFetcher.DownloadFileContext` también devuelven `[]byte`; el contexto cancela la operación, pero no cambia el contrato de memoria.
+- [`TargetFiles.VerifyLengthHashes`](https://github.com/theupdateframework/go-tuf/blob/v2.6.0/metadata/metadata.go#L572-L588) recibe `[]byte`, no un reader.
+- El upstream mantiene abierto [go-tuf #689 — streaming con io.Reader/io.Writer](https://github.com/theupdateframework/go-tuf/issues/689). La solicitud describe una descarga de aproximadamente 500 MB que llegó a consumir alrededor de 3 GB de RAM. Al 2026-12-01 el issue continúa abierto.
+
+### Decisión
+
+**No implementar un fetcher HTTP paralelo que escriba directamente al staging y pretenda sustituir `Updater.DownloadTarget`.** Aunque permitiría reducir memoria, duplicaría parte del flujo que hoy resuelve go-tuf: URL de targets y consistent snapshots, delegaciones/metadatos confiables, validación de longitud y conjunto completo de hashes firmados, cancelación y semántica de errores. La descarga debe seguir bajo la autoridad del cliente oficial TUF.
+
+Mientras la biblioteca no exponga una ruta streaming oficialmente verificada:
+
+1. Mantener `MaxTargetBytes` como límite estricto de tamaño y rechazar antes de materializar cualquier target por encima del máximo.
+2. Interpretar el límite de 512 MiB como **máximo de bytes del target**, no como garantía de que el proceso consuma como máximo 512 MiB de RAM. Las copias y buffers internos pueden aumentar el pico real.
+3. No habilitar descargas grandes o paralelas por conveniencia; conservar la serialización del updater y medir el consumo antes de definir concurrencia adicional.
+4. No emitir evidencia ni publicar staging cuando la descarga, la verificación oficial, la copia local o el cierre/sync fallen.
+
+### Puerta de migración a streaming
+
+Revisar esta decisión cuando exista una versión publicada de go-tuf con interfaces oficiales reader/writer para **todo el trayecto del target**, incluida la verificación por streaming de longitud y todos los hashes TUF. La adopción deberá conservar:
+
+- resolución oficial de targets y delegaciones, consistent snapshot y metadata autenticada;
+- límite de longitud exacto (incluida detección de exceso de bytes) y verificación de todos los algoritmos firmados;
+- cancelación, reintentos acotados, allowlist de origen/ruta y redirects bloqueados;
+- ausencia de escritura del target en la caché normal;
+- escritura en el staging privado ya creado, cierre de writers, fsync y publicación no-replace;
+- cleanup completo ante hash incorrecto, longitud distinta, cancelación, error de red, fallo de escritura y cierre fallido;
+- pruebas adversariales y benchmarks de memoria con targets cercanos al máximo en Windows, macOS y Linux.
+
+Hasta cerrar esa puerta, **el límite de 512 MiB no debe presentarse como streaming ni como cota de memoria del proceso**. Esta limitación no habilita un camino alternativo que omita la verificación oficial TUF.
