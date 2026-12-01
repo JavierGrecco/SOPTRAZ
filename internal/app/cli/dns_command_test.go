@@ -17,9 +17,9 @@ func TestDNSTestCommandEmitsJSONFromInjectedResolver(t *testing.T) {
 			t.Fatalf("unexpected probe arguments: name=%q timeout=%s", name, timeout)
 		}
 		return dnsprobe.Result{
-			SchemaVersion: "1.0.0",
-			Name: name,
-			DNSStatus: dnsprobe.DNSResolved,
+			SchemaVersion:     "1.0.0",
+			Name:              name,
+			DNSStatus:         dnsprobe.DNSResolved,
 			ResolvedAddresses: []string{"192.0.2.42"},
 			ActiveNetworkTest: true,
 		}, nil
@@ -45,7 +45,7 @@ func TestDNSTestCommandEmitsJSONFromInjectedResolver(t *testing.T) {
 func TestDNSTestCommandReportsLookupFailureWithoutRawError(t *testing.T) {
 	probe := func(_ context.Context, name string, timeout time.Duration) (dnsprobe.Result, error) {
 		return dnsprobe.Result{
-			Name: name,
+			Name:      name,
 			DNSStatus: dnsprobe.DNSFailed,
 			ErrorCode: "dns_name_not_found",
 			ScopeNote: "read-only",

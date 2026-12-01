@@ -69,15 +69,15 @@ func Probe(ctx context.Context, name string, timeout time.Duration, resolver IPR
 
 	started := time.Now()
 	result := Result{
-		SchemaVersion:       SchemaVersion,
-		GeneratedAt:         started.UTC(),
-		Name:                name,
-		DNSStatus:           DNSFailed,
-		ResolvedAddresses:   []string{},
-		TimeoutMS:           timeout.Milliseconds(),
-		ActiveNetworkTest:   true,
-		ScopeNote:           "Prueba activa solicitada por el técnico: realiza una consulta lógica al resolver configurado en el sistema y devuelve registros de dirección disponibles. El sistema operativo puede emitir varias consultas DNS, aplicar dominios de búsqueda o reintentos propios. No cambia la configuración.",
-		PrivacyNotice:       "El nombre consultado y las direcciones devueltas se incluyen porque fueron solicitados para esta prueba. Revisar el resultado antes de compartirlo.",
+		SchemaVersion:     SchemaVersion,
+		GeneratedAt:       started.UTC(),
+		Name:              name,
+		DNSStatus:         DNSFailed,
+		ResolvedAddresses: []string{},
+		TimeoutMS:         timeout.Milliseconds(),
+		ActiveNetworkTest: true,
+		ScopeNote:         "Prueba activa solicitada por el técnico: realiza una consulta lógica al resolver configurado en el sistema y devuelve registros de dirección disponibles. El sistema operativo puede emitir varias consultas DNS, aplicar dominios de búsqueda o reintentos propios. No cambia la configuración.",
+		PrivacyNotice:     "El nombre consultado y las direcciones devueltas se incluyen porque fueron solicitados para esta prueba. Revisar el resultado antes de compartirlo.",
 	}
 
 	probeContext, cancel := context.WithTimeout(ctx, timeout)

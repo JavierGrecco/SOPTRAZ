@@ -67,8 +67,8 @@ func TestProbeCapsReportedAddresses(t *testing.T) {
 
 func TestProbeNormalizesResolverFailuresWithoutLeakingRawErrors(t *testing.T) {
 	resolver := &fakeResolver{err: &net.DNSError{
-		Err: "no such host /Users/secret",
-		Name: "missing.example",
+		Err:        "no such host /Users/secret",
+		Name:       "missing.example",
 		IsNotFound: true,
 	}}
 	result, err := Probe(context.Background(), "missing.example", time.Second, resolver)
