@@ -66,7 +66,7 @@ Terminar únicamente los requisitos que desbloquean operaciones reales seguras: 
 
 Las fases se cierran por evidencia, no por cantidad de commits.
 
-**Cambio de enfoque integración-first (2026-12-01):** Field no necesita crear sus propios clones de cada utilidad. El [modelo operativo de integración Field](../architecture/field-tool-integration-model.md) define los paquetes, la capa SOPTRAZ y las puertas. El [registro de integraciones](../architecture/integration-strategy.md) separa con claridad lo realmente integrado en `main` de los candidatos. En particular, TUF/go-tuf sí está incorporado para confianza de artefactos; osquery, smartmontools, Sysinternals e iperf3 todavía no son herramientas ejecutables dentro de SOPTRAZ.
+**Cambio de enfoque integración-first (2026-12-01):** Field no necesita crear sus propios clones de cada utilidad. El [modelo operativo de integración Field](../architecture/field-tool-integration-model.md) define los paquetes y la capa SOPTRAZ. La [distribución de paquetes offline](../architecture/offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) establecen cómo llevarlos al técnico sin depender de Internet. El [registro de integraciones](../architecture/integration-strategy.md) separa con claridad lo realmente integrado en `main` de los candidatos. En particular, TUF/go-tuf sí está incorporado para confianza de artefactos; osquery, smartmontools, Sysinternals e iperf3 todavía no son herramientas ejecutables dentro de SOPTRAZ.
 
 ### Puerta 0 — Revisar únicamente el residuo exclusivo de PR #31
 
@@ -258,7 +258,7 @@ CI verde no reemplaza pruebas sobre hardware físico, archivosystems reales, pol
 
 1. **Cerrar los bloqueos de confianza M1.4 sin inflar su alcance:** aprovisionamiento autenticado de operadores/testigos, rotación/revocación, interoperabilidad, backoff durable, NTS y modelo de deriva/edad. Roughtime sigue experimental y no debe presentarse como producción.
 2. **Cerrar M1.5 contra casos de uso reales:** el runner debe probarse con perfiles concretos de osquery, smartctl e iperf3; argv tipado sin shell, artefacto autenticado, identidad por plataforma, entorno mínimo, timeout, cancelación del árbol, cuotas, salida JSON y auditoría. No construir un runner genérico sin estos consumidores reales.
-3. **Construir el primer paquete de integración Field en paralelo:** Tool Registry + perfiles/query packs + parsers + fixtures anonimizados + licencias/procedencia + pruebas de compatibilidad. Primera habilitación objetivo: osquery y smartmontools, luego iperf3; Sysinternals por apertura oficial, no por distribución. La UI y los informes presentan resultados reales, disponibilidad y límites.
+3. **Construir el primer paquete de integración Field en paralelo:** Tool Registry + perfiles/query packs + parsers + fixtures anonimizados + licencias/procedencia + pruebas de compatibilidad. Primera habilitación objetivo: osquery y smartmontools, luego iperf2 (si supera auditoría de licencias); System Informer como alternativa abierta de Windows, después de revisar su driver/kernel y funciones online. Sysinternals queda excluido del paquete porque no se puede redistribuir. La UI y los informes presentan resultados reales, disponibilidad y límites.
 
 El residuo histórico de ramas se controla por separado; no debe bloquear esta entrega funcional ni reintroducir código antiguo.
 
