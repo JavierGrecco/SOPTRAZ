@@ -101,6 +101,8 @@ jobs:
         run: node --test scripts/toolpacks/validate-upstream-lock.test.mjs
       - name: Test Field upstream acquisition pipeline
         run: node --test scripts/toolpacks/acquire-upstream-lock.test.mjs
+      - name: Test isolated smartmontools OpenPGP verification
+        run: node --test scripts/toolpacks/verify-smartmontools-source.test.mjs
 
   fuzz:
     name: Offline verifier, audit and process output fuzzing
