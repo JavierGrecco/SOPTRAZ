@@ -749,6 +749,11 @@ func TestRenamePrivateNoReplaceRefusesExistingDestination(t *testing.T) {
 	if err := os.Chmod(rootPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	canonicalRootPath, err := filepath.EvalSymlinks(rootPath)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%q): %v", rootPath, err)
+	}
+	rootPath = canonicalRootPath
 	if err := os.Mkdir(filepath.Join(rootPath, "staging"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -790,6 +795,11 @@ func TestRenamePrivateNoReplacePublishesWhenDestinationIsAbsent(t *testing.T) {
 	if err := os.Chmod(rootPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	canonicalRootPath, err := filepath.EvalSymlinks(rootPath)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%q): %v", rootPath, err)
+	}
+	rootPath = canonicalRootPath
 	if err := os.Mkdir(filepath.Join(rootPath, "staging"), 0o700); err != nil {
 		t.Fatal(err)
 	}
