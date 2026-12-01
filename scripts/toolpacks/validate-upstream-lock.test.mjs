@@ -122,5 +122,21 @@ test("rejects a signature that points at another source or a different key", () 
 
   const keyLock = copyLock();
   keyLock.tools[1].sourceVerification.publicKeyFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
-  assert.throws(() => validateUpstreamLock(keyLock), /publicKeyFingerprint/);
+  assert.throws(() => validateUpstreamLock(keyLock), /signing key fingerprint/);
+});
+
+test("pins the upstream repository identity and smartmontools source path", () => {
+  const osqueryLock = copyLock();
+  osqueryLock.tools[0].upstreamRepository = "https://github.com/attacker/osquery";
+  assert.throws(() => validateUpstreamLock(osqueryLock), /official GitHub project/);
+
+  const sourceLock = copyLock();
+  sourceLock.tools[1].assets[0].url = "https://downloads.sourceforge.net/project/other/7.5/smartmontools-7.5.tar.gz";
+  assert.throws(() => validateUpstreamLock(sourceLock), /pinned official 7.5 SourceForge path/);
+});
+
+test("rejects a syntactically valid but different OpenPGP key fingerprint", () => {
+  const lock = copyLock();
+  lock.tools[1].sourceVerification.publicKeyFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+  assert.throws(() => validateUpstreamLock(lock), /signing key fingerprint does not match/);
 });
