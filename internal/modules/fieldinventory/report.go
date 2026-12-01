@@ -103,7 +103,7 @@ func Collect(ctx context.Context, includeNetworkAddresses bool) Report {
 	report := Report{
 		SchemaVersion:    SchemaVersion,
 		GeneratedAt:      time.Now().UTC(),
-		Host:              HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
+		Host:             HostInfo{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 		CPU:               CPUInfo{ModelNames: []string{}, VendorIDs: []string{}},
 		Volumes:           []VolumeInfo{},
 		Network:           []NetworkInfo{},
@@ -355,7 +355,6 @@ func collectLocalHostMetadata(report *Report) {
 		report.Host.ProcessCount = count
 	}
 }
-
 
 func shouldIncludePartition(partition gopsutildisk.PartitionStat) bool {
 	filesystem := strings.ToLower(strings.TrimSpace(partition.Fstype))
