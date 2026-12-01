@@ -56,7 +56,7 @@ func BuildPreservationPlan(report Report) PreservationPlan {
 			"Si el acceso es estable, repetir solo una lectura diagnóstica acotada después de confirmar el dispositivo correcto.",
 			"Si existen errores de lectura, desconexiones, bloqueos o datos irremplazables, priorizar preservación/imagen o derivar a recuperación especializada antes de reparar.",
 		},
-		Avoid:           append([]string(nil), defaultAvoid...),
+		Avoid:            append([]string(nil), defaultAvoid...),
 		ExecutionEnabled: false,
 	}
 
