@@ -76,9 +76,18 @@ go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --jso
 
 Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
 
-### Adquisición de assets Tool Pack en revisión
+### Adquisición de assets upstream disponible en main (estación de build)
 
-El [PR #128](https://github.com/JavierGrecco/SOPTRAZ/pull/128) agrega una utilidad de estación de build para descargar assets explícitos del lock upstream, procesar redirecciones HTTPS allowlisted, imponer límites, verificar SHA-256 y publicar sin sobrescribir. No se ejecuta en el equipo del técnico, no extrae archivos ni convierte los assets en un pack importable. En su cabeza actual pasaron los tests Node del lock (17/17), adquisición (14/14) e higiene (14/14); la matriz Go/Windows/macOS/Linux, Race Detector y fuzzing continúa en revisión. Faltan firma OpenPGP, SBOM, fuentes/avisos completos, builds reproducibles smartctl y publicación TUF.
+El comando `node scripts/toolpacks/acquire-upstream-lock.mjs` descarga únicamente assets seleccionados del lock y nunca los ejecuta:
+
+```sh
+node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
+node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
+```
+
+Aplica HTTPS, redirecciones manuales a hosts/sufijos allowlisted, límites de saltos/tiempo/tamaño, SHA-256 en streaming, publicación atómica sin reemplazo y rollback de archivos si falla una selección múltiple. El recibo incluye el SHA-256 del lock y de cada asset, y marca `executed=false`. CI del PR #128 aprobó 6/6 en Windows/macOS/Linux, Race Detector, fuzzing e higiene.
+
+**Límite:** se probó con respuestas de red simuladas, no mediante descarga real de los releases en esta sesión. No extrae ni ejecuta, no verifica todavía la firma OpenPGP de smartmontools, no genera SBOM/NOTICE/source bundles, no construye smartctl y no crea un paquete TUF importable. No debe confundirse con un descargador en runtime del equipo del técnico.
 
 ### Estado de las integraciones Field
 
