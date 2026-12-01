@@ -277,8 +277,8 @@ func (v *validator) checkModePaths(mode, image, mapfile string) {
 // declared source capacity. It is not a substitute for measuring the target
 // filesystem or monitoring mapfile growth during a future rescue.
 func calculateRequiredFreeBytes(capacity uint64) (required, reserve uint64, ok bool) {
-	reserve = capacity / ReservePercent
-	if capacity%ReservePercent != 0 {
+	reserve = capacity / 100
+	if capacity%100 != 0 {
 		reserve++
 	}
 	if reserve < MinimumFreeReserve {

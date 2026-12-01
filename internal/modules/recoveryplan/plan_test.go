@@ -232,3 +232,18 @@ func TestBuildBlocksFreeSpaceCalculationOverflow(t *testing.T) {
 		t.Fatalf("overflow was not blocked: %#v", plan)
 	}
 }
+
+func TestCalculateRequiredFreeBytesRoundsFractionalPercentUp(t *testing.T) {
+	capacity := uint64(201)<<30 + 1
+	required, reserve, ok := calculateRequiredFreeBytes(capacity)
+	wantReserve := (capacity / 100) + 1
+	if !ok {
+		t.Fatal("calculateRequiredFreeBytes() unexpectedly overflowed")
+	}
+	if reserve != wantReserve {
+		t.Fatalf("reserve = %d, want rounded-up 1%% %d", reserve, wantReserve)
+	}
+	if required != capacity+wantReserve {
+		t.Fatalf("required = %d, want %d", required, capacity+wantReserve)
+	}
+}
