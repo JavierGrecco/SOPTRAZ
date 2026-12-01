@@ -1,6 +1,6 @@
 # Field Offline Tool Pack v0.1 — referencias upstream fijadas
 
-**Estado:** upstream lock revisado y validación estática en preparación. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
+**Estado:** upstream lock y validador estático integrados en main; pipeline de adquisición disponible solo para estaciones de build. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
 
 ## Qué fija este lock
 
@@ -51,7 +51,7 @@ node scripts/toolpacks/validate-upstream-lock.mjs
 node --test scripts/toolpacks/validate-upstream-lock.test.mjs
 ```
 
-La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, firmas y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes**: eso se hará en un paso posterior del pipeline.
+La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, referencias de firma y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes, y tampoco comprueba criptográficamente firmas OpenPGP**.
 
 ## Puertas antes de generar paquetes
 
@@ -82,4 +82,4 @@ Ejemplos:
     node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
     node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
 
-La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. No extrae archivos, no ejecuta binarios, no verifica aún la firma OpenPGP de smartmontools, no genera SBOM ni crea un pack TUF importable. El recibo JSON registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.
+La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. La selección smartmontools recoge tres inputs fijados: archivo fuente, firma detached y clave pública. Sus SHA-256 se comparan con el lock; **la comprobación criptográfica OpenPGP sigue pendiente**. No extrae archivos, no ejecuta binarios, no genera SBOM/NOTICE/source bundles ni crea un pack TUF importable. El recibo JSON registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.
