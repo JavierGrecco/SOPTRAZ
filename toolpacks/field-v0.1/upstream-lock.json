@@ -1,0 +1,220 @@
+{
+  "schemaVersion": "1.0.0",
+  "lockId": "soptraz.field.upstream-lock",
+  "createdAt": "2026-12-01T00:00:00Z",
+  "policy": {
+    "noLatestAliases": true,
+    "requireHttps": true,
+    "allowHosts": [
+      "github.com",
+      "raw.githubusercontent.com",
+      "downloads.sourceforge.net"
+    ],
+    "redirects": "manual-https-allowlist-with-rehash",
+    "checksum": "sha256",
+    "noRuntimeDownloadOnTechnicianMachine": true,
+    "executionEnabled": false,
+    "allowedRedirectHostSuffixes": [
+      ".dl.sourceforge.net"
+    ]
+  },
+  "tools": [
+    {
+      "toolId": "soptraz.osquery",
+      "upstreamName": "osquery",
+      "upstreamRepository": "https://github.com/osquery/osquery",
+      "upstreamReleaseUrl": "https://github.com/osquery/osquery/releases/tag/5.24.1",
+      "upstreamVersion": "5.24.1",
+      "upstreamTag": "5.24.1",
+      "upstreamCommit": "6a1e2c0",
+      "license": {
+        "expression": "Apache-2.0 OR GPL-2.0-only",
+        "selectedOption": "Apache-2.0",
+        "noticesRequired": true,
+        "dependencyAuditRequired": true
+      },
+      "integrationMode": "standalone-cli",
+      "residentService": false,
+      "extensionsEnabled": false,
+      "userDefinedQueries": false,
+      "networkAccess": "none",
+      "assets": [
+        {
+          "assetId": "osquery-windows-amd64",
+          "fileName": "osquery-5.24.1.windows_x86_64.zip",
+          "url": "https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1.windows_x86_64.zip",
+          "sha256": "a71d6d3f57b9fb051988c341fd5186c548fcf83bc94f73cc2cc0a83d702391e9",
+          "kind": "binary-archive",
+          "os": "windows",
+          "architecture": "amd64"
+        },
+        {
+          "assetId": "osquery-windows-arm64",
+          "fileName": "osquery-5.24.1.windows_arm64.zip",
+          "url": "https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1.windows_arm64.zip",
+          "sha256": "a14a5d605298eb1eee90c9df59da341114d8b1b2014b3cfe557fa66940a83c6f",
+          "kind": "binary-archive",
+          "os": "windows",
+          "architecture": "arm64"
+        },
+        {
+          "assetId": "osquery-linux-amd64",
+          "fileName": "osquery-5.24.1_1.linux_x86_64.tar.gz",
+          "url": "https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1_1.linux_x86_64.tar.gz",
+          "sha256": "31435ee69c43449eba612d0f3df3f2bccfe59805ab9a14fadc550bdc34814f2e",
+          "kind": "binary-archive",
+          "os": "linux",
+          "architecture": "amd64"
+        },
+        {
+          "assetId": "osquery-linux-arm64",
+          "fileName": "osquery-5.24.1_1.linux_aarch64.tar.gz",
+          "url": "https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1_1.linux_aarch64.tar.gz",
+          "sha256": "121246c1c0f798dde5218d308f56e112d44f2b81fb28d215ebc5ed932a8c9bed",
+          "kind": "binary-archive",
+          "os": "linux",
+          "architecture": "arm64"
+        },
+        {
+          "assetId": "osquery-macos-arm64",
+          "fileName": "osquery-5.24.1_1.macos_arm64.tar.gz",
+          "url": "https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1_1.macos_arm64.tar.gz",
+          "sha256": "318c722ac8a968e8bbdce2c325542e61a8bb1448dbaa374e4fe2f4048d357b3d",
+          "kind": "binary-archive",
+          "os": "darwin",
+          "architecture": "arm64"
+        }
+      ],
+      "supportedTargets": [
+        {
+          "os": "windows",
+          "architecture": "amd64",
+          "status": "upstream-asset-pinned"
+        },
+        {
+          "os": "windows",
+          "architecture": "arm64",
+          "status": "upstream-asset-pinned"
+        },
+        {
+          "os": "linux",
+          "architecture": "amd64",
+          "status": "upstream-asset-pinned"
+        },
+        {
+          "os": "linux",
+          "architecture": "arm64",
+          "status": "upstream-asset-pinned"
+        },
+        {
+          "os": "darwin",
+          "architecture": "arm64",
+          "status": "upstream-asset-pinned"
+        },
+        {
+          "os": "darwin",
+          "architecture": "amd64",
+          "status": "not-published"
+        }
+      ],
+      "profiles": [
+        "soptraz.process.osquery.os-version",
+        "soptraz.process.osquery.host-inventory"
+      ]
+    },
+    {
+      "toolId": "soptraz.smartmontools",
+      "upstreamName": "smartmontools",
+      "upstreamRepository": "https://github.com/smartmontools/smartmontools",
+      "upstreamReleaseUrl": "https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5",
+      "upstreamVersion": "7.5",
+      "upstreamTag": "RELEASE_7_5",
+      "sourceCommit": "f276b24",
+      "license": {
+        "expression": "GPL-2.0-or-later",
+        "selectedOption": "GPL-2.0-or-later",
+        "noticesRequired": true,
+        "correspondingSourceRequired": true
+      },
+      "integrationMode": "build-from-signed-source",
+      "residentService": false,
+      "componentsIncluded": [
+        "smartctl"
+      ],
+      "componentsExcluded": [
+        "smartd",
+        "update-smart-drivedb"
+      ],
+      "networkAccess": "none",
+      "sourceVerification": {
+        "signatureFormat": "OpenPGP",
+        "signatureUrl": "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc",
+        "signatureFileName": "smartmontools-7.5.tar.gz.asc",
+        "signatureSha256": "c6aa00d6c9d5b85b49d38a352087fe1b114df277eb5b49cf71d99679f8dd5f44",
+        "publicKeyUrl": "https://raw.githubusercontent.com/smartmontools/smartmontools/main/doc/old/SmartmontoolsSigningKey_2021.txt",
+        "publicKeyFingerprint": "0C9577FD2C4CFCB4B9A599640A30812EFF3AEFF5"
+      },
+      "assets": [
+        {
+          "assetId": "smartmontools-source-7.5",
+          "fileName": "smartmontools-7.5.tar.gz",
+          "url": "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz",
+          "sha256": "690b83ca331378da9ea0d9d61008c4b22dde391387b9bbad7f29387f2595f76e",
+          "kind": "signed-source-archive",
+          "os": "source",
+          "architecture": "source"
+        },
+        {
+          "assetId": "smartmontools-source-signature-7.5",
+          "fileName": "smartmontools-7.5.tar.gz.asc",
+          "url": "https://downloads.sourceforge.net/project/smartmontools/smartmontools/7.5/smartmontools-7.5.tar.gz.asc",
+          "sha256": "c6aa00d6c9d5b85b49d38a352087fe1b114df277eb5b49cf71d99679f8dd5f44",
+          "kind": "openpgp-signature",
+          "os": "source",
+          "architecture": "source"
+        }
+      ],
+      "buildTargets": [
+        {
+          "os": "windows",
+          "architecture": "amd64",
+          "status": "planned"
+        },
+        {
+          "os": "windows",
+          "architecture": "arm64",
+          "status": "planned"
+        },
+        {
+          "os": "linux",
+          "architecture": "amd64",
+          "status": "planned"
+        },
+        {
+          "os": "linux",
+          "architecture": "arm64",
+          "status": "planned"
+        },
+        {
+          "os": "darwin",
+          "architecture": "amd64",
+          "status": "planned"
+        },
+        {
+          "os": "darwin",
+          "architecture": "arm64",
+          "status": "planned"
+        }
+      ],
+      "reproducibleBuildInputs": {
+        "sourceDateEpochRequired": true,
+        "toolchainLockRequired": true,
+        "buildRecipeHashRequired": true
+      },
+      "profiles": [
+        "soptraz.process.smartctl.device-health",
+        "soptraz.process.smartctl.device-information"
+      ]
+    }
+  ]
+}

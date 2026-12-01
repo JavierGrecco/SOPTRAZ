@@ -53,6 +53,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "device-profile":
 		return runDeviceProfile(args, stdout, stderr)
+	case "system-report":
+		return runSystemReport(args, stdout, stderr)
+	case "network-test":
+		return runNetworkTest(args, stdout, stderr)
 	case "time-status":
 		return runTimeStatus(args, stdout, stderr)
 	case "diagnostics-path":
@@ -69,7 +73,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -245,9 +249,11 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz version [--json]")
 	fmt.Fprintln(w, "  soptraz host-info [--json]")
 	fmt.Fprintln(w, "  soptraz device-profile [--json]")
+	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
+	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
-	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile> <archivo.json>")
+	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "La CLI inicial solo expone información de lectura y validación. No modifica el equipo.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. network-test realiza una única conexión TCP al destino que indica expresamente el técnico.")
 }

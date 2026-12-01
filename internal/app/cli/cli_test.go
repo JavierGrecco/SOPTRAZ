@@ -2,14 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	moduleprofile "github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceprofile"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/networkprobe"
 	platformprofile "github.com/JavierGrecco/SOPTRAZ/internal/platform/deviceprofile"
 )
 
@@ -44,7 +47,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -133,6 +136,23 @@ func TestValidateAcceptsCheckpointExample(t *testing.T) {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "Contrato checkpoint válido") {
+		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
+func TestValidateAcceptsToolPackManifestExample(t *testing.T) {
+	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "tool-pack-manifest.example.json")
+	raw, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatalf("read Tool Pack example: %v", err)
+	}
+	path := writeTempJSON(t, string(raw))
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"validate", "tool-pack", path}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Contrato tool-pack válido") {
 		t.Fatalf("unexpected output: %q", stdout.String())
 	}
 }
@@ -327,6 +347,130 @@ func TestValidateAcceptsReadOnlyProcessProfileExample(t *testing.T) {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "Contrato process-profile válido") {
+		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
+func TestSystemReportJSONUsesPrivacySafeDefaults(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run(system-report --json) code = %d; stderr=%q", code, stderr.String())
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid system report JSON: %v", err)
+	}
+	if decoded["schema_version"] != "1.0.0" {
+		t.Fatalf("schema_version = %#v", decoded["schema_version"])
+	}
+	if decoded["mutations_applied"] != false {
+		t.Fatalf("mutations_applied = %#v, want false", decoded["mutations_applied"])
+	}
+	for _, forbidden := range []string{"hostname", "host_id", "hardware_addr", "addresses"} {
+		if strings.Contains(stdout.String(), "\""+forbidden+"\"") {
+			t.Errorf("default report unexpectedly includes privacy-sensitive field %q", forbidden)
+		}
+	}
+	if !strings.Contains(stdout.String(), "privacy_notice") || !strings.Contains(stdout.String(), "scope_note") {
+		t.Fatalf("report is missing privacy/scope notes: %s", stdout.String())
+	}
+}
+
+func TestSystemReportCanIncludeNetworkAddressesOnlyByExplicitRequest(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--json", "--include-network-addresses"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run(system-report with explicit addresses) code = %d; stderr=%q", code, stderr.String())
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid system report JSON: %v", err)
+	}
+	notice, ok := decoded["privacy_notice"].(string)
+	if !ok || !strings.Contains(notice, "se incluyen") {
+		t.Fatalf("privacy notice does not disclose the requested addresses: %#v", decoded["privacy_notice"])
+	}
+}
+
+func TestSystemReportRejectsUnknownArguments(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"system-report", "--execute"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("unknown argument code = %d, want 2; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "uso: soptraz system-report") {
+		t.Fatalf("unexpected usage message: %q", stderr.String())
+	}
+}
+
+func TestNetworkTestRequiresExplicitTargetAndRejectsUnknownOptions(t *testing.T) {
+	called := false
+	probe := func(context.Context, string, time.Duration) (networkprobe.Result, error) {
+		called = true
+		return networkprobe.Result{}, nil
+	}
+	for _, args := range [][]string{
+		{"network-test"},
+		{"network-test", "--target"},
+		{"network-test", "--target", "host"},
+		{"network-test", "--target", "host:443", "--scan"},
+		{"network-test", "--target", "host:443", "--timeout", "30s"},
+		{"network-test", "--target", "host:443", "--timeout", "200ms"},
+	} {
+		called = false
+		var stdout, stderr bytes.Buffer
+		if code := runNetworkTestWithProbe(args, &stdout, &stderr, probe); code != 2 {
+			t.Errorf("args %v: code=%d, want 2; stderr=%q", args, code, stderr.String())
+		}
+		if called {
+			t.Errorf("args %v unexpectedly executed the probe", args)
+		}
+	}
+}
+
+func TestNetworkTestReportsSuccessWithBoundedTarget(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	probe := func(ctx context.Context, target string, timeout time.Duration) (networkprobe.Result, error) {
+		if target != "192.168.1.1:443" || timeout != 2*time.Second {
+			t.Fatalf("probe arguments = %q, %s", target, timeout)
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("probe context has no deadline")
+		}
+		return networkprobe.Result{
+			SchemaVersion:     networkprobe.SchemaVersion,
+			Target:            target,
+			DNSStatus:         networkprobe.DNSNotRequired,
+			TCPStatus:         networkprobe.TCPConnected,
+			AttemptCount:      1,
+			ConnectedAddress:  target,
+			ActiveNetworkTest: true,
+			ScopeNote:         "una conexión TCP",
+		}, nil
+	}
+	code := runNetworkTestWithProbe([]string{"network-test", "--target", "192.168.1.1:443", "--timeout", "2s"}, &stdout, &stderr, probe)
+	if code != 0 {
+		t.Fatalf("code=%d, stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Conexión TCP: establecida") || !strings.Contains(stdout.String(), "Intentos TCP: 1") {
+		t.Fatalf("unexpected report: %q", stdout.String())
+	}
+}
+
+func TestNetworkTestReturnsFailureWhenConnectionCannotBeEstablished(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	probe := func(context.Context, string, time.Duration) (networkprobe.Result, error) {
+		return networkprobe.Result{
+			Target:     "example.invalid:443",
+			DNSStatus:  networkprobe.DNSFailed,
+			TCPStatus:  networkprobe.TCPNotAttempted,
+			ErrorStage: "dns",
+			ErrorCode:  "dns_name_not_found",
+			ScopeNote:  "no se intentó TCP",
+		}, nil
+	}
+	if code := runNetworkTestWithProbe([]string{"network-test", "--target", "example.invalid:443"}, &stdout, &stderr, probe); code != 1 {
+		t.Fatalf("code=%d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "dns_name_not_found") {
 		t.Fatalf("unexpected output: %q", stdout.String())
 	}
 }

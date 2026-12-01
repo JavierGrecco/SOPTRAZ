@@ -1,23 +1,25 @@
 # Plan director: estrategia de entrega e integraciones
 
-**Fecha de corte:** 2026-11-29  
-**Propósito:** convertir el roadmap técnico de SOPTRAZ en una secuencia de entregas comprobables, evitando tanto el endurecimiento indefinido de la infraestructura como la incorporación prematura de herramientas externas.
+**Fecha de revisión estratégica:** 2026-12-01
+
+> La sección 2 conserva una foto histórica del repositorio del 2026-11-29. El estado operativo vigente, la rama principal, los PR y las ramas se mantienen en [active-work.md](active-work.md), actualizado al 2026-12-01.  
+**Propósito:** convertir el roadmap técnico de SOPTRAZ en entregas útiles para el técnico, aprovechando herramientas maduras y evitando reimplementar capacidades que upstream ya resuelve.
 
 ## 1. Decisión ejecutiva
 
-SOPTRAZ ya tiene una fundación útil. La prioridad no es añadir más abstracciones generales ni empezar una colección de integraciones. La prioridad es:
+SOPTRAZ debe dejar de tratar cada categoría de diagnóstico como un motor que necesariamente tiene que escribir desde cero. La responsabilidad propia es coordinar herramientas especializadas, darles un contrato seguro y convertir sus resultados en una intervención comprensible y auditable.
 
-1. completar la cadena de tiempo confiable y el verificador offline de M1.4 sin debilitar autenticidad ni expiración;
-2. cerrar M1.5: supervisor de procesos con argumentos tipados, límites, cancelación, aislamiento y auditoría;
-3. mantener un entorno local reproducible como puerta obligatoria de desarrollo y CI;
-4. construir una vertical funcional de diagnóstico de solo lectura, con evidencia y reportes; osquery será una integración opcional dentro de esa vertical;
-5. ampliar Field y habilitar acciones reversibles una por una después de demostrar el recorrido completo;
+1. completar las puertas de confianza M1.4 y el runner restringido M1.5 sin debilitar autenticidad, identidad ni aislamiento;
+2. en paralelo, preparar el registro de herramientas, perfiles de ejecución, adaptadores, query packs y parsers contra herramientas reales;
+3. priorizar el primer paquete Field con osquery (inventario), smartmontools (SMART) e iperf2 (throughput condicionado a auditoría), más señales nativas donde no exista una herramienta adecuada;
+4. integrar System Informer como alternativa abierta para Windows después de revisar su driver; excluir Sysinternals del bundle por sus términos de no redistribución;
+5. construir intervención, evidencia, informes y UI alrededor de las herramientas existentes, no duplicando su funcionalidad.
 
-El mapa de integraciones se prepara en paralelo, pero ninguna integración obtiene permiso para ejecutar herramientas o modificar el equipo por el solo hecho de estar documentada.
+La preparación de integraciones y pruebas de contrato comienza ahora. La descarga y ejecución automáticas siguen bloqueadas hasta cerrar las puertas de confianza y supervisor.
 
 **No se fija un porcentaje global ni una fecha de finalización artificial.** La aceptación se determina por capacidades verificables y pruebas sobre el commit exacto.
 
-## 2. Foto real del repositorio al corte
+## 2. Foto histórica del repositorio — corte 2026-11-29
 
 - Rama principal: `main`, último commit de código `94832dc05e4f23fe573e617330282eaf973245b5` (29-11-2026 UTC). PR #89 integra la composición TUF offline + verificación de bytes locales; PR #91 integra captura/validación acotada de salida; PR #94 añade revalidación de identidad del mismo archivo; PR #96 estabiliza fixture Roughtime UDP→TCP para Race Detector. PR #98 vuelve opaco OfflineVerifiedArtifact, exige el artifact.Resolver concreto y añade RevalidatedOfflineArtifact + supervisor.NewProcessPreflight/RevalidateBeforeLaunch para mantener metadata TUF, bytes y perfil unidos sin ejecutar. CI del PR #98 y post-merge aprobaron 6/6 (runs `46293260236`, `46293494503`); higiene post-merge pasó.
 - Ramas de código de larga vida: `main` y `fix/tuf-crash-stage-recovery` (PR #31); las ramas de features integradas se retiran tras comprobar el merge.
@@ -59,11 +61,14 @@ Terminar únicamente los requisitos que desbloquean operaciones reales seguras: 
 - No empezar microservicios.
 - No desarrollar un motor estadístico Python antes de tener un caso cuantitativo concreto y datos de entrada definidos.
 - No crear una UI completa antes de estabilizar los contratos y un flujo de diagnóstico vertical.
-- No incorporar más herramientas externas mientras M1.4/M1.5 no permitan consumirlas con garantías.
+- No habilitar descarga/ejecución de binarios externos antes de M1.4/M1.5; sí preparar desde ahora sus contratos, perfiles fijos, query packs, parsers, licencias, hashes y pruebas de laboratorio.
+- No desarrollar un motor propio para una capacidad ya resuelta por upstream (inventario con osquery, SMART con smartmontools, throughput con iperf2, rescate con herramientas de rescate maduras).
 
 ## 4. Roadmap por puertas de aceptación
 
 Las fases se cierran por evidencia, no por cantidad de commits.
+
+**Cambio de enfoque integración-first (2026-12-01):** Field no necesita crear sus propios clones de cada utilidad. El [modelo operativo de integración Field](../architecture/field-tool-integration-model.md) define los paquetes y la capa SOPTRAZ. La [distribución de paquetes offline](../architecture/offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) establecen cómo llevarlos al técnico sin depender de Internet. El [registro de integraciones](../architecture/integration-strategy.md) separa con claridad lo realmente integrado en `main` de los candidatos. En particular, TUF/go-tuf sí está incorporado para confianza de artefactos; osquery, smartmontools, iperf2, System Informer y Sysinternals todavía no son herramientas ejecutables dentro de SOPTRAZ.
 
 ### Puerta 0 — Revisar únicamente el residuo exclusivo de PR #31
 
@@ -181,19 +186,21 @@ Los perfiles Mínimo, Equilibrado, Gaming, Batería, Privacidad y Personalizado 
 ## 5. Mapa de integraciones
 
 | Prioridad | Proyecto/familia | Tratamiento propuesto | Momento/condición |
-|---|---|---|---|
-| 1 | [osquery](https://github.com/osquery/osquery) | Adoptar como adaptador opcional read-only; consultas aprobadas, extensiones apagadas, sin daemon inicial | Después de M1.4 y M1.5 |
-| 2 | [smartmontools](https://www.smartmontools.org/) | Adaptador de salud/SMART, capacidades diferenciadas por SO/dispositivo | Durante la vertical de diagnóstico |
-| 3 | [Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/) | Herramientas opcionales de diagnóstico Windows; respetar firma y derechos de distribución | Según cada caso, tras el supervisor |
-| 4 | [WinUtil](https://github.com/ChrisTitusTech/winutil) y [Sophia Script](https://github.com/farag2/Sophia-Script-for-Windows) | Fuentes para estudiar acciones y experiencia; evaluar y portar/adaptar solo acciones concretas con licencia, precondiciones y rollback verificados | M1.6; no ejecutar scripts completos ni importar presets a ciegas |
-| 5 | [WinGet](https://github.com/microsoft/winget-cli) | Conector para inventario/gestión de paquetes; configuración declarativa revisada | Tras supervisor y catálogo |
-| 6 | [Cosign](https://github.com/sigstore/cosign) | Verificación complementaria de identidad/attestations de releases; no sustituye TUF | Al diseñar la distribución de SOPTRAZ |
-| 7 | [Ollama](https://ollama.com/) | Adaptador opcional de inferencia local detrás de AI Gateway | Fase IA |
-| 8 | [GLPI](https://github.com/glpi-project/glpi) y [Fleet](https://github.com/fleetdm/fleet) | Conectores Hub para tickets/activos y endpoint management; evitar duplicar plataformas maduras | Hub |
-| 9 | OEM (Dell, HP, Lenovo, Intel, AMD, NVIDIA) | Adaptadores por fabricante, modelo, hardware ID y build; inventario antes que instalación | Driver Intelligence |
-| 10 | [Ventoy](https://github.com/ventoy/Ventoy), [SystemRescue](https://www.system-rescue.org/) y [Rescuezilla](https://rescuezilla.com/) | Distribuir/invocar medios oficiales de rescate cuando licencia y procedencia lo permitan; no desarrollar otro boot manager o clonador | Fase Recovery |
-| Exploratoria | Action1, PDQ, MeshCentral y otras plataformas | Conectar por API/CLI y opt-in; nunca hacerlas dependencias del núcleo Field | Solo tras caso de uso validado |
-| Referencia, no dependencia | Atlas-OS, MiniOS/DELTA y Sysora Office Kit | Estudiar UX, catálogo y procedimientos; revisar licencia, permisos, API y redistribución antes de cualquier reutilización | Investigación; no copiar ni redistribuir sin autorización verificada |
+|---:|---|---|---|
+| 1 | [osquery](https://github.com/osquery/osquery) | Inventario y estado del host por consultas versionadas y preaprobadas; CLI standalone, sin daemon y sin SQL libre | Contrato, packs y parser ahora; ejecución después de M1.4/M1.5 |
+| 2 | [smartmontools](https://github.com/smartmontools/smartmontools) | Lectura SMART/health con `smartctl` JSON; no crear un lector SMART propio | Perfil read-only y fixtures ahora; ejecución tras runner |
+| 3 | [iperf2](https://sourceforge.net/projects/iperf2/) | Medición de throughput TCP/UDP hacia un peer confirmado; no construir un benchmark propio | Perfil opt-in, con duración/tráfico limitado; revisar licencias/builds antes de incluir; ejecución tras runner |
+| 4 | [System Informer](https://github.com/winsiderss/systeminformer) | Deep-diagnostics de procesos/handles en Windows | Pack MIT candidato, tras revisión del driver/kernel y funciones online |
+| 5 | [MTR](https://github.com/traviscross/mtr) y [Wireshark/TShark](https://www.wireshark.org/) | Ruta/latencia/captura de red para casos avanzados | Fase posterior; captura opt-in, permisos, filtros y redacción |
+| 6 | [WinUtil](https://github.com/ChrisTitusTech/winutil) y [Sophia Script](https://github.com/farag2/Sophia-Script-for-Windows) | Fuentes para estudiar acciones; adoptar únicamente acciones individualizadas con licencia, precondiciones, verificación y rollback | M1.6; no ejecutar scripts/presets completos |
+| 7 | [WinGet](https://github.com/microsoft/winget-cli) | Inventario/gestión de paquetes mediante API/CLI declarativa | Tras catálogo y supervisor; cambios siempre aprobados |
+| 8 | [Ventoy](https://github.com/ventoy/Ventoy), [SystemRescue](https://www.system-rescue.org/) y [Rescuezilla](https://rescuezilla.com/) | Medios de arranque/rescate oficiales; no desarrollar boot manager ni clonador | Recuperación; flujo separado de Field |
+| 9 | [Cosign](https://github.com/sigstore/cosign) | Verificación complementaria de firma/procedencia | Cuando se cierre distribución de herramientas; no sustituye TUF |
+| 10 | [Ollama](https://ollama.com/) | Inferencia local opcional detrás del AI Gateway | Fase IA |
+| 11 | [GLPI](https://github.com/glpi-project/glpi) y [Fleet](https://github.com/fleetdm/fleet) | Conectores Hub para tickets/activos y endpoint management | Hub; no duplicar plataformas maduras |
+| 12 | OEM (Dell, HP, Lenovo, Intel, AMD, NVIDIA) | Adaptadores por fabricante/modelo/Hardware ID; inventario antes que instalación | Driver Intelligence |
+| Exploratoria | Action1, PDQ, MeshCentral y otras plataformas | Conectar por API/CLI opt-in; no hacerlas dependencias de Field | Solo tras caso de uso validado |
+| Referencia, no dependencia | Atlas-OS, MiniOS/DELTA y Sysora Office Kit | Estudiar UX/catálogos; no asumir licencia, API ni redistribución | Investigación |
 
 ### 5.1 Regla específica para WinUtil y Sophia
 
@@ -251,14 +258,14 @@ CI verde no reemplaza pruebas sobre hardware físico, archivosystems reales, pol
 
 ## 9. Próximas tres entregas recomendadas
 
-1. **Provisionar fuentes temporales de producción y sus límites:** seleccionar operadores/testigos independientes, distribuir claves por canal autenticado, definir rotación/revocación y vectores oficiales/interoperabilidad; persistir backoff y resolver NTS/bootstrapping. Especificar además deriva máxima de frecuencia (`phi`) y `MaximumAge` por separado de `MaximumUncertainty`, fundamentados en garantías/plataformas/provisionamiento. El `FreshBatch` y la política local ya están integrados, pero Roughtime sigue experimental.
-2. **Integrar verificación en el composition root y el fallback:** obtener `FreshBatch` fuera del verificador, configurar policy/anchors confiables, usar una API soportada para pasar una referencia temporal fija al updater online y ejecutar fallback offline→online desde cero sin mezclar sesiones. Añadir matriz adversarial de delegaciones persistidas y validar localmente los bytes con `artifact.Resolver`. El replay offline ya existe y no hace HTTP/DNS/sockets.
-3. **Cerrar M1.5 y probar la vertical Field:** supervisor restringido y luego un recorrido read-only de diagnóstico con evidencia, hallazgos, informe local y pruebas de aceptación. Mantener el entorno local reproducible como puerta obligatoria.
+1. **Cerrar los bloqueos de confianza M1.4 sin inflar su alcance:** aprovisionamiento autenticado de operadores/testigos, rotación/revocación, interoperabilidad, backoff durable, NTS y modelo de deriva/edad. Roughtime sigue experimental y no debe presentarse como producción.
+2. **Cerrar M1.5 contra casos de uso reales:** el runner debe probarse con perfiles concretos de osquery, smartctl e iperf2; argv tipado sin shell, artefacto autenticado, identidad por plataforma, entorno mínimo, timeout, cancelación del árbol, cuotas, salida JSON y auditoría. No construir un runner genérico sin estos consumidores reales.
+3. **Construir el primer paquete de integración Field en paralelo:** Tool Registry + perfiles/query packs + parsers + fixtures anonimizados + licencias/procedencia + pruebas de compatibilidad. Primera habilitación objetivo: osquery y smartmontools, luego iperf2 (si supera auditoría de licencias); System Informer como alternativa abierta de Windows, después de revisar su driver/kernel y funciones online. Sysinternals queda excluido del paquete porque no se puede redistribuir. La UI y los informes presentan resultados reales, disponibilidad y límites. La estructura del [Field Offline Tool Pack](../architecture/offline-tool-bundles.md) y su brecha de confianza quedan definidos en [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) e [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
 
-En paralelo se revisará el residuo único de PR #31, sin fusionar su historial divergente ni detener las entregas funcionales.
+El residuo histórico de ramas se controla por separado; no debe bloquear esta entrega funcional ni reintroducir código antiguo.
 
 ## 10. Criterio de éxito de esta estrategia
 
-SOPTRAZ deja de ser solamente una base arquitectónica cuando un técnico puede iniciar una intervención Field, obtener un diagnóstico de solo lectura reproducible, entender la evidencia y sus límites, ejecutar una herramienta externa autenticada y aislada cuando está disponible, y generar un informe local auditable que sigue siendo útil si la conexión a Internet no existe.
+SOPTRAZ deja de ser solamente una base arquitectónica cuando un técnico puede iniciar una intervención Field y resolver un caso real con herramientas maduras: ejecutar perfiles seguros de osquery/smartctl, comprobar red con pruebas apropiadas, abrir System Informer cuando corresponda y sus gates estén superados, entender los resultados normalizados y generar un informe auditable offline.
 
-Ese flujo mínimo es el punto de inflexión. El resto —optimización, drivers, recuperación, IA, Hub y conectores— crecerá como módulos sobre esa experiencia comprobada, no como funcionalidades independientes sin una columna vertebral operativa.
+SOPTRAZ no debe competir con cada proyecto upstream ni esconderlo: debe seleccionar la herramienta correcta, asegurar su procedencia y uso, enlazar su salida con el caso y explicar los límites. El valor propio está en la experiencia integrada, la seguridad, el criterio de diagnóstico y la trazabilidad.

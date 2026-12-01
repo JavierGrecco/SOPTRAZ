@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soptraz.dev/schemas/tool-pack-manifest.schema.json",
+  "title": "SOPTRAZ Field Offline Tool Pack Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "packId",
+    "packVersion",
+    "name",
+    "description",
+    "createdAt",
+    "tools"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "packId": {
+      "type": "string",
+      "pattern": "^soptraz\\.field\\.pack\\.[a-z0-9]+([.-][a-z0-9]+)*$",
+      "maxLength": 160
+    },
+    "packVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "maxLength": 80
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 1000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "toolId",
+          "upstreamName",
+          "upstreamUrl",
+          "upstreamVersion",
+          "licenseExpression",
+          "networkAccess",
+          "privilegeMode",
+          "backgroundService",
+          "extensionsEnabled",
+          "userDefinedQueries",
+          "assets",
+          "profiles"
+        ],
+        "properties": {
+          "toolId": {
+            "type": "string",
+            "pattern": "^soptraz\\.[a-z0-9]+([.-][a-z0-9]+)*$",
+            "maxLength": 128
+          },
+          "upstreamName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "upstreamUrl": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 2048
+          },
+          "upstreamVersion": {
+            "type": "string",
+            "pattern": "^[0-9][0-9A-Za-z.+-]*$",
+            "maxLength": 80
+          },
+          "licenseExpression": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 256
+          },
+          "networkAccess": {
+            "enum": [
+              "none",
+              "local_peer"
+            ]
+          },
+          "privilegeMode": {
+            "enum": [
+              "standard_user",
+              "optional_admin"
+            ]
+          },
+          "backgroundService": {
+            "const": false
+          },
+          "extensionsEnabled": {
+            "const": false
+          },
+          "userDefinedQueries": {
+            "const": false
+          },
+          "assets": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 128,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "targetPath",
+                "kind"
+              ],
+              "properties": {
+                "targetPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^[A-Za-z0-9._/-]+$"
+                },
+                "kind": {
+                  "enum": [
+                    "binary",
+                    "dependency",
+                    "source",
+                    "license",
+                    "notice",
+                    "sbom",
+                    "documentation",
+                    "query-pack",
+                    "process-profile"
+                  ]
+                },
+                "os": {
+                  "enum": [
+                    "windows",
+                    "darwin",
+                    "linux"
+                  ]
+                },
+                "architecture": {
+                  "enum": [
+                    "386",
+                    "amd64",
+                    "arm",
+                    "arm64"
+                  ]
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "binary",
+                          "dependency"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "os",
+                      "architecture"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "os": {
+                        "const": "windows"
+                      }
+                    },
+                    "required": [
+                      "os"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "architecture": {
+                        "enum": [
+                          "amd64",
+                          "arm64"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "os": {
+                        "const": "darwin"
+                      }
+                    },
+                    "required": [
+                      "os"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "architecture": {
+                        "enum": [
+                          "amd64",
+                          "arm64"
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "profiles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "profileId",
+                "targetPath"
+              ],
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "pattern": "^soptraz\\.process\\.[a-z0-9]+([.-][a-z0-9]+)*$",
+                  "maxLength": 160
+                },
+                "targetPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^[A-Za-z0-9._/-]+$"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
