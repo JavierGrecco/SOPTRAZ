@@ -87,7 +87,7 @@ La vertical está registrada en [Issue #9](https://github.com/JavierGrecco/SOPTR
 
 ## Fase 2 — Diagnóstico de solo lectura
 
-Completar primero M1.4 (catálogo TUF autenticado) y M1.5 (supervisor de procesos restringido): ruta del ejecutable resuelta desde manifiesto verificado, hash/versión, allowlist de argumentos tipados sin shell, timeout, cancelación, límites de salida, códigos de salida estructurados y registro de auditoría. Una vez probado, integrar osquery como primera POC opcional con consultas predefinidas, extensiones deshabilitadas y artefactos oficiales fijados por SO/arquitectura/hash. No ejecutar SQL libre ni instalar un servicio residente en esta etapa.
+Completar primero M1.4 (catálogo TUF autenticado) y M1.5 (supervisor de procesos restringido): ruta del ejecutable resuelta desde manifiesto verificado, hash/versión, allowlist de argumentos tipados sin shell, timeout, cancelación, límites de salida, códigos de salida estructurados y registro de auditoría. Una vez probado, incorporar osquery y smartmontools como primeras herramientas del Field Offline Tool Pack, con query packs/perfiles de solo lectura, extensiones/servicios residentes deshabilitados y artefactos firmados fijados por SO/arquitectura/hash. El throughput con iperf2 queda sujeto a auditoría de licencias y builds. No ejecutar SQL libre ni instalar servicios residentes en esta etapa. La importación/uso tras reiniciar sin Internet depende de Issue #121.
 
 Plataforma, inventario, disco/SMART, CPU/RAM, espacio, red/DNS, eventos, impresoras y primer informe.
 
@@ -113,7 +113,7 @@ API/UI web, PostgreSQL, organizaciones, usuarios, roles, equipos, activos, tarea
 
 ## Fase 8 — Integraciones
 
-GLPI, Fleet/osquery, OEM, Action1/PDQ opcionales, automatización y agentes opt-in.
+GLPI/Fleet como conectores Hub; OEM, Action1/PDQ opcionales y agentes opt-in. osquery y smartmontools se integran en Field mediante Tool Packs offline, no como infraestructura Hub.
 
 ## Puerta de salida
 
