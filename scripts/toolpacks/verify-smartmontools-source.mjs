@@ -507,7 +507,7 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   await validateUpstreamLockFile(options.lockPath);
   const result = await verifySmartmontoolsSource({
-    lock: JSON.parse(await (await open(options.lockPath, "r")).readFile("utf8")),
+    lock: JSON.parse(await readFile(options.lockPath, "utf8")),
     inputDirectory: options.inputDirectory,
     gpgExecutable: options.gpgExecutable
   });
