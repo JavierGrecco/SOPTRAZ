@@ -62,6 +62,10 @@ El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI d
 
 La rama de entrega feat/field-system-report agrega el comando **soptraz system-report**: un informe local de CPU, RAM, volúmenes y adaptadores de red mediante APIs multiplataforma. La captura es de solo lectura, no abre conexiones de red ni ejecuta binarios externos. Las IP se omiten por defecto; no se incluyen hostname, ID de host ni MAC. **La utilidad aún no forma parte de main hasta que su PR y la matriz de CI sean aprobados.** SMART, eventos detallados, diagnóstico activo de red, procesos individuales e interfaz Field siguen siendo entregas posteriores.
 
+### Diagnóstico de red en revisión
+
+La rama feat/field-network-probe agrega soptraz network-test: resolución DNS opcional y una única conexión TCP al destino host:puerto expresamente elegido por el técnico. No escanea, reintenta ni cambia la red. Sigue fuera de main hasta aprobar su PR y CI.
+
 ### Estado de las integraciones Field
 
 El catálogo de confianza usa go-tuf v2.6.0, pero **no hay todavía herramientas externas de diagnóstico incorporadas como ejecutables en `main`**. osquery, smartmontools, iperf2 y System Informer están bajo evaluación/planificación de paquetes, no se deben presentar como disponibles. La estrategia seleccionada es entregar un Field Offline Tool Pack con binarios, dependencias, perfiles, licencias, fuentes exigidas, SBOM y documentación, importable desde USB. La política para importar y usar esos paquetes tras reiniciar totalmente offline está abierta en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
@@ -127,3 +131,7 @@ No se declara ninguna capacidad como estable hasta contar con pruebas automatiza
 
 - [Informe técnico local de Field](docs/product/field-system-report.md)
 - [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
+
+## Diagnósticos de red
+
+- [Prueba de conectividad TCP de Field](docs/product/field-network-test.md)

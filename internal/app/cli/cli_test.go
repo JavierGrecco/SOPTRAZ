@@ -3,12 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"context"
+	"time"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/networkprobe"
 	moduleprofile "github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceprofile"
 	platformprofile "github.com/JavierGrecco/SOPTRAZ/internal/platform/deviceprofile"
 )
@@ -44,7 +47,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -395,5 +398,80 @@ func TestSystemReportRejectsUnknownArguments(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "uso: soptraz system-report") {
 		t.Fatalf("unexpected usage message: %q", stderr.String())
+	}
+}
+
+
+func TestNetworkTestRequiresExplicitTargetAndRejectsUnknownOptions(t *testing.T) {
+	called := false
+	probe := func(context.Context, string, time.Duration) (networkprobe.Result, error) {
+		called = true
+		return networkprobe.Result{}, nil
+	}
+	for _, args := range [][]string{
+		{"network-test"},
+		{"network-test", "--target"},
+		{"network-test", "--target", "host"},
+		{"network-test", "--target", "host:443", "--scan"},
+		{"network-test", "--target", "host:443", "--timeout", "30s"},
+		{"network-test", "--target", "host:443", "--timeout", "200ms"},
+	} {
+		called = false
+		var stdout, stderr bytes.Buffer
+		if code := runNetworkTestWithProbe(args, &stdout, &stderr, probe); code != 2 {
+			t.Errorf("args %v: code=%d, want 2; stderr=%q", args, code, stderr.String())
+		}
+		if called {
+			t.Errorf("args %v unexpectedly executed the probe", args)
+		}
+	}
+}
+
+func TestNetworkTestReportsSuccessWithBoundedTarget(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	probe := func(ctx context.Context, target string, timeout time.Duration) (networkprobe.Result, error) {
+		if target != "192.168.1.1:443" || timeout != 2*time.Second {
+			t.Fatalf("probe arguments = %q, %s", target, timeout)
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("probe context has no deadline")
+		}
+		return networkprobe.Result{
+			SchemaVersion: networkprobe.SchemaVersion,
+			Target: target,
+			DNSStatus: networkprobe.DNSNotRequired,
+			TCPStatus: networkprobe.TCPConnected,
+			AttemptCount: 1,
+			ConnectedAddress: target,
+			ActiveNetworkTest: true,
+			ScopeNote: "una conexión TCP",
+		}, nil
+	}
+	code := runNetworkTestWithProbe([]string{"network-test", "--target", "192.168.1.1:443", "--timeout", "2s"}, &stdout, &stderr, probe)
+	if code != 0 {
+		t.Fatalf("code=%d, stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Conexión TCP: establecida") || !strings.Contains(stdout.String(), "Intentos TCP: 1") {
+		t.Fatalf("unexpected report: %q", stdout.String())
+	}
+}
+
+func TestNetworkTestReturnsFailureWhenConnectionCannotBeEstablished(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	probe := func(context.Context, string, time.Duration) (networkprobe.Result, error) {
+		return networkprobe.Result{
+			Target: "example.invalid:443",
+			DNSStatus: networkprobe.DNSFailed,
+			TCPStatus: networkprobe.TCPNotAttempted,
+			ErrorStage: "dns",
+			ErrorCode: "dns_name_not_found",
+			ScopeNote: "no se intentó TCP",
+		}, nil
+	}
+	if code := runNetworkTestWithProbe([]string{"network-test", "--target", "example.invalid:443"}, &stdout, &stderr, probe); code != 1 {
+		t.Fatalf("code=%d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "dns_name_not_found") {
+		t.Fatalf("unexpected output: %q", stdout.String())
 	}
 }
