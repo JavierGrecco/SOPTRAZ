@@ -38,7 +38,9 @@ Si el host no usa systemd, el bus no está disponible o la consulta falla, el in
 
 ### macOS
 
-No se declara soporte de inventario general de servicios. Las APIs públicas de ServiceManagement permiten gestionar elementos auxiliares de la propia aplicación, pero no equivalen a un inventario completo de servicios/daemons de terceros. El adaptador devuelve `unsupported` explícito. No usa APIs privadas de launchd, no ejecuta `launchctl` por shell y no deduce servicios a partir de nombres de procesos.
+No se declara soporte de inventario general del estado de servicios. `SMAppService` permite gestionar y consultar el estado de los elementos auxiliares asociados a la propia aplicación (por ejemplo, sus Login Items, LaunchAgents y LaunchDaemons); no ofrece un inventario general de servicios de terceros. La salida de diagnóstico de `launchctl` está destinada a administración humana y no constituye una interfaz estable para automatización. Por eso el adaptador devuelve `unsupported` explícito: no usa APIs privadas de launchd, no parsea la salida de `launchctl` ni deduce estados a partir de nombres de procesos.
+
+La alternativa investigada para una capacidad futura y separada es inventariar **definiciones configuradas** de LaunchAgents/LaunchDaemons usando el proyecto upstream osquery (tabla `launchd`). Eso no equivale a conocer el estado runtime del servicio. Además, sus columnas pueden incluir rutas, programas, argumentos y cuentas; cualquier integración deberá seleccionar una allowlist mínima y mantener la separación entre configuración y estado. Ver [investigación de inventario de servicios macOS](../research/macos-service-inventory.md).
 
 ## Contrato y privacidad
 
