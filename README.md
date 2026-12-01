@@ -57,7 +57,7 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. La última CI completada de la cabeza anterior `b2f4105` (run #46573330905) pasó Ubuntu, macOS, Race Detector y fuzzing, pero falló dos pruebas Windows de publicación no-replace porque `FileRenameInfoEx` devolvió `ERROR_INVALID_PARAMETER`. La cabeza actual `7895dd1` añade un fallback nativo a `FileRenameInfo` con `ReplaceIfExists=FALSE` únicamente ante ese error; la corrección aún no tiene CI verificada. Una CI verde tampoco sustituye la revisión independiente. La rama incorpora el compositor `internal/app/materialization`, que inyecta un único logger TXT en TUF y el resolver, gestiona su ciclo de vida y registra fallos redactados. `OpenOrCreatePrivateResolverWithDiagnostics` solo crea/reabre raíces cuando marcador, ACL y permisos son válidos. La CLI todavía no instancia el compositor: faltan provisión del root TUF de producción, configuración del trust store y proveedor `FreshBatch` en el arranque.
+El PR sigue en borrador y necesita revisión de seguridad independiente. La última cabeza validada en la CI `fa66eaadec4c05f0e3d38b67b64b28b67022c43f` pasó la CI 6/6 (run #46591235540), incluidos los tests Windows de la primitiva NT no-replace. Esa CI valida el helper y sus fixtures, no las puertas DACL/traversal/File ID/share modes/durabilidad ni el permiso para activar materialización en Windows. Una CI verde no sustituye esa revisión.
 
 
 ### Diagnósticos nativos Field disponibles en main
@@ -75,6 +75,19 @@ go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --jso
 ```
 
 Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
+
+### Adquisición de assets upstream disponible en main (estación de build)
+
+El comando `node scripts/toolpacks/acquire-upstream-lock.mjs` descarga únicamente assets seleccionados del lock y nunca los ejecuta:
+
+```sh
+node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
+node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
+```
+
+Aplica HTTPS, redirecciones manuales a hosts/sufijos allowlisted, límites de saltos/tiempo/tamaño, SHA-256 en streaming, publicación atómica sin reemplazo y rollback de archivos si falla una selección múltiple. El recibo incluye el SHA-256 del lock y de cada asset, y marca `executed=false`. CI del PR #128 aprobó 6/6 en Windows/macOS/Linux, Race Detector, fuzzing e higiene.
+
+**Límite:** se probó con respuestas de red simuladas, no mediante descarga real de los releases en esta sesión. No extrae ni ejecuta, no verifica todavía la firma OpenPGP de smartmontools, no genera SBOM/NOTICE/source bundles, no construye smartctl y no crea un paquete TUF importable. No debe confundirse con un descargador en runtime del equipo del técnico.
 
 ### Estado de las integraciones Field
 
