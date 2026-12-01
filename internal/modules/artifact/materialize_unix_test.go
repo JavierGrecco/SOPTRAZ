@@ -450,7 +450,6 @@ func TestPrivateMaterializerDoesNotRecordExpectedCancellation(t *testing.T) {
 	}
 }
 
-
 type failingArtifactDiagnosticRecorder struct {
 	err error
 }
