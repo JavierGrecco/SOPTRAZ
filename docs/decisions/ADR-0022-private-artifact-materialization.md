@@ -335,7 +335,7 @@ Crear cada subdirectorio respecto del handle del padre con disposición `FILE_CR
 
 ### 4. Publicación no-replace
 
-Usar `SetFileInformationByHandle(sourceHandle, FileRenameInfoEx, ...)` con `Flags = 0` (no incluir `FILE_RENAME_REPLACE_IF_EXISTS`), `RootDirectory` apuntando al handle retenido del directorio de destino y solo el nombre relativo final. La especificación de protocolo establece que, si no está el flag de reemplazo, el renombrado debe fallar cuando ya exista el destino. Convertir el resultado de colisión a `ErrArtifactAlreadyInstalled`; no hacer `Lstat` + rename, `MoveFileEx(REPLACE_EXISTING)`, ni ningún fallback que pueda sustituir el archivo existente.
+Usar primero `SetFileInformationByHandle(sourceHandle, FileRenameInfoEx, ...)` con `Flags = 0` (sin `FILE_RENAME_REPLACE_IF_EXISTS`), `RootDirectory` apuntando al handle retenido del directorio de destino y solo el nombre relativo final. Si la clase extendida devuelve específicamente `ERROR_INVALID_PARAMETER`, se permite un único fallback a la clase clásica `FileRenameInfo` con `ReplaceIfExists = FALSE`; la documentación Win32 especifica que también falla si el destino ya existe. Cualquier otro error se devuelve sin retry. Si ambas clases fallan, la publicación queda no disponible y se falla cerrado. Convertir la colisión a `ErrArtifactAlreadyInstalled`; no hacer `Lstat` + rename, `MoveFileEx(REPLACE_EXISTING)`, ni ningún fallback que pueda sustituir el archivo existente.
 
 Antes de mover, demostrar que origen y destino pertenecen al mismo volumen y filesystem admitido. Mantener abiertos los handles de origen y ambos directorios durante la operación; comparar identidad del artefacto por handle antes y después. Probar la semántica en NTFS en las versiones de Windows que SOPTRAZ declare soportadas y verificar el caso de destino creado en la ventana de carrera.
 
@@ -350,7 +350,7 @@ Si la plataforma/filesystem no permite probar la garantía requerida, devolver `
 1. Tests nativos de creación relativa por handle y rechazo de symlink, junction, mount point y reparse point en cada nivel.
 2. Tests de DACL: owner equivocado, DACL null/ausente, ACE amplia a Users/Authenticated Users/Everyone, ACE heredada no permitida, permisos WRITE_DAC/WRITE_OWNER/DELETE, y aceptación del perfil exacto de usuario + SYSTEM + Administrators.
 3. Tests de share modes: escritura, borrado, renombrado y cambio de ACL concurrentes deben fallar mientras se retienen los handles protegidos.
-4. Tests de `FileRenameInfoEx` con y sin destino, destino concurrente, destino directorio, volumen distinto, filesystem no admitido y códigos de error; jamás reemplazar.
+4. Tests de `FileRenameInfoEx` y del fallback clásico `FileRenameInfo/ReplaceIfExists=false`, con y sin destino, destino concurrente, destino directorio, volumen distinto, filesystem no admitido y códigos de error; jamás reemplazar. El fallback solo se activa ante `ERROR_INVALID_PARAMETER` de la clase extendida.
 5. Tests de identidad por volumen/File ID para detectar sustitución de handle/ruta.
 6. Pruebas de recuperación en NTFS y revisión de seguridad Windows independiente. Hasta completar todo: `ErrArtifactMaterializerUnavailable`.
 

@@ -44,7 +44,8 @@ func openWindowsRenameHandles(t *testing.T, sourcePath, destinationDir string) (
 	return sourceHandle, destinationHandle
 }
 
-func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
+func makeWindowsRenameFixture(t *testing.T, existingDestination bool) (string, string, windows.Handle, windows.Handle) {
+	t.Helper()
 	root := t.TempDir()
 	staging := filepath.Join(root, "staging")
 	targets := filepath.Join(root, "targets")
@@ -59,17 +60,20 @@ func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
 	if err := os.WriteFile(sourcePath, []byte("authenticated payload"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(destinationPath, []byte("pre-existing payload"), 0o600); err != nil {
-		t.Fatal(err)
+	if existingDestination {
+		if err := os.WriteFile(destinationPath, []byte("pre-existing payload"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-
 	sourceHandle, destinationHandle := openWindowsRenameHandles(t, sourcePath, targets)
+	return sourcePath, destinationPath, sourceHandle, destinationHandle
+}
+
+func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
+	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, true)
 	err := renameNoReplaceWindows(sourceHandle, destinationHandle, "payload.bin")
 	if err == nil {
 		t.Fatal("renameNoReplaceWindows() succeeded over a pre-existing destination")
-	}
-	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-		t.Fatalf("FileRenameInfoEx is unavailable on this Windows runner: %v", err)
 	}
 
 	gotSource, err := os.ReadFile(sourcePath)
@@ -89,22 +93,7 @@ func TestRenameNoReplaceWindowsRefusesExistingDestination(t *testing.T) {
 }
 
 func TestRenameNoReplaceWindowsPublishesWhenDestinationIsAbsent(t *testing.T) {
-	root := t.TempDir()
-	staging := filepath.Join(root, "staging")
-	targets := filepath.Join(root, "targets")
-	if err := os.Mkdir(staging, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(targets, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	sourcePath := filepath.Join(staging, "payload.bin")
-	destinationPath := filepath.Join(targets, "payload.bin")
-	if err := os.WriteFile(sourcePath, []byte("authenticated payload"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	sourceHandle, destinationHandle := openWindowsRenameHandles(t, sourcePath, targets)
+	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
 	if err := renameNoReplaceWindows(sourceHandle, destinationHandle, "payload.bin"); err != nil {
 		t.Fatalf("renameNoReplaceWindows() failed: %v", err)
 	}
@@ -117,5 +106,49 @@ func TestRenameNoReplaceWindowsPublishesWhenDestinationIsAbsent(t *testing.T) {
 	}
 	if string(got) != "authenticated payload" {
 		t.Fatalf("published contents = %q, want authenticated payload", got)
+	}
+}
+
+func TestRenameNoReplaceWindowsFallsBackToLegacyNoReplaceClass(t *testing.T) {
+	sourcePath, destinationPath, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, true)
+	var classes []uint32
+	setter := func(handle windows.Handle, class uint32, buffer *byte, size uint32) error {
+		classes = append(classes, class)
+		if class == windows.FileRenameInfoEx {
+			return windows.ERROR_INVALID_PARAMETER
+		}
+		return windows.SetFileInformationByHandle(handle, class, buffer, size)
+	}
+
+	err := renameNoReplaceWindowsWithSetter(sourceHandle, destinationHandle, "payload.bin", setter)
+	if err == nil {
+		t.Fatal("legacy no-replace path overwrote an existing destination")
+	}
+	if len(classes) != 2 || classes[0] != windows.FileRenameInfoEx || classes[1] != windows.FileRenameInfo {
+		t.Fatalf("information classes = %#v, want extended then legacy", classes)
+	}
+	gotSource, readErr := os.ReadFile(sourcePath)
+	if readErr != nil || string(gotSource) != "authenticated payload" {
+		t.Fatalf("source changed on collision: contents=%q error=%v", gotSource, readErr)
+	}
+	gotDestination, readErr := os.ReadFile(destinationPath)
+	if readErr != nil || string(gotDestination) != "pre-existing payload" {
+		t.Fatalf("destination was replaced: contents=%q error=%v", gotDestination, readErr)
+	}
+}
+
+func TestRenameNoReplaceWindowsDoesNotFallbackOnOtherErrors(t *testing.T) {
+	_, _, sourceHandle, destinationHandle := makeWindowsRenameFixture(t, false)
+	calls := 0
+	setter := func(windows.Handle, uint32, *byte, uint32) error {
+		calls++
+		return windows.ERROR_ACCESS_DENIED
+	}
+	err := renameNoReplaceWindowsWithSetter(sourceHandle, destinationHandle, "payload.bin", setter)
+	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		t.Fatalf("error = %v, want access denied", err)
+	}
+	if calls != 1 {
+		t.Fatalf("setter calls = %d, want 1; fallback must run only for unsupported information class", calls)
 	}
 }
