@@ -151,7 +151,7 @@
         "signatureFileName": "smartmontools-7.5.tar.gz.asc",
         "signatureSha256": "c6aa00d6c9d5b85b49d38a352087fe1b114df277eb5b49cf71d99679f8dd5f44",
         "publicKeyUrl": "https://github.com/smartmontools/smartmontools/blob/main/doc/old/SmartmontoolsSigningKey_2021.txt",
-        "publicKeyFingerprint": "0C9577FD2C4FCB4B9A599640A30812EFF3AEFF5"
+        "publicKeyFingerprint": "0C9577FD2C4CFCB4B9A599640A30812EFF3AEFF5"
       },
       "assets": [
         {
