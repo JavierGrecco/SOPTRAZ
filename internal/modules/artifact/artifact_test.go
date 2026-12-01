@@ -549,33 +549,33 @@ func TestRecordMaterializationFailureClassifiesAndRedacts(t *testing.T) {
 		message string
 	}{
 		{
-			name: "integrity",
-			err: errors.Join(errors.New("raw failure at "+root), ErrArtifactIntegrity),
-			code: "artifact.materialize.integrity_mismatch",
+			name:    "integrity",
+			err:     errors.Join(errors.New("raw failure at "+root), ErrArtifactIntegrity),
+			code:    "artifact.materialize.integrity_mismatch",
 			message: "Los bytes recibidos no coinciden con el descriptor autenticado.",
 		},
 		{
-			name: "identity changed",
-			err: ErrArtifactIdentityChanged,
-			code: "artifact.materialize.identity_rejected",
+			name:    "identity changed",
+			err:     ErrArtifactIdentityChanged,
+			code:    "artifact.materialize.identity_rejected",
 			message: "No se pudo confirmar la identidad o la ruta privada del artefacto.",
 		},
 		{
-			name: "path rejected",
-			err: ErrArtifactPath,
-			code: "artifact.materialize.identity_rejected",
+			name:    "path rejected",
+			err:     ErrArtifactPath,
+			code:    "artifact.materialize.identity_rejected",
 			message: "No se pudo confirmar la identidad o la ruta privada del artefacto.",
 		},
 		{
-			name: "managed root invalid",
-			err: ErrManagedRootInvalid,
-			code: "artifact.materialize.root_rejected",
+			name:    "managed root invalid",
+			err:     ErrManagedRootInvalid,
+			code:    "artifact.materialize.root_rejected",
 			message: "La raíz privada dejó de cumplir la política de protección.",
 		},
 		{
-			name: "storage unavailable",
-			err: ErrArtifactMaterializerUnavailable,
-			code: "artifact.materialize.storage_unavailable",
+			name:    "storage unavailable",
+			err:     ErrArtifactMaterializerUnavailable,
+			code:    "artifact.materialize.storage_unavailable",
 			message: "No se pudo completar o confirmar la escritura privada del artefacto.",
 		},
 	}
