@@ -135,7 +135,23 @@ La implementación del materializador dejó de descartar silenciosamente errores
 - Los directorios intermedios se limpian en orden inverso. Los errores de eliminación y sincronización se conservan en el resultado.
 - Las pruebas cubren fallo de eliminación de directorios no vacíos, orden inverso, sustitución del objeto publicado, cierre/eliminación de staging y rollback correcto del mismo objeto.
 
-Evidencia: CI #825 aprobó 6/6 sobre el cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main` (incluye Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene). La ampliación de pruebas de esta subsección queda pendiente de su propia CI en la cabeza actualizada del PR.
+Evidencia: CI #825 aprobó 6/6 sobre el primer cambio de recuperación; CI #826 aprobó 6/6 después de sincronizar la rama con `main`; CI #831 aprobó 6/6 sobre la cabeza `a35e53c5`, incluyendo las pruebas ampliadas de cleanup/rollback, diagnóstico crítico y cancelación (Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene).
+
+
+### Diagnósticos críticos de materialización — 2026-12-01
+
+El resolver privado ya puede recibir un `DiagnosticRecorder` mediante `NewPrivateResolverWithDiagnostics`. En el camino de materialización, solo los errores que indican integridad, identidad o almacenamiento protegido se traducen en eventos `CRITICAL` con códigos estables:
+
+- `artifact.materialize.integrity_mismatch`: los bytes recibidos no coinciden con el descriptor autenticado.
+- `artifact.materialize.identity_rejected`: no se pudo confirmar la identidad o ruta privada del artefacto.
+- `artifact.materialize.root_rejected`: la raíz privada dejó de satisfacer su política.
+- `artifact.materialize.storage_unavailable`: no se pudo completar o confirmar la escritura privada.
+
+Los mensajes son constantes y no incorporan paths, URLs ni errores externos crudos. La cancelación esperable, el destino ya instalado y los errores de validación de entrada no generan eventos críticos. Las pruebas verifican la emisión de un evento ante digest incorrecto y la ausencia de evento ante cancelación.
+
+**Límite de integración:** la capacidad es opt-in. El composition root de instalación todavía no existe y no pasa automáticamente el logger local; el llamador que construya el resolver debe proporcionar explícitamente el recorder. Por tanto, esta entrega implementa y prueba el contrato de diagnóstico, pero no afirma que la ruta de instalación del producto ya esté conectada de extremo a extremo.
+
+CI #831 aprobó 6/6 sobre el SHA de código `a35e53c5`: Windows, macOS, Ubuntu, Race Detector, fuzzing e higiene. El commit documental actualiza esta decisión; su propia validación queda en la CI disparada por este cambio.
 
 ## Consecuencias
 
