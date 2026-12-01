@@ -236,20 +236,20 @@ func Parse(data []byte) (Report, error) {
 
 	if raw.SmartSupport != nil && raw.SmartSupport.Available != nil && !*raw.SmartSupport.Available {
 		report.addFinding("smart_unavailable", "unknown", "SMART no disponible", "El dispositivo o la capa de acceso no informa soporte SMART disponible; no puede concluirse su estado físico.")
-		if report.Status != StatusCritical && report.Status != StatusAttention {
-			report.Status = StatusUnsupported
-		}
 	}
 	if raw.Smartctl.ExitStatus == nil {
 		report.addFinding("smartctl_exit_status_missing", "unknown", "Código de salida ausente", "La captura no contiene smartctl.exit_status; la evaluación queda incompleta.")
-		if report.Status == StatusHealthy {
-			report.Status = StatusUnknown
-		}
 	}
-	if raw.Smartctl.ExitStatus != nil && (*raw.Smartctl.ExitStatus&0x07) != 0 && report.Status != StatusCritical && report.Status != StatusAttention {
-		if *raw.Smartctl.ExitStatus&0x02 != 0 {
+
+	// Collection failures outrank historical/warning-only findings. An explicit
+	// critical health finding remains visible and is never downgraded.
+	if report.Status != StatusCritical {
+		switch {
+		case raw.Smartctl.ExitStatus != nil && *raw.Smartctl.ExitStatus&0x02 != 0:
 			report.Status = StatusUnavailable
-		} else {
+		case raw.SmartSupport != nil && raw.SmartSupport.Available != nil && !*raw.SmartSupport.Available:
+			report.Status = StatusUnsupported
+		case raw.Smartctl.ExitStatus == nil || raw.Smartctl.ExitStatus != nil && *raw.Smartctl.ExitStatus&0x05 != 0:
 			report.Status = StatusUnknown
 		}
 	}
