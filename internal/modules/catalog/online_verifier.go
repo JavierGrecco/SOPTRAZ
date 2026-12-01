@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 	"github.com/JavierGrecco/SOPTRAZ/internal/storage/sqlitetuf"
