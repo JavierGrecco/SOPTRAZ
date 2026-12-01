@@ -12,7 +12,7 @@ SOPTRAZ debe dejar de tratar cada categoría de diagnóstico como un motor que n
 1. completar las puertas de confianza M1.4 y el runner restringido M1.5 sin debilitar autenticidad, identidad ni aislamiento;
 2. en paralelo, preparar el registro de herramientas, perfiles de ejecución, adaptadores, query packs y parsers contra herramientas reales;
 3. priorizar el primer paquete Field con osquery (inventario), smartmontools (SMART) e iperf2 (throughput condicionado a auditoría), más señales nativas donde no exista una herramienta adecuada;
-4. integrar System Informer como alternativa abierta para Windows después de revisar su driver, y excluir System Informer del bundle;
+4. integrar System Informer como alternativa abierta para Windows después de revisar su driver; excluir Sysinternals del bundle por sus términos de no redistribución;
 5. construir intervención, evidencia, informes y UI alrededor de las herramientas existentes, no duplicando su funcionalidad.
 
 La preparación de integraciones y pruebas de contrato comienza ahora. La descarga y ejecución automáticas siguen bloqueadas hasta cerrar las puertas de confianza y supervisor.
@@ -62,13 +62,13 @@ Terminar únicamente los requisitos que desbloquean operaciones reales seguras: 
 - No desarrollar un motor estadístico Python antes de tener un caso cuantitativo concreto y datos de entrada definidos.
 - No crear una UI completa antes de estabilizar los contratos y un flujo de diagnóstico vertical.
 - No habilitar descarga/ejecución de binarios externos antes de M1.4/M1.5; sí preparar desde ahora sus contratos, perfiles fijos, query packs, parsers, licencias, hashes y pruebas de laboratorio.
-- No desarrollar un motor propio para una capacidad ya resuelta por upstream (inventario con osquery, SMART con smartmontools, throughput con iperf3, rescate con herramientas de rescate maduras).
+- No desarrollar un motor propio para una capacidad ya resuelta por upstream (inventario con osquery, SMART con smartmontools, throughput con iperf2, rescate con herramientas de rescate maduras).
 
 ## 4. Roadmap por puertas de aceptación
 
 Las fases se cierran por evidencia, no por cantidad de commits.
 
-**Cambio de enfoque integración-first (2026-12-01):** Field no necesita crear sus propios clones de cada utilidad. El [modelo operativo de integración Field](../architecture/field-tool-integration-model.md) define los paquetes y la capa SOPTRAZ. La [distribución de paquetes offline](../architecture/offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) establecen cómo llevarlos al técnico sin depender de Internet. El [registro de integraciones](../architecture/integration-strategy.md) separa con claridad lo realmente integrado en `main` de los candidatos. En particular, TUF/go-tuf sí está incorporado para confianza de artefactos; osquery, smartmontools, Sysinternals e iperf3 todavía no son herramientas ejecutables dentro de SOPTRAZ.
+**Cambio de enfoque integración-first (2026-12-01):** Field no necesita crear sus propios clones de cada utilidad. El [modelo operativo de integración Field](../architecture/field-tool-integration-model.md) define los paquetes y la capa SOPTRAZ. La [distribución de paquetes offline](../architecture/offline-tool-bundles.md) y [ADR-0023](../decisions/ADR-0023-offline-tool-distribution.md) establecen cómo llevarlos al técnico sin depender de Internet. El [registro de integraciones](../architecture/integration-strategy.md) separa con claridad lo realmente integrado en `main` de los candidatos. En particular, TUF/go-tuf sí está incorporado para confianza de artefactos; osquery, smartmontools, iperf2, System Informer y Sysinternals todavía no son herramientas ejecutables dentro de SOPTRAZ.
 
 ### Puerta 0 — Revisar únicamente el residuo exclusivo de PR #31
 
@@ -189,8 +189,8 @@ Los perfiles Mínimo, Equilibrado, Gaming, Batería, Privacidad y Personalizado 
 |---:|---|---|---|
 | 1 | [osquery](https://github.com/osquery/osquery) | Inventario y estado del host por consultas versionadas y preaprobadas; CLI standalone, sin daemon y sin SQL libre | Contrato, packs y parser ahora; ejecución después de M1.4/M1.5 |
 | 2 | [smartmontools](https://github.com/smartmontools/smartmontools) | Lectura SMART/health con `smartctl` JSON; no crear un lector SMART propio | Perfil read-only y fixtures ahora; ejecución tras runner |
-| 3 | [iperf3](https://github.com/esnet/iperf) | Medición de throughput TCP/UDP hacia un peer confirmado; no construir un benchmark propio | Perfil opt-in, con duración/tráfico limitado; ejecución tras runner |
-| 4 | [Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/) | Deep-diagnostics de Windows, utilidad por utilidad; abrir copia oficial instalada | Enlaces/detección/documentación; no redistribuir ni empaquetar sin permiso |
+| 3 | [iperf2](https://sourceforge.net/projects/iperf2/) | Medición de throughput TCP/UDP hacia un peer confirmado; no construir un benchmark propio | Perfil opt-in, con duración/tráfico limitado; revisar licencias/builds antes de incluir; ejecución tras runner |
+| 4 | [System Informer](https://github.com/winsiderss/systeminformer) | Deep-diagnostics de procesos/handles en Windows | Pack MIT candidato, tras revisión del driver/kernel y funciones online |
 | 5 | [MTR](https://github.com/traviscross/mtr) y [Wireshark/TShark](https://www.wireshark.org/) | Ruta/latencia/captura de red para casos avanzados | Fase posterior; captura opt-in, permisos, filtros y redacción |
 | 6 | [WinUtil](https://github.com/ChrisTitusTech/winutil) y [Sophia Script](https://github.com/farag2/Sophia-Script-for-Windows) | Fuentes para estudiar acciones; adoptar únicamente acciones individualizadas con licencia, precondiciones, verificación y rollback | M1.6; no ejecutar scripts/presets completos |
 | 7 | [WinGet](https://github.com/microsoft/winget-cli) | Inventario/gestión de paquetes mediante API/CLI declarativa | Tras catálogo y supervisor; cambios siempre aprobados |
