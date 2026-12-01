@@ -49,6 +49,8 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 - **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
 - **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
 - **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
+
+La primera utilidad diaria nativa, **soptraz system-report**, está en revisión en una rama separada; no se considera integrada en main hasta superar CI y revisión del PR.
 - **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
 
 ### En revisión, todavía fuera de `main`
@@ -56,6 +58,12 @@ Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, dia
 El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
 
 El PR sigue en borrador y necesita revisión de seguridad independiente. Su CI de código aprobó la matriz multiplataforma, Race Detector y fuzzing; una CI verde no sustituye esa revisión.
+
+
+
+### Primera utilidad de Field en revisión
+
+La rama de entrega feat/field-system-report agrega el comando **soptraz system-report**: un informe local de CPU, RAM, volúmenes y adaptadores de red mediante APIs multiplataforma. La captura es de solo lectura, no abre conexiones de red ni ejecuta binarios externos. Las IP se omiten por defecto; no se incluyen hostname, ID de host ni MAC. **La utilidad aún no forma parte de main hasta que su PR y la matriz de CI sean aprobados.** SMART, eventos detallados, diagnóstico activo de red, procesos individuales e interfaz Field siguen siendo entregas posteriores.
 
 ### Estado de las integraciones Field
 
@@ -117,3 +125,6 @@ El comando es de solo lectura. Distingue estado del servicio y estado de sincron
 ## Estado de calidad
 
 No se declara ninguna capacidad como estable hasta contar con pruebas automatizadas, evidencia de compatibilidad y documentación. Las herramientas de terceros conservan su identidad, licencia y ciclo de actualización; una integración no implica que SOPTRAZ sea autor o garante del software externo.
+
+- [Informe técnico local de Field](docs/product/field-system-report.md)
+- [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
