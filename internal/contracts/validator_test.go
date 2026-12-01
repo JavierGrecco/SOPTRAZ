@@ -233,7 +233,6 @@ func TestProcessProfileRejectsControlCharactersAndExitCodeWithoutSuccess(t *test
 	}
 }
 
-
 func TestToolPackManifestExampleValidates(t *testing.T) {
 	if err := ValidateDocument("tool-pack", readExample(t, "tool-pack-manifest.example.json")); err != nil {
 		t.Fatalf("Tool Pack example should validate: %v", err)
