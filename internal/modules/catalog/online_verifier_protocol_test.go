@@ -173,6 +173,166 @@ func newOnlineProtocolVerifier(
 	return verifier, store, repositoryID
 }
 
+func makeSharedDelegationOnlineRepository(
+	t *testing.T,
+	fixture delegatedRepositoryFixture,
+) onlineProtocolRepository {
+	t.Helper()
+
+	originalDelegated, err := metadata.Targets().FromBytes(fixture.metadata["osquery.json"])
+	if err != nil {
+		t.Fatalf("parse original delegated fixture: %v", err)
+	}
+	topOriginal, err := metadata.Targets().FromBytes(fixture.metadata["targets.json"])
+	if err != nil {
+		t.Fatalf("parse original top-level targets fixture: %v", err)
+	}
+	if topOriginal.Signed.Delegations == nil || len(topOriginal.Signed.Delegations.Keys) != 1 {
+		t.Fatal("original fixture must contain exactly one delegated signing key")
+	}
+	var delegatedKeyID string
+	var delegatedKey *metadata.Key
+	for id, key := range topOriginal.Signed.Delegations.Keys {
+		delegatedKeyID, delegatedKey = id, key
+	}
+	if delegatedKeyID == "" || delegatedKey == nil {
+		t.Fatal("original delegated signing key is unavailable")
+	}
+
+	expiry := originalDelegated.Signed.Expires
+	delegations := func(names ...string) *metadata.Delegations {
+		roles := make([]metadata.DelegatedRole, 0, len(names))
+		for _, name := range names {
+			roles = append(roles, metadata.DelegatedRole{
+				Name:      name,
+				KeyIDs:    []string{delegatedKeyID},
+				Threshold: 1,
+				Paths:     []string{"osquery/*/*/*"},
+			})
+		}
+		return &metadata.Delegations{
+			Keys:  map[string]*metadata.Key{delegatedKeyID: delegatedKey},
+			Roles: roles,
+		}
+	}
+
+	topTargets := metadata.Targets(expiry)
+	topTargets.Signed.Delegations = delegations("left", "right")
+	topTargetsJSON := signedMetadataBytes(t, topTargets, fixture.topTargetsSigner)
+
+	left := metadata.Targets(expiry)
+	left.Signed.Delegations = delegations("shared")
+	leftJSON := signedMetadataBytes(t, left, fixture.delegatedTargetsSigner)
+
+	right := metadata.Targets(expiry)
+	right.Signed.Delegations = delegations("shared", "final")
+	rightJSON := signedMetadataBytes(t, right, fixture.delegatedTargetsSigner)
+
+	shared := metadata.Targets(expiry)
+	sharedJSON := signedMetadataBytes(t, shared, fixture.delegatedTargetsSigner)
+
+	final := metadata.Targets(expiry)
+	final.Signed.Targets[fixture.targetPath] = originalDelegated.Signed.Targets[fixture.targetPath]
+	finalJSON := signedMetadataBytes(t, final, fixture.delegatedTargetsSigner)
+
+	snapshot, err := metadata.Snapshot().FromBytes(fixture.metadata["snapshot.json"])
+	if err != nil {
+		t.Fatalf("parse snapshot fixture: %v", err)
+	}
+	snapshot.Signed.Meta = make(map[string]*metadata.MetaFiles)
+	setMetaFile(t, snapshot.Signed.Meta, "targets.json", topTargetsJSON)
+	setMetaFile(t, snapshot.Signed.Meta, "left.json", leftJSON)
+	setMetaFile(t, snapshot.Signed.Meta, "right.json", rightJSON)
+	setMetaFile(t, snapshot.Signed.Meta, "shared.json", sharedJSON)
+	setMetaFile(t, snapshot.Signed.Meta, "final.json", finalJSON)
+	snapshotJSON := signedMetadataBytes(t, snapshot, fixture.snapshotSigner)
+
+	timestamp, err := metadata.Timestamp().FromBytes(fixture.timestampJSON)
+	if err != nil {
+		t.Fatalf("parse timestamp fixture: %v", err)
+	}
+	setMetaFile(t, timestamp.Signed.Meta, "snapshot.json", snapshotJSON)
+	timestampJSON := signedMetadataBytes(t, timestamp, fixture.timestampSigner)
+
+	repository := makeOnlineProtocolRepository(t, fixture)
+	repository.metadata = map[string][]byte{
+		"timestamp.json":  timestampJSON,
+		"1.snapshot.json": snapshotJSON,
+		"1.targets.json":  topTargetsJSON,
+		"1.left.json":     leftJSON,
+		"1.right.json":    rightJSON,
+		"1.shared.json":   sharedJSON,
+		"1.final.json":    finalJSON,
+	}
+	return repository
+}
+
+func TestOnlineCatalogVerifierPersistsSharedDelegationParents(t *testing.T) {
+	fixture := makeDelegatedRepositoryFixture(t)
+	repository := makeSharedDelegationOnlineRepository(t, fixture)
+	server, requests, requestsMu := startOnlineProtocolRepository(t, repository)
+	verifier, store, repositoryID := newOnlineProtocolVerifier(t, fixture, server.URL+"/metadata")
+	// The graph deliberately visits five non-target roles: targets, left,
+	// shared (from left), right, and shared again (from right).
+	verifier.maxDelegations = 8
+
+	verified, err := verifier.VerifyDescriptor(
+		context.Background(),
+		fixture.descriptor,
+		newOnlineVerifierFreshBatch(t, time.Now().UTC()),
+	)
+	if err != nil {
+		t.Fatalf("VerifyDescriptor() with a shared delegated role: %v", err)
+	}
+	if verified.Provenance().GenerationID < 1 {
+		t.Fatalf("shared-role verification returned no durable generation: %#v", verified.Provenance())
+	}
+
+	generation, err := store.LoadActiveGeneration(context.Background(), repositoryID)
+	if err != nil {
+		t.Fatalf("LoadActiveGeneration(): %v", err)
+	}
+	var sharedParents []string
+	for _, role := range generation.Roles {
+		if role.Role == "shared" {
+			sharedParents = append(sharedParents, role.Parents...)
+		}
+	}
+	if len(sharedParents) != 2 || sharedParents[0] != "left" || sharedParents[1] != "right" {
+		t.Fatalf("persisted shared-role parents = %#v, want [left right]", sharedParents)
+	}
+
+	requestsMu.Lock()
+	gotRequests := append([]string(nil), (*requests)...)
+	requestsMu.Unlock()
+	sharedDownloads := 0
+	for _, request := range gotRequests {
+		if request == "/metadata/1.shared.json" {
+			sharedDownloads++
+		}
+	}
+	if sharedDownloads != 1 {
+		t.Fatalf("shared metadata downloads = %d, want one cached download; requests = %v", sharedDownloads, gotRequests)
+	}
+	for _, required := range []string{
+		"/metadata/1.left.json",
+		"/metadata/1.right.json",
+		"/metadata/1.shared.json",
+		"/metadata/1.final.json",
+	} {
+		found := false
+		for _, request := range gotRequests {
+			if request == required {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing shared delegation metadata request %q; requests = %v", required, gotRequests)
+		}
+	}
+}
+
 func TestOnlineCatalogVerifierFollowsConsistentSnapshotAndTwoRootRotations(t *testing.T) {
 	fixture := makeDelegatedRepositoryFixture(t)
 	repository := makeOnlineProtocolRepository(t, fixture)
