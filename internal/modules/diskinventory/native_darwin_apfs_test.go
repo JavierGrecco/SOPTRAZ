@@ -250,11 +250,11 @@ func TestDarwinIOKitStringPropertyRequiresCFStringAndCompleteConversion(t *testi
 func newFakeDarwinStringPropertyAPI(value string, propertyTypeID uintptr) (*darwinStorageAPI, map[uintptr]int) {
 	releases := map[uintptr]int{}
 	api := &darwinStorageAPI{
-		cfStringCreate: func(_ uintptr, _ *byte, _ uint32) uintptr { return 10 },
+		cfStringCreate:       func(_ uintptr, _ *byte, _ uint32) uintptr { return 10 },
 		registryCreateCFProp: func(_ uint32, _ uintptr, _ uintptr, _ uint32) uintptr { return 11 },
-		cfRelease: func(reference uintptr) { releases[reference]++ },
-		cfGetTypeID: func(uintptr) uintptr { return propertyTypeID },
-		cfStringGetTypeID: func() uintptr { return 42 },
+		cfRelease:            func(reference uintptr) { releases[reference]++ },
+		cfGetTypeID:          func(uintptr) uintptr { return propertyTypeID },
+		cfStringGetTypeID:    func() uintptr { return 42 },
 		cfStringGetCString: func(_ uintptr, destination *byte, capacity int64, _ uint32) uint8 {
 			encoded := append([]byte(value), 0)
 			if int64(len(encoded)) > capacity {
