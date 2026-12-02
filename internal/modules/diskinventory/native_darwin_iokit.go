@@ -277,6 +277,7 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 
 	plane := append([]byte(darwinIOServicePlane), 0)
 	complete = true
+	edgesSeen := 0
 	for index := 0; index < len(queue); index++ {
 		if err := ctx.Err(); err != nil {
 			return false, false, err
@@ -316,6 +317,14 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 			if parent == 0 {
 				break
 			}
+			edgesSeen++
+			if edgesSeen > maxDarwinRegistryEdges {
+				if api.objectRelease(parent) != 0 {
+					complete = false
+				}
+				complete = false
+				break
+			}
 			parentID, idErr := api.registryID(parent)
 			if idErr != nil {
 				if api.objectRelease(parent) != 0 {
@@ -330,8 +339,7 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 				}
 				continue
 			}
-			if len(visited) >= maxDarwinRegistryNodes || len(queue) >= maxDarwinRegistryNodes ||
-				len(queue)-1 >= maxDarwinRegistryEdges {
+			if len(visited) >= maxDarwinRegistryNodes || len(queue) >= maxDarwinRegistryNodes {
 				if api.objectRelease(parent) != 0 {
 					complete = false
 				}
