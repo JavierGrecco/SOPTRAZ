@@ -36,10 +36,17 @@ _Static_assert(
         offsetof(IOATASMARTInterface, SMARTWriteLogAtAddress),
     "read methods unexpectedly follow the write method");
 
+#if defined(__arm64__) || defined(__aarch64__)
+#define SOPTRAZ_TARGET_ARCH "arm64"
+#elif defined(__x86_64__)
+#define SOPTRAZ_TARGET_ARCH "x86_64"
+#else
+#error "Unsupported macOS architecture for the ATA SMART ABI probe"
+#endif
+
 int main(void) {
-    printf("SOPTRAZ macOS ATA SMART SDK ABI probe\n");
-    printf("architecture: %s\n", __arm64__ ? "arm64" : "x86_64");
-    printf("pointer_size: %zu\n", sizeof(void *));
+    printf("SOPTRAZ macOS ATA SMART SDK ABI probe\\n");
+    printf("architecture: %s\\n", SOPTRAZ_TARGET_ARCH);    printf("pointer_size: %zu\n", sizeof(void *));
     printf("interface_size: %zu\n", sizeof(IOATASMARTInterface));
     printf("interface_version_offset: %zu\n",
            offsetof(IOATASMARTInterface, version));
