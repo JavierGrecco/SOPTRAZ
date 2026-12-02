@@ -14,6 +14,7 @@ type fakeDarwinCFDictionary struct {
 	values        map[uintptr]map[string]uintptr
 	strings       map[uintptr]string
 	types         map[uintptr]uintptr
+	createdKeys   map[uintptr]bool
 	releases      map[uintptr]int
 	nextID        uintptr
 }
@@ -29,6 +30,7 @@ func newFakeDarwinCFDictionaryAPI(
 		values:        map[uintptr]map[string]uintptr{},
 		strings:       map[uintptr]string{},
 		types:         map[uintptr]uintptr{},
+		createdKeys:   map[uintptr]bool{},
 		releases:      map[uintptr]int{},
 		nextID:        100,
 	}
@@ -59,6 +61,7 @@ func newFakeDarwinCFDictionaryAPI(
 			id := fake.nextID
 			fake.strings[id] = name
 			fake.types[id] = 42
+			fake.createdKeys[id] = true
 			return id
 		},
 		registryCreateCFProp: func(_ uint32, key uintptr, _ uintptr, _ uint32) uintptr {
@@ -140,13 +143,17 @@ func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
 		t.Fatalf("protocol characteristics were not read as typed CFStrings: %#v", got.Protocol)
 	}
 
-	for reference := range fake.strings {
+	for reference := range fake.createdKeys {
 		if fake.releases[reference] != 1 {
-			t.Fatalf("created CFString key/reference %d released %d times, want exactly once", reference, fake.releases[reference])
+			t.Fatalf("created CFString key %d released %d times, want exactly once", reference, fake.releases[reference])
 		}
 	}
-	if fake.releases[101] != 0 {
-		t.Fatal("borrowed dictionary field value was incorrectly released")
+	for _, fields := range fake.values {
+		for _, borrowedValue := range fields {
+			if fake.releases[borrowedValue] != 0 {
+				t.Fatalf("borrowed dictionary value %d was incorrectly released", borrowedValue)
+			}
+		}
 	}
 }
 
@@ -192,7 +199,7 @@ func TestDarwinIOKitStorageCharacteristicsTreatsAbsentDictionariesAsUnknown(t *t
 	if got.Device.Present || got.Device.IsDictionary || got.Protocol.Present || got.Protocol.IsDictionary {
 		t.Fatalf("absent properties were misreported as available: %#v", got)
 	}
-	for reference := range fake.strings {
+	for reference := range fake.createdKeys {
 		if fake.releases[reference] != 1 {
 			t.Fatalf("CF key %d was not released exactly once", reference)
 		}

@@ -18,9 +18,11 @@ type fakeDarwinIOKitClassGraphReader struct {
 	parents    map[uint32][]uint32
 	idErr      map[uint32]error
 	classErr   map[uint32]error
-	parentErr  map[uint32]error
-	releaseErr map[uint32]error
-	releases   map[uint32]int
+	parentErr            map[uint32]error
+	characteristics     map[uint32]darwinIOKitStorageCharacteristics
+	characteristicsErr  map[uint32]error
+	releaseErr          map[uint32]error
+	releases            map[uint32]int
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) registryID(entry uint32) (uint64, error) {
@@ -43,6 +45,13 @@ func (reader *fakeDarwinIOKitClassGraphReader) ClassName(entry uint32) (string, 
 		return "", errors.New("missing IOKit class")
 	}
 	return name, nil
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) StorageCharacteristics(entry uint32) (darwinIOKitStorageCharacteristics, error) {
+	if err := reader.characteristicsErr[entry]; err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
+	return reader.characteristics[entry], nil
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) Parents(ctx context.Context, entry uint32) ([]uint32, error) {
@@ -77,8 +86,10 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 		},
 		idErr:      map[uint32]error{},
 		classErr:   map[uint32]error{},
-		parentErr:  map[uint32]error{},
-		releaseErr: map[uint32]error{},
+		parentErr:           map[uint32]error{},
+		characteristics:    map[uint32]darwinIOKitStorageCharacteristics{},
+		characteristicsErr: map[uint32]error{},
+		releaseErr:         map[uint32]error{},
 		releases:   map[uint32]int{},
 	}
 }
@@ -125,6 +136,37 @@ func TestCollectDarwinIOKitClassGraphWalksEveryProviderBranch(t *testing.T) {
 	if reader.releases[2] != 1 || reader.releases[3] != 1 || reader.releases[4] != 2 || reader.releases[1] != 0 {
 		t.Fatalf("parent references were not released exactly once: %#v", reader.releases)
 	}
+}
+
+func TestCollectDarwinIOKitClassGraphCarriesTypedStorageMetadataWithoutLoggingIt(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.characteristics[3] = darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
+			VendorName: darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
+			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
+			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "PRIVATE-SERIAL"},
+		},
+		Protocol: darwinIOKitProtocolCharacteristics{
+			Present: true, IsDictionary: true,
+			PhysicalInterconnect: darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
+		},
+	}
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range graph.Nodes {
+		if node.RegistryID == 30 {
+			if !node.StorageCharacteristics.Device.SerialNumber.Valid ||
+				node.StorageCharacteristics.Device.SerialNumber.Value != "PRIVATE-SERIAL" ||
+				!node.StorageCharacteristics.Protocol.PhysicalInterconnect.Valid {
+				t.Fatalf("typed provider metadata was not preserved in memory: %#v", node.StorageCharacteristics)
+			}
+			return
+		}
+	}
+	t.Fatal("metadata-bearing provider node was not found in the class graph")
 }
 
 func TestCollectDarwinIOKitClassGraphReportsCyclesWithoutRecursingForever(t *testing.T) {
