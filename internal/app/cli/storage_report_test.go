@@ -203,3 +203,29 @@ func TestStorageReportRawNVMeHealthLogRejectsInvalidLengthAndFormat(t *testing.T
 		}
 	}
 }
+
+func TestStorageReportNativeDeviceRequiresWholeDiskAndExclusiveInput(t *testing.T) {
+	for _, args := range [][]string{
+		{"storage-report", "--device", "/dev/disk0s1"},
+		{"storage-report", "--device", "rdisk0"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 1 {
+			t.Errorf("Run(%v) code = %d, want 1; stderr=%q", args, code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "disco físico completo") {
+			t.Errorf("Run(%v) did not explain whole-disk requirement: %q", args, stderr.String())
+		}
+	}
+
+	for _, args := range [][]string{
+		{"storage-report", "--device", "disk0", "--input", "capture.json"},
+		{"storage-report", "--device", "disk0", "--format", "smartctl-json"},
+		{"storage-report", "--device", "disk0", "--device", "disk1"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code = %d, want 2; stderr=%q", args, code, stderr.String())
+		}
+	}
+}
