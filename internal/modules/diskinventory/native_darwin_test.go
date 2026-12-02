@@ -476,7 +476,7 @@ func TestDarwinNativeIOKitMountedVolumeAncestrySmoke(t *testing.T) {
 		break
 	}
 	if media == 0 {
-		t.Skip("runner exposes no mounted /dev/disk BSD source through getfsstat")
+		t.Fatal("macOS runner exposed no mounted /dev/disk BSD source through getfsstat")
 	}
 	defer func() {
 		if err := api.releaseObject(media); err != nil {
@@ -499,5 +499,8 @@ func TestDarwinNativeIOKitMountedVolumeAncestrySmoke(t *testing.T) {
 	if matched {
 		t.Fatal("a nonzero RegistryEntryID unexpectedly matched the reserved zero ID")
 	}
-	t.Logf("read-only IOKit ancestry scan for %s completed=%t; this does not prove exclusivity or physical-disk identity", selectedName, complete)
+	if !complete {
+		t.Fatalf("IOKit could not complete the bounded parent walk for mounted volume %s", selectedName)
+	}
+	t.Logf("read-only IOKit ancestry scan completed for %s; this does not prove exclusivity or physical-disk identity", selectedName)
 }
