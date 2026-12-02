@@ -11,7 +11,7 @@ import (
 func isDarwinProjectionStorageClass(class string) bool {
 	switch class {
 	case "AppleAPFSContainerScheme", "AppleAPFSContainer", "AppleAPFSVolume",
-		"AppleRAIDSet", "IOPartitionScheme", "ApplePartitionScheme":
+		"AppleRAIDSet", "IOPartitionScheme", "IOGUIDPartitionScheme", "ApplePartitionScheme":
 		return true
 	default:
 		return false

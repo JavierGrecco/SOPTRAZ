@@ -317,7 +317,8 @@ func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testin
 		summaries: map[string]darwinAPFSStoreGraphSummary{
 			"disk2s2": {
 				NodeCount: 15, MediaNodeCount: 4, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
-				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true, Complete: true,
+				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true,
+				StorageProjectionComplete: true, ProjectedNodeCount: 3, ProjectedEdgeCount: 2, Complete: true,
 			},
 			"disk3s2": {
 				NodeCount: 11, MediaNodeCount: 3, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
@@ -345,8 +346,10 @@ func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testin
 		}
 	}
 	for _, expected := range []string{"inspecciones completas 1/2", "grafos estructuralmente completos 1/2",
-		"raíces IOMedia válidas 1/2", "Stores con todos los drivers resueltos 2/2",
-		"drivers resueltos a provider único=2/2", "nodos=26", "IOMedia=7", "drivers=2", "providers=2"} {
+		"raíces IOMedia válidas 1/2",
+		"proyecciones estructurales completas 1/2 (nodos=3, aristas=2)", "Stores con todos los drivers resueltos 2/2",
+		"drivers resueltos a provider único=2/2", "proyecciones estructurales completas 1/2 (nodos=3, aristas=2)",
+		"nodos capturados=26", "IOMedia=7", "drivers=2", "providers=2"} {
 		if !strings.Contains(message, expected) {
 			t.Fatalf("runtime graph evidence omitted %q: %q", expected, message)
 		}
@@ -374,7 +377,8 @@ func TestDarwinSourceCountsStoreGraphInspectionErrorsWithoutTreatingThemAsNegati
 		summaries: map[string]darwinAPFSStoreGraphSummary{
 			"disk2s2": {
 				NodeCount: 15, MediaNodeCount: 4, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
-				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true, Complete: true,
+				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true,
+				StorageProjectionComplete: true, ProjectedNodeCount: 3, ProjectedEdgeCount: 2, Complete: true,
 			},
 		},
 		errors: map[string]error{

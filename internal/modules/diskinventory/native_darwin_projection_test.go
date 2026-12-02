@@ -27,7 +27,7 @@ func projectionMedia(id uint64, name, content string, whole bool, size uint64, p
 func validDarwinAPFSProjectionGraph() darwinIOKitClassGraph {
 	return darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
 		projectionMedia(10, "disk2s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 20),
-		{RegistryID: 20, Class: "ApplePartitionScheme", ParentIDs: []uint64{30}},
+		{RegistryID: 20, Class: "IOGUIDPartitionScheme", ParentIDs: []uint64{30}},
 		projectionMedia(30, "disk2", "GUID_partition_scheme", true, 2<<40, 40),
 		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
 		{RegistryID: 50, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
