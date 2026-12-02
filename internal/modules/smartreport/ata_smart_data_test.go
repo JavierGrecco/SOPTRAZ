@@ -110,10 +110,7 @@ func TestParseATASmartDataRejectsMalformedStructures(t *testing.T) {
 	binary.LittleEndian.PutUint16(badRevision[:2], 2)
 	fixATAChecksum(badRevision)
 
-	for name, values, thresholds := range map[string]struct {
-		values     []byte
-		thresholds []byte
-	}{
+	for name, fixture := range map[string]struct {\n\t\tvalues []byte\n\t\tthresholds []byte\n\t}{
 		"short values":          {values: validValues[:511]},
 		"bad value checksum":    {values: badChecksum},
 		"short thresholds":      {values: validValues, thresholds: validThresholds[:511]},
@@ -121,7 +118,7 @@ func TestParseATASmartDataRejectsMalformedStructures(t *testing.T) {
 		"revision mismatch":     {values: validValues, thresholds: badRevision},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ParseATASmartData(values.values, values.thresholds); err == nil {
+			if _, err := ParseATASmartData(fixture.values, fixture.thresholds); err == nil {
 				t.Fatal("ParseATASmartData() unexpectedly succeeded")
 			}
 		})
