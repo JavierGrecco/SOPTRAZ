@@ -13,6 +13,7 @@ package darwinsmart
 #include <IOKit/storage/ata/ATASMARTLib.h>
 #include <mach/mach.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -42,12 +43,10 @@ static int soptraz_valid_bsd_name(const char *name) {
 	return 1;
 }
 
-/*
- * Resolve only the explicitly selected whole-disk BSD name, walk to an ATA
- * storage provider, and invoke exactly the two public SMART read methods.
- * No device enumeration, IDENTIFY command, feature toggle, log write or test
- * command is performed here.
- */
+// Resolve only the explicitly selected whole-disk BSD name, walk to an ATA
+// storage provider, and invoke exactly the two public SMART read methods.
+// No device enumeration, IDENTIFY command, feature toggle, log write or test
+// command is performed here.
 static int soptraz_read_ata_smart(
 	const char *bsd_name,
 	uint8_t *data_out,
@@ -157,8 +156,7 @@ static int soptraz_read_ata_smart(
 	}
 	memcpy(data_out, &data, sizeof(data));
 
-	/* Thresholds are useful but optional; a failed threshold read never
-	   invalidates the successful SMART data read. */
+	// Thresholds are optional; their failure never invalidates the data read.
 	if ((*smart)->SMARTReadDataThresholds != NULL &&
 		(*smart)->SMARTReadDataThresholds(smart, &thresholds) == kIOReturnSuccess) {
 		memcpy(thresholds_out, &thresholds, sizeof(thresholds));
