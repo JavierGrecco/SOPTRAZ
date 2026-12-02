@@ -11,21 +11,21 @@ import (
 // NVMeSMARTData interface. The Apple structure defines fields through byte
 // 191; bytes 192..511 are reserved by that interface and are not decoded.
 type NVMeControllerSMARTData struct {
-	CriticalWarning                  uint8  `json:"critical_warning"`
-	CompositeTemperatureKelvin       *uint16 `json:"composite_temperature_kelvin,omitempty"`
-	AvailableSparePercent            uint8  `json:"available_spare_percent"`
-	AvailableSpareThresholdPercent   uint8  `json:"available_spare_threshold_percent"`
-	PercentageUsed                   uint8  `json:"percentage_used"`
-	DataUnitsRead                    *string `json:"data_units_read_thousands_of_512_byte_units,omitempty"`
-	DataUnitsWritten                 *string `json:"data_units_written_thousands_of_512_byte_units,omitempty"`
-	HostReadCommands                 string `json:"host_read_commands"`
-	HostWriteCommands                string `json:"host_write_commands"`
-	ControllerBusyTimeMinutes        string `json:"controller_busy_time_minutes"`
-	PowerCycles                      string `json:"power_cycles"`
-	PowerOnHours                     string `json:"power_on_hours"`
-	UnexpectedPowerLosses            string `json:"unexpected_power_losses"`
-	MediaAndDataIntegrityErrors      string `json:"media_and_data_integrity_errors"`
-	ErrorInformationLogEntries       string `json:"error_information_log_entries"`
+	CriticalWarning                uint8   `json:"critical_warning"`
+	CompositeTemperatureKelvin     *uint16 `json:"composite_temperature_kelvin,omitempty"`
+	AvailableSparePercent          uint8   `json:"available_spare_percent"`
+	AvailableSpareThresholdPercent uint8   `json:"available_spare_threshold_percent"`
+	PercentageUsed                 uint8   `json:"percentage_used"`
+	DataUnitsRead                  *string `json:"data_units_read_thousands_of_512_byte_units,omitempty"`
+	DataUnitsWritten               *string `json:"data_units_written_thousands_of_512_byte_units,omitempty"`
+	HostReadCommands               string  `json:"host_read_commands"`
+	HostWriteCommands              string  `json:"host_write_commands"`
+	ControllerBusyTimeMinutes      string  `json:"controller_busy_time_minutes"`
+	PowerCycles                    string  `json:"power_cycles"`
+	PowerOnHours                   string  `json:"power_on_hours"`
+	UnexpectedPowerLosses          string  `json:"unexpected_power_losses"`
+	MediaAndDataIntegrityErrors    string  `json:"media_and_data_integrity_errors"`
+	ErrorInformationLogEntries     string  `json:"error_information_log_entries"`
 }
 
 // ParseNativeNVMeHealthLog normalizes the 512-byte Apple NVMeSMARTData
@@ -71,7 +71,7 @@ func ParseNativeNVMeHealthLog(data []byte) (Report, error) {
 		HealthDataAvailable: true,
 		ATAAttributeAlerts:  []AttributeAlert{},
 		NVMe:                health,
-		NVMeController:     &controller,
+		NVMeController:      &controller,
 		Findings:            []Finding{},
 		ToolInvoked:         false,
 		MutationsApplied:    false,

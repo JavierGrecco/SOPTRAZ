@@ -121,7 +121,6 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-
 func readNativeStorageReport(
 	ctx context.Context,
 	device string,
