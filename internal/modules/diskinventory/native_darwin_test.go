@@ -9,16 +9,16 @@ import (
 )
 
 type fakeDarwinRegistryInspector struct {
-	mounted                 bool
-	complete                bool
-	err                     error
-	source                  string
-	names                   []string
-	physicalStores          []string
-	physicalStoresIsAPFS    bool
-	physicalStoresComplete  bool
-	physicalStoresErr       error
-	physicalStoresInput     string
+	mounted                bool
+	complete               bool
+	err                    error
+	source                 string
+	names                  []string
+	physicalStores         []string
+	physicalStoresIsAPFS   bool
+	physicalStoresComplete bool
+	physicalStoresErr      error
+	physicalStoresInput    string
 }
 
 func (inspector *fakeDarwinRegistryInspector) SourceMounted(_ context.Context, source string, names []string) (bool, bool, error) {

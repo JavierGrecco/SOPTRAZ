@@ -77,6 +77,10 @@ func (darwinNativeRegistryInspector) PhysicalStoresForBSDName(
 	return stores, true, true, nil
 }
 
+func (api *darwinStorageAPI) Release(object uint32) error {
+	return api.releaseObject(object)
+}
+
 func (api *darwinStorageAPI) ConformsTo(entry uint32, class string) (bool, error) {
 	if entry == 0 || class == "" || api.objectConformsTo == nil {
 		return false, errors.New("IOKit no pudo validar la clase del objeto")

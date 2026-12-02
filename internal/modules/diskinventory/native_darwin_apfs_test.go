@@ -10,11 +10,11 @@ import (
 )
 
 type fakeDarwinAPFSRegistry struct {
-	parents  map[uint32][]uint32
-	classes  map[uint32]map[string]bool
-	names    map[uint32]string
-	releases map[uint32]int
-	parentErr map[uint32]error
+	parents    map[uint32][]uint32
+	classes    map[uint32]map[string]bool
+	names      map[uint32]string
+	releases   map[uint32]int
+	parentErr  map[uint32]error
 	releaseErr map[uint32]error
 }
 
@@ -64,9 +64,9 @@ func validFakeDarwinAPFSRegistry() *fakeDarwinAPFSRegistry {
 			5: {"IOMedia": true},
 			6: {"IOMedia": true},
 		},
-		names: map[uint32]string{5: "disk2s2", 6: "disk3s2"},
-		releases: map[uint32]int{},
-		parentErr: map[uint32]error{},
+		names:      map[uint32]string{5: "disk2s2", 6: "disk3s2"},
+		releases:   map[uint32]int{},
+		parentErr:  map[uint32]error{},
 		releaseErr: map[uint32]error{},
 	}
 }
