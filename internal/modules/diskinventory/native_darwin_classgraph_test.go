@@ -377,12 +377,12 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 
 		classSet := make(map[string]struct{}, len(graph.Nodes))
 		classByID := make(map[uint64]string, len(graph.Nodes))
-		characteristicsByID := make(map[uint64]darwinIOKitStorageCharacteristics, len(graph.Nodes))
+		nodeByID := make(map[uint64]darwinIOKitClassNode, len(graph.Nodes))
 		rootFound := false
 		for _, node := range graph.Nodes {
 			classSet[node.Class] = struct{}{}
 			classByID[node.RegistryID] = node.Class
-			characteristicsByID[node.RegistryID] = node.StorageCharacteristics
+			nodeByID[node.RegistryID] = node
 			if node.RegistryID == rootID {
 				rootFound = node.Class != ""
 			}
@@ -412,38 +412,48 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		sort.Strings(edges)
 		t.Logf("APFS Physical Store #%d: %d IORegistry nodes; classes=%v; provider_edges=%v; cycle_detected=%v; no hardware identity was inferred",
 			storeIndex+1, len(graph.Nodes), classes, edges, graph.CycleDetected)
+		blockStorageDeviceCount := 0
 		for _, node := range graph.Nodes {
-			if node.Class != "IOBlockStorageDriver" {
+			if node.Class == "IOBlockStorageDriver" {
+				if len(node.ParentIDs) != 1 {
+					t.Fatalf("IOBlockStorageDriver in Store #%d has %d immediate providers, want exactly one",
+						storeIndex+1, len(node.ParentIDs))
+				}
+				provider, exists := nodeByID[node.ParentIDs[0]]
+				if !exists || !provider.IsBlockStorageDevice {
+					t.Fatalf("IOBlockStorageDriver in Store #%d is not attached to its conforming IOBlockStorageDevice provider",
+						storeIndex+1)
+				}
+			}
+			if !node.IsBlockStorageDevice {
 				continue
 			}
-			for _, providerID := range node.ParentIDs {
-				providerClass, exists := classByID[providerID]
-				if !exists {
-					t.Fatalf("IOBlockStorageDriver in Store #%d has an uncollected provider", storeIndex+1)
-				}
-				summary := summarizeDarwinIOKitStorageCharacteristics(characteristicsByID[providerID])
-				t.Logf("storage provider %s metadata: device_property_present=%t device_dictionary_valid=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
-					providerClass,
-					summary.DevicePropertyPresent,
-					summary.DeviceDictionaryValid,
-					summary.VendorNamePresent,
-					summary.VendorNameValid,
-					summary.ProductNamePresent,
-					summary.ProductNameValid,
-					summary.ProductRevisionPresent,
-					summary.ProductRevisionValid,
-					summary.SerialNumberPresent,
-					summary.SerialNumberValid,
-					summary.SerialFingerprintAvailable,
-					summary.ProtocolPropertyPresent,
-					summary.ProtocolDictionaryValid,
-					summary.PhysicalInterconnectPresent,
-					summary.PhysicalInterconnectValid,
-					summary.InterconnectLocationPresent,
-					summary.InterconnectLocationValid,
-					summary.VirtualInterface,
-				)
-			}
+			blockStorageDeviceCount++
+			summary := summarizeDarwinIOKitStorageCharacteristics(node.StorageCharacteristics)
+			t.Logf("IOBlockStorageDevice provider %s metadata: device_property_present=%t device_dictionary_valid=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
+				node.Class,
+				summary.DevicePropertyPresent,
+				summary.DeviceDictionaryValid,
+				summary.VendorNamePresent,
+				summary.VendorNameValid,
+				summary.ProductNamePresent,
+				summary.ProductNameValid,
+				summary.ProductRevisionPresent,
+				summary.ProductRevisionValid,
+				summary.SerialNumberPresent,
+				summary.SerialNumberValid,
+				summary.SerialFingerprintAvailable,
+				summary.ProtocolPropertyPresent,
+				summary.ProtocolDictionaryValid,
+				summary.PhysicalInterconnectPresent,
+				summary.PhysicalInterconnectValid,
+				summary.InterconnectLocationPresent,
+				summary.InterconnectLocationValid,
+				summary.VirtualInterface,
+			)
+		}
+		if blockStorageDeviceCount == 0 {
+			t.Fatalf("Physical Store #%d has no ancestor conforming to IOBlockStorageDevice", storeIndex+1)
 		}
 	}
 }
