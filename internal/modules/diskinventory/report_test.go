@@ -36,8 +36,8 @@ func validSnapshot() Snapshot {
 			}},
 		},
 		Destination: DestinationVolume{
-			Filesystem: "ntfs3",
-			MajorMinor: "8:17",
+			Filesystem:    "ntfs3",
+			MajorMinor:    "8:17",
 			ReadOnlyKnown: true,
 			PhysicalMedia: []PhysicalDevice{{
 				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
