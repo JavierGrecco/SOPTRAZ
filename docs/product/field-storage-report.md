@@ -1,7 +1,7 @@
 # Informe SMART de almacenamiento
 
 **Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]`, `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]` o, en macOS, `soptraz storage-report --device disk0 [--json]`.
-**Estado:** parser offline y primer colector ATA nativo read-only en revisión dentro del PR #133. No está en `main` ni ejecuta smartmontools.
+**Estado:** parser offline y primer colector ATA nativo read-only en el PR #133 (draft). CI #1218 y #1219 aprobaron 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
 **Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; además puede leer datos ATA SMART de un disco completo elegido explícitamente en macOS mediante IOKit. No realiza pruebas ni escrituras de almacenamiento.
 
 ## Uso actual
@@ -34,7 +34,7 @@ La implementación resuelve el nombre mediante IOBSDNameMatching, recorre la cad
 
 No consulta GetATAIdentifyData, SMARTReturnStatus ni ejecuta SMARTValidateReadData. Tampoco habilita/deshabilita SMART, cambia autosave, inicia operaciones offline, lee/escribe logs ni ejecuta self-tests. No hay fallback automático a smartctl, diskutil ni comandos de shell.
 
-El parser verifica tamaño, checksum, revisión, consistencia entre estructuras y ausencia de IDs duplicados. Solo conserva ID de atributo, flags y valores normalizados; no exporta nombre BSD, serie, modelo, firmware ni bytes crudos. Si los umbrales no están disponibles, no presume que los atributos estén dentro de límites. No llama al método de estado global SMARTReturnStatus: por eso un informe sin umbrales superados permanece como desconocido y nunca recibe healthy por esta captura aislada. Los umbrales de fabricante no se convierten en predicciones universales de vida útil.
+El parser verifica tamaño, checksum, revisión, consistencia entre estructuras y ausencia de IDs duplicados. Solo conserva ID de atributo, flags y valores normalizados; no exporta nombre BSD, serie, modelo, firmware ni bytes crudos. Distingue el atributo ATA de pre-fallo (bit 0 de flags) de los atributos advisory: alcanzar el umbral actual en un atributo de pre-fallo genera un hallazgo crítico; alcanzarlo en uno advisory, un aviso. Si el peor valor histórico alcanzó el umbral y el actual está recuperado, se informa por separado como aviso histórico. Si los umbrales no están disponibles, no presume que los atributos estén dentro de límites. No llama al método de estado global SMARTReturnStatus: por eso un informe sin umbrales superados permanece como desconocido y nunca recibe healthy por esta captura aislada. Los umbrales de fabricante no se convierten en predicciones universales de vida útil.
 
 La llamada IOKit es síncrona: el contexto se comprueba antes de entrar al driver, pero no puede interrumpir una llamada nativa que ya está en curso. Si no existe provider compatible, la interfaz no está disponible o macOS deniega el acceso, el comando informa el error; no prueba otra ruta por detrás.
 
