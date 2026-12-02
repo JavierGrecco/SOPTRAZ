@@ -284,3 +284,128 @@ func TestDarwinBSDNameValidationRejectsPathsAndMalformedIdentifiers(t *testing.T
 		t.Fatal("non-canonical device path was accepted")
 	}
 }
+
+func newFakeDarwinStorageAPI(t *testing.T, parents map[uint32][]uint32) (*darwinStorageAPI, map[uint32]int, map[uint32]int) {
+	t.Helper()
+	ids := make(map[uint32]uint64)
+	for node := range parents {
+		ids[node] = uint64(node) * 10
+		for _, parent := range parents[node] {
+			ids[parent] = uint64(parent) * 10
+		}
+	}
+	iterators := make(map[uint32][]uint32)
+	positions := make(map[uint32]int)
+	releases := make(map[uint32]int)
+	nextIterator := uint32(10000)
+	api := &darwinStorageAPI{
+		registryEntryID: func(entry uint32, id *uint64) int32 {
+			value, ok := ids[entry]
+			if !ok {
+				return -1
+			}
+			*id = value
+			return 0
+		},
+		registryEntryInPlane: func(entry uint32, _ *byte) uint32 {
+			if len(parents[entry]) == 0 {
+				return 0
+			}
+			return 1
+		},
+		parentIterator: func(entry uint32, _ *byte, iterator *uint32) int32 {
+			nextIterator++
+			*iterator = nextIterator
+			iterators[*iterator] = append([]uint32(nil), parents[entry]...)
+			return 0
+		},
+		iteratorNext: func(iterator uint32) uint32 {
+			items := iterators[iterator]
+			position := positions[iterator]
+			if position >= len(items) {
+				return 0
+			}
+			positions[iterator] = position + 1
+			return items[position]
+		},
+		objectRelease: func(object uint32) int32 {
+			releases[object]++
+			return 0
+		},
+	}
+	return api, releases, iterators
+}
+
+func TestDarwinIOKitParentWalkResolvesMultipleAPFSStoreParentsAndReleasesRefs(t *testing.T) {
+	parents := map[uint32][]uint32{
+		1: {2, 3},
+		2: {4},
+		3: {4},
+		4: {},
+	}
+	api, releases, iterators := newFakeDarwinStorageAPI(t, parents)
+	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !matched || !complete {
+		t.Fatalf("multi-parent APFS ancestry was not resolved: matched=%v complete=%v", matched, complete)
+	}
+	if releases[2] != 1 || releases[3] != 1 || releases[4] != 2 {
+		t.Fatalf("parent references were not released exactly once: %#v", releases)
+	}
+	if len(iterators) != 3 {
+		t.Fatalf("expected parent iterators for three non-leaf nodes, got %d", len(iterators))
+	}
+	for iterator := range iterators {
+		if releases[iterator] != 1 {
+			t.Errorf("iterator %d was not released exactly once: %#v", iterator, releases)
+		}
+	}
+	if releases[1] != 0 {
+		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
+	}
+}
+
+func TestDarwinIOKitParentWalkMarksFailedBranchIncomplete(t *testing.T) {
+	parents := map[uint32][]uint32{1: {2}, 2: {}}
+	api, releases, _ := newFakeDarwinStorageAPI(t, parents)
+	api.parentIterator = func(uint32, *byte, *uint32) int32 {
+		return -1
+	}
+	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched || complete {
+		t.Fatalf("failed parent enumeration was treated as a negative proof: matched=%v complete=%v", matched, complete)
+	}
+	if releases[1] != 0 {
+		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
+	}
+}
+
+func TestDarwinIOKitParentWalkHonorsCancellationAndReleasesPendingRefs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	parents := map[uint32][]uint32{1: {2}, 2: {}}
+	api, releases, iterators := newFakeDarwinStorageAPI(t, parents)
+	api.iteratorNext = func(iterator uint32) uint32 {
+		cancel()
+		return 2
+	}
+	matched, complete, err := api.mediaHasAncestor(ctx, 1, 999)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled traversal returned %v", err)
+	}
+	if matched || complete {
+		t.Fatalf("cancelled traversal returned a usable negative result: matched=%v complete=%v", matched, complete)
+	}
+	if releases[2] != 1 {
+		t.Fatalf("pending parent reference was not released: %#v", releases)
+	}
+	for iterator := range iterators {
+		if releases[iterator] != 1 {
+			t.Errorf("iterator %d leaked after cancellation: %#v", iterator, releases)
+		}
+	}
+}
