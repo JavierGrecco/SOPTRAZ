@@ -31,12 +31,12 @@ var (
 // PhysicalDevice contains a one-way identifier. Raw WWN, serial, EUI and
 // NGUID values are never included in a report.
 type PhysicalDevice struct {
-	Name              string `json:"name"`
-	DeviceInstanceID  string `json:"device_instance_id,omitempty"`
-	MajorMinor        string `json:"major_minor,omitempty"`
-	StableID          string `json:"stable_id"`
-	IdentitySource    string `json:"identity_source"`
-	CapacityBytes     uint64 `json:"capacity_bytes"`
+	Name             string `json:"name"`
+	DeviceInstanceID string `json:"device_instance_id,omitempty"`
+	MajorMinor       string `json:"major_minor,omitempty"`
+	StableID         string `json:"stable_id"`
+	IdentitySource   string `json:"identity_source"`
+	CapacityBytes    uint64 `json:"capacity_bytes"`
 }
 
 type SourceDevice struct {

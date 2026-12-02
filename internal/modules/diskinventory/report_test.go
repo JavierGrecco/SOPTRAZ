@@ -245,7 +245,6 @@ func TestFingerprintPhysicalIdentityRejectsInvalidOrUnknownValues(t *testing.T) 
 	}
 }
 
-
 func TestStableIdentitiesAcceptPlatformSpecificDeviceInstanceID(t *testing.T) {
 	devices := []PhysicalDevice{{
 		Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234",
