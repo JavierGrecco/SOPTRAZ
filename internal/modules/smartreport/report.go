@@ -85,7 +85,7 @@ type Report struct {
 	ToolInvoked            bool              `json:"tool_invoked"`
 	MutationsApplied       bool              `json:"mutations_applied"`
 	ScopeNote              string            `json:"scope_note"`
-	PrivacyNote             string            `json:"privacy_note"`
+	PrivacyNote            string            `json:"privacy_note"`
 	PreservationPlan       PreservationPlan  `json:"preservation_plan"`
 }
 
