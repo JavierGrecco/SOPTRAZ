@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** comprobación Darwin de montajes y ascendencia IOKit implementada en modo parcial; la topología física APFS/RAID sigue pendiente. `native_darwin.go` usa `getfsstat(MNT_NOWAIT)` para describir filesystem y modo read-only del destino. `native_darwin_iokit.go` resuelve fuentes BSD montadas a IOMedia y recorre antecesores IOService para detectar relaciones positivas con el origen. El reporte sigue `collection_status=partial` y `assessment=blocked`: no identifica todavía todos los Physical Stores ni los medios físicos finales. Esta guía evita convertir `diskN`, un volumen APFS o una unidad RAID en identidad física.
+**Estado:** provider Darwin parcial implementado: `getfsstat(MNT_NOWAIT)` observa montajes, Disk Arbitration/IOKit recorre ascendencia para detectar coincidencias positivas con el origen y `native_darwin_apfs.go` enumera todos los BSD names de Physical Stores del volumen APFS montado usado como destino. La topología hasta medios de hardware, la descomposición completa de RAID y las identidades físicas estables siguen pendientes. El reporte mantiene `collection_status=partial` y `assessment=blocked`; esta etapa no prueba exclusividad, no crea huellas desde `diskN` y no autoriza rescate.
 
 ## Comprobación parcial de ascendencia de montajes implementada
 
@@ -18,9 +18,25 @@ CI #1132 aprobó 7/7 sobre la cabeza `525116629b8b37e4bde2bcfb6c98a3873e596fa8`.
 
 Esto tampoco resuelve el backing físico completo: falta identificar todos los Physical Stores de APFS, seguir cada Store/RAID hasta medios físicos, obtener identidades hardware estables y probar topologías reales con discos de laboratorio. No habilita apertura de discos, exclusividad, medición de espacio ni GNU ddrescue.
 
+## Enumeración nativa inicial de Physical Stores APFS implementada
+
+La rama `feat/field-process-report` incorpora un enumerador read-only en `internal/modules/diskinventory/native_darwin_apfs.go`. Se ejecuta cuando el montaje seleccionado para el directorio destino declara filesystem APFS:
+
+1. Toma el BSD source del montaje ya observado por `getfsstat(MNT_NOWAIT)`, valida el nombre y obtiene el IOMedia con `DADiskCreateFromBSDName` + `DADiskCopyIOMedia`.
+2. Si la entrada es `AppleAPFSSnapshot`, sigue padres acotados hasta localizar el `AppleAPFSVolume`; si no llega a él, bloquea.
+3. Exige la cadena de tres padres únicos: volumen → `AppleAPFSContainer` → IOMedia de referencia del contenedor → `AppleAPFSContainerScheme`.
+4. Usa `IORegistryEntryGetParentIterator` para enumerar **todos** los padres del scheme. Cada uno debe conformar a `IOMedia`; obtiene `BSD Name` mediante `IORegistryEntryCreateCFProperty`, exige tipo CFString, conversión UTF-8 completa y un nombre BSD válido. Un padre ausente, inesperado, duplicado o ilegible invalida la enumeración entera.
+5. Ordena los nombres de forma determinista y libera los objetos IOKit/CF e iteradores retenidos. Hay límites de 32 niveles/elementos, cancelación de contexto y bloqueo ante liberaciones fallidas.
+
+El adaptador solo registra cuántos Physical Stores encontró. Los BSD names son selectores de instancia de esta captura, **no identidades de hardware**. No se leen todavía seriales/WWN/EUI/NGUID ni se sigue cada Store a sus providers físicos; la enumeración no rellena `Source.PhysicalMedia` o `Destination.PhysicalMedia`, ni completa `TopologyComplete`. El reporte permanece `partial/blocked`.
+
+Los tests cubren APFS multi-store, normalización de snapshot, padres ambiguos, clases inesperadas, nombres ausentes/duplicados, cancelación y liberación de referencias. La suite macOS de CI #1141 aprobó 7/7 grupos sobre SHA `7a6b025118eb6d1a58bc925678b2456330f8dbfc`, incluyendo los runners Apple Silicon e Intel. Eso no acredita configuraciones físicas que no existen en runners hospedados: APFS multi-store/Fusion, RAID físico, USB bridges, serial ausente, ni cambios de topología en caliente.
+
+**Pendiente inmediato:** conectar cada BSD name de Store al grafo IOKit completo; obtener y validar todas las ramas de media/proveedor hasta el dispositivo de transporte físico; comprobar WWN/EUI/NGUID o serial contextualizado; integrar los nodos con `resolveDarwinRegistryGraph`. Mantener bloqueo si falta cualquier rama o identidad. La futura lectura de `Content` y otras propiedades de capa APFS también debe ser tipada y estricta; no inferir el tipo por el nombre BSD.
+
 ## Decisión técnica
 
-El proveedor debe usar APIs públicas de Darwin desde el proceso macOS, sin simular Linux y sin ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; la captura macOS se separa en un adaptador de plataforma. El núcleo puro `resolveDarwinRegistryGraph` ya resuelve fixtures de volumen APFS → contenedor → ContainerScheme → todos los Physical Stores y sus discos físicos; no toca IORegistry ni se presenta como proveedor nativo. Emite `device_instance_id` usando el RegistryEntryID de la sesión y la huella de hardware común. macOS no debe inventar `major:minor`. El patrón de SOPTRAZ ya usado para procesos macOS (`libproc` a través de `purego`) es el punto de partida para resolver APIs C nativas sin introducir una dependencia obligatoria de cgo.
+El proveedor usa APIs públicas de Darwin desde el proceso macOS, sin simular Linux ni ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; los adaptadores de plataforma se separan por OS. El resolvedor puro `resolveDarwinRegistryGraph` valida fixtures de APFS multi-Store y RAID; el nuevo colector nativo ya obtiene la lista de Physical Store BSD names, pero todavía no materializa todos los nodos/padres hasta los medios físicos. Cuando exista identidad física verificable, `device_instance_id` procederá de RegistryEntryID y la huella de hardware del helper común. macOS no debe inventar `major:minor`. Las llamadas C usan `purego`, sin dependencia obligatoria de cgo.
 
 APIs que forman el primer recorrido:
 
@@ -43,7 +59,7 @@ El recorrido del destino debe empezar desde el path que el técnico indicó, no 
 
 Apple documenta que DADiskCopyDescription puede no incluir las mismas claves en todos los dispositivos, incluso dentro de una misma familia. El adaptador debe tratar cada propiedad como opcional y tipada: no convertir una clave ausente, un tipo Core Foundation inesperado o una cadena vacía en una identidad inferida. La guía también diferencia la información usual de Disk Arbitration de las propiedades adicionales que requieren consultar el objeto IOMedia en IOKit. Ver [guía oficial de Disk Arbitration](https://developer.apple.com/library/archive/documentation/DriversKernelHardware/Conceptual/DiskArbitrationProgGuide/ManipulatingDisks/ManipulatingDisks.html), [DADiskCopyIOMedia](https://developer.apple.com/documentation/diskarbitration/dadiskcopyiomedia%28_%3A%29) y [IORegistryEntryCreateCFProperties](https://developer.apple.com/documentation/iokit/1514310-ioregistryentrycreatecfpropertie).
 
-**Implicación de implementación:** el primer cambio nativo debe ser un colector read-only pequeño que produzca un grafo acotado y evidencia tipada, sin convertir todavía ningún resultado en review_required. Después se conecta ese grafo al resolvedor puro y a fixtures de APFS simple, APFS multi-store y RAID. Solo tras pruebas nativas Apple Silicon e Intel y ensayos con medios físicos podrá habilitarse la evaluación para revisión; el estado de seguridad del rescate sigue bloqueado por las gates independientes de apertura exclusiva, revalidación y espacio.
+**Implicación de implementación:** el primer colector nativo ya existe y descubre todos los BSD names de Physical Stores APFS, sin convertirlos en identidades ni en `review_required`. El paso siguiente es construir el grafo completo de IORegistry hasta los dispositivos de transporte e integrarlo con el resolvedor puro. Las pruebas nativas de compilación y ejecución general pasan en Apple Silicon e Intel; aún faltan topologías físicas compuestas y pruebas de banco. La evaluación seguirá bloqueada hasta cerrar identidad física, exclusividad, apertura read-only, revalidación y espacio.
 ## Por qué no alcanza con `diskN` ni `DADiskCopyWholeDisk`
 
 Los nombres BSD `diskN`/`diskNsM` se asignan dinámicamente; identifican una instancia conectada, no el medio de hardware de forma persistente. `DADiskCopyWholeDisk` permite pasar de una partición a su disco contenedor, pero no demuestra que ese objeto sea un disco físico independiente.

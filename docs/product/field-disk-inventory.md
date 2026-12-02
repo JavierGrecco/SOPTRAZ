@@ -83,16 +83,18 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Primera implementación read-only en el PR #133; CI #1115 aprobada 7/7; faltan pruebas en hardware real |
-| macOS | Provider parcial de montajes read-only con `getfsstat`; inventario físico APFS/RAID aún incompleto y bloqueado; tests nativos CI en curso |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de todos los BSD names de Physical Stores APFS; backing RAID/medios físicos e identidades aún bloqueados. CI #1141 7/7 |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
 La implementación y los tests fixture-backed son parte del PR #133. CI #1112 aprobó 7/7 grupos sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El esquema formal, el validador CLI y `read_only_known` forman parte de esa cabeza. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
-## Próxima fase macOS: resolver el backing físico APFS/RAID
+## macOS: enumeración de Physical Stores implementada; backing físico pendiente
 
-La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El provider Darwin ya recorre los antecesores IOKit de cada fuente BSD montada observada y bloquea ante una relación positiva con el origen. La prueba de humo nativa pasó en CI #1132 para Apple Silicon e Intel. Esta señal no demuestra exclusividad ni ausencia de escritores y no completa la topología física: APFS puede importar varios Physical Stores, y cada Store puede ser una partición o un AppleRAID Set. Falta resolver todos esos medios hasta identidades físicas estables de hardware, además de las pruebas de laboratorio. macOS sigue `partial/blocked` y no autoriza rescate.
+La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). Además de `getfsstat` y la comprobación de ascendencia IOKit, el provider Darwin ya recorre el volumen APFS de destino hasta `AppleAPFSContainerScheme` y enumera todos sus IOMedia padres como Physical Stores. Normaliza snapshots, valida la clase IOMedia y el `BSD Name` CFString y bloquea si la enumeración es incompleta. CI #1141 aprobó 7/7 grupos sobre SHA `7a6b025118eb6d1a58bc925678b2456330f8dbfc`, incluidos runners macOS ARM64 e Intel.
+
+Esto **no** termina el inventario físico: los nombres BSD solo sirven para navegar durante la captura; aún falta seguir cada Store/AppleRAID hasta todos los medios de hardware, comprobar identidades WWN/EUI/NGUID o serial contextualizado y probar APFS multi-store, RAID y distintos bridges con discos reales. El reporte permanece `partial/blocked`, no acredita exclusividad ni ausencia de escritores y no autoriza apertura de discos ni GNU ddrescue.
 
 
 ## Próximo adaptador: Windows
