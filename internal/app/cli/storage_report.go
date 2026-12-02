@@ -66,7 +66,7 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 		}
 		capture, err := darwinsmart.ReadATA(context.Background(), deviceName)
 		if err != nil {
-			fmt.Fprintf(stderr, "no se pudo leer la información SMART del disco seleccionado: %v\\n", err)
+			fmt.Fprintf(stderr, "no se pudo leer la información SMART del disco seleccionado: %v\n", err)
 			return 1
 		}
 		var thresholds []byte
@@ -190,11 +190,16 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 	fmt.Fprintln(w, "INFORME DE SALUD DE ALMACENAMIENTO")
 	fmt.Fprintf(w, "Evaluación: %s\n", storageStatusLabel(report.Status))
 	fmt.Fprintf(w, "Modelo: %s | protocolo: %s\n", valueOrUnknown(report.Device.Model), valueOrUnknown(report.Device.Protocol))
-	fmt.Fprintf(w, "Firmware: %s | smartctl: %s\n", valueOrUnknown(report.Device.Firmware), valueOrUnknown(report.Source.Version))
-	if report.Source.ExitStatus != nil {
-		fmt.Fprintf(w, "Código de salida smartctl: %d\n", *report.Source.ExitStatus)
+	if report.Source.Provider != "" {
+		fmt.Fprintf(w, "Fuente SMART: %s\n", report.Source.Provider)
+		fmt.Fprintf(w, "Umbrales ATA disponibles: %t\n", report.ATAThresholdsAvailable)
 	} else {
-		fmt.Fprintln(w, "Código de salida smartctl: no disponible")
+		fmt.Fprintf(w, "Firmware: %s | smartctl: %s\n", valueOrUnknown(report.Device.Firmware), valueOrUnknown(report.Source.Version))
+		if report.Source.ExitStatus != nil {
+			fmt.Fprintf(w, "Código de salida smartctl: %d\n", *report.Source.ExitStatus)
+		} else {
+			fmt.Fprintln(w, "Código de salida smartctl: no disponible")
+		}
 	}
 	if report.SMARTAvailable != nil {
 		fmt.Fprintf(w, "SMART disponible: %t\n", *report.SMARTAvailable)
