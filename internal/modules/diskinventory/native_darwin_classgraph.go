@@ -14,11 +14,11 @@ import (
 // identities. The graph is not fed to the physical-media resolver until each
 // provider class and its identity semantics have been reviewed.
 type darwinIOKitClassNode struct {
-	RegistryID              uint64
-	Class                   string
-	ParentIDs               []uint64
-	IsBlockStorageDevice    bool
-	StorageCharacteristics  darwinIOKitStorageCharacteristics
+	RegistryID             uint64
+	Class                  string
+	ParentIDs              []uint64
+	IsBlockStorageDevice   bool
+	StorageCharacteristics darwinIOKitStorageCharacteristics
 }
 
 type darwinIOKitClassGraph struct {
@@ -116,7 +116,7 @@ func collectDarwinIOKitClassGraph(
 
 		node := &darwinIOKitClassNode{
 			RegistryID: nodeID, Class: className,
-			IsBlockStorageDevice: isBlockStorageDevice,
+			IsBlockStorageDevice:   isBlockStorageDevice,
 			StorageCharacteristics: characteristics,
 		}
 		nodes[nodeID] = node

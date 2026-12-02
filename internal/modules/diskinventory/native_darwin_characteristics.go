@@ -72,8 +72,8 @@ func (field darwinIOKitEUI64Field) GoString() string {
 }
 
 type darwinIOKitStorageCharacteristics struct {
-	Device    darwinIOKitDeviceCharacteristics
-	Protocol  darwinIOKitProtocolCharacteristics
+	Device     darwinIOKitDeviceCharacteristics
+	Protocol   darwinIOKitProtocolCharacteristics
 	DeviceGUID darwinIOKitEUI64Field
 }
 
