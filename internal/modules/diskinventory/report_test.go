@@ -281,7 +281,6 @@ func TestPhysicalMediaOverlapDoesNotMatchMissingLinuxDeviceNumbers(t *testing.T)
 	}
 }
 
-
 func TestFingerprintPhysicalIdentityRejectsHardwarePlaceholderValues(t *testing.T) {
 	for _, value := range []string{
 		"unknown", "UNKNOWN", "none", "null", "n/a", "not available",
@@ -315,7 +314,7 @@ func TestStableIdentitiesRejectsInconsistentInstanceAndFingerprintPairs(t *testi
 }
 
 func TestStableIdentitiesRejectsMalformedFingerprint(t *testing.T) {
-	for _, value := range []string{"", "sha256:short", "sha256:"+strings.Repeat("g", 64), "sha1:"+strings.Repeat("a", 40)} {
+	for _, value := range []string{"", "sha256:short", "sha256:" + strings.Repeat("g", 64), "sha1:" + strings.Repeat("a", 40)} {
 		devices := []PhysicalDevice{{
 			Name: "disk2", DeviceInstanceID: "darwin:iomedia:1",
 			StableID: value, CapacityBytes: 100,
