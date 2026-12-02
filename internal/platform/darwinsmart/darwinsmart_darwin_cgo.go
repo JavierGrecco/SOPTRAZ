@@ -19,6 +19,9 @@ package darwinsmart
 #ifndef kIOATABlockStorageDeviceClass
 #define kIOATABlockStorageDeviceClass "IOATABlockStorageDevice"
 #endif
+#ifndef kIOPropertySMARTCapableKey
+#define kIOPropertySMARTCapableKey "SMART Capable"
+#endif
 
 enum {
 	SOPTRAZ_SMART_OK = 0,
@@ -51,6 +54,19 @@ static int soptraz_valid_bsd_name(const char *name) {
 // storage provider, and invoke exactly the two public SMART read methods.
 // No device enumeration, IDENTIFY command, feature toggle, log write or test
 // command is performed here.
+static int soptraz_is_ata_smart_candidate(io_service_t service) {
+	CFTypeRef capable = IORegistryEntryCreateCFProperty(
+		service,
+		CFSTR(kIOPropertySMARTCapableKey),
+		kCFAllocatorDefault,
+		0);
+	if (capable != NULL) {
+		CFRelease(capable);
+		return 1;
+	}
+	return IOObjectConformsTo(service, kIOATABlockStorageDeviceClass) != 0;
+}
+
 static int soptraz_read_ata_smart(
 	const char *bsd_name,
 	uint8_t *data_out,
@@ -90,7 +106,7 @@ static int soptraz_read_ata_smart(
 	for (unsigned int depth = 0;
 		depth < 64 && current != MACH_PORT_NULL;
 		++depth) {
-		if (IOObjectConformsTo(current, kIOATABlockStorageDeviceClass)) {
+		if (soptraz_is_ata_smart_candidate(current)) {
 			provider = current;
 			current = MACH_PORT_NULL;
 			break;
