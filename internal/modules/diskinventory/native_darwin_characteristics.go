@@ -30,6 +30,16 @@ type darwinIOKitStringField struct {
 	Value   string
 }
 
+// String and GoString redact the raw field value by default so a future
+// fmt.Printf/fmt.Sprintf debug statement cannot accidentally emit device serials.
+func (field darwinIOKitStringField) String() string {
+	return fmt.Sprintf("darwinIOKitStringField{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)
+}
+
+func (field darwinIOKitStringField) GoString() string {
+	return field.String()
+}
+
 type darwinIOKitDeviceCharacteristics struct {
 	Present              bool
 	IsDictionary         bool
@@ -54,16 +64,24 @@ type darwinIOKitStorageCharacteristics struct {
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
 // availability/validity signals. Never add raw identifier or vendor/model values here.
 type darwinIOKitStorageCharacteristicsSummary struct {
-	DeviceDictionaryAvailable   bool
-	VendorNameValid             bool
-	ProductNameValid            bool
-	ProductRevisionValid        bool
-	SerialNumberValid           bool
-	SerialFingerprintAvailable  bool
-	ProtocolDictionaryAvailable bool
-	PhysicalInterconnectValid   bool
-	InterconnectLocationValid   bool
-	VirtualInterface            bool
+	DevicePropertyPresent        bool
+	DeviceDictionaryValid        bool
+	VendorNamePresent            bool
+	VendorNameValid              bool
+	ProductNamePresent           bool
+	ProductNameValid             bool
+	ProductRevisionPresent       bool
+	ProductRevisionValid         bool
+	SerialNumberPresent          bool
+	SerialNumberValid            bool
+	SerialFingerprintAvailable   bool
+	ProtocolPropertyPresent      bool
+	ProtocolDictionaryValid      bool
+	PhysicalInterconnectPresent  bool
+	PhysicalInterconnectValid    bool
+	InterconnectLocationPresent  bool
+	InterconnectLocationValid    bool
+	VirtualInterface             bool
 }
 
 func summarizeDarwinIOKitStorageCharacteristics(
@@ -72,13 +90,21 @@ func summarizeDarwinIOKitStorageCharacteristics(
 	device := characteristics.Device
 	protocol := characteristics.Protocol
 	summary := darwinIOKitStorageCharacteristicsSummary{
-		DeviceDictionaryAvailable:   device.Present && device.IsDictionary,
+		DevicePropertyPresent:       device.Present,
+		DeviceDictionaryValid:       device.Present && device.IsDictionary,
+		VendorNamePresent:           device.VendorName.Present,
 		VendorNameValid:             device.VendorName.Present && device.VendorName.Valid,
+		ProductNamePresent:          device.ProductName.Present,
 		ProductNameValid:            device.ProductName.Present && device.ProductName.Valid,
+		ProductRevisionPresent:      device.ProductRevisionLevel.Present,
 		ProductRevisionValid:        device.ProductRevisionLevel.Present && device.ProductRevisionLevel.Valid,
+		SerialNumberPresent:         device.SerialNumber.Present,
 		SerialNumberValid:           device.SerialNumber.Present && device.SerialNumber.Valid,
-		ProtocolDictionaryAvailable: protocol.Present && protocol.IsDictionary,
+		ProtocolPropertyPresent:     protocol.Present,
+		ProtocolDictionaryValid:     protocol.Present && protocol.IsDictionary,
+		PhysicalInterconnectPresent: protocol.PhysicalInterconnect.Present,
 		PhysicalInterconnectValid:   protocol.PhysicalInterconnect.Present && protocol.PhysicalInterconnect.Valid,
+		InterconnectLocationPresent: protocol.PhysicalInterconnectLocation.Present,
 		InterconnectLocationValid:   protocol.PhysicalInterconnectLocation.Present && protocol.PhysicalInterconnectLocation.Valid,
 	}
 	if summary.SerialNumberValid && summary.VendorNameValid && summary.ProductNameValid {

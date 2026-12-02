@@ -377,16 +377,24 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 					t.Fatalf("IOBlockStorageDriver in Store #%d has an uncollected provider", storeIndex+1)
 				}
 				summary := summarizeDarwinIOKitStorageCharacteristics(characteristicsByID[providerID])
-				t.Logf("storage provider %s metadata: device_dict=%t vendor_valid=%t product_valid=%t revision_valid=%t serial_valid=%t serial_fingerprint_available=%t protocol_dict=%t interconnect_valid=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
+				t.Logf("storage provider %s metadata: device_property_present=%t device_dictionary_valid=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
 					providerClass,
-					summary.DeviceDictionaryAvailable,
+					summary.DevicePropertyPresent,
+					summary.DeviceDictionaryValid,
+					summary.VendorNamePresent,
 					summary.VendorNameValid,
+					summary.ProductNamePresent,
 					summary.ProductNameValid,
+					summary.ProductRevisionPresent,
 					summary.ProductRevisionValid,
+					summary.SerialNumberPresent,
 					summary.SerialNumberValid,
 					summary.SerialFingerprintAvailable,
-					summary.ProtocolDictionaryAvailable,
+					summary.ProtocolPropertyPresent,
+					summary.ProtocolDictionaryValid,
+					summary.PhysicalInterconnectPresent,
 					summary.PhysicalInterconnectValid,
+					summary.InterconnectLocationPresent,
 					summary.InterconnectLocationValid,
 					summary.VirtualInterface,
 				)

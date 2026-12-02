@@ -3,6 +3,7 @@
 package diskinventory
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unsafe"
@@ -294,10 +295,13 @@ func TestSummarizeDarwinIOKitStorageCharacteristicsKeepsOnlySafeSignals(t *testi
 		},
 	}
 	got := summarizeDarwinIOKitStorageCharacteristics(valid)
-	if !got.DeviceDictionaryAvailable || !got.VendorNameValid || !got.ProductNameValid ||
-		!got.SerialNumberValid || !got.SerialFingerprintAvailable ||
-		!got.ProtocolDictionaryAvailable || !got.PhysicalInterconnectValid ||
-		!got.InterconnectLocationValid || got.VirtualInterface {
+	if !got.DevicePropertyPresent || !got.DeviceDictionaryValid ||
+		!got.VendorNamePresent || !got.VendorNameValid ||
+		!got.ProductNamePresent || !got.ProductNameValid ||
+		!got.SerialNumberPresent || !got.SerialNumberValid || !got.SerialFingerprintAvailable ||
+		!got.ProtocolPropertyPresent || !got.ProtocolDictionaryValid ||
+		!got.PhysicalInterconnectPresent || !got.PhysicalInterconnectValid ||
+		!got.InterconnectLocationPresent || !got.InterconnectLocationValid || got.VirtualInterface {
 		t.Fatalf("safe storage metadata summary is incorrect: %#v", got)
 	}
 
@@ -311,5 +315,51 @@ func TestSummarizeDarwinIOKitStorageCharacteristicsKeepsOnlySafeSignals(t *testi
 	got = summarizeDarwinIOKitStorageCharacteristics(valid)
 	if !got.VirtualInterface {
 		t.Fatalf("explicit virtual interconnect was not recognised: %#v", got)
+	}
+}
+
+func TestSummarizeDarwinIOKitStorageCharacteristicsDistinguishesMissingFromInvalidFields(t *testing.T) {
+	missing := summarizeDarwinIOKitStorageCharacteristics(darwinIOKitStorageCharacteristics{})
+	if missing.DevicePropertyPresent || missing.DeviceDictionaryValid ||
+		missing.VendorNamePresent || missing.VendorNameValid ||
+		missing.ProtocolPropertyPresent || missing.ProtocolDictionaryValid {
+		t.Fatalf("missing dictionaries/fields were reported as present: %#v", missing)
+	}
+
+	invalid := summarizeDarwinIOKitStorageCharacteristics(darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
+			VendorName: darwinIOKitStringField{Present: true, Valid: false},
+		},
+		Protocol: darwinIOKitProtocolCharacteristics{
+			Present: true, IsDictionary: false,
+		},
+	})
+	if !invalid.DevicePropertyPresent || !invalid.DeviceDictionaryValid ||
+		!invalid.VendorNamePresent || invalid.VendorNameValid ||
+		!invalid.ProtocolPropertyPresent || invalid.ProtocolDictionaryValid {
+		t.Fatalf("present but invalid properties were not distinguished: %#v", invalid)
+	}
+}
+
+func TestDarwinIOKitStringFieldFormattingRedactsSensitiveValue(t *testing.T) {
+	const secret = "SERIAL-MUST-NEVER-APPEAR-IN-DEBUG-OUTPUT"
+	field := darwinIOKitStringField{Present: true, Valid: true, Value: secret}
+	storage := darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
+			SerialNumber: field,
+		},
+	}
+
+	for _, rendered := range []string{
+		fmt.Sprintf("%v", field),
+		fmt.Sprintf("%+v", field),
+		fmt.Sprintf("%#v", field),
+		fmt.Sprintf("%#v", storage),
+	} {
+		if strings.Contains(rendered, secret) {
+			t.Fatalf("sensitive field value escaped into formatter output: %q", rendered)
+		}
 	}
 }
