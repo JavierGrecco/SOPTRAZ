@@ -202,6 +202,48 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 	snapshot.Destination.ReadOnlyKnown = true
 	snapshot.DestinationLocalBlockFS = isDarwinLocalBlockMount(mount)
 
+	if strings.EqualFold(mount.Filesystem, "apfs") {
+		enumerator, available := source.registry.(darwinAPFSStoreEnumerator)
+		if !available {
+			snapshot.Findings = append(snapshot.Findings, Finding{
+				Code:     "darwin_apfs_store_enumerator_unavailable",
+				Severity: "blocker",
+				Message:  "El volumen destino usa APFS, pero el enumerador nativo de Physical Stores no está disponible.",
+			})
+		} else if volumeBSDName, valid := darwinBSDNameFromDevicePath(mount.Source); !valid {
+			snapshot.Findings = append(snapshot.Findings, Finding{
+				Code:     "darwin_apfs_volume_name_invalid",
+				Severity: "blocker",
+				Message:  "La fuente BSD del volumen APFS no se pudo validar para enumerar sus Physical Stores.",
+			})
+		} else {
+			stores, isAPFSVolume, complete, storesErr := enumerator.PhysicalStoresForBSDName(ctx, volumeBSDName)
+			if errors.Is(storesErr, context.Canceled) || errors.Is(storesErr, context.DeadlineExceeded) {
+				return Snapshot{}, storesErr
+			}
+			switch {
+			case storesErr != nil:
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_apfs_store_enumeration_failed",
+					Severity: "blocker",
+					Message:  "IOKit no pudo enumerar todos los Physical Stores del contenedor APFS destino.",
+				})
+			case !complete || !isAPFSVolume || len(stores) == 0:
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_apfs_store_enumeration_incomplete",
+					Severity: "blocker",
+					Message:  "La fuente APFS no produjo una lista completa y verificable de Physical Stores.",
+				})
+			default:
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_apfs_stores_backing_unresolved",
+					Severity: "blocker",
+					Message:  fmt.Sprintf("IOKit enumeró %d Physical Stores APFS; todavía falta resolver cada Store/RAID hasta sus medios físicos e identidades de hardware.", len(stores)),
+				})
+			}
+		}
+	}
+
 	for _, mounted := range mounts {
 		if mounted.Source == sourcePath {
 			snapshot.SourceMounted = true

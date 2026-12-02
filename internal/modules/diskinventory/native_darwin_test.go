@@ -9,17 +9,28 @@ import (
 )
 
 type fakeDarwinRegistryInspector struct {
-	mounted  bool
-	complete bool
-	err      error
-	source   string
-	names    []string
+	mounted                 bool
+	complete                bool
+	err                     error
+	source                  string
+	names                   []string
+	physicalStores          []string
+	physicalStoresIsAPFS    bool
+	physicalStoresComplete  bool
+	physicalStoresErr       error
+	physicalStoresInput     string
 }
 
 func (inspector *fakeDarwinRegistryInspector) SourceMounted(_ context.Context, source string, names []string) (bool, bool, error) {
 	inspector.source = source
 	inspector.names = append([]string(nil), names...)
 	return inspector.mounted, inspector.complete, inspector.err
+}
+
+func (inspector *fakeDarwinRegistryInspector) PhysicalStoresForBSDName(_ context.Context, name string) ([]string, bool, bool, error) {
+	inspector.physicalStoresInput = name
+	return append([]string(nil), inspector.physicalStores...), inspector.physicalStoresIsAPFS,
+		inspector.physicalStoresComplete, inspector.physicalStoresErr
 }
 
 type fakeDarwinInventoryIO struct {
@@ -244,6 +255,53 @@ func TestDarwinSourceDetectsMountedPartitionOfSourceThroughIORegistry(t *testing
 	}
 	if registry.source != "disk4" || len(registry.names) != 1 || registry.names[0] != "disk4s2" {
 		t.Fatalf("unexpected BSD names passed to IOKit inspector: source=%q mounts=%v", registry.source, registry.names)
+	}
+}
+
+func TestDarwinSourceEnumeratesAllAPFSStoresButKeepsPhysicalBackingBlocked(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinRegistryInspector{
+		complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+		physicalStores: []string{"disk2s2", "disk3s2"},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registry.physicalStoresInput != "disk5s1" {
+		t.Fatalf("APFS enumeration used the wrong mounted BSD volume: %q", registry.physicalStoresInput)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_apfs_stores_backing_unresolved") {
+		t.Fatalf("APFS store discovery did not preserve the physical-backing blocker: %#v", snapshot.Findings)
+	}
+	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete ||
+		snapshot.Assessment == AssessmentReviewRequired {
+		t.Fatalf("APFS store names were incorrectly treated as a complete physical inventory: %#v", snapshot)
+	}
+	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatal("BSD store names were promoted to physical hardware identities")
+	}
+}
+
+func TestDarwinSourceBlocksIncompleteAPFSStoreEnumeration(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinRegistryInspector{
+		complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: false,
+		physicalStores: []string{"disk2s2"},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_apfs_store_enumeration_incomplete") {
+		t.Fatalf("incomplete APFS store enumeration was not blocked: %#v", snapshot.Findings)
+	}
+	if snapshot.TopologyComplete || snapshot.Assessment == AssessmentReviewRequired {
+		t.Fatalf("incomplete APFS enumeration advanced the assessment: %#v", snapshot)
 	}
 }
 

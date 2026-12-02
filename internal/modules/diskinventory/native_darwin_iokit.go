@@ -35,6 +35,12 @@ type darwinStorageAPI struct {
 	registryEntryID       func(uint32, *uint64) int32
 	parentIterator        func(uint32, *byte, *uint32) int32
 	iteratorNext          func(uint32) uint32
+	objectConformsTo      func(uint32, *byte) uint32
+	registryCreateCFProp  func(uint32, uintptr, uintptr, uint32) uintptr
+	cfStringCreate        func(uintptr, *byte, uint32) uintptr
+	cfStringGetCString    func(uintptr, *byte, int64, uint32) uint8
+	cfGetTypeID           func(uintptr) uintptr
+	cfStringGetTypeID     func() uintptr
 }
 
 var (
@@ -77,7 +83,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			}
 			return symbol, nil
 		}
-		symbols := make(map[string]uintptr, 8)
+		symbols := make(map[string]uintptr, 14)
 		for _, item := range []struct {
 			handle uintptr
 			name   string
@@ -90,6 +96,12 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			{ioKitHandle, "IORegistryEntryGetRegistryEntryID"},
 			{ioKitHandle, "IORegistryEntryGetParentIterator"},
 			{ioKitHandle, "IOIteratorNext"},
+			{ioKitHandle, "IOObjectConformsTo"},
+			{ioKitHandle, "IORegistryEntryCreateCFProperty"},
+			{coreFoundationHandle, "CFStringCreateWithCString"},
+			{coreFoundationHandle, "CFStringGetCString"},
+			{coreFoundationHandle, "CFGetTypeID"},
+			{coreFoundationHandle, "CFStringGetTypeID"},
 		} {
 			symbol, symbolErr := resolve(item.handle, item.name)
 			if symbolErr != nil {
@@ -108,6 +120,12 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 		purego.RegisterFunc(&api.registryEntryID, symbols["IORegistryEntryGetRegistryEntryID"])
 		purego.RegisterFunc(&api.parentIterator, symbols["IORegistryEntryGetParentIterator"])
 		purego.RegisterFunc(&api.iteratorNext, symbols["IOIteratorNext"])
+		purego.RegisterFunc(&api.objectConformsTo, symbols["IOObjectConformsTo"])
+		purego.RegisterFunc(&api.registryCreateCFProp, symbols["IORegistryEntryCreateCFProperty"])
+		purego.RegisterFunc(&api.cfStringCreate, symbols["CFStringCreateWithCString"])
+		purego.RegisterFunc(&api.cfStringGetCString, symbols["CFStringGetCString"])
+		purego.RegisterFunc(&api.cfGetTypeID, symbols["CFGetTypeID"])
+		purego.RegisterFunc(&api.cfStringGetTypeID, symbols["CFStringGetTypeID"])
 		darwinStorageAPIValue = api
 	})
 	if darwinStorageAPILoadErr != nil {
