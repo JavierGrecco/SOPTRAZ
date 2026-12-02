@@ -4,8 +4,8 @@ import "testing"
 
 func TestNormalizeBSDNameAcceptsOnlyWholeDisks(t *testing.T) {
 	for input, want := range map[string]string{
-		"disk0":     "disk0",
-		"disk12":    "disk12",
+		"disk0":      "disk0",
+		"disk12":     "disk12",
 		"/dev/disk3": "disk3",
 	} {
 		got, err := normalizeBSDName(input)
