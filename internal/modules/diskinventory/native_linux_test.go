@@ -110,7 +110,7 @@ func TestResolvePhysicalLeavesFollowsPartitionToWholeDiskAndHashesIdentity(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if direct || len(leaves) != 1 || leaves[0].Name != "sdb" || leaves[0].MajorMinor != "8:16" {
+	if direct || len(leaves) != 1 || leaves[0].Name != "sdb" || leaves[0].MajorMinor != "8:16" || leaves[0].DeviceInstanceID != "linux:8:16" {
 		t.Fatalf("partition was not mapped to its whole physical disk: direct=%v leaves=%#v", direct, leaves)
 	}
 	if strings.Contains(leaves[0].StableID, "naa.sdb-secret") {

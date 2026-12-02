@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const SchemaVersion = "1.0.0"
+const SchemaVersion = "1.1.0"
 
 const (
 	CollectionOK          = "ok"
@@ -31,11 +31,12 @@ var (
 // PhysicalDevice contains a one-way identifier. Raw WWN, serial, EUI and
 // NGUID values are never included in a report.
 type PhysicalDevice struct {
-	Name           string `json:"name"`
-	MajorMinor     string `json:"major_minor"`
-	StableID       string `json:"stable_id"`
-	IdentitySource string `json:"identity_source"`
-	CapacityBytes  uint64 `json:"capacity_bytes"`
+	Name              string `json:"name"`
+	DeviceInstanceID  string `json:"device_instance_id,omitempty"`
+	MajorMinor        string `json:"major_minor,omitempty"`
+	StableID          string `json:"stable_id"`
+	IdentitySource    string `json:"identity_source"`
+	CapacityBytes     uint64 `json:"capacity_bytes"`
 }
 
 type SourceDevice struct {
@@ -233,20 +234,30 @@ func validCollectionStatus(value string) string {
 	}
 }
 
+func physicalDeviceInstanceID(device PhysicalDevice) string {
+	if device.DeviceInstanceID != "" {
+		return device.DeviceInstanceID
+	}
+	// MajorMinor remains a compatibility fallback for Linux reports produced
+	// before schema 1.1.0 and for fixtures that model the Linux provider.
+	return device.MajorMinor
+}
+
 func stableIdentities(devices []PhysicalDevice) (map[string]struct{}, bool) {
 	if len(devices) == 0 {
 		return nil, false
 	}
 	result := make(map[string]struct{}, len(devices))
-	majorMinorByIdentity := make(map[string]string, len(devices))
+	instanceByIdentity := make(map[string]string, len(devices))
 	for _, device := range devices {
-		if device.StableID == "" || device.MajorMinor == "" || device.CapacityBytes == 0 {
+		instanceID := physicalDeviceInstanceID(device)
+		if device.StableID == "" || instanceID == "" || device.CapacityBytes == 0 {
 			return nil, false
 		}
-		if existing, exists := majorMinorByIdentity[device.StableID]; exists && existing != device.MajorMinor {
+		if existing, exists := instanceByIdentity[device.StableID]; exists && existing != instanceID {
 			return nil, false
 		}
-		majorMinorByIdentity[device.StableID] = device.MajorMinor
+		instanceByIdentity[device.StableID] = instanceID
 		result[device.StableID] = struct{}{}
 	}
 	return result, true
@@ -255,7 +266,11 @@ func stableIdentities(devices []PhysicalDevice) (map[string]struct{}, bool) {
 func physicalMediaOverlap(source, destination []PhysicalDevice) bool {
 	for _, left := range source {
 		for _, right := range destination {
-			if left.MajorMinor == right.MajorMinor || left.StableID == right.StableID {
+			leftInstance := physicalDeviceInstanceID(left)
+			rightInstance := physicalDeviceInstanceID(right)
+			if leftInstance != "" && leftInstance == rightInstance ||
+				left.MajorMinor != "" && left.MajorMinor == right.MajorMinor ||
+				left.StableID != "" && left.StableID == right.StableID {
 				return true
 			}
 		}

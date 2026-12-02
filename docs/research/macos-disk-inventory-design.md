@@ -4,7 +4,7 @@
 
 ## Decisión técnica
 
-El proveedor debe usar APIs públicas de Darwin desde el proceso macOS, sin simular Linux y sin ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; la captura macOS se separa en un adaptador de plataforma. El patrón de SOPTRAZ ya usado para procesos macOS (`libproc` a través de `purego`) es el punto de partida para resolver APIs C nativas sin introducir una dependencia obligatoria de cgo.
+El proveedor debe usar APIs públicas de Darwin desde el proceso macOS, sin simular Linux y sin ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; la captura macOS se separa en un adaptador de plataforma. El núcleo puro `resolveDarwinRegistryGraph` ya resuelve fixtures de volumen APFS → contenedor → ContainerScheme → todos los Physical Stores y sus discos físicos; no toca IORegistry ni se presenta como proveedor nativo. Emite `device_instance_id` usando el RegistryEntryID de la sesión y la huella de hardware común. macOS no debe inventar `major:minor`. El patrón de SOPTRAZ ya usado para procesos macOS (`libproc` a través de `purego`) es el punto de partida para resolver APIs C nativas sin introducir una dependencia obligatoria de cgo.
 
 APIs que forman el primer recorrido:
 

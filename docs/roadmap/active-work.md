@@ -146,6 +146,12 @@ La documentación completa está en [inventario físico](../product/field-disk-i
 
 El cálculo de huellas deja de duplicarse en Linux y queda en `internal/modules/diskinventory/identity.go`, para que los providers Linux, macOS y Windows compartan el mismo dominio SHA-256 y las mismas reglas de serial/vendor/model. Rechaza identificadores desconocidos, valores vacíos, controles, texto inválido y componentes mayores a 1 KiB. No usa UUID de volumen como identidad física. Tests comunes verifican estabilidad entre rutas, separación por namespace y serial con contexto; Linux ya llama este helper. La huella sigue siendo pseudónima correlacionable, no anónima.
 
+### 1.2.7.2. Contrato de instancia multiplataforma y resolvedor APFS puro
+
+Se agrega `device_instance_id` para diferenciar la identidad local de la instancia enumerada de la identidad persistente del hardware. `major_minor` queda como dato Linux/compatibilidad y no es obligatorio para los demás sistemas. `stableIdentities` y `physicalMediaOverlap` usan la instancia local cuando existe y la huella pseudónima para verificar hardware compartido. El contrato pasa a `schema_version=1.1.0`.
+
+Además, `internal/modules/diskinventory/darwin_topology.go` implementa un resolvedor puro del grafo IORegistry: recorre todas las ramas parent, modela APFS ContainerScheme con múltiples Physical Stores y RAID con varios miembros, y falla cerrado por clases desconocidas, identidades ausentes, ciclos, parents duplicados, límites o nodos faltantes. Está cubierto por fixtures; aún falta conectar Disk Arbitration/IOKit real. La CI #1104 está evaluando esta capa con la mejora del fixture de tiempo que mide su demora real, en lugar de compararla contra el sleep nominal.
+
 ### 1.2.8. Adaptador de almacenamiento macOS — diseño nativo investigado
 
 La implementación Linux no se va a emular en macOS. El proveedor Darwin seguirá Disk Arbitration + IOKit y BSD mount APIs, manteniendo el contrato `diskinventory.Source` común.

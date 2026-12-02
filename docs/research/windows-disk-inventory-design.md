@@ -4,7 +4,7 @@
 
 ## Decisión
 
-El proveedor usará APIs Win32/Storage IOCTL en el propio proceso. No ejecutará PowerShell, diskpart, wmic, mountvol, WSL, Cygwin ni comandos externos.
+El proveedor usará APIs Win32/Storage IOCTL en el propio proceso. El contrato compartido `PhysicalDevice` usa `device_instance_id` para el identificador local de la captura; el campo Linux `major_minor` queda vacío en Windows. La huella `stable_id` usa el mismo helper SHA-256 del núcleo. No ejecutará PowerShell, diskpart, wmic, mountvol, WSL, Cygwin ni comandos externos.
 
 Primer conjunto de APIs:
 

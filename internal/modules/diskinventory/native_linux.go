@@ -355,7 +355,7 @@ func (source linuxSource) readPhysicalDevice(nodePath string, id linuxDeviceID) 
 		return PhysicalDevice{}, errors.New("physical device identity could not be fingerprinted")
 	}
 	return PhysicalDevice{
-		Name: filepath.Base(nodePath), MajorMinor: id.String(),
+		Name: filepath.Base(nodePath), DeviceInstanceID: "linux:" + id.String(), MajorMinor: id.String(),
 		StableID: fingerprint, IdentitySource: identitySource, CapacityBytes: capacity,
 	}, nil
 }

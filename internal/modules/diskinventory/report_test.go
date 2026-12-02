@@ -63,6 +63,9 @@ func TestCollectConfirmsSeparateMediaButNeverEnablesExecution(t *testing.T) {
 	sourcePath, destinationPath := absoluteInventoryPaths(t)
 	source := &fakeSource{snapshot: validSnapshot()}
 	report := Collect(context.Background(), source, sourcePath, destinationPath)
+	if report.SchemaVersion != "1.1.0" {
+		t.Fatalf("schema_version=%q, want 1.1.0", report.SchemaVersion)
+	}
 	if !source.called {
 		t.Fatal("native source was not called")
 	}
@@ -239,5 +242,42 @@ func TestFingerprintPhysicalIdentityRejectsInvalidOrUnknownValues(t *testing.T) 
 		if _, ok := fingerprintPhysicalIdentity(fields[0], fields[1], fields[2], fields[3]); ok {
 			t.Errorf("invalid identity was accepted: kind=%q", fields[0])
 		}
+	}
+}
+
+
+func TestStableIdentitiesAcceptPlatformSpecificDeviceInstanceID(t *testing.T) {
+	devices := []PhysicalDevice{{
+		Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234",
+		StableID: "sha256:physical", IdentitySource: "wwn", CapacityBytes: 100,
+	}}
+	if _, ok := stableIdentities(devices); !ok {
+		t.Fatal("platform instance ID without Linux major:minor was rejected")
+	}
+}
+
+func TestStableIdentitiesRejectOneFingerprintForDifferentInstances(t *testing.T) {
+	devices := []PhysicalDevice{
+		{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:duplicate", CapacityBytes: 100},
+		{Name: "disk3", DeviceInstanceID: "darwin:iomedia:5678", StableID: "sha256:duplicate", CapacityBytes: 100},
+	}
+	if _, ok := stableIdentities(devices); ok {
+		t.Fatal("same physical fingerprint was accepted for distinct device instances")
+	}
+}
+
+func TestPhysicalMediaOverlapUsesPlatformInstanceIDs(t *testing.T) {
+	left := []PhysicalDevice{{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:left"}}
+	right := []PhysicalDevice{{Name: "disk3", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:right"}}
+	if !physicalMediaOverlap(left, right) {
+		t.Fatal("same native device instance was not detected as overlap")
+	}
+}
+
+func TestPhysicalMediaOverlapDoesNotMatchMissingLinuxDeviceNumbers(t *testing.T) {
+	left := []PhysicalDevice{{Name: "disk2", StableID: "sha256:left"}}
+	right := []PhysicalDevice{{Name: "disk3", StableID: "sha256:right"}}
+	if physicalMediaOverlap(left, right) {
+		t.Fatal("two missing major:minor values were treated as the same device")
 	}
 }
