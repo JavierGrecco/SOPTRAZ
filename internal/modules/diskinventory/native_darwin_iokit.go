@@ -36,7 +36,7 @@ type darwinStorageAPI struct {
 	parentIterator        func(uint32, *byte, *uint32) int32
 	iteratorNext          func(uint32) uint32
 	objectConformsTo      func(uint32, *byte) uint32
-	objectGetClass       func(uint32, *byte) int32
+	objectGetClass        func(uint32, *byte) int32
 	registryCreateCFProp  func(uint32, uintptr, uintptr, uint32) uintptr
 	cfStringCreate        func(uintptr, *byte, uint32) uintptr
 	cfStringGetCString    func(uintptr, *byte, int64, uint32) uint8
