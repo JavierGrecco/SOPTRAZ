@@ -42,13 +42,12 @@ type NVMeHealthLog struct {
 	ThermalManagementTemp2TransitionCount   uint32                  `json:"thermal_management_temp2_transition_count"`
 	TotalThermalManagementTemp1Seconds      uint32                  `json:"total_thermal_management_temp1_seconds"`
 	TotalThermalManagementTemp2Seconds      uint32                  `json:"total_thermal_management_temp2_seconds"`
-	OperationalLifetimeEnergyConsumedWh     *string                 `json:"operational_lifetime_energy_consumed_wh,omitempty"`
 }
 
 // ParseNVMeHealthLog parses exactly one 512-byte NVMe SMART / Health
 // Information log page. It does not access a device, infer a health verdict,
-// or interpret identifiers. Data Units Read/Written and lifetime energy use
-// nil when the specification defines zero as "not reported".
+// or interpret identifiers. Data Units Read/Written use nil when zero
+// indicates "not reported" in the NVMe specification.
 func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 	if len(data) != NVMeHealthLogSize {
 		return NVMeHealthLog{}, fmt.Errorf("NVMe SMART/Health log must be exactly %d bytes", NVMeHealthLogSize)
@@ -89,10 +88,6 @@ func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 	}
 	if value := littleEndian128Decimal(data[48:64]); value != "0" {
 		result.DataUnitsWritten = &value
-	}
-	if value := binary.LittleEndian.Uint64(data[232:240]); value != 0 {
-		decimal := fmt.Sprintf("%d", value)
-		result.OperationalLifetimeEnergyConsumedWh = &decimal
 	}
 	for index := 0; index < 8; index++ {
 		offset := 200 + index*2

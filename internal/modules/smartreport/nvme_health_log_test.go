@@ -29,7 +29,6 @@ func TestParseNVMeHealthLogPreserves128BitCountersAndUnits(t *testing.T) {
 	binary.LittleEndian.PutUint32(raw[220:224], 4)
 	binary.LittleEndian.PutUint32(raw[224:228], 5)
 	binary.LittleEndian.PutUint32(raw[228:232], 6)
-	binary.LittleEndian.PutUint64(raw[232:240], 987)
 
 	got, err := ParseNVMeHealthLog(raw)
 	if err != nil {
@@ -64,9 +63,6 @@ func TestParseNVMeHealthLogPreserves128BitCountersAndUnits(t *testing.T) {
 	if got.ThermalManagementTemp1TransitionCount != 3 || got.ThermalManagementTemp2TransitionCount != 4 ||
 		got.TotalThermalManagementTemp1Seconds != 5 || got.TotalThermalManagementTemp2Seconds != 6 {
 		t.Fatalf("thermal management counters = %#v", got)
-	}
-	if got.OperationalLifetimeEnergyConsumedWh == nil || *got.OperationalLifetimeEnergyConsumedWh != "987" {
-		t.Fatalf("operational lifetime energy = %v", got.OperationalLifetimeEnergyConsumedWh)
 	}
 	encoded, err := json.Marshal(got)
 	if err != nil {
@@ -119,8 +115,40 @@ func TestParseNVMeHealthLogPreservesUnknownCriticalWarningBits(t *testing.T) {
 		t.Fatalf("warning bytes were not preserved for caller-side interpretation: %#v", got)
 	}
 	if len(got.TemperatureSensors) != 0 || got.DataUnitsRead != nil || got.DataUnitsWritten != nil ||
-		got.OperationalLifetimeEnergyConsumedWh != nil || got.CompositeTemperatureKelvin == nil ||
+		got.CompositeTemperatureKelvin == nil ||
 		*got.CompositeTemperatureKelvin != 0 {
 		t.Fatalf("zero values were not preserved/omitted according to their field semantics: %#v", got)
+	}
+}
+
+func TestParseNVMeHealthLogIgnoresReservedTail(t *testing.T) {
+	zeroed := make([]byte, NVMeHealthLogSize)
+	reserved := make([]byte, NVMeHealthLogSize)
+	for index := 232; index < len(reserved); index++ {
+		reserved[index] = 0xa5
+	}
+
+	baseline, err := ParseNVMeHealthLog(zeroed)
+	if err != nil {
+		t.Fatalf("ParseNVMeHealthLog(zeroed) error = %v", err)
+	}
+	got, err := ParseNVMeHealthLog(reserved)
+	if err != nil {
+		t.Fatalf("ParseNVMeHealthLog(reserved tail) error = %v", err)
+	}
+
+	baselineJSON, err := json.Marshal(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotJSON, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotJSON) != string(baselineJSON) {
+		t.Fatalf("reserved bytes changed the normalized result: baseline=%s got=%s", baselineJSON, gotJSON)
+	}
+	if strings.Contains(string(gotJSON), "operational_lifetime_energy_consumed_wh") {
+		t.Fatalf("reserved bytes were exposed as an energy counter: %s", gotJSON)
 	}
 }

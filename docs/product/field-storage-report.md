@@ -27,7 +27,7 @@ El parser también acepta exactamente **512 bytes** de un log NVMe SMART / Healt
 
 Este modo es un analizador offline, no un colector: SOPTRAZ todavía no llama a Apple `SMARTReadData` ni a `IONVMeSMARTInterface.GetLogPage`, no ejecuta comandos NVMe ni obtiene la captura desde el dispositivo. El archivo debe contener el log page completo, sin cabeceras ni bytes adicionales.
 
-Los contadores de 128 bits se serializan como cadenas decimales exactas; nunca se truncan a uint64 ni se emiten como números JSON que puedan perder precisión. Data Units Read/Written se conservan como el contador expresado en miles de unidades de 512 bytes, redondeadas hacia arriba por la especificación; SOPTRAZ no los convierte en bytes exactos. Las temperaturas se conservan en Kelvin y los sensores cuyo valor es cero (no implementados) se omiten. Los campos definidos como “no reportados” al valer cero se representan como ausentes.
+Los contadores de 128 bits se serializan como cadenas decimales exactas; nunca se truncan a uint64 ni se emiten como números JSON que puedan perder precisión. Data Units Read/Written se conservan como el contador expresado en miles de unidades de 512 bytes, redondeadas hacia arriba por la especificación; SOPTRAZ no los convierte en bytes exactos. Un valor cero en esos dos campos significa “no reportado” y se representa como ausente. Las temperaturas se conservan en Kelvin y los sensores cuyo valor es cero (no implementados) se omiten. Los bytes 232–511 del log están reservados y se ignoran; no se presentan como métricas ni como extensiones de fabricante.
 
 El informe muestra bytes de advertencias sin aplicar todavía un veredicto de salud. No asume que un volcado aislado baste para decidir integridad, vida útil o aptitud de rescate. No incorpora identidad de controlador, namespace, número de serie, WWN, NGUID ni EUI.
 
@@ -75,7 +75,7 @@ El parser es un paso de integración, no la incorporación completa del proyecto
 
 Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico, pero SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
 
-El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written y Operational Lifetime Energy se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo. El log LID `0x02` no aporta una identidad física comprobada ni, en la futura interfaz `GetLogPage` descrita por el backend Darwin de referencia, un parámetro NSID explícito.
+El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo. Los bytes 232–511 permanecen sin interpretar por estar reservados en la especificación. El log LID `0x02` no aporta una identidad física comprobada ni, en la futura interfaz `GetLogPage` descrita por el backend Darwin de referencia, un parámetro NSID explícito.
 
 ## Referencias
 
