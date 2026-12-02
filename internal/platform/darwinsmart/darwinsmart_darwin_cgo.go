@@ -134,7 +134,7 @@ static int soptraz_read_ata_smart(
 		CFUUIDGetUUIDBytes(kIOATASMARTInterfaceID),
 		(LPVOID *)&smart);
 	if (query_result != 0 || smart == NULL || *smart == NULL) {
-		/* QueryInterface only transfers an interface reference on success. */
+		// QueryInterface only transfers an interface reference on success.
 		IODestroyPlugInInterface(plugin);
 		IOObjectRelease(provider);
 		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
