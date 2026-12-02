@@ -83,6 +83,20 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 	}
 }
 
+func TestReleaseDarwinIOKitClassGraphHandlesPreservesUnderlyingReleaseError(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	wantErr := errors.New("IOObjectRelease failed")
+	reader.releaseErr[2] = wantErr
+
+	err := releaseDarwinIOKitClassGraphHandles(reader, []uint32{1, 2})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("release error was not preserved: %v", err)
+	}
+	if reader.releases[1] != 1 || reader.releases[2] != 1 {
+		t.Fatalf("release helper did not attempt every owned reference: %#v", reader.releases)
+	}
+}
+
 func TestCollectDarwinIOKitClassGraphWalksEveryProviderBranch(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)

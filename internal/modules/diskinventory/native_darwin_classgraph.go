@@ -112,7 +112,7 @@ func collectDarwinIOKitClassGraph(
 		if len(parents) > maxDarwinRegistryEdges-edgeCount {
 			cleanupErr := releaseDarwinIOKitClassGraphHandles(reader, parents)
 			if cleanupErr != nil {
-				return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", errDarwinTopologyIncomplete, cleanupErr)
+				return 0, errors.Join(errDarwinTopologyIncomplete, fmt.Errorf("parent reference cleanup failed: %w", cleanupErr))
 			}
 			return 0, errDarwinTopologyIncomplete
 		}
@@ -121,14 +121,14 @@ func collectDarwinIOKitClassGraph(
 			if contextErr := ctx.Err(); contextErr != nil {
 				cleanupErr := releaseDarwinIOKitClassGraphHandles(reader, parents[index:])
 				if cleanupErr != nil {
-					return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", contextErr, cleanupErr)
+					return 0, errors.Join(contextErr, fmt.Errorf("parent reference cleanup failed: %w", cleanupErr))
 				}
 				return 0, contextErr
 			}
 			if edgeCount >= maxDarwinRegistryEdges {
 				cleanupErr := releaseDarwinIOKitClassGraphHandles(reader, parents[index:])
 				if cleanupErr != nil {
-					return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", errDarwinTopologyIncomplete, cleanupErr)
+					return 0, errors.Join(errDarwinTopologyIncomplete, fmt.Errorf("parent reference cleanup failed: %w", cleanupErr))
 				}
 				return 0, errDarwinTopologyIncomplete
 			}
@@ -137,7 +137,7 @@ func collectDarwinIOKitClassGraph(
 			if parentErr != nil {
 				cleanupErr := releaseDarwinIOKitClassGraphHandles(reader, parents[index+1:])
 				if cleanupErr != nil {
-					return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", parentErr, cleanupErr)
+					return 0, errors.Join(parentErr, fmt.Errorf("parent reference cleanup failed: %w", cleanupErr))
 				}
 				return 0, parentErr
 			}
@@ -163,14 +163,11 @@ func collectDarwinIOKitClassGraph(
 }
 
 func releaseDarwinIOKitClassGraphHandles(reader darwinIOKitClassGraphReader, handles []uint32) error {
-	failed := false
+	var releaseErrors []error
 	for index := len(handles) - 1; index >= 0; index-- {
 		if releaseErr := reader.Release(handles[index]); releaseErr != nil {
-			failed = true
+			releaseErrors = append(releaseErrors, fmt.Errorf("could not release IOKit parent reference %d: %w", handles[index], releaseErr))
 		}
 	}
-	if failed {
-		return errors.New("one or more IOKit parent references could not be released")
-	}
-	return nil
+	return errors.Join(releaseErrors...)
 }
