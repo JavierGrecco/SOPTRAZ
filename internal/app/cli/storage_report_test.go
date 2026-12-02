@@ -139,6 +139,7 @@ func TestStorageReportTextShowsPreservationInstructions(t *testing.T) {
 func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) {
 	raw := make([]byte, 512)
 	raw[0], raw[3], raw[4], raw[5] = 0x04, 100, 10, 125
+	raw[232] = 0xa5 // Reserved NVMe log bytes must not become an invented metric.
 	binary.LittleEndian.PutUint16(raw[1:3], 305)
 	binary.LittleEndian.PutUint64(raw[128:136], 8760)
 	path := filepath.Join(t.TempDir(), "nvme-health.bin")
@@ -159,11 +160,15 @@ func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) 
 	if _, exists := report["serial_number"]; exists || strings.Contains(stdout.String(), "/dev/") {
 		t.Fatalf("raw NVMe log report must not invent or expose device identity: %s", stdout.String())
 	}
+	if _, exists := report["operational_lifetime_energy_consumed_wh"]; exists {
+		t.Fatalf("reserved bytes must not be exposed as an energy metric: %s", stdout.String())
+	}
 }
 
 func TestStorageReportRawNVMeHealthLogTextDeclaresNoHealthVerdict(t *testing.T) {
 	raw := make([]byte, 512)
 	raw[3] = 100
+	raw[232] = 0xa5 // Reserved NVMe log bytes must be ignored in text output too.
 	path := filepath.Join(t.TempDir(), "nvme-health.bin")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -176,6 +181,9 @@ func TestStorageReportRawNVMeHealthLogTextDeclaresNoHealthVerdict(t *testing.T) 
 		if !strings.Contains(stdout.String(), expected) {
 			t.Fatalf("text report missing %q: %s", expected, stdout.String())
 		}
+	}
+	if strings.Contains(stdout.String(), "Energía operativa acumulada") {
+		t.Fatalf("reserved bytes must not be rendered as an energy metric: %s", stdout.String())
 	}
 }
 

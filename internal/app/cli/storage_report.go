@@ -123,7 +123,6 @@ func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
 		log.ThermalManagementTemp1TransitionCount, log.ThermalManagementTemp2TransitionCount)
 	fmt.Fprintf(w, "Tiempo acumulado de gestión térmica T1/T2: %d / %d segundos\n",
 		log.TotalThermalManagementTemp1Seconds, log.TotalThermalManagementTemp2Seconds)
-	writeOptionalString(w, "Energía operativa acumulada", log.OperationalLifetimeEnergyConsumedWh)
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "No se infiere un estado de salud a partir de este volcado aislado.")
 	fmt.Fprintln(w, "SOPTRAZ no abrió el dispositivo ni obtuvo esta captura; solo analizó el archivo indicado.")
