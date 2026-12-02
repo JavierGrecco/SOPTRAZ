@@ -475,6 +475,28 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 			rootMedia.Content.Present, rootMedia.Content.Valid,
 			rootMedia.Whole.Present, rootMedia.Whole.Valid,
 			rootMedia.Size.Present, rootMedia.Size.Valid)
+
+		projected, projectedRootID, projectedEdges, projectionErr := projectDarwinIOKitClassGraph(
+			context.Background(), graph, storeName,
+		)
+		if projectionErr != nil {
+			t.Fatalf("could not project the live Physical Store storage ancestry: %v", projectionErr)
+		}
+		if projectedRootID != rootID || len(projected) == 0 {
+			t.Fatalf("live Store projection lost its root: root=%d projected_root=%d nodes=%d",
+				rootID, projectedRootID, len(projected))
+		}
+		for _, projectedNode := range projected {
+			if projectedNode.PhysicalLeaf || projectedNode.IdentitySource != "" || projectedNode.IdentityValue != "" {
+				t.Fatalf("live structural projection made an unverified physical identity claim: %#v", projectedNode)
+			}
+		}
+		if _, resolveErr := resolveDarwinRegistryGraph(context.Background(), projected, projectedRootID);
+			!errors.Is(resolveErr, errDarwinTopologyIncomplete) {
+			t.Fatalf("live projection without verified hardware identity was not blocked: %v", resolveErr)
+		}
+		t.Logf("APFS Physical Store storage projection: nodes=%d edges=%d; hardware resolution blocked without verified identity",
+			len(projected), projectedEdges)
 		classes := make([]string, 0, len(classSet))
 		for className := range classSet {
 			classes = append(classes, className)
