@@ -36,8 +36,8 @@ func validSnapshot() Snapshot {
 			}},
 		},
 		Destination: DestinationVolume{
-			Filesystem:    "ntfs3",
-			MajorMinor:    "8:17",
+			Filesystem: "ntfs3",
+			MajorMinor: "8:17",
 			ReadOnlyKnown: true,
 			PhysicalMedia: []PhysicalDevice{{
 				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
@@ -73,6 +73,12 @@ func TestCollectConfirmsSeparateMediaButNeverEnablesExecution(t *testing.T) {
 	}
 	if report.Assessment != AssessmentReviewRequired {
 		t.Fatalf("assessment=%q findings=%#v", report.Assessment, report.Findings)
+	}
+	if report.Source.PhysicalMedia[0].DeviceInstanceID != "linux:8:0" {
+		t.Fatalf("source device instance ID = %q, want linux:8:0", report.Source.PhysicalMedia[0].DeviceInstanceID)
+	}
+	if report.Destination.PhysicalMedia[0].DeviceInstanceID != "linux:8:16" {
+		t.Fatalf("destination device instance ID = %q, want linux:8:16", report.Destination.PhysicalMedia[0].DeviceInstanceID)
 	}
 	if !report.NativeIdentityVerified || !report.MediaIndependenceConfirmed || report.PhysicalMediaOverlap {
 		t.Fatalf("independence not established: %#v", report)

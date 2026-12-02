@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. CI #1108 aprobó 7/7 grupos sobre el SHA exacto `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`; el esquema de salida y el estado `read_only_known` se incorporan después y esperan CI #1109. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. CI #1108 aprobó 7/7 grupos sobre el SHA exacto `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`; el esquema de salida y `read_only_known` se incorporaron después. CI #1110 detectó un fixture CLI sin estado de montaje conocido; se corrige en CI #1111. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -25,7 +25,7 @@ La implementación utiliza llamadas de sistema y archivos de información del ke
 - `/proc/self/mountinfo` para asociar la carpeta de destino con el montaje efectivo, detectar su formato y conocer si está montado en solo lectura.
 - `holders`, particiones y `/proc/swaps` para detectar usos observables del origen.
 
-El reporte se valida con `soptraz validate disk-inventory-report archivo.json`; el JSON Schema embebido se encuentra en `internal/contracts/schemas/disk-inventory-report.schema.json` y el ejemplo en `examples/contracts/disk-inventory-report.example.json`. El campo `read_only_known` distingue una lectura real del modo de montaje de un `false` por defecto. `review_required` exige `read_only_known=true` y `read_only=false`; un provider sin soporte produce arrays vacíos y `read_only_known=false`, siempre bloqueado.
+El reporte se valida con `soptraz validate disk-inventory-report archivo.json`; el JSON Schema embebido se encuentra en `internal/contracts/schemas/disk-inventory-report.schema.json` y el ejemplo en `examples/contracts/disk-inventory-report.example.json`. El campo `read_only_known` distingue una lectura real del modo de montaje de un `false` por defecto. `review_required` exige `read_only_known=true` y `read_only=false`; un provider sin soporte produce arrays vacíos y `read_only_known=false`, siempre bloqueado. Cada medio de un reporte `review_required` debe incluir un `device_instance_id`; si el snapshot Linux legado trae solo `major_minor`, la capa de dominio lo normaliza a `linux:<major:minor>` antes de serializar.
 
 El reporte usa `schema_version=1.1.0`: `device_instance_id` identifica la instancia local de dispositivo, `stable_id` es la huella persistente pseudónima y `major_minor` se conserva como campo Linux/compatibilidad, pero es opcional en macOS/Windows. La huella se valida como SHA-256 completo y se rechazan placeholders y asociaciones inconsistentes entre instancia, huella y capacidad.
 

@@ -305,7 +305,12 @@
           "source": {
             "properties": {
               "physical_media": {
-                "minItems": 1
+                "minItems": 1,
+                "items": {
+                  "required": [
+                    "device_instance_id"
+                  ]
+                }
               }
             }
           },
@@ -315,7 +320,12 @@
                 "const": false
               },
               "physical_media": {
-                "minItems": 1
+                "minItems": 1,
+                "items": {
+                  "required": [
+                    "device_instance_id"
+                  ]
+                }
               },
               "read_only_known": {
                 "const": true

@@ -171,6 +171,8 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 	if report.Destination.PhysicalMedia == nil {
 		report.Destination.PhysicalMedia = []PhysicalDevice{}
 	}
+	normalizePhysicalDeviceInstances(report.Source.PhysicalMedia)
+	normalizePhysicalDeviceInstances(report.Destination.PhysicalMedia)
 	report.TopologyComplete = snapshot.TopologyComplete
 	report.SourceMounted = snapshot.SourceMounted
 	report.SourceBusy = snapshot.SourceBusy
@@ -254,7 +256,18 @@ func physicalDeviceInstanceID(device PhysicalDevice) string {
 	}
 	// MajorMinor remains a compatibility fallback for Linux reports produced
 	// before schema 1.1.0 and for fixtures that model the Linux provider.
-	return device.MajorMinor
+	if device.MajorMinor != "" {
+		return "linux:" + device.MajorMinor
+	}
+	return ""
+}
+
+func normalizePhysicalDeviceInstances(devices []PhysicalDevice) {
+	for index := range devices {
+		if devices[index].DeviceInstanceID == "" && devices[index].MajorMinor != "" {
+			devices[index].DeviceInstanceID = "linux:" + devices[index].MajorMinor
+		}
+	}
 }
 
 func validPhysicalFingerprint(value string) bool {

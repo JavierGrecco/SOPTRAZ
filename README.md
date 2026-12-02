@@ -59,7 +59,7 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 ### Integración consolidada en revisión, todavía fuera de `main`
 
-El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 122 archivos, 61 commits por delante y cero por detrás de `main`, sobre una única rama activa; conserva las tres integraciones originales y sus gates sin rutas conflictivas.
+El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne en **una sola rama activa** los cambios que antes estaban separados en #109, #132 y #133: 124 archivos, 63 commits por delante y cero por detrás de `main`, sobre una única rama activa; conserva las tres integraciones originales y sus gates sin rutas conflictivas.
 
 Incluye capacidades que deben seguir diferenciadas por su nivel de habilitación:
 
