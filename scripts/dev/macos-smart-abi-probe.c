@@ -45,8 +45,9 @@ _Static_assert(
 #endif
 
 int main(void) {
-    printf("SOPTRAZ macOS ATA SMART SDK ABI probe\\n");
-    printf("architecture: %s\\n", SOPTRAZ_TARGET_ARCH);    printf("pointer_size: %zu\n", sizeof(void *));
+    printf("SOPTRAZ macOS ATA SMART SDK ABI probe\n");
+    printf("architecture: %s\n", SOPTRAZ_TARGET_ARCH);
+    printf("pointer_size: %zu\n", sizeof(void *));
     printf("interface_size: %zu\n", sizeof(IOATASMARTInterface));
     printf("interface_version_offset: %zu\n",
            offsetof(IOATASMARTInterface, version));
