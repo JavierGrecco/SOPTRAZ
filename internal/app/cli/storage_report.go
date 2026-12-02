@@ -253,7 +253,7 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 		writeOptionalUint(w, "Apagados no seguros", report.NVMe.UnsafeShutdowns)
 	}
 
-	if report.NVMeHealthLog != nil {
+	if report.NVMeController != nil {
 		log := report.NVMeController
 		fmt.Fprintln(w, "Contadores exactos del controlador (NVMe):")
 		writeOptionalString(w, "Unidades de datos leídas (miles de unidades de 512 bytes)", log.DataUnitsRead)
