@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+type fakeDarwinRegistryInspector struct {
+	mounted  bool
+	complete bool
+	err      error
+	source   string
+	names    []string
+}
+
+func (inspector *fakeDarwinRegistryInspector) SourceMounted(_ context.Context, source string, names []string) (bool, bool, error) {
+	inspector.source = source
+	inspector.names = append([]string(nil), names...)
+	return inspector.mounted, inspector.complete, inspector.err
+}
+
 type fakeDarwinInventoryIO struct {
 	sourceRdev      uint64
 	sourceIsBlock   bool
@@ -210,4 +224,63 @@ func hasDarwinFinding(findings []Finding, code string) bool {
 		}
 	}
 	return false
+}
+
+func TestDarwinSourceDetectsMountedPartitionOfSourceThroughIORegistry(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].Source = "/dev/disk4s2"
+	registry := &fakeDarwinRegistryInspector{mounted: true, complete: true}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snapshot.SourceMounted {
+		t.Fatalf("IOKit ancestor match did not mark the source as mounted: %#v", snapshot)
+	}
+	if snapshot.SourceUseCheckComplete {
+		t.Fatal("a positive mount relationship must not claim the full source-use check is complete")
+	}
+	if registry.source != "disk4" || len(registry.names) != 1 || registry.names[0] != "disk4s2" {
+		t.Fatalf("unexpected BSD names passed to IOKit inspector: source=%q mounts=%v", registry.source, registry.names)
+	}
+}
+
+func TestDarwinSourceKeepsUnknownWhenIORegistryParentWalkIsIncomplete(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinRegistryInspector{complete: false}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.SourceMounted || snapshot.SourceUseCheckComplete {
+		t.Fatalf("incomplete IOKit traversal was interpreted as a negative proof: %#v", snapshot)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_registry_mount_check_incomplete") {
+		t.Fatalf("missing incomplete IOKit traversal finding: %#v", snapshot.Findings)
+	}
+}
+
+func TestDarwinBSDNameValidationRejectsPathsAndMalformedIdentifiers(t *testing.T) {
+	valid := []string{"disk0", "disk4s2", "disk12s3s1"}
+	for _, name := range valid {
+		if !validDarwinBSDName(name) {
+			t.Errorf("valid BSD disk name rejected: %q", name)
+		}
+	}
+	invalid := []string{"", "rdisk4", "disk", "disk4s", "disk4/../disk5", "disk-1", "disk4x1"}
+	for _, name := range invalid {
+		if validDarwinBSDName(name) {
+			t.Errorf("invalid BSD disk name accepted: %q", name)
+		}
+	}
+	if name, ok := darwinBSDNameFromDevicePath("/dev/disk4s2"); !ok || name != "disk4s2" {
+		t.Fatalf("absolute device path was not normalized: name=%q ok=%v", name, ok)
+	}
+	if _, ok := darwinBSDNameFromDevicePath("/dev/../dev/disk4"); ok {
+		t.Fatal("non-canonical device path was accepted")
+	}
 }
