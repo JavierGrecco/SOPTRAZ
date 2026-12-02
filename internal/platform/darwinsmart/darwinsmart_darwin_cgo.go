@@ -9,6 +9,7 @@ package darwinsmart
 #include <IOKit/IOCFPlugIn.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
+#include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <IOKit/storage/ata/IOATAStorageDefines.h>
 #include <IOKit/storage/ata/ATASMARTLib.h>
 #include <mach/mach.h>
@@ -64,7 +65,40 @@ static int soptraz_is_ata_smart_candidate(io_service_t service) {
 		CFRelease(capable);
 		return 1;
 	}
-	return IOObjectConformsTo(service, kIOATABlockStorageDeviceClass) != 0;
+	if (!IOObjectConformsTo(service, kIOATABlockStorageDeviceClass)) {
+		return 0;
+	}
+
+	CFTypeRef characteristics = IORegistryEntryCreateCFProperty(
+		service,
+		CFSTR(kIOPropertyDeviceCharacteristicsKey),
+		kCFAllocatorDefault,
+		0);
+	if (characteristics == NULL ||
+		CFGetTypeID(characteristics) != CFDictionaryGetTypeID()) {
+		if (characteristics != NULL) {
+			CFRelease(characteristics);
+		}
+		return 0;
+	}
+
+	int smart_capable = 0;
+	CFTypeRef feature_value = CFDictionaryGetValue(
+		(CFDictionaryRef)characteristics,
+		CFSTR("ATA Features"));
+	if (feature_value != NULL &&
+		CFGetTypeID(feature_value) == CFNumberGetTypeID()) {
+		int32_t ata_features = 0;
+		if (CFNumberGetValue(
+			(CFNumberRef)feature_value,
+			kCFNumberSInt32Type,
+			&ata_features)) {
+			smart_capable =
+				(((uint32_t)ata_features & (uint32_t)kIOATAFeatureSMART) != 0);
+		}
+	}
+	CFRelease(characteristics);
+	return smart_capable;
 }
 
 static int soptraz_read_ata_smart(
