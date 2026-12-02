@@ -424,3 +424,24 @@ func TestDarwinIOKitParentWalkMarksUnknownPlaneMembershipIncomplete(t *testing.T
 		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
 	}
 }
+
+func TestDarwinIOKitParentWalkBoundsRepeatedRegistryEdges(t *testing.T) {
+	duplicates := make([]uint32, maxDarwinRegistryEdges+1)
+	for index := range duplicates {
+		duplicates[index] = 2
+	}
+	api, releases, _ := newFakeDarwinStorageAPI(
+		t,
+		map[uint32][]uint32{1: duplicates, 2: {}},
+	)
+	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched || complete {
+		t.Fatalf("excessive repeated registry edges were treated as complete: matched=%v complete=%v", matched, complete)
+	}
+	if releases[2] != maxDarwinRegistryEdges+1 {
+		t.Fatalf("all returned duplicate/overflow references were not released: got=%d want=%d", releases[2], maxDarwinRegistryEdges+1)
+	}
+}
