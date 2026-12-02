@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -33,7 +34,7 @@ type darwinAPFSRegistry interface {
 func (darwinNativeRegistryInspector) PhysicalStoresForBSDName(
 	ctx context.Context,
 	volumeBSDName string,
-) ([]string, bool, bool, error) {
+) (stores []string, isAPFS bool, complete bool, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -58,9 +59,15 @@ func (darwinNativeRegistryInspector) PhysicalStoresForBSDName(
 	if err != nil {
 		return nil, false, false, err
 	}
-	defer func() { _ = api.releaseObject(media) }()
+	defer func() {
+		if releaseErr := api.releaseObject(media); releaseErr != nil && err == nil {
+			err = releaseErr
+			complete = false
+			stores = nil
+		}
+	}()
 
-	stores, isAPFS, err := enumerateDarwinAPFSPhysicalStoreBSDNames(ctx, api, media)
+	stores, isAPFS, err = enumerateDarwinAPFSPhysicalStoreBSDNames(ctx, api, media)
 	if err != nil {
 		return nil, isAPFS, false, err
 	}
@@ -77,7 +84,7 @@ func (api *darwinStorageAPI) ConformsTo(entry uint32, class string) (bool, error
 	className := append([]byte(class), 0)
 	matches := api.objectConformsTo(entry, &className[0]) != 0
 	// Keep the C string alive until IOObjectConformsTo returns.
-	_ = className
+	runtime.KeepAlive(className)
 	return matches, nil
 }
 

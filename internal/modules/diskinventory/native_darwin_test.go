@@ -300,7 +300,7 @@ func TestDarwinSourceBlocksIncompleteAPFSStoreEnumeration(t *testing.T) {
 	if !hasDarwinFinding(snapshot.Findings, "darwin_apfs_store_enumeration_incomplete") {
 		t.Fatalf("incomplete APFS store enumeration was not blocked: %#v", snapshot.Findings)
 	}
-	if snapshot.TopologyComplete || snapshot.Assessment == AssessmentReviewRequired {
+	if snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial {
 		t.Fatalf("incomplete APFS enumeration advanced the assessment: %#v", snapshot)
 	}
 }
