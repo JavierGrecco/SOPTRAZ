@@ -342,3 +342,12 @@ func TestDiskInventoryReportReviewRequiredNeedsCompleteIndependentEvidence(t *te
 		t.Fatal("review_required report with unknown destination mount mode was accepted")
 	}
 }
+
+func TestDiskInventorySchemaRejectsReviewRequiredWithSharedPhysicalMedia(t *testing.T) {
+	raw := string(readExample(t, "disk-inventory-report.example.json"))
+	raw = strings.Replace(raw, "\"assessment\": \"blocked\"", "\"assessment\": \"review_required\"", 1)
+	raw = strings.Replace(raw, "\"media_independence_confirmed\": false", "\"media_independence_confirmed\": true", 1)
+	if err := ValidateDocument("disk-inventory-report", []byte(raw)); err == nil {
+		t.Fatal("review_required report with shared physical media was accepted")
+	}
+}

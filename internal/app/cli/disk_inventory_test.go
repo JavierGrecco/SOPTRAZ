@@ -131,3 +131,52 @@ func TestDiskInventoryCommandRejectsInvalidArgumentsBeforeCollection(t *testing.
 		}
 	}
 }
+
+func TestDiskInventoryUnsupportedProviderEmitsSchemaValidBlockedJSON(t *testing.T) {
+	sourcePath, destinationPath := absoluteDiskInventoryPaths(t)
+	source := &fakeDiskInventorySource{err: diskinventory.ErrSourceUnsupported}
+	var stdout, stderr bytes.Buffer
+	code := runDiskInventoryWithSource(
+		[]string{"disk-inventory", "--source", sourcePath, "--destination", destinationPath, "--json"},
+		&stdout, &stderr, source,
+	)
+	if code != 1 {
+		t.Fatalf("unsupported provider code=%d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !source.called {
+		t.Fatal("unsupported provider was not invoked")
+	}
+	if err := contracts.ValidateDocument("disk-inventory-report", stdout.Bytes()); err != nil {
+		t.Fatalf("unsupported provider output violates report schema: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if decoded["assessment"] != diskinventory.AssessmentBlocked ||
+		decoded["collection_status"] != diskinventory.CollectionUnsupported {
+		t.Fatalf("unsupported provider was not explicitly blocked: %#v", decoded)
+	}
+	for _, field := range []string{"execution_enabled", "tool_invoked", "mutations_applied"} {
+		if decoded[field] != false {
+			t.Errorf("%s=%#v, want false", field, decoded[field])
+		}
+	}
+	sourceObject, ok := decoded["source"].(map[string]any)
+	if !ok {
+		t.Fatalf("source has type %T, want object", decoded["source"])
+	}
+	destinationObject, ok := decoded["destination"].(map[string]any)
+	if !ok {
+		t.Fatalf("destination has type %T, want object", decoded["destination"])
+	}
+	for name, object := range map[string]map[string]any{"source": sourceObject, "destination": destinationObject} {
+		media, ok := object["physical_media"].([]any)
+		if !ok || media == nil || len(media) != 0 {
+			t.Errorf("%s physical_media=%#v, want empty array", name, object["physical_media"])
+		}
+	}
+	if destinationObject["read_only_known"] != false {
+		t.Fatalf("unsupported destination read_only_known=%#v, want false", destinationObject["read_only_known"])
+	}
+}

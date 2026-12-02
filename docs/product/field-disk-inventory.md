@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. CI #1108 aprobó 7/7 grupos sobre el SHA exacto `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`; el esquema de salida y `read_only_known` se incorporaron después. CI #1110 detectó un fixture CLI sin estado de montaje conocido; se corrige en CI #1111. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7 y el contrato JSON Schema 1.1.0, `read_only_known` y validación CLI aprobaron CI #1112 con 7/7 sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`. Linux es el único adaptador nativo de esta etapa; macOS y Windows siguen `unsupported`. La cabeza siguiente agrega tests explícitos para salida `unsupported` y para rechazar `review_required` con medios compartidos. Las pruebas existentes son automatizadas y fixture-backed: aún faltan ensayos con discos reales. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -82,12 +82,12 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 
 | Plataforma | Estado |
 |---|---|
-| Linux | Primera implementación read-only en el PR #133; CI #1108 aprobada; faltan pruebas en hardware real y CI #1109 para el esquema nuevo |
+| Linux | Primera implementación read-only en el PR #133; CI #1112 aprobada 7/7; faltan pruebas en hardware real |
 | macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed son parte del PR #133. La CI #1108 aprobó 7/7 grupos sobre `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El contrato JSON Schema 1.1.0, el validador CLI y `read_only_known` se incorporan en el siguiente SHA y deben superar la CI #1109. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
+La implementación y los tests fixture-backed son parte del PR #133. CI #1112 aprobó 7/7 grupos sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El esquema formal, el validador CLI y `read_only_known` forman parte de esa cabeza. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
 ## Próximo adaptador: macOS
