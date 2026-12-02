@@ -1,6 +1,22 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** provider Darwin parcial de montajes implementado; la topología física sigue pendiente. `native_darwin.go` usa `getfsstat(MNT_NOWAIT)` para describir el filesystem y el modo read-only del destino, pero devuelve `collection_status=partial` y `assessment=blocked`. No existe todavía un recorrido nativo Disk Arbitration/IOKit completo de APFS/RAID hasta medios físicos. Esta guía evita convertir `diskN`, un volumen APFS o una unidad RAID en una supuesta identidad física.
+**Estado:** comprobación Darwin de montajes y ascendencia IOKit implementada en modo parcial; la topología física APFS/RAID sigue pendiente. `native_darwin.go` usa `getfsstat(MNT_NOWAIT)` para describir filesystem y modo read-only del destino. `native_darwin_iokit.go` resuelve fuentes BSD montadas a IOMedia y recorre antecesores IOService para detectar relaciones positivas con el origen. El reporte sigue `collection_status=partial` y `assessment=blocked`: no identifica todavía todos los Physical Stores ni los medios físicos finales. Esta guía evita convertir `diskN`, un volumen APFS o una unidad RAID en identidad física.
+
+## Comprobación parcial de ascendencia de montajes implementada
+
+El adaptador actual agrega una señal acotada de uso observado, separada del inventario físico completo:
+
+1. Obtiene las entradas montadas mediante `getfsstat(MNT_NOWAIT)` y selecciona fuentes BSD con nombres `diskN`/partición válidos.
+2. Crea una sesión Disk Arbitration y resuelve cada nombre con `DADiskCreateFromBSDName`; obtiene el objeto `IOMedia` mediante `DADiskCopyIOMedia`.
+3. Usa `IORegistryEntryGetRegistryEntryID` para identificar instancias durante la captura y `IORegistryEntryGetParentIterator` para recorrer antecesores en el plano `IOService`.
+4. Compara la instancia del disco origen con los antecesores de cada volumen montado. Una coincidencia positiva marca el origen como montado y conserva el bloqueo.
+5. El recorrido tiene límites de 32 niveles, 256 nodos y 1.024 aristas; deduplica RegistryEntryID, respeta cancelación y libera todos los objetos/iteradores retenidos.
+
+CI #1132 aprobó 7/7 sobre la cabeza `525116629b8b37e4bde2bcfb6c98a3873e596fa8`. La prueba de humo nativa exige encontrar una fuente BSD montada, resolver su IOMedia y completar el recorrido de padres en macOS Apple Silicon e Intel.
+
+**No se interpreta una búsqueda negativa como prueba de que el disco esté libre.** La captura solo cubre las fuentes visibles en la tabla de montajes consultada; no examina todos los namespaces, procesos o escritores. El contrato sigue `SourceUseCheckComplete=false`, `collection_status=partial` y `assessment=blocked`.
+
+Esto tampoco resuelve el backing físico completo: falta identificar todos los Physical Stores de APFS, seguir cada Store/RAID hasta medios físicos, obtener identidades hardware estables y probar topologías reales con discos de laboratorio. No habilita apertura de discos, exclusividad, medición de espacio ni GNU ddrescue.
 
 ## Decisión técnica
 
