@@ -25,7 +25,7 @@ En macOS, el técnico puede solicitar una captura del disco completo seleccionad
     ./soptraz storage-report --device disk0
     ./soptraz storage-report --device /dev/disk0 --json
 
-Esta primera versión acepta únicamente nombres BSD de disco completo (por ejemplo, disk0). Rechaza particiones como disk0s1 y alias rdiskN. El comando no enumera discos ni elige uno por su cuenta: el técnico debe identificar y seleccionar el dispositivo correcto. Por ahora solo funciona cuando IOKit expone un provider ATA SMART compatible; NVMe, USB bridges y RAID sin passthrough ATA quedan fuera de este adaptador.
+Esta primera versión acepta únicamente nombres BSD de disco completo (por ejemplo, disk0). Rechaza particiones como disk0s1 y alias rdiskN. El comando no enumera discos ni elige uno por su cuenta: el técnico debe identificar y seleccionar el dispositivo correcto. Por ahora solo funciona cuando IOKit expone un provider ATA SMART compatible. NVMe y los bridges USB/RAID que no ofrecen ese passthrough quedan fuera; cada modelo de puente debe validarse por separado.
 
 La implementación resuelve el nombre mediante IOBSDNameMatching, recorre la cadena de servicios IOKit y solicita la interfaz pública IOATASMARTInterface al provider ATA. Solo invoca:
 
