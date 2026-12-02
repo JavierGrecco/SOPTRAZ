@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	darwinStorageRTLDLazy    = 1
-	darwinIOServicePlane     = "IOService"
-	maxDarwinRegistryEdges  = 1024
+	darwinStorageRTLDLazy  = 1
+	darwinIOServicePlane   = "IOService"
+	maxDarwinRegistryEdges = 1024
 )
 
 type darwinRegistryMountInspector interface {
@@ -39,8 +39,8 @@ type darwinStorageAPI struct {
 }
 
 var (
-	darwinStorageAPIOnce sync.Once
-	darwinStorageAPIValue *darwinStorageAPI
+	darwinStorageAPIOnce    sync.Once
+	darwinStorageAPIValue   *darwinStorageAPI
 	darwinStorageAPILoadErr error
 )
 
@@ -290,6 +290,9 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 			continue
 		}
 		if api.registryEntryInPlane(current.handle, &plane[0]) == 0 {
+			// An object outside the expected plane is not proof of a root node.
+			// Keep the negative result unknown instead of certifying no ancestry.
+			complete = false
 			continue
 		}
 
