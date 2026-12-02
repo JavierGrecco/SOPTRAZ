@@ -95,8 +95,8 @@ func TestParseATASmartDataWithoutThresholdsRemainsUnknown(t *testing.T) {
 	if len(report.ATAAttributeAlerts) != 0 {
 		t.Fatalf("no thresholds means no inferred alerts: %#v", report.ATAAttributeAlerts)
 	}
-	if !hasFindingCode(report.Findings, "ata_smart_thresholds_unavailable") ||
-		!hasFindingCode(report.Findings, "ata_smart_overall_status_not_queried") {
+	if !hasATAFindingCode(report.Findings, "ata_smart_thresholds_unavailable") ||
+		!hasATAFindingCode(report.Findings, "ata_smart_overall_status_not_queried") {
 		t.Fatalf("missing required limitation findings: %#v", report.Findings)
 	}
 }
@@ -175,4 +175,13 @@ func fixATAChecksum(data []byte) {
 		sum += value
 	}
 	data[511] = -sum
+}
+
+func hasATAFindingCode(findings []Finding, code string) bool {
+	for _, finding := range findings {
+		if finding.Code == code {
+			return true
+		}
+	}
+	return false
 }
