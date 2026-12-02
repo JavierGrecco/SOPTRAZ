@@ -143,8 +143,8 @@ func TestCollectDarwinIOKitClassGraphCarriesTypedStorageMetadataWithoutLoggingIt
 	reader.characteristics[3] = darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
 			Present: true, IsDictionary: true,
-			VendorName: darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
-			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
+			VendorName:   darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
+			ProductName:  darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
 			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "PRIVATE-SERIAL"},
 		},
 		Protocol: darwinIOKitProtocolCharacteristics{
