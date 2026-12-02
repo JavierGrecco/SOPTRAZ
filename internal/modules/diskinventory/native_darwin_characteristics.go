@@ -54,7 +54,7 @@ type darwinIOKitStorageCharacteristics struct {
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
 // availability/validity signals. Never add raw identifier or vendor/model values here.
 type darwinIOKitStorageCharacteristicsSummary struct {
-	DeviceDictionaryAvailable  bool
+	DeviceDictionaryAvailable   bool
 	VendorNameValid             bool
 	ProductNameValid            bool
 	ProductRevisionValid        bool
@@ -72,7 +72,7 @@ func summarizeDarwinIOKitStorageCharacteristics(
 	device := characteristics.Device
 	protocol := characteristics.Protocol
 	summary := darwinIOKitStorageCharacteristicsSummary{
-		DeviceDictionaryAvailable:  device.Present && device.IsDictionary,
+		DeviceDictionaryAvailable:   device.Present && device.IsDictionary,
 		VendorNameValid:             device.VendorName.Present && device.VendorName.Valid,
 		ProductNameValid:            device.ProductName.Present && device.ProductName.Valid,
 		ProductRevisionValid:        device.ProductRevisionLevel.Present && device.ProductRevisionLevel.Valid,
@@ -97,7 +97,6 @@ func summarizeDarwinIOKitStorageCharacteristics(
 	}
 	return summary
 }
-
 
 // StorageCharacteristics reads the two dictionaries documented by
 // IOStorageFamily from one IORegistry object. Missing dictionaries are normal

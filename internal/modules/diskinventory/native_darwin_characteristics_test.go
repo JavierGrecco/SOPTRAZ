@@ -283,13 +283,13 @@ func TestSummarizeDarwinIOKitStorageCharacteristicsKeepsOnlySafeSignals(t *testi
 	valid := darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
 			Present: true, IsDictionary: true,
-			VendorName: darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
-			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
+			VendorName:   darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
+			ProductName:  darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
 			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "SERIAL-PRIVATE"},
 		},
 		Protocol: darwinIOKitProtocolCharacteristics{
 			Present: true, IsDictionary: true,
-			PhysicalInterconnect: darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
+			PhysicalInterconnect:         darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
 			PhysicalInterconnectLocation: darwinIOKitStringField{Present: true, Valid: true, Value: "Internal"},
 		},
 	}
@@ -313,4 +313,3 @@ func TestSummarizeDarwinIOKitStorageCharacteristicsKeepsOnlySafeSignals(t *testi
 		t.Fatalf("explicit virtual interconnect was not recognised: %#v", got)
 	}
 }
-
