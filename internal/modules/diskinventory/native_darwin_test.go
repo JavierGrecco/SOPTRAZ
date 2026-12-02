@@ -443,3 +443,61 @@ func TestDarwinIOKitParentWalkTreatsEmptyParentIteratorAsTerminal(t *testing.T) 
 		}
 	}
 }
+
+func TestDarwinNativeIOKitMountedVolumeAncestrySmoke(t *testing.T) {
+	mounts, _, err := (osDarwinInventoryIO{}).ReadMounts()
+	if err != nil {
+		t.Fatalf("getfsstat could not enumerate mounted filesystems: %v", err)
+	}
+	api, err := loadDarwinStorageAPI()
+	if err != nil {
+		t.Fatalf("could not load public Disk Arbitration/IOKit APIs: %v", err)
+	}
+	session := api.sessionCreate(0)
+	if session == 0 {
+		t.Fatal("Disk Arbitration did not create a session")
+	}
+	defer api.cfRelease(session)
+
+	var media uint32
+	var selectedName string
+	for _, mount := range mounts {
+		name, ok := darwinBSDNameFromDevicePath(mount.Source)
+		if !ok {
+			continue
+		}
+		candidate, candidateErr := api.mediaForBSDName(session, name)
+		if candidateErr != nil {
+			t.Logf("mounted BSD device %s was not resolvable: %v", name, candidateErr)
+			continue
+		}
+		media = candidate
+		selectedName = name
+		break
+	}
+	if media == 0 {
+		t.Skip("runner exposes no mounted /dev/disk BSD source through getfsstat")
+	}
+	defer func() {
+		if err := api.releaseObject(media); err != nil {
+			t.Errorf("could not release IOMedia %s: %v", selectedName, err)
+		}
+	}()
+
+	entryID, err := api.registryID(media)
+	if err != nil {
+		t.Fatalf("IOKit did not return a RegistryEntryID for %s: %v", selectedName, err)
+	}
+	if entryID == 0 {
+		t.Fatalf("IOKit returned an empty RegistryEntryID for %s", selectedName)
+	}
+
+	matched, complete, err := api.mediaHasAncestor(context.Background(), media, 0)
+	if err != nil {
+		t.Fatalf("IOKit parent traversal returned an unexpected error: %v", err)
+	}
+	if matched {
+		t.Fatal("a nonzero RegistryEntryID unexpectedly matched the reserved zero ID")
+	}
+	t.Logf("read-only IOKit ancestry scan for %s completed=%t; this does not prove exclusivity or physical-disk identity", selectedName, complete)
+}
