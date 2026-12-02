@@ -3,7 +3,6 @@
 package diskinventory
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"unsafe"
