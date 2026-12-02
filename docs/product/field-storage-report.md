@@ -92,3 +92,18 @@ Las pruebas del parser cubren: NVMe saludable, ATA con umbral histórico y actua
 El JSON incluye `device_health_data_available`: es `true` solo cuando existe la evidencia mínima ATA/NVMe requerida para interpretar ese protocolo. No representa un resultado saludable; el estado final también exige SMART disponible y habilitado, resultado general aprobado, salida cero y ausencia de advertencias/incompletitudes.
 
 **Plan de preservación:** el JSON y la salida de texto incluyen un plan conservador (`preservation_plan`). Prioriza imagen con mapfile ante alertas críticas, backup lógico verificado ante advertencias históricas y estado no evaluable cuando faltan datos o el dispositivo no es accesible. No ejecuta ninguna acción. Ver [Plan de preservación](field-preservation-plan.md).
+
+## Verificación previa de la interfaz ATA SMART en macOS
+
+La CI nativa macOS ejecuta `scripts/dev/check-macos-smart-abi.sh` contra el SDK que trae cada runner Apple Silicon e Intel. El probe incluye el header público `IOKit/storage/ata/ATASMARTLib.h` y comprueba en compilación:
+
+- `ATASMARTData` y `ATASMARTDataThresholds` ocupan exactamente 512 bytes.
+- Las firmas declaradas por el SDK para `SMARTReadData` y `SMARTReadDataThresholds` coinciden con los tipos esperados.
+- Los offsets y el tamaño de `IOATASMARTInterface` se obtienen del header instalado, no de una vtable copiada manualmente.
+- Los métodos de lectura aparecen antes del método de escritura en el contrato declarado.
+
+El probe **no abre servicios IOKit, no crea UserClients, no invoca métodos, no enumera discos y no lee hardware**. Solo compila y ejecuta una inspección de layout de los headers del SDK. Que pase no demuestra que un provider concreto ofrezca SMART ni que el UserClient permita abrirlo.
+
+La futura captura ATA debe llamar exclusivamente a `SMARTReadData` y, si se necesita correlacionar umbrales, `SMARTReadDataThresholds`. Quedan prohibidos `SMARTEnableDisableAutosave`, `SMARTEnableDisableOperations`, `SMARTExecuteOffLineImmediate`, `SMARTWriteLogAtAddress` y cualquier self-test. No se consultará `GetATAIdentifyData` desde el módulo de telemetría: la identidad física seguirá siendo una capacidad separada.
+
+NVMe permanece fuera de este probe ATA. La estructura `IONVMeSMARTInterface` que utiliza smartmontools se ha reconstruido desde un header histórico de referencia; antes de invocarla necesitamos confirmar su disponibilidad y ABI contra el SDK/provider de destino, sin copiar offsets ni asumir un NSID para `GetLogPage`.
