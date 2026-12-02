@@ -11,6 +11,7 @@ import (
 
 func runStorageReport(args []string, stdout, stderr io.Writer) int {
 	inputPath := ""
+	inputFormat := "smartctl-json"
 	jsonOutput := false
 	seen := map[string]bool{}
 	for index := 1; index < len(args); index++ {
@@ -24,22 +25,27 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 			jsonOutput = true
 		case "--input":
 			if seen["--input"] || index+1 >= len(args) || args[index+1] == "" {
-				fmt.Fprintln(stderr, "falta un archivo válido para --input")
-				fmt.Fprintln(stderr, "uso: soptraz storage-report --input captura-smartctl.json [--json]")
+				writeStorageReportUsage(stderr, "falta un archivo válido para --input")
 				return 2
 			}
 			seen["--input"] = true
 			inputPath = args[index+1]
 			index++
+		case "--format":
+			if seen["--format"] || index+1 >= len(args) || args[index+1] == "" {
+				writeStorageReportUsage(stderr, "falta un formato válido para --format")
+				return 2
+			}
+			seen["--format"] = true
+			inputFormat = args[index+1]
+			index++
 		default:
-			fmt.Fprintf(stderr, "opción no reconocida para storage-report: %s\n", args[index])
-			fmt.Fprintln(stderr, "uso: soptraz storage-report --input captura-smartctl.json [--json]")
+			writeStorageReportUsage(stderr, fmt.Sprintf("opción no reconocida para storage-report: %s", args[index]))
 			return 2
 		}
 	}
 	if inputPath == "" {
-		fmt.Fprintln(stderr, "falta --input con una captura JSON de smartctl")
-		fmt.Fprintln(stderr, "uso: soptraz storage-report --input captura-smartctl.json [--json]")
+		writeStorageReportUsage(stderr, "falta --input con una captura")
 		return 2
 	}
 
@@ -52,16 +58,92 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "la captura SMART supera el límite de %d bytes\n", contracts.MaxDocumentBytes)
 		return 1
 	}
-	report, err := smartreport.Parse(raw)
-	if err != nil {
-		fmt.Fprintf(stderr, "no se pudo analizar la captura SMART: %v\n", err)
-		return 1
+	switch inputFormat {
+	case "smartctl-json":
+		report, err := smartreport.Parse(raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "no se pudo analizar la captura SMART: %v\n", err)
+			return 1
+		}
+		if jsonOutput {
+			return writeJSON(stdout, report)
+		}
+		writeStorageReportText(stdout, report)
+		return 0
+	case "nvme-health-log":
+		log, err := smartreport.ParseNVMeHealthLog(raw)
+		if err != nil {
+			fmt.Fprintf(stderr, "no se pudo analizar el log NVMe: %v\n", err)
+			return 1
+		}
+		if jsonOutput {
+			return writeJSON(stdout, log)
+		}
+		writeNVMeHealthLogText(stdout, log)
+		return 0
+	default:
+		writeStorageReportUsage(stderr, fmt.Sprintf("formato no soportado: %s", inputFormat))
+		return 2
 	}
-	if jsonOutput {
-		return writeJSON(stdout, report)
+}
+
+func writeStorageReportUsage(w io.Writer, message string) {
+	if message != "" {
+		fmt.Fprintln(w, message)
 	}
-	writeStorageReportText(stdout, report)
-	return 0
+	fmt.Fprintln(w, "uso:")
+	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]")
+	fmt.Fprintln(w, "  soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]")
+}
+
+func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
+	fmt.Fprintln(w, "INFORME NVMe SMART/HEALTH (CAPTURA BINARIA)")
+	fmt.Fprintf(w, "Advertencias críticas (byte sin interpretar): 0x%02x\n", log.CriticalWarning)
+	fmt.Fprintf(w, "Resumen de advertencias de grupos de resistencia (byte sin interpretar): 0x%02x\n", log.EnduranceGroupCriticalWarningSummary)
+	writeOptionalUint16(w, "Temperatura compuesta (valor crudo)", log.CompositeTemperatureKelvin, " K")
+	fmt.Fprintf(w, "Reserva disponible: %d%%\n", log.AvailableSparePercent)
+	fmt.Fprintf(w, "Umbral de reserva disponible: %d%%\n", log.AvailableSpareThresholdPercent)
+	fmt.Fprintf(w, "Uso estimado de resistencia: %d%%\n", log.PercentageUsed)
+	writeOptionalString(w, "Unidades de datos leídas (miles de unidades de 512 bytes, redondeadas hacia arriba)", log.DataUnitsRead)
+	writeOptionalString(w, "Unidades de datos escritas (miles de unidades de 512 bytes, redondeadas hacia arriba)", log.DataUnitsWritten)
+	fmt.Fprintf(w, "Comandos de lectura completados: %s\n", log.HostReadCommands)
+	fmt.Fprintf(w, "Comandos de escritura completados: %s\n", log.HostWriteCommands)
+	fmt.Fprintf(w, "Tiempo ocupado del controlador: %s minutos\n", log.ControllerBusyTimeMinutes)
+	fmt.Fprintf(w, "Ciclos de encendido: %s\n", log.PowerCycles)
+	fmt.Fprintf(w, "Horas encendido: %s\n", log.PowerOnHours)
+	fmt.Fprintf(w, "Pérdidas inesperadas de alimentación: %s\n", log.UnexpectedPowerLosses)
+	fmt.Fprintf(w, "Errores de integridad de medio/datos: %s\n", log.MediaAndDataIntegrityErrors)
+	fmt.Fprintf(w, "Entradas del registro de errores: %s\n", log.ErrorInformationLogEntries)
+	fmt.Fprintf(w, "Tiempo sobre umbral térmico de advertencia: %d minutos\n", log.WarningCompositeTemperatureTimeMinutes)
+	fmt.Fprintf(w, "Tiempo sobre umbral térmico crítico: %d minutos\n", log.CriticalCompositeTemperatureTimeMinutes)
+	for _, sensor := range log.TemperatureSensors {
+		fmt.Fprintf(w, "Sensor térmico %d: %d K\n", sensor.Index, sensor.Kelvin)
+	}
+	fmt.Fprintf(w, "Transiciones de gestión térmica T1/T2: %d / %d\n",
+		log.ThermalManagementTemp1TransitionCount, log.ThermalManagementTemp2TransitionCount)
+	fmt.Fprintf(w, "Tiempo acumulado de gestión térmica T1/T2: %d / %d segundos\n",
+		log.TotalThermalManagementTemp1Seconds, log.TotalThermalManagementTemp2Seconds)
+	writeOptionalString(w, "Energía operativa acumulada", log.OperationalLifetimeEnergyConsumedWh)
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "No se infiere un estado de salud a partir de este volcado aislado.")
+	fmt.Fprintln(w, "SOPTRAZ no abrió el dispositivo ni obtuvo esta captura; solo analizó el archivo indicado.")
+	fmt.Fprintln(w, "No se realizaron pruebas, escrituras, self-tests ni reparaciones.")
+}
+
+func writeOptionalUint16(w io.Writer, label string, value *uint16, suffix string) {
+	if value == nil {
+		fmt.Fprintf(w, "%s: no informada\n", label)
+		return
+	}
+	fmt.Fprintf(w, "%s: %d%s\n", label, *value, suffix)
+}
+
+func writeOptionalString(w io.Writer, label string, value *string) {
+	if value == nil {
+		fmt.Fprintf(w, "%s: no informado\n", label)
+		return
+	}
+	fmt.Fprintf(w, "%s: %s\n", label, *value)
 }
 
 func writeStorageReportText(w io.Writer, report smartreport.Report) {

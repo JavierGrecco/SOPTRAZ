@@ -119,7 +119,8 @@ func TestParseNVMeHealthLogPreservesUnknownCriticalWarningBits(t *testing.T) {
 		t.Fatalf("warning bytes were not preserved for caller-side interpretation: %#v", got)
 	}
 	if len(got.TemperatureSensors) != 0 || got.DataUnitsRead != nil || got.DataUnitsWritten != nil ||
-		got.OperationalLifetimeEnergyConsumedWh != nil || got.CompositeTemperatureKelvin != nil {
-		t.Fatalf("zero values were not treated as unspecified where defined: %#v", got)
+		got.OperationalLifetimeEnergyConsumedWh != nil || got.CompositeTemperatureKelvin == nil ||
+		*got.CompositeTemperatureKelvin != 0 {
+		t.Fatalf("zero values were not preserved/omitted according to their field semantics: %#v", got)
 	}
 }

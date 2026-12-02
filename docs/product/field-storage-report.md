@@ -18,6 +18,19 @@ go run ./cmd/soptraz storage-report --input captura-smartctl.json --json
 
 El lector admite archivos regulares locales y limita la captura a `contracts.MaxDocumentBytes`. Rechaza symlinks y archivos especiales. La evaluación se puede repetir sin conexión y sin el dispositivo conectado.
 
+## Uso: volcado binario NVMe SMART/Health
+
+El parser también acepta exactamente **512 bytes** de un log NVMe SMART / Health Information (LID 02h) que haya sido adquirido previamente por otro medio:
+
+    go run ./cmd/soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log
+    go run ./cmd/soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log --json
+
+Este modo es un analizador offline, no un colector: SOPTRAZ todavía no llama a Apple SMARTReadData, no ejecuta comandos NVMe ni obtiene la captura desde el dispositivo. El archivo debe contener el log page completo, sin cabeceras ni bytes adicionales.
+
+Los contadores de 128 bits se serializan como cadenas decimales exactas; nunca se truncan a uint64 ni se emiten como números JSON que puedan perder precisión. Data Units Read/Written se conservan como el contador expresado en miles de unidades de 512 bytes, redondeadas hacia arriba por la especificación; SOPTRAZ no los convierte en bytes exactos. Las temperaturas se conservan en Kelvin y los sensores cuyo valor es cero (no implementados) se omiten. Los campos definidos como “no reportados” al valer cero se representan como ausentes.
+
+El informe muestra bytes de advertencias sin aplicar todavía un veredicto de salud. No asume que un volcado aislado baste para decidir integridad, vida útil o aptitud de rescate. No incorpora identidad de controlador, namespace, número de serie, WWN, NGUID ni EUI.
+
 ## Interpretación
 
 smartctl usa un código de salida en forma de máscara de bits. Por eso, un valor distinto de cero no significa automáticamente que el disco esté físicamente dañado:
@@ -61,7 +74,7 @@ El parser es un paso de integración, no la incorporación completa del proyecto
 
 Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico, pero SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
 
-## Referencias
+El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written y Operational Lifetime Energy se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo.\n\n## Referencias
 
 - [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
 - [Guía upstream de instalación y lectura JSON](https://github.com/smartmontools/smartmontools/blob/main/doc/INSTALL.md)

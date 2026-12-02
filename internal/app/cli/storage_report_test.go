@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -131,6 +132,68 @@ func TestStorageReportTextShowsPreservationInstructions(t *testing.T) {
 	for _, expected := range []string{"PLAN DE PRESERVACIÓN", "Prioridad: urgent", "GNU ddrescue", "mapfile obligatorio: true", "Ejecución automática del plan: deshabilitada"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Fatalf("report missing %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+
+
+func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) {
+	raw := make([]byte, 512)
+	raw[0], raw[3], raw[4], raw[5] = 0x04, 100, 10, 125
+	binary.LittleEndian.PutUint16(raw[1:3], 305)
+	binary.LittleEndian.PutUint64(raw[128:136], 8760)
+	path := filepath.Join(t.TempDir(), "nvme-health.bin")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--input", path, "--format", "nvme-health-log", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
+	}
+	var report map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report["critical_warning"] != float64(4) || report["power_on_hours"] != "8760" {
+		t.Fatalf("unexpected parsed NVMe values: %#v", report)
+	}
+	if _, exists := report["serial_number"]; exists || strings.Contains(stdout.String(), "/dev/") {
+		t.Fatalf("raw NVMe log report must not invent or expose device identity: %s", stdout.String())
+	}
+}
+
+func TestStorageReportRawNVMeHealthLogTextDeclaresNoHealthVerdict(t *testing.T) {
+	raw := make([]byte, 512)
+	raw[3] = 100
+	path := filepath.Join(t.TempDir(), "nvme-health.bin")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--input", path, "--format", "nvme-health-log"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"INFORME NVMe SMART/HEALTH", "Advertencias críticas", "No se infiere un estado de salud", "No se realizaron pruebas"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Fatalf("text report missing %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+func TestStorageReportRawNVMeHealthLogRejectsInvalidLengthAndFormat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "short.bin")
+	if err := os.WriteFile(path, make([]byte, 511), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"storage-report", "--input", path, "--format", "nvme-health-log"},
+		{"storage-report", "--input", path, "--format", "unknown"},
+		{"storage-report", "--input", path, "--format", "nvme-health-log", "--format", "nvme-health-log"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code == 0 {
+			t.Errorf("Run(%v) unexpectedly succeeded", args)
 		}
 	}
 }

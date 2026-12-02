@@ -82,9 +82,8 @@ func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 		TotalThermalManagementTemp1Seconds:       binary.LittleEndian.Uint32(data[224:228]),
 		TotalThermalManagementTemp2Seconds:       binary.LittleEndian.Uint32(data[228:232]),
 	}
-	if composite := binary.LittleEndian.Uint16(data[1:3]); composite != 0 {
-		result.CompositeTemperatureKelvin = &composite
-	}
+	composite := binary.LittleEndian.Uint16(data[1:3])
+	result.CompositeTemperatureKelvin = &composite
 	if value := littleEndian128Decimal(data[32:48]); value != "0" {
 		result.DataUnitsRead = &value
 	}
