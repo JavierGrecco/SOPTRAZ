@@ -160,6 +160,42 @@ func TestCollectDarwinIOKitClassGraphFailsClosedOnUnavailableOrBoundedBranches(t
 	}
 }
 
+func TestCollectDarwinIOKitClassGraphEnforcesGlobalEdgeLimitAfterRecursiveExpansion(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.parents[1] = []uint32{2}
+	reader.classes[2] = "IOBlockStorageDriver"
+	reader.ids[5] = 50
+	reader.classes[5] = "AppleTransportDevice"
+	reader.parents[2] = []uint32{5, 1}
+	reader.parents[5] = make([]uint32, maxDarwinRegistryEdges-2)
+	for index := range reader.parents[5] {
+		reader.parents[5][index] = 1
+	}
+
+	if graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); !errors.Is(err, errDarwinTopologyIncomplete) || len(graph.Nodes) != 0 {
+		t.Fatalf("global edge overflow was accepted: nodes=%d err=%v", len(graph.Nodes), err)
+	}
+	if reader.releases[2] != 1 || reader.releases[5] != 1 ||
+		reader.releases[1] != maxDarwinRegistryEdges-1 {
+		t.Fatalf("references from the overflowing parent list were not all released: %#v", reader.releases)
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphDoesNotLoseReleaseFailureWhenTraversalAlsoFails(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	iteratorErr := errors.New("parent iterator failed")
+	releaseErr := errors.New("IOObjectRelease failed")
+	reader.parentErr[2] = iteratorErr
+	reader.releaseErr[2] = releaseErr
+
+	if _, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); !errors.Is(err, iteratorErr) || !errors.Is(err, releaseErr) {
+		t.Fatalf("traversal/release errors were not both propagated: %v", err)
+	}
+	if reader.releases[2] != 1 {
+		t.Fatalf("failed parent reference release count = %d, want 1", reader.releases[2])
+	}
+}
+
 func TestCollectDarwinIOKitClassGraphHonorsCancellation(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -211,7 +247,7 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 	}
 	defer api.cfRelease(session)
 
-	for _, storeName := range stores {
+	for storeIndex, storeName := range stores {
 		media, mediaErr := api.mediaForBSDName(session, storeName)
 		if mediaErr != nil {
 			t.Fatalf("could not resolve Physical Store %s to IOMedia: %v", storeName, mediaErr)
@@ -239,9 +275,11 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		}
 
 		classSet := make(map[string]struct{}, len(graph.Nodes))
+		classByID := make(map[uint64]string, len(graph.Nodes))
 		rootFound := false
 		for _, node := range graph.Nodes {
 			classSet[node.Class] = struct{}{}
+			classByID[node.RegistryID] = node.Class
 			if node.RegistryID == rootID {
 				rootFound = node.Class != ""
 			}
@@ -254,8 +292,23 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 			classes = append(classes, className)
 		}
 		sort.Strings(classes)
-		t.Logf("APFS Physical Store %s: %d IORegistry nodes; provider classes=%v; cycle_detected=%v; no hardware identity was inferred",
-			storeName, len(graph.Nodes), classes, graph.CycleDetected)
+		edgeSet := make(map[string]struct{})
+		for _, node := range graph.Nodes {
+			for _, parentID := range node.ParentIDs {
+				parentClass, exists := classByID[parentID]
+				if !exists {
+					t.Fatalf("provider graph for Store #%d refers to an uncollected parent", storeIndex+1)
+				}
+				edgeSet[node.Class+" -> "+parentClass] = struct{}{}
+			}
+		}
+		edges := make([]string, 0, len(edgeSet))
+		for edge := range edgeSet {
+			edges = append(edges, edge)
+		}
+		sort.Strings(edges)
+		t.Logf("APFS Physical Store #%d: %d IORegistry nodes; classes=%v; provider_edges=%v; cycle_detected=%v; no hardware identity was inferred",
+			storeIndex+1, len(graph.Nodes), classes, edges, graph.CycleDetected)
 	}
 }
 

@@ -60,8 +60,9 @@ func collectDarwinIOKitClassGraph(
 	visit = func(entry uint32, depth int, owned bool) (nodeID uint64, visitErr error) {
 		if owned {
 			defer func() {
-				if releaseErr := reader.Release(entry); releaseErr != nil && visitErr == nil {
-					visitErr = releaseErr
+				if releaseErr := reader.Release(entry); releaseErr != nil {
+					releaseErr = fmt.Errorf("could not release IOKit parent reference %d: %w", entry, releaseErr)
+					visitErr = errors.Join(visitErr, releaseErr)
 				}
 			}()
 		}
@@ -123,6 +124,13 @@ func collectDarwinIOKitClassGraph(
 					return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", contextErr, cleanupErr)
 				}
 				return 0, contextErr
+			}
+			if edgeCount >= maxDarwinRegistryEdges {
+				cleanupErr := releaseDarwinIOKitClassGraphHandles(reader, parents[index:])
+				if cleanupErr != nil {
+					return 0, fmt.Errorf("%w; parent reference cleanup failed: %v", errDarwinTopologyIncomplete, cleanupErr)
+				}
+				return 0, errDarwinTopologyIncomplete
 			}
 			edgeCount++
 			parentID, parentErr := visit(parent, depth+1, true)
