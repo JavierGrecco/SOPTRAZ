@@ -36,6 +36,7 @@ type darwinStorageAPI struct {
 	parentIterator        func(uint32, *byte, *uint32) int32
 	iteratorNext          func(uint32) uint32
 	objectConformsTo      func(uint32, *byte) uint32
+	objectGetClass       func(uint32, *byte) int32
 	registryCreateCFProp  func(uint32, uintptr, uintptr, uint32) uintptr
 	cfStringCreate        func(uintptr, *byte, uint32) uintptr
 	cfStringGetCString    func(uintptr, *byte, int64, uint32) uint8
@@ -83,7 +84,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			}
 			return symbol, nil
 		}
-		symbols := make(map[string]uintptr, 14)
+		symbols := make(map[string]uintptr, 15)
 		for _, item := range []struct {
 			handle uintptr
 			name   string
@@ -97,6 +98,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			{ioKitHandle, "IORegistryEntryGetParentIterator"},
 			{ioKitHandle, "IOIteratorNext"},
 			{ioKitHandle, "IOObjectConformsTo"},
+			{ioKitHandle, "IOObjectGetClass"},
 			{ioKitHandle, "IORegistryEntryCreateCFProperty"},
 			{coreFoundationHandle, "CFStringCreateWithCString"},
 			{coreFoundationHandle, "CFStringGetCString"},
@@ -121,6 +123,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 		purego.RegisterFunc(&api.parentIterator, symbols["IORegistryEntryGetParentIterator"])
 		purego.RegisterFunc(&api.iteratorNext, symbols["IOIteratorNext"])
 		purego.RegisterFunc(&api.objectConformsTo, symbols["IOObjectConformsTo"])
+		purego.RegisterFunc(&api.objectGetClass, symbols["IOObjectGetClass"])
 		purego.RegisterFunc(&api.registryCreateCFProp, symbols["IORegistryEntryCreateCFProperty"])
 		purego.RegisterFunc(&api.cfStringCreate, symbols["CFStringCreateWithCString"])
 		purego.RegisterFunc(&api.cfStringGetCString, symbols["CFStringGetCString"])
@@ -237,6 +240,31 @@ func (api *darwinStorageAPI) mediaForBSDName(session uintptr, name string) (uint
 		return 0, errors.New("Disk Arbitration no devolvió el objeto IOMedia")
 	}
 	return media, nil
+}
+
+const darwinIOKitClassNameBytes = 128
+
+// ClassName returns the exact runtime class reported by the public IOKit API.
+// It is descriptive evidence only; no class name alone establishes hardware.
+func (api *darwinStorageAPI) ClassName(entry uint32) (string, error) {
+	if entry == 0 || api.objectGetClass == nil {
+		return "", errors.New("IOKit no puede consultar la clase del objeto")
+	}
+	buffer := make([]byte, darwinIOKitClassNameBytes)
+	if result := api.objectGetClass(entry, &buffer[0]); result != 0 {
+		return "", fmt.Errorf("IOKit no pudo consultar la clase del objeto: código %d", result)
+	}
+	terminator := strings.IndexByte(string(buffer), 0)
+	if terminator <= 0 {
+		return "", errors.New("IOKit devolvió un nombre de clase vacío o sin terminador")
+	}
+	className := string(buffer[:terminator])
+	for _, character := range className {
+		if character < 0x21 || character > 0x7e {
+			return "", errors.New("IOKit devolvió un nombre de clase no imprimible")
+		}
+	}
+	return className, nil
 }
 
 func (api *darwinStorageAPI) registryID(entry uint32) (uint64, error) {

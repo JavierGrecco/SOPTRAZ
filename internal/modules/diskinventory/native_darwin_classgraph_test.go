@@ -1,0 +1,221 @@
+//go:build darwin
+
+package diskinventory
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"unsafe"
+)
+
+type fakeDarwinIOKitClassGraphReader struct {
+	ids        map[uint32]uint64
+	classes    map[uint32]string
+	parents    map[uint32][]uint32
+	idErr      map[uint32]error
+	classErr   map[uint32]error
+	parentErr  map[uint32]error
+	releaseErr map[uint32]error
+	releases   map[uint32]int
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) registryID(entry uint32) (uint64, error) {
+	if err := reader.idErr[entry]; err != nil {
+		return 0, err
+	}
+	id := reader.ids[entry]
+	if id == 0 {
+		return 0, errors.New("missing RegistryEntryID")
+	}
+	return id, nil
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) ClassName(entry uint32) (string, error) {
+	if err := reader.classErr[entry]; err != nil {
+		return "", err
+	}
+	name := reader.classes[entry]
+	if name == "" {
+		return "", errors.New("missing IOKit class")
+	}
+	return name, nil
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) Parents(ctx context.Context, entry uint32) ([]uint32, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := reader.parentErr[entry]; err != nil {
+		return nil, err
+	}
+	return append([]uint32(nil), reader.parents[entry]...), nil
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) Release(entry uint32) error {
+	reader.releases[entry]++
+	return reader.releaseErr[entry]
+}
+
+func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
+	return &fakeDarwinIOKitClassGraphReader{
+		ids: map[uint32]uint64{1: 10, 2: 20, 3: 30, 4: 40},
+		classes: map[uint32]string{
+			1: "IOMedia",
+			2: "AppleRAIDSet",
+			3: "IOBlockStorageDriver",
+			4: "IOBlockStorageDevice",
+		},
+		parents: map[uint32][]uint32{
+			1: {2, 3},
+			2: {4},
+			3: {4},
+			4: {},
+		},
+		idErr:      map[uint32]error{},
+		classErr:   map[uint32]error{},
+		parentErr:  map[uint32]error{},
+		releaseErr: map[uint32]error{},
+		releases:   map[uint32]int{},
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphWalksEveryProviderBranch(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graph.CycleDetected || len(graph.Nodes) != 4 {
+		t.Fatalf("unexpected IOKit class graph: %#v", graph)
+	}
+	if graph.Nodes[0].RegistryID != 10 || graph.Nodes[0].Class != "IOMedia" ||
+		!reflect.DeepEqual(graph.Nodes[0].ParentIDs, []uint64{20, 30}) {
+		t.Fatalf("root node did not preserve both provider parents: %#v", graph.Nodes[0])
+	}
+	if graph.Nodes[1].RegistryID != 20 || graph.Nodes[1].Class != "AppleRAIDSet" ||
+		!reflect.DeepEqual(graph.Nodes[1].ParentIDs, []uint64{40}) {
+		t.Fatalf("RAID branch was not collected: %#v", graph.Nodes[1])
+	}
+	if graph.Nodes[2].RegistryID != 30 || graph.Nodes[2].Class != "IOBlockStorageDriver" ||
+		!reflect.DeepEqual(graph.Nodes[2].ParentIDs, []uint64{40}) {
+		t.Fatalf("transport-driver branch was not collected: %#v", graph.Nodes[2])
+	}
+	if graph.Nodes[3].RegistryID != 40 || graph.Nodes[3].Class != "IOBlockStorageDevice" ||
+		len(graph.Nodes[3].ParentIDs) != 0 {
+		t.Fatalf("shared provider node was not represented once: %#v", graph.Nodes[3])
+	}
+	if reader.releases[2] != 1 || reader.releases[3] != 1 || reader.releases[4] != 2 || reader.releases[1] != 0 {
+		t.Fatalf("parent references were not released exactly once: %#v", reader.releases)
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphReportsCyclesWithoutRecursingForever(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.parents[1] = []uint32{2}
+	reader.parents[2] = []uint32{1}
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !graph.CycleDetected || len(graph.Nodes) != 2 {
+		t.Fatalf("cycle was not surfaced in the class graph: %#v", graph)
+	}
+	if reader.releases[2] != 1 || reader.releases[1] != 1 {
+		t.Fatalf("cycle parent references were not released: %#v", reader.releases)
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphFailsClosedOnUnavailableOrBoundedBranches(t *testing.T) {
+	tests := map[string]func(*fakeDarwinIOKitClassGraphReader){
+		"missing registry identity": func(reader *fakeDarwinIOKitClassGraphReader) {
+			reader.idErr[3] = errors.New("registry ID unavailable")
+		},
+		"missing class": func(reader *fakeDarwinIOKitClassGraphReader) {
+			reader.classErr[3] = errors.New("class unavailable")
+		},
+		"unreadable parent branch": func(reader *fakeDarwinIOKitClassGraphReader) {
+			reader.parentErr[3] = errors.New("parent iterator failed")
+		},
+		"excessive depth": func(reader *fakeDarwinIOKitClassGraphReader) {
+			reader.parents[1] = []uint32{2}
+			for node := uint32(2); node <= uint32(maxDarwinRegistryDepth+2); node++ {
+				reader.ids[node] = uint64(node) * 10
+				reader.classes[node] = "IOService"
+				reader.parents[node] = []uint32{node + 1}
+			}
+		},
+	}
+	for name, alter := range tests {
+		t.Run(name, func(t *testing.T) {
+			reader := validFakeDarwinIOKitClassGraphReader()
+			alter(reader)
+			if graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); err == nil || len(graph.Nodes) != 0 {
+				t.Fatalf("incomplete IOKit graph was accepted: graph=%#v err=%v", graph, err)
+			}
+		})
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphHonorsCancellation(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := collectDarwinIOKitClassGraph(ctx, reader, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled graph traversal returned %v", err)
+	}
+	if reader.releases[1] != 0 {
+		t.Fatal("cancelled graph traversal released the caller-owned root")
+	}
+}
+
+func TestDarwinIOKitClassNameRequiresValidTerminatedOutput(t *testing.T) {
+	tests := []struct {
+		name   string
+		code   int32
+		output string
+		want   string
+	}{
+		{name: "valid class", output: "AppleNVMeController", want: "AppleNVMeController"},
+		{name: "empty class", output: ""},
+		{name: "control character", output: "IOService\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			api := &darwinStorageAPI{
+				objectGetClass: func(_ uint32, buffer *byte) int32 {
+					encoded := append([]byte(test.output), 0)
+					copy(unsafe.Slice(buffer, darwinIOKitClassNameBytes), encoded)
+					return test.code
+				},
+			}
+			got, err := api.ClassName(1)
+			if test.want == "" {
+				if err == nil {
+					t.Fatalf("invalid class name %q was accepted", got)
+				}
+				return
+			}
+			if err != nil || got != test.want {
+				t.Fatalf("ClassName() = %q, %v; want %q", got, err, test.want)
+			}
+		})
+	}
+	t.Run("native API error", func(t *testing.T) {
+		api := &darwinStorageAPI{objectGetClass: func(uint32, *byte) int32 { return -1 }}
+		if _, err := api.ClassName(1); err == nil {
+			t.Fatal("IOKit class lookup error was ignored")
+		}
+	})
+	t.Run("unterminated output", func(t *testing.T) {
+		api := &darwinStorageAPI{objectGetClass: func(_ uint32, buffer *byte) int32 {
+			copy(unsafe.Slice(buffer, darwinIOKitClassNameBytes), strings.Repeat("A", darwinIOKitClassNameBytes))
+			return 0
+		}}
+		if _, err := api.ClassName(1); err == nil {
+			t.Fatal("unterminated IOKit class name was accepted")
+		}
+	})
+}
