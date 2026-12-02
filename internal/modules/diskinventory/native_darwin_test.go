@@ -307,10 +307,8 @@ func newFakeDarwinStorageAPI(t *testing.T, parents map[uint32][]uint32) (*darwin
 			*id = value
 			return 0
 		},
-		registryEntryInPlane: func(entry uint32, _ *byte) uint32 {
-			if len(parents[entry]) == 0 {
-				return 0
-			}
+		registryEntryInPlane: func(uint32, *byte) uint32 {
+			// Even a leaf IOMedia belongs to the IOService plane.
 			return 1
 		},
 		parentIterator: func(entry uint32, _ *byte, iterator *uint32) int32 {
@@ -407,5 +405,22 @@ func TestDarwinIOKitParentWalkHonorsCancellationAndReleasesPendingRefs(t *testin
 		if releases[iterator] != 1 {
 			t.Errorf("iterator %d leaked after cancellation: %#v", iterator, releases)
 		}
+	}
+}
+
+func TestDarwinIOKitParentWalkMarksUnknownPlaneMembershipIncomplete(t *testing.T) {
+	api, releases, _ := newFakeDarwinStorageAPI(t, map[uint32][]uint32{1: {}})
+	api.registryEntryInPlane = func(uint32, *byte) uint32 {
+		return 0
+	}
+	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched || complete {
+		t.Fatalf("out-of-plane object was treated as a proven root: matched=%v complete=%v", matched, complete)
+	}
+	if releases[1] != 0 {
+		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
 	}
 }
