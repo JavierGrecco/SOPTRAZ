@@ -412,23 +412,48 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		sort.Strings(edges)
 		t.Logf("APFS Physical Store #%d: %d IORegistry nodes; classes=%v; provider_edges=%v; cycle_detected=%v; no hardware identity was inferred",
 			storeIndex+1, len(graph.Nodes), classes, edges, graph.CycleDetected)
-		blockStorageDeviceCount := 0
+		if graph.CycleDetected {
+			t.Fatalf("Physical Store #%d provider graph contains a cycle", storeIndex+1)
+		}
+		selectedProviderIDs := make(map[uint64]struct{})
 		for _, node := range graph.Nodes {
-			if node.Class == "IOBlockStorageDriver" {
-				if len(node.ParentIDs) != 1 {
-					t.Fatalf("IOBlockStorageDriver in Store #%d has %d immediate providers, want exactly one",
-						storeIndex+1, len(node.ParentIDs))
-				}
-				provider, exists := nodeByID[node.ParentIDs[0]]
-				if !exists || !provider.IsBlockStorageDevice {
-					t.Fatalf("IOBlockStorageDriver in Store #%d is not attached to its conforming IOBlockStorageDevice provider",
-						storeIndex+1)
-				}
-			}
-			if !node.IsBlockStorageDevice {
+			if node.Class != "IOBlockStorageDriver" {
 				continue
 			}
-			blockStorageDeviceCount++
+			pending := append([]uint64(nil), node.ParentIDs...)
+			visited := make(map[uint64]bool, len(graph.Nodes))
+			providers := make([]darwinIOKitClassNode, 0, 1)
+			for len(pending) > 0 && len(providers) < 2 {
+				providerID := pending[0]
+				pending = pending[1:]
+				if visited[providerID] {
+					continue
+				}
+				visited[providerID] = true
+				ancestor, exists := nodeByID[providerID]
+				if !exists {
+					t.Fatalf("IOBlockStorageDriver in Store #%d references an uncollected ancestor", storeIndex+1)
+				}
+				if ancestor.IsBlockStorageDevice {
+					providers = append(providers, ancestor)
+					continue
+				}
+				pending = append(pending, ancestor.ParentIDs...)
+			}
+			if len(providers) != 1 {
+				t.Fatalf("IOBlockStorageDriver in Store #%d has %d closest IOBlockStorageDevice ancestors, want exactly one",
+					storeIndex+1, len(providers))
+			}
+			selectedProviderIDs[providers[0].RegistryID] = struct{}{}
+		}
+		if len(selectedProviderIDs) == 0 {
+			t.Fatalf("Physical Store #%d has no IOBlockStorageDevice ancestor for an IOBlockStorageDriver", storeIndex+1)
+		}
+		for providerID := range selectedProviderIDs {
+			node, exists := nodeByID[providerID]
+			if !exists || !node.IsBlockStorageDevice {
+				t.Fatalf("selected IOBlockStorageDevice provider in Store #%d is missing", storeIndex+1)
+			}
 			summary := summarizeDarwinIOKitStorageCharacteristics(node.StorageCharacteristics)
 			t.Logf("IOBlockStorageDevice provider %s metadata: device_property_present=%t device_dictionary_valid=%t device_guid_present=%t device_guid_valid=%t eui_fingerprint_available=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
 				node.Class,
@@ -455,10 +480,6 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 				summary.VirtualInterface,
 			)
 		}
-		if blockStorageDeviceCount == 0 {
-			t.Fatalf("Physical Store #%d has no ancestor conforming to IOBlockStorageDevice", storeIndex+1)
-		}
-	}
 }
 
 func TestDarwinIOKitClassNameRequiresValidTerminatedOutput(t *testing.T) {
