@@ -285,7 +285,7 @@ func TestDarwinBSDNameValidationRejectsPathsAndMalformedIdentifiers(t *testing.T
 	}
 }
 
-func newFakeDarwinStorageAPI(t *testing.T, parents map[uint32][]uint32) (*darwinStorageAPI, map[uint32]int, map[uint32]int) {
+func newFakeDarwinStorageAPI(t *testing.T, parents map[uint32][]uint32) (*darwinStorageAPI, map[uint32]int, map[uint32][]uint32) {
 	t.Helper()
 	ids := make(map[uint32]uint64)
 	for node := range parents {
