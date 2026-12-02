@@ -88,6 +88,41 @@ Para un volumen APFS, el proveedor debe:
 
 Chromium también identifica las distintas capas APFS mediante los UUID de `MediaContent` (Physical Store, Container, Volume/Snapshot) y recorre propiedades del árbol IOKit; es una segunda referencia práctica para reconocer tipos de nodo, no una prueba de identidad física. Ver [Chromium, drive_info_mac.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/base/files/drive_info_mac.cc).
 
+## Referencia de implementación para enumerar Physical Stores APFS
+
+El código abierto de Apple `bless` contiene una rutina de referencia, `BLAPFSCreatePhysicalStoreBSDsFromVolumeBSD`, que concreta la navegación desde un volumen APFS hasta todos sus Physical Stores:
+
+1. Resolver el BSD name a un objeto IOMedia y comprobar que el objeto pertenece a la clase de volumen APFS que espera el sistema.
+2. Seguir tres relaciones de padre en `kIOServicePlane`: volumen → `AppleAPFSContainer` → IOMedia sintetizado del contenedor → `AppleAPFSContainerScheme`.
+3. Ejecutar `IORegistryEntryGetParentIterator` desde `AppleAPFSContainerScheme` y enumerar **todos** los IOMedia padres, no solo el primero.
+4. Exigir que cada elemento devuelto sea IOMedia y que su propiedad BSD name exista, sea de tipo CFString, se convierta sin truncamiento y pase la validación de nombre. Cualquier rama o elemento inesperado bloquea.
+5. Liberar cada IOMedia de padre, el iterador, el scheme y el volumen en todos los caminos de salida.
+
+Apple `bless` devuelve los BSD names de los Physical Stores, no una identidad de hardware ni permiso de rescate. SOPTRAZ debe tratar ese paso solo como la primera mitad de la resolución: cada Store debe seguirse hasta sus proveedores físicos. Si un Store corresponde a RAID, deben enumerarse todos sus miembros; si no se puede descomponer o falta un miembro, la topología queda incompleta.
+
+### Reconocimiento de capas APFS
+
+Chromium consulta `kIOMediaContentKey` para reconocer los tipos de contenido APFS. La referencia pública documenta estos valores:
+
+| Capa | Valor de `Content` |
+|---|---|
+| Physical Store | `7C3457EF-0000-11AA-AA11-00306543ECAC` |
+| Container | `EF57347C-0000-11AA-AA11-00306543ECAC` |
+| Volume o snapshot | `41504653-0000-11AA-AA11-00306543ECAC` |
+
+Son identificadores del **tipo de contenido** del objeto IOMedia. No son seriales, WWN, UUID de hardware ni huellas para comparar dos discos. El valor debe leerse como CFString con comparación case-insensitive y tipo estricto; si falta o tiene otro tipo, no se infiere la capa por el nombre `diskN`.
+
+Un `AppleAPFSSnapshot` debe normalizarse primero a su volumen APFS padre antes de solicitar Physical Stores. La referencia de Apple `BLAPFSSnapshotToVolume` recorre padres hasta hallar el objeto de volumen; si no lo encuentra, devuelve error. SOPTRAZ debe hacer lo mismo con límites, ciclo detectado, cancelación y liberación de cada referencia.
+
+### Límites que siguen después de descubrir los Stores
+
+- `kIOMediaWholeKey=true` no demuestra que el objeto sea hardware: Apple documenta que puede representar un disco físico o una réplica virtual.
+- `kIOMediaUUIDKey` es un UUID persistente del medio cuando existe, pero identifica un objeto de media; no sustituye una identidad de transporte validada para comparar hardware físico.
+- `kIOMediaLeafKey` describe la posición del media en el árbol y puede verse afectada por filter-scheme drivers; tampoco prueba por sí sola que el nodo sea un disco físico.
+- `BSD name`, UUID de volumen/APFS, `MediaUUID`, tamaño o modelo no bastan como identidad estable de hardware.
+- Después del descubrimiento de cada Store todavía hay que recorrer todos sus padres/proveedores, identificar el transporte de hardware, obtener WWN/EUI/NGUID o serial contextualizado y bloquear cuando no exista una señal estable y no ambigua.
+
+Referencias de implementación: [Apple Open Source — bless, BLAPFSUtilities.c](https://github.com/apple-oss-distributions/bless/blob/master/libbless/APFS/BLAPFSUtilities.c) y [Chromium, drive_info_apple.mm](https://chromium.googlesource.com/chromium/src/+/refs/tags/136.0.7103.46/base/files/drive_info_apple.mm). Referencias de propiedades: [kIOMediaUUIDKey](https://developer.apple.com/documentation/kernel/kiomediauuidkey), [kIOMediaWholeKey](https://developer.apple.com/documentation/kernel/kiomediawholekey) y [IOMedia.h de Apple](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOMedia.h).
 ## Identidad física y privacidad
 
 Orden de preferencia para una identidad de hardware:
