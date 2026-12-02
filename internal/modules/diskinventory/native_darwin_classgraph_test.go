@@ -20,7 +20,11 @@ type fakeDarwinIOKitClassGraphReader struct {
 	classErr                     map[uint32]error
 	parentErr                    map[uint32]error
 	conformsToBlockStorageDevice map[uint32]bool
+	conformsToIOMedia            map[uint32]bool
 	conformsErr                  map[uint32]error
+	mediaProperties              map[uint32]darwinIOKitMediaProperties
+	mediaPropertiesErr           map[uint32]error
+	mediaPropertiesReads         map[uint32]int
 	characteristics              map[uint32]darwinIOKitStorageCharacteristics
 	characteristicsErr           map[uint32]error
 	characteristicsReads         map[uint32]int
@@ -51,13 +55,24 @@ func (reader *fakeDarwinIOKitClassGraphReader) ClassName(entry uint32) (string, 
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) ConformsTo(entry uint32, class string) (bool, error) {
-	if class != "IOBlockStorageDevice" {
+	if class != "IOBlockStorageDevice" && class != "IOMedia" {
 		return false, errors.New("unexpected IOKit conformance class")
 	}
 	if err := reader.conformsErr[entry]; err != nil {
 		return false, err
 	}
+	if class == "IOMedia" {
+		return reader.conformsToIOMedia[entry], nil
+	}
 	return reader.conformsToBlockStorageDevice[entry], nil
+}
+
+func (reader *fakeDarwinIOKitClassGraphReader) MediaProperties(entry uint32) (darwinIOKitMediaProperties, error) {
+	reader.mediaPropertiesReads[entry]++
+	if err := reader.mediaPropertiesErr[entry]; err != nil {
+		return darwinIOKitMediaProperties{}, err
+	}
+	return reader.mediaProperties[entry], nil
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) StorageCharacteristics(entry uint32) (darwinIOKitStorageCharacteristics, error) {
@@ -102,7 +117,11 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 		classErr:                     map[uint32]error{},
 		parentErr:                    map[uint32]error{},
 		conformsToBlockStorageDevice: map[uint32]bool{4: true},
+		conformsToIOMedia:            map[uint32]bool{1: true},
 		conformsErr:                  map[uint32]error{},
+		mediaProperties:              map[uint32]darwinIOKitMediaProperties{},
+		mediaPropertiesErr:           map[uint32]error{},
+		mediaPropertiesReads:         map[uint32]int{},
 		characteristics:              map[uint32]darwinIOKitStorageCharacteristics{},
 		characteristicsErr:           map[uint32]error{},
 		characteristicsReads:         map[uint32]int{},
@@ -127,6 +146,13 @@ func TestNearestDarwinIOKitBlockStorageProviderAllowsIntermediateParents(t *test
 	}
 	if provider.RegistryID != 40 || !provider.IsBlockStorageDevice {
 		t.Fatalf("nearest conforming provider = %#v, want RegistryEntryID 40", provider)
+	}
+	if graph.Nodes[0].RegistryID != 10 || !graph.Nodes[0].IsMedia {
+		t.Fatalf("root IOMedia conformance was not retained: %#v", graph.Nodes[0])
+	}
+	if reader.mediaPropertiesReads[1] != 1 || reader.mediaPropertiesReads[2] != 0 ||
+		reader.mediaPropertiesReads[3] != 0 || reader.mediaPropertiesReads[4] != 0 {
+		t.Fatalf("IOMedia properties were read from non-media nodes: %#v", reader.mediaPropertiesReads)
 	}
 }
 
@@ -439,6 +465,16 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		if !rootFound {
 			t.Fatalf("root IOMedia class was not retained in provider graph for %s", storeName)
 		}
+		rootNode, rootExists := nodeByID[rootID]
+		if !rootExists || !rootNode.IsMedia {
+			t.Fatalf("root Store %s was not retained as IOMedia", storeName)
+		}
+		rootMedia := rootNode.MediaProperties
+		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
+			rootMedia.BSDName.Present, rootMedia.BSDName.Valid,
+			rootMedia.Content.Present, rootMedia.Content.Valid,
+			rootMedia.Whole.Present, rootMedia.Whole.Valid,
+			rootMedia.Size.Present, rootMedia.Size.Valid)
 		classes := make([]string, 0, len(classSet))
 		for className := range classSet {
 			classes = append(classes, className)

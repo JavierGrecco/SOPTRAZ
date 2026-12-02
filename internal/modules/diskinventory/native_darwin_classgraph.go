@@ -17,6 +17,8 @@ type darwinIOKitClassNode struct {
 	RegistryID             uint64
 	Class                  string
 	ParentIDs              []uint64
+	IsMedia                bool
+	MediaProperties        darwinIOKitMediaProperties
 	IsBlockStorageDevice   bool
 	StorageCharacteristics darwinIOKitStorageCharacteristics
 }
@@ -30,6 +32,7 @@ type darwinIOKitClassGraphReader interface {
 	registryID(uint32) (uint64, error)
 	ClassName(uint32) (string, error)
 	ConformsTo(uint32, string) (bool, error)
+	MediaProperties(uint32) (darwinIOKitMediaProperties, error)
 	StorageCharacteristics(uint32) (darwinIOKitStorageCharacteristics, error)
 	Parents(context.Context, uint32) ([]uint32, error)
 	Release(uint32) error
@@ -106,6 +109,17 @@ func collectDarwinIOKitClassGraph(
 		if conformsErr != nil {
 			return 0, conformsErr
 		}
+		isMedia, conformsErr := reader.ConformsTo(entry, "IOMedia")
+		if conformsErr != nil {
+			return 0, conformsErr
+		}
+		var mediaProperties darwinIOKitMediaProperties
+		if isMedia {
+			mediaProperties, conformsErr = reader.MediaProperties(entry)
+			if conformsErr != nil {
+				return 0, conformsErr
+			}
+		}
 		var characteristics darwinIOKitStorageCharacteristics
 		if isBlockStorageDevice {
 			characteristics, conformsErr = reader.StorageCharacteristics(entry)
@@ -116,6 +130,8 @@ func collectDarwinIOKitClassGraph(
 
 		node := &darwinIOKitClassNode{
 			RegistryID: nodeID, Class: className,
+			IsMedia:                isMedia,
+			MediaProperties:        mediaProperties,
 			IsBlockStorageDevice:   isBlockStorageDevice,
 			StorageCharacteristics: characteristics,
 		}

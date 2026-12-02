@@ -62,6 +62,34 @@ type darwinIOKitEUI64Field struct {
 	Value   uint64 `json:"-"`
 }
 
+type darwinIOKitBooleanField struct {
+	Present bool
+	Valid   bool
+	Value   bool `json:"-"`
+}
+
+type darwinIOKitNumberField struct {
+	Present bool
+	Valid   bool
+	Value   uint64 `json:"-"`
+}
+
+func (field darwinIOKitNumberField) String() string {
+	return fmt.Sprintf("darwinIOKitNumberField{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)
+}
+
+func (field darwinIOKitNumberField) GoString() string {
+	return field.String()
+}
+
+// darwinIOKitMediaProperties stores direct IOMedia values in-process only.
+type darwinIOKitMediaProperties struct {
+	BSDName darwinIOKitStringField
+	Content darwinIOKitStringField
+	Whole   darwinIOKitBooleanField
+	Size    darwinIOKitNumberField
+}
+
 // String and GoString prevent a device GUID from appearing in future debug output.
 func (field darwinIOKitEUI64Field) String() string {
 	return fmt.Sprintf("darwinIOKitEUI64Field{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)

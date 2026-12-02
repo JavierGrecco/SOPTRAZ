@@ -47,6 +47,8 @@ type darwinStorageAPI struct {
 	cfDictionaryGetValue  func(uintptr, uintptr) uintptr
 	cfNumberGetTypeID     func() uintptr
 	cfNumberGetValue      func(uintptr, int64, *int64) uint8
+	cfBooleanGetTypeID    func() uintptr
+	cfBooleanGetValue     func(uintptr) uint8
 }
 
 var (
@@ -89,7 +91,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			}
 			return symbol, nil
 		}
-		symbols := make(map[string]uintptr, 20)
+		symbols := make(map[string]uintptr, 22)
 		for _, item := range []struct {
 			handle uintptr
 			name   string
@@ -114,6 +116,8 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			{coreFoundationHandle, "CFDictionaryGetValue"},
 			{coreFoundationHandle, "CFNumberGetTypeID"},
 			{coreFoundationHandle, "CFNumberGetValue"},
+			{coreFoundationHandle, "CFBooleanGetTypeID"},
+			{coreFoundationHandle, "CFBooleanGetValue"},
 		} {
 			symbol, symbolErr := resolve(item.handle, item.name)
 			if symbolErr != nil {
@@ -144,6 +148,8 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 		purego.RegisterFunc(&api.cfDictionaryGetValue, symbols["CFDictionaryGetValue"])
 		purego.RegisterFunc(&api.cfNumberGetTypeID, symbols["CFNumberGetTypeID"])
 		purego.RegisterFunc(&api.cfNumberGetValue, symbols["CFNumberGetValue"])
+		purego.RegisterFunc(&api.cfBooleanGetTypeID, symbols["CFBooleanGetTypeID"])
+		purego.RegisterFunc(&api.cfBooleanGetValue, symbols["CFBooleanGetValue"])
 		darwinStorageAPIValue = api
 	})
 	if darwinStorageAPILoadErr != nil {

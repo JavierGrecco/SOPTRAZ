@@ -160,6 +160,21 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 	if !strings.Contains(string(encoded), "Present") || !strings.Contains(string(encoded), "Valid") {
 		t.Fatal("safe property availability signals were omitted from JSON")
 	}
+	media := darwinIOKitMediaProperties{
+		BSDName: darwinIOKitStringField{Present: true, Valid: true, Value: "disk9s2"},
+		Content: darwinIOKitStringField{Present: true, Valid: true, Value: darwinAPFSPhysicalStoreContent},
+		Whole:   darwinIOKitBooleanField{Present: true, Valid: true, Value: true},
+		Size:    darwinIOKitNumberField{Present: true, Valid: true, Value: 1 << 40},
+	}
+	mediaJSON, err := json.Marshal(media)
+	if err != nil {
+		t.Fatal("could not marshal redacted IOMedia properties")
+	}
+	for _, secret := range []string{"disk9s2", darwinAPFSPhysicalStoreContent, "1099511627776"} {
+		if strings.Contains(string(mediaJSON), secret) {
+			t.Fatal("serialized IOMedia properties exposed a raw media property")
+		}
+	}
 }
 
 func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
