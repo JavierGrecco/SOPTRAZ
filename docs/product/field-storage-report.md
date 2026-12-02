@@ -1,7 +1,7 @@
 # Informe SMART de almacenamiento
 
 **Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]`, `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]` o, en macOS, `soptraz storage-report --device disk0 [--json]`.
-**Estado:** parser offline y colectores ATA/NVMe nativos read-only en revisión dentro del PR #133 (draft). CI #1218, #1219, #1221 y #1223 aprobaron 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
+**Estado:** parser offline y colectores ATA/NVMe nativos read-only en revisión dentro del PR #133 (draft). CI #1227 aprobó 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
 **Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; en macOS puede leer ATA SMART o el bloque NVMe SMART/Health del controlador de un disco completo elegido explícitamente mediante IOKit. La captura NVMe no se atribuye a un namespace. No realiza pruebas ni escrituras de almacenamiento.
 
 ## Uso actual
@@ -25,7 +25,7 @@ En macOS, el técnico puede solicitar una captura del disco completo seleccionad
     ./soptraz storage-report --device disk0
     ./soptraz storage-report --device /dev/disk0 --json
 
-Esta primera versión acepta únicamente nombres BSD de disco completo (por ejemplo, disk0). Rechaza particiones como disk0s1 y alias rdiskN. El comando no enumera discos ni elige uno por su cuenta: el técnico debe identificar y seleccionar el dispositivo correcto. Por ahora solo funciona cuando IOKit expone un provider ATA SMART compatible. NVMe y los bridges USB/RAID que no ofrecen ese passthrough quedan fuera; cada modelo de puente debe validarse por separado.
+Esta primera versión acepta únicamente nombres BSD de disco completo (por ejemplo, disk0). Rechaza particiones como disk0s1 y alias rdiskN. El comando no enumera discos ni elige uno por su cuenta: el técnico debe identificar y seleccionar el dispositivo correcto. Esta sección describe la ruta ATA: requiere un provider ATA SMART compatible. La misma opción `--device` intenta primero el provider NVMe nativo, descrito en la sección siguiente; si no existe, pasa a ATA. Los bridges USB/RAID que no ofrecen passthrough quedan fuera y cada modelo debe validarse por separado.
 
 La implementación resuelve el nombre mediante IOBSDNameMatching, recorre la cadena de servicios IOKit y solicita la interfaz pública IOATASMARTInterface al provider ATA. Solo invoca:
 
@@ -54,7 +54,7 @@ La ruta NVMe busca la propiedad NVMe SMART Capable, crea el user client NVMe y s
 
 La selección del dispositivo sigue siendo explícita y se limita a diskN completo. Si existe un provider NVMe, pero el acceso está denegado o la interfaz falla, el comando no lo oculta intentando un fallback ATA. El fallback ATA solo ocurre cuando no se encuentra provider NVMe compatible. Esta interfaz depende de que el provider macOS exponga la propiedad y user client; su presencia no está garantizada en todos los modelos, bridges o versiones de macOS.
 
-La CI compila el ABI CGo contra los SDK de macOS Intel y Apple Silicon y prueba el parser sobre datos sintéticos. Eso no equivale a lectura con SSD físico real. En particular, todavía debe verificarse en el MacBook Air y en modelos de controlador representativos. No se afirma aún compatibilidad del SSD interno.
+La CI #1227 compila el ABI CGo contra los SDK de macOS Intel y Apple Silicon, ejecuta los tests en ambas arquitecturas y prueba el parser sobre datos sintéticos. Eso no equivale a lectura con SSD físico real. En particular, todavía debe verificarse en el MacBook Air y en modelos de controlador representativos. No se afirma aún compatibilidad del SSD interno.
 
 ## Uso: volcado binario NVMe SMART/Health
 
