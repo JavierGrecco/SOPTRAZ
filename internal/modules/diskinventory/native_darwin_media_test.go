@@ -32,15 +32,15 @@ func newFakeDarwinMediaPropertyAPI(fake *fakeDarwinMediaPropertyAPI) *darwinStor
 	if fake.releases == nil { fake.releases = map[uintptr]int{} }
 	var nextKey uintptr = 100
 	return &darwinStorageAPI{
-		cfStringCreate: func(_ uintptr, key *byte, _ uint32) uintptr {
+		cfStringCreate:        func(_ uintptr, key *byte, _ uint32) uintptr {
 			nextKey++
 			fake.strings[nextKey] = cStringForDarwinMediaTest(key)
 			return nextKey
 		},
-		registryCreateCFProp: func(_ uint32, key uintptr, _ uintptr, _ uint32) uintptr {
+		registryCreateCFProp:  func(_ uint32, key uintptr, _ uintptr, _ uint32) uintptr {
 			return fake.properties[fake.strings[key]]
 		},
-		cfStringGetCString: func(value uintptr, buffer *byte, capacity int64, _ uint32) uint8 {
+		cfStringGetCString:    func(value uintptr, buffer *byte, capacity int64, _ uint32) uint8 {
 			content, exists := fake.strings[value]
 			if !exists || capacity <= int64(len(content)) { return 0 }
 			target := unsafe.Slice(buffer, int(capacity))
@@ -48,22 +48,22 @@ func newFakeDarwinMediaPropertyAPI(fake *fakeDarwinMediaPropertyAPI) *darwinStor
 			target[len(content)] = 0
 			return 1
 		},
-		cfGetTypeID: func(value uintptr) uintptr { return fake.types[value] },
-		cfStringGetTypeID: func() uintptr { return 1 },
-		cfNumberGetTypeID: func() uintptr { return 2 },
-		cfNumberGetValue: func(value uintptr, numberType int64, output *int64) uint8 {
+		cfGetTypeID:           func(value uintptr) uintptr { return fake.types[value] },
+		cfStringGetTypeID:     func() uintptr { return 1 },
+		cfNumberGetTypeID:     func() uintptr { return 2 },
+		cfNumberGetValue:      func(value uintptr, numberType int64, output *int64) uint8 {
 			if numberType != 4 { return 0 }
 			number, exists := fake.numbers[value]
 			if !exists { return 0 }
 			*output = number
 			return 1
 		},
-		cfBooleanGetTypeID: func() uintptr { return 3 },
-		cfBooleanGetValue: func(value uintptr) uint8 {
+		cfBooleanGetTypeID:    func() uintptr { return 3 },
+		cfBooleanGetValue:     func(value uintptr) uint8 {
 			if fake.booleans[value] { return 1 }
 			return 0
 		},
-		cfRelease: func(value uintptr) { fake.releases[value]++ },
+		cfRelease:             func(value uintptr) { fake.releases[value]++ },
 	}
 }
 
