@@ -8,13 +8,13 @@ import (
 const ATADataSize = 512
 
 var (
-	ErrInvalidDevice      = errors.New("seleccioná un disco completo (no partición) con nombre diskN")
-	ErrDeviceNotFound     = errors.New("macOS no encontró el disco seleccionado")
+	ErrInvalidDevice       = errors.New("seleccioná un disco completo (no partición) con nombre diskN")
+	ErrDeviceNotFound      = errors.New("macOS no encontró el disco seleccionado")
 	ErrProviderUnsupported = errors.New("el disco seleccionado no expone un provider ATA SMART compatible")
-	ErrPermissionDenied   = errors.New("macOS denegó el acceso de lectura a la interfaz ATA SMART")
-	ErrReadFailed         = errors.New("no se pudo leer la información ATA SMART")
-	ErrUnsupported        = errors.New("la captura ATA SMART nativa solo está disponible en macOS")
-	ErrCGODisabled        = errors.New("la captura ATA SMART requiere una compilación macOS con cgo habilitado")
+	ErrPermissionDenied    = errors.New("macOS denegó el acceso de lectura a la interfaz ATA SMART")
+	ErrReadFailed          = errors.New("no se pudo leer la información ATA SMART")
+	ErrUnsupported         = errors.New("la captura ATA SMART nativa solo está disponible en macOS")
+	ErrCGODisabled         = errors.New("la captura ATA SMART requiere una compilación macOS con cgo habilitado")
 )
 
 type Capture struct {
