@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"unsafe"
@@ -168,6 +169,93 @@ func TestCollectDarwinIOKitClassGraphHonorsCancellation(t *testing.T) {
 	}
 	if reader.releases[1] != 0 {
 		t.Fatal("cancelled graph traversal released the caller-owned root")
+	}
+}
+
+func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
+	mounts, _, err := (osDarwinInventoryIO{}).ReadMounts()
+	if err != nil {
+		t.Fatalf("getfsstat could not enumerate mounted filesystems: %v", err)
+	}
+
+	var volumeBSDName string
+	for _, mount := range mounts {
+		if !strings.EqualFold(mount.Filesystem, "apfs") {
+			continue
+		}
+		name, valid := darwinBSDNameFromDevicePath(mount.Source)
+		if !valid {
+			t.Fatalf("APFS mount has an invalid BSD source: %q", mount.Source)
+		}
+		volumeBSDName = name
+		break
+	}
+	if volumeBSDName == "" {
+		t.Fatal("macOS CI must expose an APFS mount for provider class discovery")
+	}
+
+	stores, isAPFS, complete, err := (darwinNativeRegistryInspector{}).PhysicalStoresForBSDName(
+		context.Background(), volumeBSDName,
+	)
+	if err != nil || !isAPFS || !complete || len(stores) == 0 {
+		t.Fatalf("could not resolve all APFS Physical Stores: stores=%v isAPFS=%v complete=%v err=%v", stores, isAPFS, complete, err)
+	}
+
+	api, err := loadDarwinStorageAPI()
+	if err != nil {
+		t.Fatalf("could not load public Disk Arbitration/IOKit APIs: %v", err)
+	}
+	session := api.sessionCreate(0)
+	if session == 0 {
+		t.Fatal("Disk Arbitration did not create a session for Physical Store inspection")
+	}
+	defer api.cfRelease(session)
+
+	for _, storeName := range stores {
+		media, mediaErr := api.mediaForBSDName(session, storeName)
+		if mediaErr != nil {
+			t.Fatalf("could not resolve Physical Store %s to IOMedia: %v", storeName, mediaErr)
+		}
+		if isMedia, classErr := api.ConformsTo(media, "IOMedia"); classErr != nil || !isMedia {
+			_ = api.releaseObject(media)
+			t.Fatalf("Physical Store %s does not conform to IOMedia: conforms=%v err=%v", storeName, isMedia, classErr)
+		}
+
+		rootID, idErr := api.registryID(media)
+		if idErr != nil {
+			_ = api.releaseObject(media)
+			t.Fatalf("could not obtain local RegistryEntryID for %s: %v", storeName, idErr)
+		}
+		graph, graphErr := collectDarwinIOKitClassGraph(context.Background(), api, media)
+		releaseErr := api.releaseObject(media)
+		if graphErr != nil {
+			t.Fatalf("could not inspect all IOKit provider classes for %s: %v", storeName, graphErr)
+		}
+		if releaseErr != nil {
+			t.Fatalf("could not release the caller-owned IOMedia for %s: %v", storeName, releaseErr)
+		}
+		if len(graph.Nodes) == 0 {
+			t.Fatalf("empty IOKit provider class graph for %s", storeName)
+		}
+
+		classSet := make(map[string]struct{}, len(graph.Nodes))
+		rootFound := false
+		for _, node := range graph.Nodes {
+			classSet[node.Class] = struct{}{}
+			if node.RegistryID == rootID {
+				rootFound = node.Class != ""
+			}
+		}
+		if !rootFound {
+			t.Fatalf("root IOMedia class was not retained in provider graph for %s", storeName)
+		}
+		classes := make([]string, 0, len(classSet))
+		for className := range classSet {
+			classes = append(classes, className)
+		}
+		sort.Strings(classes)
+		t.Logf("APFS Physical Store %s: %d IORegistry nodes; provider classes=%v; cycle_detected=%v; no hardware identity was inferred",
+			storeName, len(graph.Nodes), classes, graph.CycleDetected)
 	}
 }
 
