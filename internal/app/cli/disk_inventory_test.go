@@ -180,3 +180,28 @@ func TestDiskInventoryUnsupportedProviderEmitsSchemaValidBlockedJSON(t *testing.
 		t.Fatalf("unsupported destination read_only_known=%#v, want false", destinationObject["read_only_known"])
 	}
 }
+
+func TestDiskInventoryNonOKSnapshotStatusIsBlockedAndSchemaValid(t *testing.T) {
+	sourcePath, destinationPath := absoluteDiskInventoryPaths(t)
+	snapshot := validDiskInventorySnapshot()
+	snapshot.CollectionStatus = diskinventory.CollectionUnsupported
+	source := &fakeDiskInventorySource{snapshot: snapshot}
+	var stdout, stderr bytes.Buffer
+	code := runDiskInventoryWithSource(
+		[]string{"disk-inventory", "--source", sourcePath, "--destination", destinationPath, "--json"},
+		&stdout, &stderr, source,
+	)
+	if code != 1 {
+		t.Fatalf("non-ok snapshot status code=%d, want 1; stderr=%q", code, stderr.String())
+	}
+	if err := contracts.ValidateDocument("disk-inventory-report", stdout.Bytes()); err != nil {
+		t.Fatalf("non-ok snapshot output violates report schema: %v", err)
+	}
+	var report diskinventory.Report
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid report JSON: %v", err)
+	}
+	if report.CollectionStatus != diskinventory.CollectionUnsupported || report.Assessment != diskinventory.AssessmentBlocked {
+		t.Fatalf("non-ok snapshot state not blocked: %#v", report)
+	}
+}

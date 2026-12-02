@@ -369,3 +369,26 @@ func TestCollectUnsupportedReportSerializesUnknownStorageFieldsExplicitly(t *tes
 		t.Fatalf("unsupported provider was not blocked: %#v", report)
 	}
 }
+
+func TestCollectBlocksEveryNonOKSnapshotCollectionStatus(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
+	statuses := []string{
+		CollectionPartial,
+		CollectionUnsupported,
+		CollectionUnavailable,
+		CollectionTimedOut,
+	}
+	for _, status := range statuses {
+		t.Run(status, func(t *testing.T) {
+			snapshot := validSnapshot()
+			snapshot.CollectionStatus = status
+			report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, sourcePath, destinationPath)
+			if report.Assessment != AssessmentBlocked {
+				t.Fatalf("non-ok collection status %q was allowed to reach %q: %#v", status, report.Assessment, report)
+			}
+			if report.CollectionStatus != status {
+				t.Fatalf("collection_status=%q, want %q", report.CollectionStatus, status)
+			}
+		})
+	}
+}

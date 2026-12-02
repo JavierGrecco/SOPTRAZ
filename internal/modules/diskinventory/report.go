@@ -224,8 +224,18 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 	} else if report.Destination.ReadOnly {
 		report.addFinding("destination_read_only", "blocker", "El volumen de destino está montado en solo lectura.")
 	}
-	if report.CollectionStatus == CollectionPartial {
+	switch report.CollectionStatus {
+	case CollectionOK:
+	case CollectionPartial:
 		report.addFinding("inventory_partial", "blocker", "La captura nativa quedó incompleta; los datos ausentes no se interpretan como una condición segura.")
+	case CollectionUnsupported:
+		report.addFinding("inventory_unsupported", "blocker", "El adaptador no soporta esta plataforma o el dispositivo consultado.")
+	case CollectionUnavailable:
+		report.addFinding("inventory_unavailable", "blocker", "El inventario físico no estuvo disponible para completar la inspección.")
+	case CollectionTimedOut:
+		report.addFinding("inventory_timeout", "blocker", "La inspección de almacenamiento agotó su límite de tiempo.")
+	default:
+		report.addFinding("inventory_status_invalid", "blocker", "El estado de recolección no es reconocido; no puede interpretarse como una revisión válida.")
 	}
 	for _, finding := range report.Findings {
 		if finding.Severity == "blocker" {
