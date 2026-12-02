@@ -79,7 +79,7 @@ func newFakeDarwinCFDictionaryAPI(
 			return fake.values[dictionary][fake.strings[key]]
 		},
 		registrySearchCFProp: func(_ uint32, plane *byte, key uintptr, _ uintptr, options uint32) uintptr {
-			if cStringFromPointer(plane) != "IOService" || fake.strings[key] != "GUID" || options != 0x03 {
+			if !isFakeDarwinIOServicePlane(plane) || fake.strings[key] != "GUID" || options != 0x03 {
 				return 0
 			}
 			return 0
@@ -117,6 +117,15 @@ func cStringFromPointer(value *byte) string {
 		terminator++
 	}
 	return string(buffer[:terminator])
+}
+
+func isFakeDarwinIOServicePlane(value *byte) bool {
+	if value == nil {
+		return false
+	}
+	const plane = "IOService"
+	buffer := unsafe.Slice(value, len(plane)+1)
+	return string(buffer[:len(plane)]) == plane && buffer[len(plane)] == 0
 }
 
 func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
@@ -308,7 +317,7 @@ func newFakeDarwinEUI64API(fake fakeDarwinEUI64API) *darwinStorageAPI {
 			return 101
 		},
 		registrySearchCFProp: func(_ uint32, plane *byte, key uintptr, _ uintptr, options uint32) uintptr {
-			if cStringFromPointer(plane) != "IOService" || key != 101 || options != 0x03 || !fake.propertyPresent {
+			if !isFakeDarwinIOServicePlane(plane) || key != 101 || options != 0x03 || !fake.propertyPresent {
 				return 0
 			}
 			return 202
