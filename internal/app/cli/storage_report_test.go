@@ -215,7 +215,7 @@ func TestStorageReportNativeDeviceRequiresWholeDiskAndExclusiveInput(t *testing.
 		if code := Run(args, &stdout, &stderr); code != 1 {
 			t.Errorf("Run(%v) code = %d, want 1; stderr=%q", args, code, stderr.String())
 		}
-		if !strings.Contains(stderr.String(), "disco físico completo") {
+		if !strings.Contains(stderr.String(), "disco completo (no partición)") {
 			t.Errorf("Run(%v) did not explain whole-disk requirement: %q", args, stderr.String())
 		}
 	}
