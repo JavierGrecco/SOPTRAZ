@@ -46,11 +46,13 @@ func TestParseATASmartDataReportsCurrentAndHistoricalThresholds(t *testing.T) {
 	values := testATAStructure([]testATAAttribute{
 		{id: 5, flags: 1, current: 10, worst: 15},
 		{id: 9, flags: 0, current: 80, worst: 10},
+		{id: 10, flags: 0, current: 10, worst: 10},
 		{id: 194, flags: 0, current: 90, worst: 90},
 	}, nil)
 	thresholds := testATAStructure(nil, []testATAThreshold{
 		{id: 5, threshold: 20},
 		{id: 9, threshold: 20},
+		{id: 10, threshold: 20},
 		{id: 194, threshold: 0},
 	})
 
@@ -67,14 +69,25 @@ func TestParseATASmartDataReportsCurrentAndHistoricalThresholds(t *testing.T) {
 	if !report.HealthDataAvailable || !report.ATAThresholdsAvailable {
 		t.Fatalf("expected attributes and thresholds to be available: %#v", report)
 	}
-	if len(report.ATAAttributeAlerts) != 2 {
-		t.Fatalf("alerts = %d, want 2: %#v", len(report.ATAAttributeAlerts), report.ATAAttributeAlerts)
+	if len(report.ATAAttributeAlerts) != 3 {
+		t.Fatalf("alerts = %d, want 3: %#v", len(report.ATAAttributeAlerts), report.ATAAttributeAlerts)
 	}
 	if report.ATAAttributeAlerts[0].ID != 5 || report.ATAAttributeAlerts[0].Severity != "critical" {
 		t.Fatalf("unexpected current-threshold alert: %#v", report.ATAAttributeAlerts[0])
 	}
 	if report.ATAAttributeAlerts[1].ID != 9 || report.ATAAttributeAlerts[1].Severity != "warning" {
 		t.Fatalf("unexpected historical-threshold alert: %#v", report.ATAAttributeAlerts[1])
+	}
+	if report.ATAAttributeAlerts[2].ID != 10 || report.ATAAttributeAlerts[2].Severity != "warning" {
+		t.Fatalf("unexpected advisory-threshold alert: %#v", report.ATAAttributeAlerts[2])
+	}
+	if !hasATAFindingCode(report.Findings, "ata_attribute_advisory") {
+		t.Fatalf("current advisory threshold was not reported distinctly: %#v", report.Findings)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "ata_attribute_failed_historical" && strings.Contains(finding.Description, "Atributo 10") {
+			t.Fatalf("current advisory condition was mislabeled historical: %#v", finding)
+		}
 	}
 	if report.SMARTPassed != nil || report.Status == StatusHealthy {
 		t.Fatalf("a two-page read must not manufacture a general SMART pass: %#v", report)
