@@ -67,12 +67,16 @@ func TestProjectDarwinIOKitClassGraphKeepsEmbeddedNVMeOutOfPhysicalAncestry(t *t
 		{RegistryID: 50, Class: "IOEmbeddedNVMeBlockDevice", IsBlockStorageDevice: true},
 	}}
 	projected, rootID, edges, err := projectDarwinIOKitClassGraph(context.Background(), graph, "disk2s2")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if rootID != 10 || len(projected) != 3 || edges != 2 {
 		t.Fatalf("embedded NVMe transport changed APFS projection dimensions: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
 	}
 	for _, transportID := range []uint64{40, 50} {
-		if _, included := projected[transportID]; included { t.Fatalf("transport/provider node %d leaked into physical ancestry", transportID) }
+		if _, included := projected[transportID]; included {
+			t.Fatalf("transport/provider node %d leaked into physical ancestry", transportID)
+		}
 	}
 	for _, node := range projected {
 		if node.PhysicalLeaf || node.IdentitySource != "" || node.IdentityValue != "" {

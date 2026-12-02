@@ -191,9 +191,13 @@ func TestCollectDarwinIOKitClassGraphRecognizesEmbeddedNVMeBlockProviderByConfor
 	reader.classes[4] = "IOEmbeddedNVMeBlockDevice"
 
 	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	provider, err := nearestDarwinIOKitBlockStorageProvider(graph, 30)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if provider.RegistryID != 40 || provider.Class != "IOEmbeddedNVMeBlockDevice" || !provider.IsBlockStorageDevice || provider.IsMedia {
 		t.Fatalf("embedded NVMe provider classification = %#v", provider)
 	}
@@ -201,7 +205,9 @@ func TestCollectDarwinIOKitClassGraphRecognizesEmbeddedNVMeBlockProviderByConfor
 		t.Fatalf("embedded NVMe Device Characteristics reads = %d, want 1", reader.characteristicsReads[4])
 	}
 	for entry, reads := range reader.characteristicsReads {
-		if entry != 4 && reads != 0 { t.Fatalf("storage characteristics read from non-provider entry %d: %d", entry, reads) }
+		if entry != 4 && reads != 0 {
+			t.Fatalf("storage characteristics read from non-provider entry %d: %d", entry, reads)
+		}
 	}
 	if reader.releases[2] != 1 || reader.releases[3] != 1 || reader.releases[4] != 2 {
 		t.Fatalf("IOKit parent references were not released exactly once per acquired edge: %#v", reader.releases)
