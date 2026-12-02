@@ -14,9 +14,10 @@ import (
 // identities. The graph is not fed to the physical-media resolver until each
 // provider class and its identity semantics have been reviewed.
 type darwinIOKitClassNode struct {
-	RegistryID uint64
-	Class      string
-	ParentIDs  []uint64
+	RegistryID          uint64
+	Class               string
+	ParentIDs           []uint64
+	StorageCharacteristics darwinIOKitStorageCharacteristics
 }
 
 type darwinIOKitClassGraph struct {
@@ -27,6 +28,7 @@ type darwinIOKitClassGraph struct {
 type darwinIOKitClassGraphReader interface {
 	registryID(uint32) (uint64, error)
 	ClassName(uint32) (string, error)
+	StorageCharacteristics(uint32) (darwinIOKitStorageCharacteristics, error)
 	Parents(context.Context, uint32) ([]uint32, error)
 	Release(uint32) error
 }
@@ -98,8 +100,15 @@ func collectDarwinIOKitClassGraph(
 			}
 			return 0, errDarwinTopologyIncomplete
 		}
+		characteristics, characteristicsErr := reader.StorageCharacteristics(entry)
+		if characteristicsErr != nil {
+			return 0, characteristicsErr
+		}
 
-		node := &darwinIOKitClassNode{RegistryID: nodeID, Class: className}
+		node := &darwinIOKitClassNode{
+			RegistryID: nodeID, Class: className,
+			StorageCharacteristics: characteristics,
+		}
 		nodes[nodeID] = node
 		visited[nodeID] = true
 		active[nodeID] = true
