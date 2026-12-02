@@ -116,11 +116,11 @@ func TestParseATASmartDataRejectsMalformedStructures(t *testing.T) {
 		values     []byte
 		thresholds []byte
 	}{
-		"short values":          {values: validValues[:511]},
-		"bad value checksum":    {values: badChecksum},
-		"short thresholds":      {values: validValues, thresholds: validThresholds[:511]},
+		"short values":           {values: validValues[:511]},
+		"bad value checksum":     {values: badChecksum},
+		"short thresholds":       {values: validValues, thresholds: validThresholds[:511]},
 		"bad threshold checksum": {values: validValues, thresholds: badThresholdChecksum},
-		"revision mismatch":     {values: validValues, thresholds: badRevision},
+		"revision mismatch":      {values: validValues, thresholds: badRevision},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := ParseATASmartData(fixture.values, fixture.thresholds); err == nil {
