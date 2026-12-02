@@ -55,7 +55,7 @@ Los elementos se clasifican como **P0** (base necesaria), **P1** (siguiente paqu
 
 | Herramienta | Uso | Límites / precauciones | Decisión |
 |---|---|---|---|
-| **smartmontools / smartctl** | SMART ATA/SATA, SAS y parte de los dispositivos NVMe; atributos, errores, self-test log y salud reportada | Puentes USB, RAID, controladores y firmware pueden ocultar campos o requerir passthrough; un resultado parcial no equivale a fallo | **Prioridad máxima.** Ya está fijado smartmontools 7.5 en el lock; el normalizador de capturas JSON ATA/NVMe está en PR #133. Siguen pendientes firma real, fuente, SBOM, dependencias, builds, Tool Pack y runner. Comenzar con consultas de solo lectura usando JSON |
+| **smartmontools / smartctl** | SMART ATA/SATA, SAS y parte de los dispositivos NVMe; atributos, errores, self-test log y salud reportada | Puentes USB, RAID, controladores y firmware pueden ocultar campos o requerir passthrough; un resultado parcial no equivale a fallo | **Prioridad máxima.** Ya está fijado smartmontools 7.5 en el lock y el normalizador de capturas JSON ATA/NVMe está en PR #133. Ese PR incorpora un verificador OpenPGP aislado, con pruebas de firma real sobre fixture generado por GnuPG; todavía falta ejecutar la verificación con los bytes oficiales adquiridos. Siguen pendientes fuente correspondiente, SBOM/dependencias auditadas, builds por plataforma, Tool Pack y runner. Comenzar con consultas de solo lectura usando JSON |
 | **nvme-cli** | Identificación NVMe, SMART/health log, error log, firmware slots y operaciones NVMe | Principalmente Linux; algunas acciones escriben o cambian firmware; controladores pueden no exponer el dispositivo | P1, como complemento opcional para Linux y entornos Live; no duplicar smartctl si ambos leen lo mismo |
 | **CrystalDiskInfo** | Vista gráfica SMART en Windows | Proyecto Windows; revisar licencia, redistribución, portable, firma y automatización antes de empaquetar | Alternativa visual, no motor primario; smartctl conserva el parser común |
 | APIs nativas de volúmenes | Espacio libre, montaje, filesystem y errores de volumen | No prueban la salud física del medio | Mantener en Field Core |
@@ -239,7 +239,7 @@ Este bloque debe cubrir docks, hubs, adaptadores USB-C, lectoras SD, cámaras, a
 | Prioridad | Integración | Entrega SOPTRAZ | Dependencia / gate |
 |---|---|---|---|
 | P0.1 | osquery + query packs | Eventos, inventario ampliado y consultas read-only por OS | Ejecutable y dependencias offline, licencias/SBOM, parser y pruebas |
-| P0.2 | smartmontools | SMART/NVMe, alertas y evidencia | Cerrar firma OpenPGP real del release, fuente, NOTICE, SBOM y passthrough |
+| P0.2 | smartmontools | SMART/NVMe, alertas y evidencia | Ejecutar el verificador OpenPGP sobre el release oficial adquirido; incluir fuente correspondiente, NOTICE/SBOM, builds y passthrough verificado |
 | P0.3 | Memtest86+ + OEM UEFI diagnostics | Prueba de RAM y procedimientos preboot | ISO/binario fijado, firma/hash/licencia y pruebas en equipos x86/ARM reales |
 | P0.4 | SystemRescue + Ventoy | USB técnico multiboot y recuperación offline | Media separada, licencia de cada paquete, test Secure Boot/UEFI y USB de destino claramente destruible |
 | P0.5 | ddrescue + Rescuezilla | Preservación y clonado guiado | Contrato de dispositivos origen/destino, mapfile, prevención de escritura y pruebas de imagen |
@@ -291,7 +291,7 @@ Los paquetes deben poder prepararse en una máquina con Internet, verificarse y 
 ## 9. Siguientes tareas accionables
 
 1. Cerrar el paquete osquery: obtener los assets reales, fijar query packs read-only, parsers para eventos y tablas por plataforma, licencias/NOTICE/SBOM y test offline tras reinicio.
-2. Terminar el verificador OpenPGP de smartmontools con release real; luego desarrollar el adaptador JSON de smartctl, estados desconocidos y compatibilidad de bridges/RAID/NVMe.
+2. Ejecutar el verificador OpenPGP ya implementado en PR #133 sobre la fuente/firma/clave oficiales adquiridas; luego completar fuentes/licencias/SBOM, builds por plataforma y el adaptador JSON de smartctl con estados desconocidos y compatibilidad de bridges/RAID/NVMe.
 3. Crear un manifiesto Recovery Media con Ventoy, SystemRescue, Rescuezilla, Clonezilla y Memtest86+; no mezclar ISOs con Field Core ni publicar nightly/test builds como estables.
 4. Añadir el flujo ddrescue/imagen: bloquear destino igual al origen, exigir destino separado y mapfile, registrar capacidad y verificar el resultado antes de cualquier reparación.
 5. Añadir query pack Windows (WinRE/DISM/SFC/CHKDSK/driver-store), macOS (Apple Diagnostics/Unified Logs) y Linux (journald/kernel/fsck/fwupd), diferenciando lectura y escritura.
