@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux es el único adaptador nativo de esta etapa; macOS y Windows siguen `unsupported`. La cabeza actual agrega un gate para que snapshots con cualquier `collection_status` distinto de `ok` queden bloqueados incluso cuando el adaptador no retorna error Go; CI #1115 valida la regla. Las pruebas existentes son automatizadas y fixture-backed: aún faltan ensayos con discos reales. No habilita recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux es el único adaptador nativo de esta etapa; macOS y Windows siguen `unsupported`. La cabeza `5e31af9ebbb18001660b3046fc33f37b60dea7e3` agrega un gate para que snapshots con cualquier `collection_status` distinto de `ok` queden bloqueados incluso cuando el adaptador no retorna error Go; **CI #1115 aprobó 7/7 grupos**. Las pruebas existentes son automatizadas y fixture-backed: aún faltan ensayos con discos reales. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -82,7 +82,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 
 | Plataforma | Estado |
 |---|---|
-| Linux | Primera implementación read-only en el PR #133; CI #1112 aprobada 7/7; faltan pruebas en hardware real |
+| Linux | Primera implementación read-only en el PR #133; CI #1115 aprobada 7/7; faltan pruebas en hardware real |
 | macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
