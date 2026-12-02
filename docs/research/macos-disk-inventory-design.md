@@ -32,7 +32,7 @@ El adaptador solo registra cuántos Physical Stores encontró. Los BSD names son
 
 Los tests cubren APFS multi-store, normalización de snapshot, padres ambiguos, clases inesperadas, nombres ausentes/duplicados, cancelación y liberación de referencias. La suite macOS de CI #1141 aprobó 7/7 grupos sobre SHA `7a6b025118eb6d1a58bc925678b2456330f8dbfc`, incluyendo los runners Apple Silicon e Intel. Eso no acredita configuraciones físicas que no existen en runners hospedados: APFS multi-store/Fusion, RAID físico, USB bridges, serial ausente, ni cambios de topología en caliente.
 
-**Pendiente inmediato:** conectar cada BSD name de Store al grafo IOKit completo; obtener y validar todas las ramas de media/proveedor hasta el dispositivo de transporte físico; comprobar WWN/EUI/NGUID o serial contextualizado; integrar los nodos con `resolveDarwinRegistryGraph`. Mantener bloqueo si falta cualquier rama o identidad. La futura lectura de `Content` y otras propiedades de capa APFS también debe ser tipada y estricta; no inferir el tipo por el nombre BSD.
+**Pendiente inmediato:** conectar cada BSD name de Store al grafo IOKit completo; obtener y validar todas las ramas de media/proveedor hasta el dispositivo de transporte físico; comprobar WWN/EUI/NGUID o serial contextualizado; integrar los nodos con `resolveDarwinRegistryGraph`. Mantener bloqueo si falta cualquier rama o identidad. La lectura de `Content` ya está implementada como CFString tipado y comparación case-insensitive para volumen/snapshot, container y cada Physical Store. Otras propiedades de identidad del transporte físico siguen pendientes.
 
 ## Decisión técnica
 
@@ -42,7 +42,7 @@ APIs usadas por la primera etapa implementada:
 
 - Disk Arbitration: `DASessionCreate`, `DADiskCreateFromBSDName` y `DADiskCopyIOMedia`.
 - IOKit: `IORegistryEntryGetRegistryEntryID`, `IORegistryEntryGetParentIterator`, `IOIteratorNext`, `IOObjectConformsTo`, `IORegistryEntryCreateCFProperty` y `IOObjectRelease`.
-- Core Foundation: `CFStringCreateWithCString`, `CFStringGetCString`, `CFGetTypeID`, `CFStringGetTypeID` y `CFRelease`; la propiedad `BSD Name` se exige como CFString y se convierte sin truncamiento.
+- Core Foundation: `CFStringCreateWithCString`, `CFStringGetCString`, `CFGetTypeID`, `CFStringGetTypeID` y `CFRelease`; `BSD Name` y `Content` se exigen como CFString y se convierten sin truncamiento.
 - BSD: `stat(2)` para confirmar el origen de bloques y `getfsstat(MNT_NOWAIT)` para resolver el directorio destino al montaje más específico y obtener su fuente BSD.
 
 APIs previstas para etapas posteriores, todavía no usadas por este slice: `DADiskCreateFromVolumePath`, `DADiskCopyDescription`, `DADiskCopyWholeDisk`, `IOServiceGetMatchingService(s)`, `IOBSDNameMatching`, `IORegistryEntryCreateCFProperties`, `IORegistryEntryGetParentEntry` y lectura tipada de propiedades CFNumber/CFBoolean.
@@ -62,7 +62,7 @@ La etapa ejecutada hoy parte del directorio destino que indicó el técnico, per
 
 Esto reproduce la navegación de `BLAPFSCreatePhysicalStoreBSDsFromVolumeBSD` de Apple `bless`: tres ascensos desde el volumen hasta el ContainerScheme y un iterador sobre todos sus padres IOMedia. La referencia de Apple también normaliza primero `AppleAPFSSnapshot` hacia su volumen. La clase `AppleAPFSVolume` está utilizada por el código Apple de `libfs` al identificar APFS. Ver [Apple bless — BLAPFSUtilities.c](https://github.com/apple-oss-distributions/bless/blob/master/libbless/APFS/BLAPFSUtilities.c) y [Apple libfs — FSFormatName.c](https://github.com/apple-oss-distributions/libfs/blob/main/FSFormatName.c).
 
-**Lo que todavía no hace esta etapa:** no lee aún `kIOMediaContentKey` para clasificar cada capa por Content; no sigue cada BSD name del Store hasta todos sus providers físicos; no extrae WWN/EUI/NGUID/serial; no genera identidades físicas ni un grafo completo para `resolveDarwinRegistryGraph`. La futura etapa podrá evaluar `DADiskCreateFromVolumePath` para vincular directamente el path seleccionado, pero no se declara implementada.
+**Lo que todavía no hace esta etapa:** no sigue cada BSD name del Store hasta todos sus providers físicos; no extrae WWN/EUI/NGUID/serial; no genera identidades físicas ni un grafo completo para `resolveDarwinRegistryGraph`. La futura etapa podrá evaluar `DADiskCreateFromVolumePath` para vincular directamente el path seleccionado, pero no se declara implementada.
 
 Los BSD names son selectores de navegación temporales, no identidades persistentes. No se usa `MediaUUID`, `VolumeUUID`, capacidad, modelo ni `Whole=true` como sustituto de identidad física.
 

@@ -15,6 +15,10 @@ const (
 	darwinCFStringEncodingUTF8 = 0x08000100
 	maxDarwinAPFSRegistryDepth = 32
 	maxDarwinAPFSParents       = maxDarwinPhysicalMedia
+
+	darwinAPFSVolumeContent        = "41504653-0000-11AA-AA11-00306543ECAC"
+	darwinAPFSContainerContent     = "EF57347C-0000-11AA-AA11-00306543ECAC"
+	darwinAPFSPhysicalStoreContent = "7C3457EF-0000-11AA-AA11-00306543ECAC"
 )
 
 type darwinAPFSStoreEnumerator interface {
@@ -25,6 +29,7 @@ type darwinAPFSRegistry interface {
 	ConformsTo(uint32, string) (bool, error)
 	Parents(context.Context, uint32) ([]uint32, error)
 	BSDName(uint32) (string, error)
+	Content(uint32) (string, error)
 	Release(uint32) error
 }
 
@@ -141,39 +146,58 @@ func (api *darwinStorageAPI) Parents(ctx context.Context, entry uint32) (parents
 }
 
 func (api *darwinStorageAPI) BSDName(entry uint32) (string, error) {
-	if entry == 0 || api.registryCreateCFProp == nil || api.cfStringCreate == nil ||
-		api.cfStringGetCString == nil || api.cfGetTypeID == nil || api.cfStringGetTypeID == nil {
-		return "", errors.New("Core Foundation no puede leer la propiedad BSD Name")
+	name, err := api.stringProperty(entry, "BSD Name")
+	if err != nil {
+		return "", err
 	}
-	keyBytes := append([]byte("BSD Name"), 0)
+	if !validDarwinBSDName(name) {
+		return "", errors.New("IOKit devolvió un BSD Name inválido")
+	}
+	return name, nil
+}
+
+func (api *darwinStorageAPI) Content(entry uint32) (string, error) {
+	return api.stringProperty(entry, "Content")
+}
+
+// stringProperty reads a direct IOKit string property and requires a real
+// CFString. The fixed buffer is deliberately bounded; CFStringGetCString
+// returns false rather than silently accepting a truncated value.
+func (api *darwinStorageAPI) stringProperty(entry uint32, propertyName string) (string, error) {
+	if entry == 0 || propertyName == "" || api.registryCreateCFProp == nil ||
+		api.cfStringCreate == nil || api.cfStringGetCString == nil ||
+		api.cfGetTypeID == nil || api.cfStringGetTypeID == nil || api.cfRelease == nil {
+		return "", errors.New("Core Foundation no puede leer la propiedad de IOKit")
+	}
+	keyBytes := append([]byte(propertyName), 0)
 	key := api.cfStringCreate(0, &keyBytes[0], darwinCFStringEncodingUTF8)
+	runtime.KeepAlive(keyBytes)
 	if key == 0 {
-		return "", errors.New("Core Foundation no pudo crear la clave BSD Name")
+		return "", fmt.Errorf("Core Foundation no pudo crear la clave %s", propertyName)
 	}
 	defer api.cfRelease(key)
 
 	property := api.registryCreateCFProp(entry, key, 0, 0)
 	if property == 0 {
-		return "", errors.New("IOKit no publicó la propiedad BSD Name")
+		return "", fmt.Errorf("IOKit no publicó la propiedad %s", propertyName)
 	}
 	defer api.cfRelease(property)
-	if api.cfGetTypeID(property) != api.cfStringGetTypeID() {
-		return "", errors.New("la propiedad BSD Name no es CFString")
+
+	stringTypeID := api.cfStringGetTypeID()
+	if stringTypeID == 0 || api.cfGetTypeID(property) != stringTypeID {
+		return "", fmt.Errorf("la propiedad %s no es CFString", propertyName)
 	}
 
-	buffer := make([]byte, 128)
+	buffer := make([]byte, 256)
 	if api.cfStringGetCString(property, &buffer[0], int64(len(buffer)), darwinCFStringEncodingUTF8) == 0 {
-		return "", errors.New("la propiedad BSD Name no pudo convertirse sin truncamiento")
+		return "", fmt.Errorf("la propiedad %s no pudo convertirse sin truncamiento", propertyName)
 	}
+	runtime.KeepAlive(buffer)
 	terminator := strings.IndexByte(string(buffer), 0)
 	if terminator <= 0 {
-		return "", errors.New("la propiedad BSD Name está vacía o no termina correctamente")
+		return "", fmt.Errorf("la propiedad %s está vacía o no termina correctamente", propertyName)
 	}
-	name := string(buffer[:terminator])
-	if !validDarwinBSDName(name) {
-		return "", errors.New("IOKit devolvió un BSD Name inválido")
-	}
-	return name, nil
+	return string(buffer[:terminator]), nil
 }
 
 func enumerateDarwinAPFSPhysicalStoreBSDNames(
@@ -207,6 +231,9 @@ func enumerateDarwinAPFSPhysicalStoreBSDNames(
 	}
 	volume := media
 	if isSnapshot {
+		if contentErr := requireDarwinAPFSContent(registry, media, darwinAPFSVolumeContent, "snapshot APFS"); contentErr != nil {
+			return nil, true, contentErr
+		}
 		foundVolume := false
 		for depth := 0; depth < maxDarwinAPFSRegistryDepth; depth++ {
 			if err := ctx.Err(); err != nil {
@@ -240,6 +267,9 @@ func enumerateDarwinAPFSPhysicalStoreBSDNames(
 		}
 	}
 	isAPFS = true
+	if contentErr := requireDarwinAPFSContent(registry, volume, darwinAPFSVolumeContent, "volumen APFS"); contentErr != nil {
+		return nil, true, contentErr
+	}
 
 	container, err := darwinAPFSRequireOneParent(ctx, registry, volume)
 	if err != nil {
@@ -259,6 +289,9 @@ func enumerateDarwinAPFSPhysicalStoreBSDNames(
 	isMedia, err := registry.ConformsTo(containerMedia, "IOMedia")
 	if err != nil || !isMedia {
 		return nil, true, errors.New("la referencia del contenedor APFS no es IOMedia")
+	}
+	if contentErr := requireDarwinAPFSContent(registry, containerMedia, darwinAPFSContainerContent, "IOMedia de referencia del contenedor APFS"); contentErr != nil {
+		return nil, true, contentErr
 	}
 
 	scheme, err := darwinAPFSRequireOneParent(ctx, registry, containerMedia)
@@ -290,6 +323,9 @@ func enumerateDarwinAPFSPhysicalStoreBSDNames(
 		if classErr != nil || !isStoreMedia {
 			return nil, true, errors.New("un Physical Store APFS no es IOMedia")
 		}
+		if contentErr := requireDarwinAPFSContent(registry, store, darwinAPFSPhysicalStoreContent, "Physical Store APFS"); contentErr != nil {
+			return nil, true, contentErr
+		}
 		name, nameErr := registry.BSDName(store)
 		if nameErr != nil {
 			return nil, true, nameErr
@@ -302,6 +338,17 @@ func enumerateDarwinAPFSPhysicalStoreBSDNames(
 	}
 	sort.Strings(names)
 	return names, true, nil
+}
+
+func requireDarwinAPFSContent(registry darwinAPFSRegistry, entry uint32, expected, layer string) error {
+	content, err := registry.Content(entry)
+	if err != nil {
+		return fmt.Errorf("%s: no se pudo leer Content: %w", layer, err)
+	}
+	if !strings.EqualFold(content, expected) {
+		return fmt.Errorf("%s: Content inesperado %q", layer, content)
+	}
+	return nil
 }
 
 func darwinAPFSRequireOneParent(ctx context.Context, registry darwinAPFSRegistry, entry uint32) (uint32, error) {
