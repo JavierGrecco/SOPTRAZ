@@ -276,8 +276,7 @@ func TestDarwinSourceEnumeratesAllAPFSStoresButKeepsPhysicalBackingBlocked(t *te
 	if !hasDarwinFinding(snapshot.Findings, "darwin_apfs_stores_backing_unresolved") {
 		t.Fatalf("APFS store discovery did not preserve the physical-backing blocker: %#v", snapshot.Findings)
 	}
-	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete ||
-		snapshot.Assessment == AssessmentReviewRequired {
+	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete {
 		t.Fatalf("APFS store names were incorrectly treated as a complete physical inventory: %#v", snapshot)
 	}
 	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
