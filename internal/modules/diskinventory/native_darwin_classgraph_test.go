@@ -491,8 +491,7 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 				t.Fatalf("live structural projection made an unverified physical identity claim: %#v", projectedNode)
 			}
 		}
-		if _, resolveErr := resolveDarwinRegistryGraph(context.Background(), projected, projectedRootID);
-			!errors.Is(resolveErr, errDarwinTopologyIncomplete) {
+		if _, resolveErr := resolveDarwinRegistryGraph(context.Background(), projected, projectedRootID); !errors.Is(resolveErr, errDarwinTopologyIncomplete) {
 			t.Fatalf("live projection without verified hardware identity was not blocked: %v", resolveErr)
 		}
 		t.Logf("APFS Physical Store storage projection: nodes=%d edges=%d; hardware resolution blocked without verified identity",
