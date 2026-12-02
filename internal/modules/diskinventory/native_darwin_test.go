@@ -1,0 +1,213 @@
+//go:build darwin
+
+package diskinventory
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+type fakeDarwinInventoryIO struct {
+	sourceRdev      uint64
+	sourceIsBlock   bool
+	sourceErr       error
+	resolvedPath    string
+	resolveErr      error
+	isDirectory     bool
+	directoryErr    error
+	mounts          []darwinMountInfo
+	mountListOK     bool
+	mountListErr    error
+	mountedDeviceID map[string]uint64
+}
+
+func (io fakeDarwinInventoryIO) StatBlock(path string) (uint64, bool, error) {
+	if path == "/dev/disk4" {
+		return io.sourceRdev, io.sourceIsBlock, io.sourceErr
+	}
+	if value, exists := io.mountedDeviceID[path]; exists {
+		return value, true, nil
+	}
+	return 0, false, errors.New("unexpected device path")
+}
+
+func (io fakeDarwinInventoryIO) EvalSymlinks(string) (string, error) {
+	return io.resolvedPath, io.resolveErr
+}
+
+func (io fakeDarwinInventoryIO) IsDir(string) (bool, error) {
+	return io.isDirectory, io.directoryErr
+}
+
+func (io fakeDarwinInventoryIO) ReadMounts() ([]darwinMountInfo, bool, error) {
+	return io.mounts, io.mountListOK, io.mountListErr
+}
+
+func validDarwinInventoryIO() fakeDarwinInventoryIO {
+	return fakeDarwinInventoryIO{
+		sourceRdev:    0x104,
+		sourceIsBlock: true,
+		resolvedPath:  "/Volumes/Recovery/case-01",
+		isDirectory:   true,
+		mounts: []darwinMountInfo{{
+			Filesystem: "apfs",
+			MountPoint: "/Volumes/Recovery",
+			Source:     "/dev/disk5s1",
+			ReadOnly:   false,
+		}},
+		mountListOK: true,
+	}
+}
+
+func TestDarwinSourceReportsMountFactsButNeverCertifiesPhysicalTopology(t *testing.T) {
+	io := validDarwinInventoryIO()
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete {
+		t.Fatalf("Darwin mount-only inventory reported complete topology: %#v", snapshot)
+	}
+	if snapshot.Destination.Filesystem != "apfs" || !snapshot.Destination.ReadOnlyKnown || snapshot.Destination.ReadOnly {
+		t.Fatalf("destination mount facts were not preserved: %#v", snapshot.Destination)
+	}
+	if !snapshot.DestinationLocalBlockFS {
+		t.Fatal("local APFS mount backed by /dev was not identified as local")
+	}
+	if snapshot.SourceWholePhysicalDisk || snapshot.SourceUseCheckComplete {
+		t.Fatalf("mount-only adapter overclaimed source safety: %#v", snapshot)
+	}
+	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatal("mount-only adapter fabricated physical media identities")
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_physical_topology_unresolved") {
+		t.Fatalf("physical topology blocker missing: %#v", snapshot.Findings)
+	}
+}
+
+func TestDarwinSourceReportsReadOnlyDestination(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].ReadOnly = true
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snapshot.Destination.ReadOnlyKnown || !snapshot.Destination.ReadOnly {
+		t.Fatalf("read-only destination was not observed: %#v", snapshot.Destination)
+	}
+}
+
+func TestDarwinSourceOnlyMarksExactObservedSourceMount(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].Source = "/dev/disk4"
+	io.mountedDeviceID = map[string]uint64{"/dev/disk4": io.sourceRdev}
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snapshot.SourceMounted || snapshot.SourceUseCheckComplete {
+		t.Fatalf("source mount observation or incomplete-coverage state wrong: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceBlocksWhenDestinationMountCannotBeResolved(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts = []darwinMountInfo{{
+		Filesystem: "apfs",
+		MountPoint: "/Volumes/Other",
+		Source:     "/dev/disk5s1",
+	}}
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Destination.ReadOnlyKnown || snapshot.Destination.Filesystem != "" {
+		t.Fatalf("unknown destination mount was represented as known: %#v", snapshot.Destination)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_destination_mount_unresolved") {
+		t.Fatalf("destination mount blocker missing: %#v", snapshot.Findings)
+	}
+}
+
+func TestDarwinSourceBlocksAmbiguousDestinationMount(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts = append(io.mounts, darwinMountInfo{
+		Filesystem: "hfs",
+		MountPoint: "/Volumes/Recovery",
+		Source:     "/dev/disk6",
+		ReadOnly:   true,
+	})
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Destination.ReadOnlyKnown || !hasDarwinFinding(snapshot.Findings, "darwin_destination_mount_ambiguous") {
+		t.Fatalf("ambiguous mount was not blocked: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceMarksIncompleteMountEnumeration(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mountListOK = false
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.CollectionStatus != CollectionPartial || !snapshot.Destination.ReadOnlyKnown ||
+		!hasDarwinFinding(snapshot.Findings, "darwin_mount_table_incomplete") {
+		t.Fatalf("incomplete mount table was not represented accurately: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceDoesNotTreatNetworkMountAsLocalBlockStorage(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].Source = "server:/export/recovery"
+	snapshot, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.DestinationLocalBlockFS {
+		t.Fatalf("network mount was considered local: %#v", snapshot.Destination)
+	}
+}
+
+func TestDarwinSourceRejectsNonBlockDevice(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.sourceIsBlock = false
+	if _, err := (darwinSource{io: io}).Inspect(context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01"); !errors.Is(err, ErrNotBlockDevice) {
+		t.Fatalf("non-block source returned %v", err)
+	}
+}
+
+func TestDarwinSourceHonorsCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := (darwinSource{io: validDarwinInventoryIO()}).Inspect(ctx, "/dev/disk4", "/Volumes/Recovery/case-01"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled context returned %v", err)
+	}
+}
+
+func TestSelectDarwinDestinationMountUsesLongestPathAndDetectsTies(t *testing.T) {
+	mounts := []darwinMountInfo{
+		{Filesystem: "apfs", MountPoint: "/", Source: "/dev/disk1"},
+		{Filesystem: "apfs", MountPoint: "/Volumes/Recovery", Source: "/dev/disk5s1"},
+	}
+	selected, found, ambiguous := selectDarwinDestinationMount(mounts, "/Volumes/Recovery/case-01")
+	if !found || ambiguous || selected.Source != "/dev/disk5s1" {
+		t.Fatalf("longest mountpoint not selected: %#v found=%v ambiguous=%v", selected, found, ambiguous)
+	}
+	mounts = append(mounts, darwinMountInfo{Filesystem: "hfs", MountPoint: "/Volumes/Recovery", Source: "/dev/disk6"})
+	if _, found, ambiguous := selectDarwinDestinationMount(mounts, "/Volumes/Recovery/case-01"); found || !ambiguous {
+		t.Fatalf("conflicting mountpoint tie not blocked: found=%v ambiguous=%v", found, ambiguous)
+	}
+}
+
+func hasDarwinFinding(findings []Finding, code string) bool {
+	for _, finding := range findings {
+		if finding.Code == code {
+			return true
+		}
+	}
+	return false
+}

@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** especificación técnica investigada; el adaptador macOS todavía no está implementado. La cobertura de `disk-inventory` sigue siendo Linux únicamente. Esta guía evita que una implementación futura convierta `diskN`, un volumen APFS o una unidad RAID en una supuesta identidad física.
+**Estado:** provider Darwin parcial de montajes implementado; la topología física sigue pendiente. `native_darwin.go` usa `getfsstat(MNT_NOWAIT)` para describir el filesystem y el modo read-only del destino, pero devuelve `collection_status=partial` y `assessment=blocked`. No existe todavía un recorrido nativo Disk Arbitration/IOKit completo de APFS/RAID hasta medios físicos. Esta guía evita convertir `diskN`, un volumen APFS o una unidad RAID en una supuesta identidad física.
 
 ## Decisión técnica
 
@@ -106,4 +106,4 @@ La salida inicial macOS permanecerá en `review_required` incluso si se pudo res
 7. Comparar el mapa obtenido con `diskutil list -plist` únicamente como herramienta de laboratorio/manual de referencia; SOPTRAZ no invoca `diskutil` en runtime.
 8. Confirmar que errores de API, campos ausentes, ciclos, padres múltiples, contenedor/store desconocido y límites excedidos resulten `blocked`, nunca `review_required`.
 
-**Estado de implementación:** pendiente. Hasta que todas estas pruebas pasen, macOS debe seguir declarando `unsupported` para `disk-inventory`.
+**Estado de implementación:** el probe de montajes ya existe, pero no equivale a soporte de inventario físico. Mientras no se resuelvan los Physical Stores/RAID y las identidades de hardware en IOKit, `disk-inventory` permanece `partial/blocked` en macOS y nunca puede devolver `review_required`.

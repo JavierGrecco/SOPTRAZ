@@ -162,15 +162,16 @@ Se añade `internal/contracts/schemas/disk-inventory-report.schema.json`, regist
 
 El esquema fija `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. Un resultado `review_required` solo valida si colección y topología están completas, las identidades son válidas, los medios son independientes, el origen no está montado/en uso y el destino fue confirmado no-RO. `read_only_known` evita tratar un `false` por defecto como evidencia: sin lectura fiable se informa desconocido y se bloquea. Providers no soportados generan arrays vacíos (`[]`), no `null`. El CLI normaliza snapshots Linux legados sin `device_instance_id` a `linux:<major:minor>`; el esquema exige instancia local en todos los medios de un reporte `review_required`, pero permite evidencia incompleta en un reporte `blocked`.
 
-### 1.2.8. Adaptador de almacenamiento macOS — diseño nativo investigado
+### 1.2.8. Adaptador de almacenamiento macOS — montajes nativos parciales, topología física pendiente
 
-La implementación Linux no se va a emular en macOS. El proveedor Darwin seguirá Disk Arbitration + IOKit y BSD mount APIs, manteniendo el contrato `diskinventory.Source` común.
+El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consulta `getfsstat(MNT_NOWAIT)` en solo lectura. Relaciona el directorio de destino con el punto de montaje más específico, informa filesystem y flag `MNT_RDONLY` cuando la entrada es inequívoca, y detecta empate/tabla incompleta como bloqueo. No invoca `diskutil`, shell ni procesos externos; no abre discos.
 
-- `DADiskCopyWholeDisk` ayuda a navegar de partición a medio contenedor, pero no demuestra identidad física: IOKit `IOMediaWhole` también puede representar RAID.
-- Para APFS hay que resolver todos los Physical Stores del contenedor. El Container Reference disk es sintetizado y no tiene almacenamiento; un Physical Store puede ser una partición o un AppleRAID Set. La especificación reproduce el recorrido IORegistry usado por Apple `bless` para enumerar Physical Stores y exige continuar cada Store hasta sus componentes físicos.
-- Los nombres `diskN`, `MediaUUID` y `VolumeUUID` no son identidad de hardware. Se requiere WWN/EUI/NGUID o serial de transporte con contexto vendor/model; si falta o no se puede resolver un store/miembro, el resultado bloquea.
-- `statfs(2)`/`getfsstat(2)` relacionan directorios y montajes; las fuentes de montaje se comparan por topología física, no por cadenas de BSD name. No se llama `diskutil`, `mount` ni procesos externos.
-- El adaptador sigue sin estar implementado; la especificación y pruebas de aceptación están en [diseño macOS](../research/macos-disk-inventory-design.md). Hasta pasar CI nativa ARM64/Intel y ensayos físicos, macOS permanece `unsupported`.
+- El resultado siempre es `collection_status=partial`, `assessment=blocked`, porque aún no resuelve el origen a un disco físico completo ni todos los medios del destino.
+- El estado `read_only_known` es verdadero solo cuando se observó el montaje correspondiente; la salida no incluye serial, WWN, UUID de volumen ni IDs físicos fabricados.
+- Los tests cubren lectura de APFS local, destino read-only, empate de montajes, destino no mapeable, filesystem de red, tabla incompleta y observación exacta del origen montado.
+- Próximo paso: integrar Disk Arbitration/IOKit real, mapear el volumen a `AppleAPFSContainerScheme` y todos los Physical Stores, y continuar cada Store/RAID hasta medios físicos con identidad común. Hasta entonces macOS no tiene inventario físico completo ni puede autorizar revisión.
+
+[Diseño técnico macOS](../research/macos-disk-inventory-design.md).
 
 ### 1.2.9. Adaptador de almacenamiento Windows — diseño nativo investigado
 

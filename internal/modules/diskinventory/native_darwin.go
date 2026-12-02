@@ -1,0 +1,254 @@
+//go:build darwin
+
+package diskinventory
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/sys/unix"
+)
+
+const maxDarwinMountEntries = 4096
+
+type darwinMountInfo struct {
+	Filesystem string
+	MountPoint string
+	Source     string
+	ReadOnly   bool
+}
+
+type darwinInventoryIO interface {
+	StatBlock(string) (uint64, bool, error)
+	EvalSymlinks(string) (string, error)
+	IsDir(string) (bool, error)
+	ReadMounts() ([]darwinMountInfo, bool, error)
+}
+
+type osDarwinInventoryIO struct{}
+
+func (osDarwinInventoryIO) StatBlock(path string) (uint64, bool, error) {
+	var stat unix.Stat_t
+	if err := unix.Stat(path, &stat); err != nil {
+		return 0, false, err
+	}
+	return uint64(stat.Rdev), stat.Mode&unix.S_IFMT == unix.S_IFBLK, nil
+}
+
+func (osDarwinInventoryIO) EvalSymlinks(path string) (string, error) {
+	return filepath.EvalSymlinks(path)
+}
+
+func (osDarwinInventoryIO) IsDir(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+func (osDarwinInventoryIO) ReadMounts() ([]darwinMountInfo, bool, error) {
+	count, err := unix.Getfsstat(nil, unix.MNT_NOWAIT)
+	if err != nil {
+		return nil, false, fmt.Errorf("getfsstat count: %w", err)
+	}
+	if count <= 0 {
+		return []darwinMountInfo{}, false, nil
+	}
+	if count > maxDarwinMountEntries {
+		return nil, false, fmt.Errorf("getfsstat returned %d mount entries; limit is %d", count, maxDarwinMountEntries)
+	}
+
+	buffer := make([]unix.Statfs_t, count+1)
+	written, err := unix.Getfsstat(buffer, unix.MNT_NOWAIT)
+	if err != nil {
+		return nil, false, fmt.Errorf("getfsstat entries: %w", err)
+	}
+	if written < 0 || written > len(buffer) {
+		return nil, false, errors.New("getfsstat returned an invalid entry count")
+	}
+	afterCount, countErr := unix.Getfsstat(nil, unix.MNT_NOWAIT)
+	complete := countErr == nil && afterCount == written && written == count
+	if countErr != nil || afterCount > maxDarwinMountEntries {
+		complete = false
+	}
+
+	mounts := make([]darwinMountInfo, 0, written)
+	for _, entry := range buffer[:written] {
+		filesystem := strings.TrimSpace(unix.ByteSliceToString(entry.Fstypename[:]))
+		mountPoint := unix.ByteSliceToString(entry.Mntonname[:])
+		mountSource := unix.ByteSliceToString(entry.Mntfromname[:])
+		if filesystem == "" || mountPoint == "" || !filepath.IsAbs(mountPoint) || mountSource == "" {
+			complete = false
+			continue
+		}
+		mounts = append(mounts, darwinMountInfo{
+			Filesystem: filesystem,
+			MountPoint: filepath.Clean(mountPoint),
+			Source:     mountSource,
+			ReadOnly:   entry.Flags&unix.MNT_RDONLY != 0,
+		})
+	}
+	if len(mounts) != written {
+		complete = false
+	}
+	return mounts, complete, nil
+}
+
+type darwinSource struct {
+	io darwinInventoryIO
+}
+
+func NewNativeSource() Source {
+	return darwinSource{io: osDarwinInventoryIO{}}
+}
+
+func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	if source.io == nil || !filepath.IsAbs(sourcePath) || !filepath.IsAbs(destinationPath) {
+		return Snapshot{}, ErrInvalidInput
+	}
+
+	sourceRdev, sourceIsBlock, err := source.io.StatBlock(sourcePath)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("%w: source device could not be inspected", ErrInvalidInput)
+	}
+	if !sourceIsBlock {
+		return Snapshot{}, ErrNotBlockDevice
+	}
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+
+	resolvedDestination, err := source.io.EvalSymlinks(destinationPath)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("%w: destination path could not be resolved", ErrInvalidInput)
+	}
+	isDirectory, err := source.io.IsDir(resolvedDestination)
+	if err != nil || !isDirectory {
+		return Snapshot{}, fmt.Errorf("%w: destination must be an existing directory", ErrInvalidInput)
+	}
+
+	snapshot := Snapshot{
+		CollectionStatus: CollectionPartial,
+		Source: SourceDevice{
+			Name:          filepath.Base(sourcePath),
+			PhysicalMedia: []PhysicalDevice{},
+		},
+		Destination: DestinationVolume{
+			PhysicalMedia: []PhysicalDevice{},
+		},
+		TopologyComplete:        false,
+		SourceWholePhysicalDisk: false,
+		DestinationLocalBlockFS: false,
+		SourceUseCheckComplete:  false,
+		Findings: []Finding{{
+			Code:     "darwin_physical_topology_unresolved",
+			Severity: "blocker",
+			Message:  "macOS obtuvo datos de montaje, pero todavía no resuelve el grafo físico APFS/RAID hasta todos los medios de hardware.",
+		}},
+	}
+
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	mounts, mountListComplete, mountErr := source.io.ReadMounts()
+	if mountErr != nil {
+		snapshot.Findings = append(snapshot.Findings, Finding{
+			Code:     "darwin_mount_table_unavailable",
+			Severity: "blocker",
+			Message:  "No se pudo enumerar de forma fiable la tabla de sistemas de archivos montados de macOS.",
+		})
+		return snapshot, nil
+	}
+	if !mountListComplete {
+		snapshot.Findings = append(snapshot.Findings, Finding{
+			Code:     "darwin_mount_table_incomplete",
+			Severity: "blocker",
+			Message:  "La tabla de montajes cambió durante la consulta o excedió los límites de enumeración.",
+		})
+	}
+
+	mount, found, ambiguous := selectDarwinDestinationMount(mounts, resolvedDestination)
+	if ambiguous {
+		snapshot.Findings = append(snapshot.Findings, Finding{
+			Code:     "darwin_destination_mount_ambiguous",
+			Severity: "blocker",
+			Message:  "Más de una entrada de montaje coincide con el directorio de destino y no se puede elegir una fuente inequívoca.",
+		})
+		return snapshot, nil
+	}
+	if !found {
+		snapshot.Findings = append(snapshot.Findings, Finding{
+			Code:     "darwin_destination_mount_unresolved",
+			Severity: "blocker",
+			Message:  "No se pudo relacionar el directorio de destino con una entrada de montaje de macOS.",
+		})
+		return snapshot, nil
+	}
+
+	snapshot.Destination.Filesystem = mount.Filesystem
+	snapshot.Destination.ReadOnly = mount.ReadOnly
+	snapshot.Destination.ReadOnlyKnown = true
+	snapshot.DestinationLocalBlockFS = isDarwinLocalBlockMount(mount)
+
+	if mount.Source == sourcePath {
+		snapshot.SourceMounted = true
+	} else if strings.HasPrefix(mount.Source, "/dev/") {
+		mountedRdev, mountedIsBlock, statErr := source.io.StatBlock(mount.Source)
+		if statErr == nil && mountedIsBlock && mountedRdev == sourceRdev {
+			snapshot.SourceMounted = true
+		}
+	}
+	return snapshot, nil
+}
+
+func selectDarwinDestinationMount(mounts []darwinMountInfo, destination string) (darwinMountInfo, bool, bool) {
+	var selected darwinMountInfo
+	selectedLength := -1
+	found := false
+	for _, mount := range mounts {
+		if !filepath.IsAbs(mount.MountPoint) || mount.MountPoint == "" {
+			continue
+		}
+		mountPoint := filepath.Clean(mount.MountPoint)
+		relative, err := filepath.Rel(mountPoint, destination)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			continue
+		}
+		length := len(mountPoint)
+		if length > selectedLength {
+			selected = mount
+			selected.MountPoint = mountPoint
+			selectedLength = length
+			found = true
+			continue
+		}
+		if length == selectedLength && found &&
+			(mount.Source != selected.Source || mount.Filesystem != selected.Filesystem || mount.ReadOnly != selected.ReadOnly) {
+			return darwinMountInfo{}, false, true
+		}
+	}
+	return selected, found, false
+}
+
+func isDarwinLocalBlockMount(mount darwinMountInfo) bool {
+	if !strings.HasPrefix(mount.Source, "/dev/") {
+		return false
+	}
+	switch strings.ToLower(mount.Filesystem) {
+	case "apfs", "hfs", "exfat", "msdos", "ntfs":
+		return true
+	default:
+		return false
+	}
+}

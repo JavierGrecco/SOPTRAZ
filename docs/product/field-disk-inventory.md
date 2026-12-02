@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux es el único adaptador nativo de esta etapa; macOS y Windows siguen `unsupported`. La cabeza `5e31af9ebbb18001660b3046fc33f37b60dea7e3` agrega un gate para que snapshots con cualquier `collection_status` distinto de `ok` queden bloqueados incluso cuando el adaptador no retorna error Go; **CI #1115 aprobó 7/7 grupos**. Las pruebas existentes son automatizadas y fixture-backed: aún faltan ensayos con discos reales. No habilita recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux tiene inventario físico read-only; macOS ya tiene un provider Darwin parcial que lee la tabla de montajes con `getfsstat(MNT_NOWAIT)` y expone filesystem/`read_only_known`, pero siempre informa `collection_status=partial` y queda bloqueado hasta resolver la topología física APFS/RAID. Windows sigue `unsupported`. El gate que bloquea todo snapshot no-OK pasó **CI #1115 con 7/7 grupos**. Las pruebas existentes son automatizadas y fixture-backed: aún faltan ensayos con discos reales. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -83,16 +83,16 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Primera implementación read-only en el PR #133; CI #1115 aprobada 7/7; faltan pruebas en hardware real |
-| macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
+| macOS | Provider parcial de montajes read-only con `getfsstat`; inventario físico APFS/RAID aún incompleto y bloqueado; tests nativos CI en curso |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
 La implementación y los tests fixture-backed son parte del PR #133. CI #1112 aprobó 7/7 grupos sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El esquema formal, el validador CLI y `read_only_known` forman parte de esa cabeza. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
-## Próximo adaptador: macOS
+## Próxima fase macOS: resolver el backing físico APFS/RAID
 
-La especificación técnica ya está separada en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El resolvedor de grafo APFS/RAID puro ya está implementado y probado por fixtures; falta enlazarlo con el árbol IOKit real. La ruta importante es APFS: el volumen vive bajo un contenedor sintetizado que puede importar varios Physical Stores; cada Store puede ser una partición o un AppleRAID Set. El adaptador no aceptará `DADiskCopyWholeDisk` o `IOMediaWhole=true` como prueba de identidad física sin recorrer todos los componentes. Hasta completar ese recorrido, macOS permanece `unsupported`.
+La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El provider Darwin recoge montajes y estado read-only de destino, y el resolvedor APFS/RAID puro está probado por fixtures; falta conectar el grafo al árbol IOKit real y enumerar todos los medios. La ruta importante es APFS: el volumen vive bajo un contenedor sintetizado que puede importar varios Physical Stores; cada Store puede ser una partición o un AppleRAID Set. El adaptador no aceptará `DADiskCopyWholeDisk` o `IOMediaWhole=true` como prueba de identidad física sin recorrer todos los componentes. Hasta completar ese recorrido, macOS permanece `unsupported`.
 
 
 ## Próximo adaptador: Windows
