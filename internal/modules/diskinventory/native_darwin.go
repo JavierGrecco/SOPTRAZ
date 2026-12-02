@@ -234,6 +234,9 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 		}
 		if sourceNameOK && len(mountedNames) > 0 {
 			mounted, checkComplete, checkErr := source.registry.SourceMounted(ctx, sourceName, mountedNames)
+			if errors.Is(checkErr, context.Canceled) || errors.Is(checkErr, context.DeadlineExceeded) {
+				return Snapshot{}, checkErr
+			}
 			if checkErr != nil {
 				snapshot.Findings = append(snapshot.Findings, Finding{
 					Code:     "darwin_registry_mount_check_failed",
