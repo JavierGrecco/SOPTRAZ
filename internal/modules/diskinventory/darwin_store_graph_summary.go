@@ -3,16 +3,16 @@
 package diskinventory
 
 type darwinAPFSStoreGraphSummary struct {
-	NodeCount                int
-	MediaNodeCount           int
-	DriverCount              int
-	ProviderCount            int
-	ResolvedDriverCount      int
-	GraphComplete            bool
-	RootMediaPropertiesValid bool
-	ProvidersResolved        bool
+	NodeCount                 int
+	MediaNodeCount            int
+	DriverCount               int
+	ProviderCount             int
+	ResolvedDriverCount       int
+	GraphComplete             bool
+	RootMediaPropertiesValid  bool
+	ProvidersResolved         bool
 	StorageProjectionComplete bool
-	ProjectedNodeCount       int
-	ProjectedEdgeCount       int
-	Complete                 bool
+	ProjectedNodeCount        int
+	ProjectedEdgeCount        int
+	Complete                  bool
 }
