@@ -195,6 +195,6 @@ func TestDarwinNativeAPFSPhysicalStoreEnumerationSmoke(t *testing.T) {
 		break
 	}
 	if !foundAPFS {
-		t.Skip("the macOS runner exposes no APFS mount in getfsstat")
+		t.Fatal("macOS CI must expose an APFS mount so the native Physical Store enumerator is exercised")
 	}
 }

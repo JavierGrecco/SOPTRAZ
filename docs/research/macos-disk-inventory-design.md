@@ -38,24 +38,33 @@ Los tests cubren APFS multi-store, normalización de snapshot, padres ambiguos, 
 
 El proveedor usa APIs públicas de Darwin desde el proceso macOS, sin simular Linux ni ejecutar `diskutil`, `mount`, `system_profiler`, shell o comandos externos. El contrato común permanece en `internal/modules/diskinventory`; los adaptadores de plataforma se separan por OS. El resolvedor puro `resolveDarwinRegistryGraph` valida fixtures de APFS multi-Store y RAID; el nuevo colector nativo ya obtiene la lista de Physical Store BSD names, pero todavía no materializa todos los nodos/padres hasta los medios físicos. Cuando exista identidad física verificable, `device_instance_id` procederá de RegistryEntryID y la huella de hardware del helper común. macOS no debe inventar `major:minor`. Las llamadas C usan `purego`, sin dependencia obligatoria de cgo.
 
-APIs que forman el primer recorrido:
+APIs usadas por la primera etapa implementada:
 
-- Disk Arbitration: `DADiskCreateFromBSDName`, `DADiskCreateFromVolumePath`, `DADiskCopyDescription`, `DADiskCopyIOMedia` y `DADiskCopyWholeDisk`.
-- IOKit: `IOServiceGetMatchingService(s)`, `IOBSDNameMatching`, `IORegistryEntryCreateCFProperties`, `IORegistryEntryCreateCFProperty`, `IORegistryEntryGetParentEntry`, `IORegistryEntryGetParentIterator`, `IOIteratorNext`, `IOObjectConformsTo` y `IOObjectRelease`.
-- Core Foundation: lectura tipada de `CFDictionary`, `CFString`, `CFNumber` y `CFBoolean`, más liberación explícita de las referencias retenidas.
-- BSD: `stat(2)` para confirmar el dispositivo de bloques seleccionado y `statfs(2)`/`getfsstat(2)` para relacionar directorios y montajes actuales.
+- Disk Arbitration: `DASessionCreate`, `DADiskCreateFromBSDName` y `DADiskCopyIOMedia`.
+- IOKit: `IORegistryEntryGetRegistryEntryID`, `IORegistryEntryGetParentIterator`, `IOIteratorNext`, `IOObjectConformsTo`, `IORegistryEntryCreateCFProperty` y `IOObjectRelease`.
+- Core Foundation: `CFStringCreateWithCString`, `CFStringGetCString`, `CFGetTypeID`, `CFStringGetTypeID` y `CFRelease`; la propiedad `BSD Name` se exige como CFString y se convierte sin truncamiento.
+- BSD: `stat(2)` para confirmar el origen de bloques y `getfsstat(MNT_NOWAIT)` para resolver el directorio destino al montaje más específico y obtener su fuente BSD.
+
+APIs previstas para etapas posteriores, todavía no usadas por este slice: `DADiskCreateFromVolumePath`, `DADiskCopyDescription`, `DADiskCopyWholeDisk`, `IOServiceGetMatchingService(s)`, `IOBSDNameMatching`, `IORegistryEntryCreateCFProperties`, `IORegistryEntryGetParentEntry` y lectura tipada de propiedades CFNumber/CFBoolean.
 
 Apple documenta que Disk Arbitration ofrece la descripción del disco, el BSD name y el IOMedia asociado. `DADiskCopyIOMedia` devuelve una referencia retenida que debe liberarse con `IOObjectRelease`; `DADiskCopyDescription` no garantiza que todas las claves existan para todos los dispositivos. Por eso, la ausencia de un campo no puede rellenarse con inferencias. Ver [DADiskCopyDescription](https://developer.apple.com/documentation/diskarbitration/dadiskcopydescription%28_%3A%29), [DADiskCopyIOMedia](https://developer.apple.com/documentation/diskarbitration/dadiskcopyiomedia%28_%3A%29), [DADiskCopyWholeDisk](https://developer.apple.com/documentation/diskarbitration/dadiskcopywholedisk%28_%3A%29) y [guía de Disk Arbitration](https://developer.apple.com/library/archive/documentation/DriversKernelHardware/Conceptual/DiskArbitrationProgGuide/ManipulatingDisks/ManipulatingDisks.html).
 
 ## Secuencia de captura y reglas de las API públicas
 
-El recorrido del destino debe empezar desde el path que el técnico indicó, no desde una suposición sobre el nombre del disco:
+La etapa ejecutada hoy parte del directorio destino que indicó el técnico, pero todavía usa el BSD source del montaje para crear el objeto Disk Arbitration:
 
-1. Crear una sesión DASession y un DADiskRef con DADiskCreateFromVolumePath para el directorio existente. La guía oficial de Apple documenta expresamente esta conversión desde un mount point.
-2. Obtener la descripción con DADiskCopyDescription para datos descriptivos y el BSD name solo como identificador de instancia durante esta captura.
-3. Obtener el io_service_t de IOMedia con DADiskCopyIOMedia; leer su tabla mediante IORegistryEntryCreateCFProperties y continuar el recorrido del grafo IOKit hasta los padres y todos los Physical Stores.
-4. Liberar cada DADiskRef/objeto Core Foundation con la operación de liberación que corresponda y cada referencia IOKit retenida con IOObjectRelease. Un error de conversión, tipo inesperado o liberación fallida deja la captura incompleta.
-5. Resolver cada Store hasta dispositivos de transporte físicos y comprobar la identidad estable en todos los miembros. La salida común no recibe una huella desde BSD name, MediaUUID, VolumeUUID ni desde un contenedor sintetizado.
+1. `native_darwin.go` resuelve el directorio al montaje más específico con `getfsstat(MNT_NOWAIT)`, valida que la fuente sea una ruta BSD local y conserva filesystem y modo read-only observados.
+2. Si el filesystem es APFS, crea una sesión DASession y usa `DADiskCreateFromBSDName` + `DADiskCopyIOMedia` para obtener el objeto de la fuente BSD. No usa aún `DADiskCreateFromVolumePath`.
+3. Si el objeto conforma a `AppleAPFSSnapshot`, sigue sus padres en `IOService` con límite de profundidad hasta hallar `AppleAPFSVolume`; si no lo encuentra, bloquea.
+4. Desde el volumen exige la cadena de tres padres únicos: `AppleAPFSVolume` → `AppleAPFSContainer` → IOMedia sintetizado del contenedor → `AppleAPFSContainerScheme`.
+5. Desde el scheme enumera **todos** los padres; cada uno debe conformar a IOMedia. Lee `BSD Name` con `IORegistryEntryCreateCFProperty`, exige CFString, conversión UTF-8 completa y nombre válido, rechaza duplicados y ordena la lista.
+6. Libera DADiskRef, sesión CF, IOMedia, padres e iteradores en todos los caminos. Los errores de API, clases inesperadas, padres ambiguos, cancelación, límites y fallos de liberación dejan la enumeración incompleta.
+
+Esto reproduce la navegación de `BLAPFSCreatePhysicalStoreBSDsFromVolumeBSD` de Apple `bless`: tres ascensos desde el volumen hasta el ContainerScheme y un iterador sobre todos sus padres IOMedia. La referencia de Apple también normaliza primero `AppleAPFSSnapshot` hacia su volumen. La clase `AppleAPFSVolume` está utilizada por el código Apple de `libfs` al identificar APFS. Ver [Apple bless — BLAPFSUtilities.c](https://github.com/apple-oss-distributions/bless/blob/master/libbless/APFS/BLAPFSUtilities.c) y [Apple libfs — FSFormatName.c](https://github.com/apple-oss-distributions/libfs/blob/main/FSFormatName.c).
+
+**Lo que todavía no hace esta etapa:** no lee aún `kIOMediaContentKey` para clasificar cada capa por Content; no sigue cada BSD name del Store hasta todos sus providers físicos; no extrae WWN/EUI/NGUID/serial; no genera identidades físicas ni un grafo completo para `resolveDarwinRegistryGraph`. La futura etapa podrá evaluar `DADiskCreateFromVolumePath` para vincular directamente el path seleccionado, pero no se declara implementada.
+
+Los BSD names son selectores de navegación temporales, no identidades persistentes. No se usa `MediaUUID`, `VolumeUUID`, capacidad, modelo ni `Whole=true` como sustituto de identidad física.
 
 Apple documenta que DADiskCopyDescription puede no incluir las mismas claves en todos los dispositivos, incluso dentro de una misma familia. El adaptador debe tratar cada propiedad como opcional y tipada: no convertir una clave ausente, un tipo Core Foundation inesperado o una cadena vacía en una identidad inferida. La guía también diferencia la información usual de Disk Arbitration de las propiedades adicionales que requieren consultar el objeto IOMedia en IOKit. Ver [guía oficial de Disk Arbitration](https://developer.apple.com/library/archive/documentation/DriversKernelHardware/Conceptual/DiskArbitrationProgGuide/ManipulatingDisks/ManipulatingDisks.html), [DADiskCopyIOMedia](https://developer.apple.com/documentation/diskarbitration/dadiskcopyiomedia%28_%3A%29) y [IORegistryEntryCreateCFProperties](https://developer.apple.com/documentation/iokit/1514310-ioregistryentrycreatecfpropertie).
 
