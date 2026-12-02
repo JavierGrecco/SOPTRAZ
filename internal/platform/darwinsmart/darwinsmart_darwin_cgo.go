@@ -16,6 +16,10 @@ package darwinsmart
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef kIOATABlockStorageDeviceClass
+#define kIOATABlockStorageDeviceClass "IOATABlockStorageDevice"
+#endif
+
 enum {
 	SOPTRAZ_SMART_OK = 0,
 	SOPTRAZ_SMART_INVALID_NAME = 1,
@@ -130,9 +134,7 @@ static int soptraz_read_ata_smart(
 		CFUUIDGetUUIDBytes(kIOATASMARTInterfaceID),
 		(LPVOID *)&smart);
 	if (query_result != 0 || smart == NULL || *smart == NULL) {
-		if (smart != NULL && *smart != NULL) {
-			(*smart)->Release(smart);
-		}
+		/* QueryInterface only transfers an interface reference on success. */
 		IODestroyPlugInInterface(plugin);
 		IOObjectRelease(provider);
 		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
