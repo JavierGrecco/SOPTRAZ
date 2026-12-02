@@ -1,16 +1,19 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/platform/darwinsmart"
 )
 
 func runStorageReport(args []string, stdout, stderr io.Writer) int {
 	inputPath := ""
+	deviceName := ""
 	inputFormat := "smartctl-json"
 	jsonOutput := false
 	seen := map[string]bool{}
@@ -39,13 +42,50 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 			seen["--format"] = true
 			inputFormat = args[index+1]
 			index++
+		case "--device":
+			if seen["--device"] || index+1 >= len(args) || args[index+1] == "" {
+				writeStorageReportUsage(stderr, "falta un disco válido para --device")
+				return 2
+			}
+			seen["--device"] = true
+			deviceName = args[index+1]
+			index++
 		default:
 			writeStorageReportUsage(stderr, fmt.Sprintf("opción no reconocida para storage-report: %s", args[index]))
 			return 2
 		}
 	}
+	if inputPath != "" && deviceName != "" {
+		writeStorageReportUsage(stderr, "--input y --device son opciones excluyentes")
+		return 2
+	}
+	if deviceName != "" {
+		if seen["--format"] {
+			writeStorageReportUsage(stderr, "--format solo se utiliza con --input")
+			return 2
+		}
+		capture, err := darwinsmart.ReadATA(context.Background(), deviceName)
+		if err != nil {
+			fmt.Fprintf(stderr, "no se pudo leer la información SMART del disco seleccionado: %v\\n", err)
+			return 1
+		}
+		var thresholds []byte
+		if capture.ThresholdsAvailable {
+			thresholds = capture.Thresholds[:]
+		}
+		report, err := smartreport.ParseATASmartData(capture.Data[:], thresholds)
+		if err != nil {
+			fmt.Fprintf(stderr, "no se pudo interpretar la lectura ATA SMART: %v\\n", err)
+			return 1
+		}
+		if jsonOutput {
+			return writeJSON(stdout, report)
+		}
+		writeStorageReportText(stdout, report)
+		return 0
+	}
 	if inputPath == "" {
-		writeStorageReportUsage(stderr, "falta --input con una captura")
+		writeStorageReportUsage(stderr, "falta --input con una captura o --device con un disco")
 		return 2
 	}
 
@@ -94,6 +134,7 @@ func writeStorageReportUsage(w io.Writer, message string) {
 	fmt.Fprintln(w, "uso:")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]")
+	fmt.Fprintln(w, "  soptraz storage-report --device disk0 [--json]  (macOS; solo disco ATA completo seleccionado)")
 }
 
 func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
