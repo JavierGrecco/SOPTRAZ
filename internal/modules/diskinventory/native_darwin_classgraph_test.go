@@ -111,6 +111,55 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 	}
 }
 
+func TestNearestDarwinIOKitBlockStorageProviderAllowsIntermediateParents(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.ids[5] = 50
+	reader.classes[5] = "IOService"
+	reader.parents[3] = []uint32{5}
+	reader.parents[5] = []uint32{4}
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := nearestDarwinIOKitBlockStorageProvider(graph, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.RegistryID != 40 || !provider.IsBlockStorageDevice {
+		t.Fatalf("nearest conforming provider = %#v, want RegistryEntryID 40", provider)
+	}
+}
+
+func TestNearestDarwinIOKitBlockStorageProviderRejectsAmbiguousAndIncompletePaths(t *testing.T) {
+	t.Run("two equally close providers", func(t *testing.T) {
+		graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+			{RegistryID: 30, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50, 60}},
+			{RegistryID: 50, Class: "ProviderA", IsBlockStorageDevice: true},
+			{RegistryID: 60, Class: "ProviderB", IsBlockStorageDevice: true},
+		}}
+		if _, err := nearestDarwinIOKitBlockStorageProvider(graph, 30); !errors.Is(err, errDarwinTopologyIncomplete) {
+			t.Fatalf("ambiguous block-storage ancestors were accepted: %v", err)
+		}
+	})
+	t.Run("missing provider edge", func(t *testing.T) {
+		graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+			{RegistryID: 30, Class: "IOBlockStorageDriver", ParentIDs: []uint64{99}},
+		}}
+		if _, err := nearestDarwinIOKitBlockStorageProvider(graph, 30); !errors.Is(err, errDarwinTopologyIncomplete) {
+			t.Fatalf("missing provider node was accepted: %v", err)
+		}
+	})
+	t.Run("cycle", func(t *testing.T) {
+		graph := darwinIOKitClassGraph{CycleDetected: true, Nodes: []darwinIOKitClassNode{
+			{RegistryID: 30, Class: "IOBlockStorageDriver", ParentIDs: []uint64{40}},
+			{RegistryID: 40, Class: "IOService", ParentIDs: []uint64{30}},
+		}}
+		if _, err := nearestDarwinIOKitBlockStorageProvider(graph, 30); !errors.Is(err, errDarwinTopologyIncomplete) {
+			t.Fatalf("cyclic provider graph was accepted: %v", err)
+		}
+	})
+}
+
 func TestReleaseDarwinIOKitClassGraphHandlesPreservesUnderlyingReleaseError(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	wantErr := errors.New("IOObjectRelease failed")
@@ -412,39 +461,17 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		sort.Strings(edges)
 		t.Logf("APFS Physical Store #%d: %d IORegistry nodes; classes=%v; provider_edges=%v; cycle_detected=%v; no hardware identity was inferred",
 			storeIndex+1, len(graph.Nodes), classes, edges, graph.CycleDetected)
-		if graph.CycleDetected {
-			t.Fatalf("Physical Store #%d provider graph contains a cycle", storeIndex+1)
-		}
 		selectedProviderIDs := make(map[uint64]struct{})
 		for _, node := range graph.Nodes {
 			if node.Class != "IOBlockStorageDriver" {
 				continue
 			}
-			pending := append([]uint64(nil), node.ParentIDs...)
-			visited := make(map[uint64]bool, len(graph.Nodes))
-			providers := make([]darwinIOKitClassNode, 0, 1)
-			for len(pending) > 0 && len(providers) < 2 {
-				providerID := pending[0]
-				pending = pending[1:]
-				if visited[providerID] {
-					continue
-				}
-				visited[providerID] = true
-				ancestor, exists := nodeByID[providerID]
-				if !exists {
-					t.Fatalf("IOBlockStorageDriver in Store #%d references an uncollected ancestor", storeIndex+1)
-				}
-				if ancestor.IsBlockStorageDevice {
-					providers = append(providers, ancestor)
-					continue
-				}
-				pending = append(pending, ancestor.ParentIDs...)
+			provider, providerErr := nearestDarwinIOKitBlockStorageProvider(graph, node.RegistryID)
+			if providerErr != nil {
+				t.Fatalf("IOBlockStorageDriver in Store #%d has no unique closest IOBlockStorageDevice ancestor: %v",
+					storeIndex+1, providerErr)
 			}
-			if len(providers) != 1 {
-				t.Fatalf("IOBlockStorageDriver in Store #%d has %d closest IOBlockStorageDevice ancestors, want exactly one",
-					storeIndex+1, len(providers))
-			}
-			selectedProviderIDs[providers[0].RegistryID] = struct{}{}
+			selectedProviderIDs[provider.RegistryID] = struct{}{}
 		}
 		if len(selectedProviderIDs) == 0 {
 			t.Fatalf("Physical Store #%d has no IOBlockStorageDevice ancestor for an IOBlockStorageDriver", storeIndex+1)
@@ -480,7 +507,9 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 				summary.VirtualInterface,
 			)
 		}
+	}
 }
+
 
 func TestDarwinIOKitClassNameRequiresValidTerminatedOutput(t *testing.T) {
 	tests := []struct {

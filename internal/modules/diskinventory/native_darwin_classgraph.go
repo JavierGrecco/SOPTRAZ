@@ -181,6 +181,68 @@ func collectDarwinIOKitClassGraph(
 	return graph, nil
 }
 
+// nearestDarwinIOKitBlockStorageProvider finds the unique closest ancestor
+// of an IOBlockStorageDriver that conforms to IOBlockStorageDevice. It mirrors
+// Disk Arbitration's recursive IOService-parent search without assuming a
+// direct-parent relationship. Missing edges, cycles or equally-near providers
+// are ambiguous and must block metadata attribution.
+func nearestDarwinIOKitBlockStorageProvider(
+	graph darwinIOKitClassGraph,
+	driverRegistryID uint64,
+) (darwinIOKitClassNode, error) {
+	if graph.CycleDetected || len(graph.Nodes) == 0 || len(graph.Nodes) > maxDarwinRegistryNodes {
+		return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+	}
+	nodes := make(map[uint64]darwinIOKitClassNode, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		if node.RegistryID == 0 {
+			return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+		}
+		if _, duplicate := nodes[node.RegistryID]; duplicate {
+			return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+		}
+		nodes[node.RegistryID] = node
+	}
+	driver, exists := nodes[driverRegistryID]
+	if !exists || driver.Class != "IOBlockStorageDriver" || len(driver.ParentIDs) == 0 {
+		return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+	}
+
+	frontier := append([]uint64(nil), driver.ParentIDs...)
+	visited := make(map[uint64]bool, len(nodes))
+	for depth := 1; depth <= maxDarwinRegistryDepth && len(frontier) > 0; depth++ {
+		sort.Slice(frontier, func(i, j int) bool { return frontier[i] < frontier[j] })
+		next := make([]uint64, 0, len(frontier))
+		matches := make([]darwinIOKitClassNode, 0, 1)
+		for _, parentID := range frontier {
+			if parentID == 0 {
+				return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+			}
+			if visited[parentID] {
+				continue
+			}
+			visited[parentID] = true
+			parent, exists := nodes[parentID]
+			if !exists {
+				return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+			}
+			if parent.IsBlockStorageDevice {
+				matches = append(matches, parent)
+				continue
+			}
+			next = append(next, parent.ParentIDs...)
+		}
+		if len(matches) > 1 {
+			return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+		}
+		if len(matches) == 1 {
+			return matches[0], nil
+		}
+		frontier = next
+	}
+	return darwinIOKitClassNode{}, errDarwinTopologyIncomplete
+}
+
 func releaseDarwinIOKitClassGraphHandles(reader darwinIOKitClassGraphReader, handles []uint32) error {
 	var releaseErrors []error
 	for index := len(handles) - 1; index >= 0; index-- {
