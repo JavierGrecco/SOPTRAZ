@@ -13,16 +13,19 @@ import (
 )
 
 type fakeDarwinIOKitClassGraphReader struct {
-	ids                map[uint32]uint64
-	classes            map[uint32]string
-	parents            map[uint32][]uint32
-	idErr              map[uint32]error
-	classErr           map[uint32]error
-	parentErr          map[uint32]error
-	characteristics    map[uint32]darwinIOKitStorageCharacteristics
-	characteristicsErr map[uint32]error
-	releaseErr         map[uint32]error
-	releases           map[uint32]int
+	ids                          map[uint32]uint64
+	classes                      map[uint32]string
+	parents                      map[uint32][]uint32
+	idErr                        map[uint32]error
+	classErr                     map[uint32]error
+	parentErr                    map[uint32]error
+	conformsToBlockStorageDevice map[uint32]bool
+	conformsErr                  map[uint32]error
+	characteristics              map[uint32]darwinIOKitStorageCharacteristics
+	characteristicsErr           map[uint32]error
+	characteristicsReads         map[uint32]int
+	releaseErr                   map[uint32]error
+	releases                     map[uint32]int
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) registryID(entry uint32) (uint64, error) {
@@ -47,7 +50,18 @@ func (reader *fakeDarwinIOKitClassGraphReader) ClassName(entry uint32) (string, 
 	return name, nil
 }
 
+func (reader *fakeDarwinIOKitClassGraphReader) ConformsTo(entry uint32, class string) (bool, error) {
+	if class != "IOBlockStorageDevice" {
+		return false, errors.New("unexpected IOKit conformance class")
+	}
+	if err := reader.conformsErr[entry]; err != nil {
+		return false, err
+	}
+	return reader.conformsToBlockStorageDevice[entry], nil
+}
+
 func (reader *fakeDarwinIOKitClassGraphReader) StorageCharacteristics(entry uint32) (darwinIOKitStorageCharacteristics, error) {
+	reader.characteristicsReads[entry]++
 	if err := reader.characteristicsErr[entry]; err != nil {
 		return darwinIOKitStorageCharacteristics{}, err
 	}
@@ -87,10 +101,13 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 		idErr:              map[uint32]error{},
 		classErr:           map[uint32]error{},
 		parentErr:          map[uint32]error{},
-		characteristics:    map[uint32]darwinIOKitStorageCharacteristics{},
-		characteristicsErr: map[uint32]error{},
-		releaseErr:         map[uint32]error{},
-		releases:           map[uint32]int{},
+		conformsToBlockStorageDevice: map[uint32]bool{4: true},
+		conformsErr:                  map[uint32]error{},
+		characteristics:              map[uint32]darwinIOKitStorageCharacteristics{},
+		characteristicsErr:           map[uint32]error{},
+		characteristicsReads:         map[uint32]int{},
+		releaseErr:                   map[uint32]error{},
+		releases:                     map[uint32]int{},
 	}
 }
 
@@ -143,6 +160,14 @@ func TestCollectDarwinIOKitClassGraphCarriesTypedStorageMetadataWithoutLoggingIt
 	reader.characteristics[3] = darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
 			Present: true, IsDictionary: true,
+			VendorName:   darwinIOKitStringField{Present: true, Valid: true, Value: "Wrong Node Vendor"},
+			ProductName:  darwinIOKitStringField{Present: true, Valid: true, Value: "Wrong Node Model"},
+			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "WRONG-NODE-SERIAL"},
+		},
+	}
+	reader.characteristics[4] = darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
 			VendorName:   darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
 			ProductName:  darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
 			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "PRIVATE-SERIAL"},
@@ -157,16 +182,23 @@ func TestCollectDarwinIOKitClassGraphCarriesTypedStorageMetadataWithoutLoggingIt
 		t.Fatal(err)
 	}
 	for _, node := range graph.Nodes {
-		if node.RegistryID == 30 {
-			if !node.StorageCharacteristics.Device.SerialNumber.Valid ||
+		switch node.RegistryID {
+		case 30: // IOBlockStorageDriver is not the device-characteristics provider.
+			if node.IsBlockStorageDevice || node.StorageCharacteristics.Device.Present {
+				t.Fatalf("metadata was incorrectly attributed to IOBlockStorageDriver: %#v", node)
+			}
+		case 40: // IOBlockStorageDevice is the metadata provider selected by Disk Arbitration.
+			if !node.IsBlockStorageDevice ||
+				!node.StorageCharacteristics.Device.SerialNumber.Valid ||
 				node.StorageCharacteristics.Device.SerialNumber.Value != "PRIVATE-SERIAL" ||
 				!node.StorageCharacteristics.Protocol.PhysicalInterconnect.Valid {
-				t.Fatalf("typed provider metadata was not preserved in memory: %#v", node.StorageCharacteristics)
+				t.Fatalf("typed provider metadata was not preserved on the conforming device node: %#v", node)
 			}
-			return
 		}
 	}
-	t.Fatal("metadata-bearing provider node was not found in the class graph")
+	if reader.characteristicsReads[3] != 0 || reader.characteristicsReads[4] != 1 {
+		t.Fatalf("metadata reads were not restricted to IOBlockStorageDevice nodes: %#v", reader.characteristicsReads)
+	}
 }
 
 func TestCollectDarwinIOKitClassGraphReportsCyclesWithoutRecursingForever(t *testing.T) {
@@ -249,6 +281,19 @@ func TestCollectDarwinIOKitClassGraphDoesNotLoseReleaseFailureWhenTraversalAlsoF
 	}
 	if reader.releases[2] != 1 {
 		t.Fatalf("failed parent reference release count = %d, want 1", reader.releases[2])
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphFailsClosedWhenDeviceConformanceLookupFails(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	wantErr := errors.New("IOObjectConformsTo failed")
+	reader.conformsErr[3] = wantErr
+
+	if _, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); !errors.Is(err, wantErr) {
+		t.Fatalf("IOBlockStorageDevice conformance error was ignored: %v", err)
+	}
+	if reader.releases[3] != 1 {
+		t.Fatalf("parent reference was not released after conformance failure: %#v", reader.releases)
 	}
 }
 

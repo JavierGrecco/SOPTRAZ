@@ -14,10 +14,11 @@ import (
 // identities. The graph is not fed to the physical-media resolver until each
 // provider class and its identity semantics have been reviewed.
 type darwinIOKitClassNode struct {
-	RegistryID             uint64
-	Class                  string
-	ParentIDs              []uint64
-	StorageCharacteristics darwinIOKitStorageCharacteristics
+	RegistryID              uint64
+	Class                   string
+	ParentIDs               []uint64
+	IsBlockStorageDevice    bool
+	StorageCharacteristics  darwinIOKitStorageCharacteristics
 }
 
 type darwinIOKitClassGraph struct {
@@ -28,6 +29,7 @@ type darwinIOKitClassGraph struct {
 type darwinIOKitClassGraphReader interface {
 	registryID(uint32) (uint64, error)
 	ClassName(uint32) (string, error)
+	ConformsTo(uint32, string) (bool, error)
 	StorageCharacteristics(uint32) (darwinIOKitStorageCharacteristics, error)
 	Parents(context.Context, uint32) ([]uint32, error)
 	Release(uint32) error
@@ -100,13 +102,21 @@ func collectDarwinIOKitClassGraph(
 			}
 			return 0, errDarwinTopologyIncomplete
 		}
-		characteristics, characteristicsErr := reader.StorageCharacteristics(entry)
-		if characteristicsErr != nil {
-			return 0, characteristicsErr
+		isBlockStorageDevice, conformsErr := reader.ConformsTo(entry, "IOBlockStorageDevice")
+		if conformsErr != nil {
+			return 0, conformsErr
+		}
+		var characteristics darwinIOKitStorageCharacteristics
+		if isBlockStorageDevice {
+			characteristics, conformsErr = reader.StorageCharacteristics(entry)
+			if conformsErr != nil {
+				return 0, conformsErr
+			}
 		}
 
 		node := &darwinIOKitClassNode{
 			RegistryID: nodeID, Class: className,
+			IsBlockStorageDevice: isBlockStorageDevice,
 			StorageCharacteristics: characteristics,
 		}
 		nodes[nodeID] = node
