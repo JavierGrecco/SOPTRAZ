@@ -51,6 +51,54 @@ type darwinIOKitStorageCharacteristics struct {
 	Protocol darwinIOKitProtocolCharacteristics
 }
 
+// darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
+// availability/validity signals. Never add raw identifier or vendor/model values here.
+type darwinIOKitStorageCharacteristicsSummary struct {
+	DeviceDictionaryAvailable  bool
+	VendorNameValid             bool
+	ProductNameValid            bool
+	ProductRevisionValid        bool
+	SerialNumberValid           bool
+	SerialFingerprintAvailable  bool
+	ProtocolDictionaryAvailable bool
+	PhysicalInterconnectValid   bool
+	InterconnectLocationValid   bool
+	VirtualInterface            bool
+}
+
+func summarizeDarwinIOKitStorageCharacteristics(
+	characteristics darwinIOKitStorageCharacteristics,
+) darwinIOKitStorageCharacteristicsSummary {
+	device := characteristics.Device
+	protocol := characteristics.Protocol
+	summary := darwinIOKitStorageCharacteristicsSummary{
+		DeviceDictionaryAvailable:  device.Present && device.IsDictionary,
+		VendorNameValid:             device.VendorName.Present && device.VendorName.Valid,
+		ProductNameValid:            device.ProductName.Present && device.ProductName.Valid,
+		ProductRevisionValid:        device.ProductRevisionLevel.Present && device.ProductRevisionLevel.Valid,
+		SerialNumberValid:           device.SerialNumber.Present && device.SerialNumber.Valid,
+		ProtocolDictionaryAvailable: protocol.Present && protocol.IsDictionary,
+		PhysicalInterconnectValid:   protocol.PhysicalInterconnect.Present && protocol.PhysicalInterconnect.Valid,
+		InterconnectLocationValid:   protocol.PhysicalInterconnectLocation.Present && protocol.PhysicalInterconnectLocation.Valid,
+	}
+	if summary.SerialNumberValid && summary.VendorNameValid && summary.ProductNameValid {
+		_, summary.SerialFingerprintAvailable = fingerprintPhysicalIdentity(
+			"serial",
+			device.SerialNumber.Value,
+			device.VendorName.Value,
+			device.ProductName.Value,
+		)
+	}
+	if summary.PhysicalInterconnectValid {
+		summary.VirtualInterface = strings.EqualFold(
+			strings.TrimSpace(protocol.PhysicalInterconnect.Value),
+			"Virtual Interface",
+		)
+	}
+	return summary
+}
+
+
 // StorageCharacteristics reads the two dictionaries documented by
 // IOStorageFamily from one IORegistry object. Missing dictionaries are normal
 // for unrelated classes; present dictionaries or fields with unexpected CF

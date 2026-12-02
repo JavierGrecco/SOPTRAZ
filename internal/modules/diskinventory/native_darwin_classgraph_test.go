@@ -332,10 +332,12 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 
 		classSet := make(map[string]struct{}, len(graph.Nodes))
 		classByID := make(map[uint64]string, len(graph.Nodes))
+		characteristicsByID := make(map[uint64]darwinIOKitStorageCharacteristics, len(graph.Nodes))
 		rootFound := false
 		for _, node := range graph.Nodes {
 			classSet[node.Class] = struct{}{}
 			classByID[node.RegistryID] = node.Class
+			characteristicsByID[node.RegistryID] = node.StorageCharacteristics
 			if node.RegistryID == rootID {
 				rootFound = node.Class != ""
 			}
@@ -365,6 +367,31 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		sort.Strings(edges)
 		t.Logf("APFS Physical Store #%d: %d IORegistry nodes; classes=%v; provider_edges=%v; cycle_detected=%v; no hardware identity was inferred",
 			storeIndex+1, len(graph.Nodes), classes, edges, graph.CycleDetected)
+		for _, node := range graph.Nodes {
+			if node.Class != "IOBlockStorageDriver" {
+				continue
+			}
+			for _, providerID := range node.ParentIDs {
+				providerClass, exists := classByID[providerID]
+				if !exists {
+					t.Fatalf("IOBlockStorageDriver in Store #%d has an uncollected provider", storeIndex+1)
+				}
+				summary := summarizeDarwinIOKitStorageCharacteristics(characteristicsByID[providerID])
+				t.Logf("storage provider %s metadata: device_dict=%t vendor_valid=%t product_valid=%t revision_valid=%t serial_valid=%t serial_fingerprint_available=%t protocol_dict=%t interconnect_valid=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
+					providerClass,
+					summary.DeviceDictionaryAvailable,
+					summary.VendorNameValid,
+					summary.ProductNameValid,
+					summary.ProductRevisionValid,
+					summary.SerialNumberValid,
+					summary.SerialFingerprintAvailable,
+					summary.ProtocolDictionaryAvailable,
+					summary.PhysicalInterconnectValid,
+					summary.InterconnectLocationValid,
+					summary.VirtualInterface,
+				)
+			}
+		}
 	}
 }
 

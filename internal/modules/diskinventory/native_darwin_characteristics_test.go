@@ -278,3 +278,39 @@ func TestDarwinIOKitStorageCharacteristicsKeepsVirtualInterfaceAsExplicitSignal(
 		t.Fatalf("explicit virtual provider signal was lost: %#v", got.Protocol)
 	}
 }
+
+func TestSummarizeDarwinIOKitStorageCharacteristicsKeepsOnlySafeSignals(t *testing.T) {
+	valid := darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
+			VendorName: darwinIOKitStringField{Present: true, Valid: true, Value: "Vendor"},
+			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: "Model"},
+			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: "SERIAL-PRIVATE"},
+		},
+		Protocol: darwinIOKitProtocolCharacteristics{
+			Present: true, IsDictionary: true,
+			PhysicalInterconnect: darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
+			PhysicalInterconnectLocation: darwinIOKitStringField{Present: true, Valid: true, Value: "Internal"},
+		},
+	}
+	got := summarizeDarwinIOKitStorageCharacteristics(valid)
+	if !got.DeviceDictionaryAvailable || !got.VendorNameValid || !got.ProductNameValid ||
+		!got.SerialNumberValid || !got.SerialFingerprintAvailable ||
+		!got.ProtocolDictionaryAvailable || !got.PhysicalInterconnectValid ||
+		!got.InterconnectLocationValid || got.VirtualInterface {
+		t.Fatalf("safe storage metadata summary is incorrect: %#v", got)
+	}
+
+	valid.Device.SerialNumber.Value = "To Be Filled By O.E.M."
+	got = summarizeDarwinIOKitStorageCharacteristics(valid)
+	if !got.SerialNumberValid || got.SerialFingerprintAvailable {
+		t.Fatalf("placeholder serial incorrectly became a fingerprint candidate: %#v", got)
+	}
+
+	valid.Protocol.PhysicalInterconnect.Value = "Virtual Interface"
+	got = summarizeDarwinIOKitStorageCharacteristics(valid)
+	if !got.VirtualInterface {
+		t.Fatalf("explicit virtual interconnect was not recognised: %#v", got)
+	}
+}
+

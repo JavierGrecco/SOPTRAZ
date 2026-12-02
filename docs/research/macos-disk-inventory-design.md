@@ -170,6 +170,17 @@ La matriz CI #1152 terminó **7/7 aprobada** sobre `beea645952548571a49d7506d909
 - Después del descubrimiento de cada Store todavía hay que recorrer todos sus padres/proveedores, identificar el transporte de hardware, obtener WWN/EUI/NGUID o serial contextualizado y bloquear cuando no exista una señal estable y no ambigua.
 
 Referencias de implementación: [Apple Open Source — bless, BLAPFSUtilities.c](https://github.com/apple-oss-distributions/bless/blob/master/libbless/APFS/BLAPFSUtilities.c) y [Chromium, drive_info_apple.mm](https://chromium.googlesource.com/chromium/src/+/refs/tags/136.0.7103.46/base/files/drive_info_apple.mm). Referencias de propiedades: [kIOMediaUUIDKey](https://developer.apple.com/documentation/kernel/kiomediauuidkey), [kIOMediaWholeKey](https://developer.apple.com/documentation/kernel/kiomediawholekey) y [IOMedia.h de Apple](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOMedia.h).
+### Propiedades ATA específicas: aún no integradas
+
+El código abierto de Apple `IOATAFamily` muestra que `ATADeviceNub::publishVendorProperties` lee el bloque ATA IDENTIFY y publica propiedades propias del nodo ATA:
+- `device model` (`kATAVendorPropertyKey`)
+- `device revision` (`kATARevisionPropertyKey`)
+- `device serial` (`kATASerialNumPropertyKey`)
+
+El serial procede de los bytes 20–39 del bloque IDENTIFY; el modelo, de los bytes 54–93. Son propiedades diferentes del diccionario genérico `Device Characteristics` y SOPTRAZ todavía no las lee. El grupo de propiedades ATA consultado no publica una señal vendor independiente; por eso un serial aislado no debe convertirse en huella. El normalizador común exige vendor y modelo junto al serial. El siguiente adaptador por protocolo deberá validar clase, tipo, longitud y relación de provider antes de considerar esa fuente; si no puede completar el contexto de identidad, debe conservarla como información descriptiva y bloquear la identidad física.
+
+Referencias Apple: [ATADeviceNub.cpp](https://github.com/apple-oss-distributions/IOATAFamily/blob/main/ATADeviceNub.cpp) y [IOATATypes.h](https://github.com/apple-oss-distributions/IOATAFamily/blob/main/IOATATypes.h).
+
 ## Identidad física y privacidad
 
 Orden de preferencia para una identidad de hardware:
