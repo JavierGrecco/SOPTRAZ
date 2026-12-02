@@ -2,6 +2,7 @@ package diskinventory
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,6 +38,7 @@ func validSnapshot() Snapshot {
 		Destination: DestinationVolume{
 			Filesystem: "ntfs3",
 			MajorMinor: "8:17",
+			ReadOnlyKnown: true,
 			PhysicalMedia: []PhysicalDevice{{
 				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
 				IdentitySource: "serial", CapacityBytes: 2 << 40,
@@ -110,6 +112,7 @@ func TestCollectBlocksUnknownIdentityOrIncompleteEvidence(t *testing.T) {
 		func() Snapshot { s := validSnapshot(); s.Source.PhysicalMedia[0].StableID = ""; return s }(),
 		func() Snapshot { s := validSnapshot(); s.SourceUseCheckComplete = false; return s }(),
 		func() Snapshot { s := validSnapshot(); s.Destination.ReadOnly = true; return s }(),
+		func() Snapshot { s := validSnapshot(); s.Destination.ReadOnlyKnown = false; return s }(),
 	} {
 		report := Collect(context.Background(), &fakeSource{snapshot: snapshot}, sourcePath, destinationPath)
 		if report.Assessment != AssessmentBlocked {
@@ -322,5 +325,41 @@ func TestStableIdentitiesRejectsMalformedFingerprint(t *testing.T) {
 		if _, ok := stableIdentities(devices); ok {
 			t.Errorf("malformed fingerprint %q was accepted", value)
 		}
+	}
+}
+
+func TestCollectUnsupportedReportSerializesUnknownStorageFieldsExplicitly(t *testing.T) {
+	sourcePath, destinationPath := absoluteInventoryPaths(t)
+	report := Collect(context.Background(), &fakeSource{err: ErrSourceUnsupported}, sourcePath, destinationPath)
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	source, ok := decoded["source"].(map[string]any)
+	if !ok {
+		t.Fatalf("source has type %T, want object", decoded["source"])
+	}
+	destination, ok := decoded["destination"].(map[string]any)
+	if !ok {
+		t.Fatalf("destination has type %T, want object", decoded["destination"])
+	}
+	for name, object := range map[string]map[string]any{"source": source, "destination": destination} {
+		media, ok := object["physical_media"].([]any)
+		if !ok || media == nil || len(media) != 0 {
+			t.Errorf("%s physical_media = %#v, want empty array", name, object["physical_media"])
+		}
+	}
+	if destination["read_only_known"] != false {
+		t.Fatalf("read_only_known = %#v, want false for an unsupported provider", destination["read_only_known"])
+	}
+	if destination["read_only"] != false {
+		t.Fatalf("read_only = %#v, want default false paired with read_only_known=false", destination["read_only"])
+	}
+	if report.Assessment != AssessmentBlocked || report.CollectionStatus != CollectionUnsupported {
+		t.Fatalf("unsupported provider was not blocked: %#v", report)
 	}
 }

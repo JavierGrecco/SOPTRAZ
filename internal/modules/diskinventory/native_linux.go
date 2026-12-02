@@ -184,6 +184,7 @@ func (source linuxSource) Inspect(ctx context.Context, sourcePath, destinationPa
 		snapshot.Destination.Filesystem = mount.fsType
 		snapshot.Destination.MajorMinor = mount.device.String()
 		snapshot.Destination.ReadOnly = mount.readOnly
+		snapshot.Destination.ReadOnlyKnown = true
 		if !supportedLinuxDestinationFilesystem(mount.fsType) {
 			snapshot.TopologyComplete = false
 			snapshot.CollectionStatus = CollectionPartial

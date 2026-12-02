@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.1.0",
+  "generated_at": "2026-12-01T23:00:00Z",
+  "collection_status": "ok",
+  "assessment": "blocked",
+  "source": {
+    "name": "sda",
+    "major_minor": "8:0",
+    "capacity_bytes": 1000204886016,
+    "physical_media": [
+      {
+        "name": "sda",
+        "device_instance_id": "linux:8:0",
+        "major_minor": "8:0",
+        "stable_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "identity_source": "wwid",
+        "capacity_bytes": 1000204886016
+      }
+    ]
+  },
+  "destination": {
+    "filesystem": "ntfs3",
+    "major_minor": "8:17",
+    "read_only": false,
+    "physical_media": [
+      {
+        "name": "sda",
+        "device_instance_id": "linux:8:0",
+        "major_minor": "8:0",
+        "stable_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "identity_source": "wwid",
+        "capacity_bytes": 1000204886016
+      }
+    ],
+    "read_only_known": true
+  },
+  "topology_complete": true,
+  "native_identity_verified": true,
+  "media_independence_confirmed": false,
+  "physical_media_overlap": true,
+  "source_mounted_in_current_namespace": false,
+  "source_busy_observed": false,
+  "source_use_check_complete": true,
+  "execution_enabled": false,
+  "tool_invoked": false,
+  "mutations_applied": false,
+  "findings": [
+    {
+      "code": "source_destination_share_physical_media",
+      "severity": "blocker",
+      "message": "El origen y el destino comparten al menos un disco físico; no se puede utilizar ese destino."
+    }
+  ],
+  "privacy_notice": "Los identificadores WWN/serial/EUI/NGUID se pseudonimizan con SHA-256 determinista. No se publican sus valores originales; la huella sigue siendo correlacionable entre informes y debe tratarse como dato sensible.",
+  "scope_note": "Inventario local de solo lectura. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. La ausencia de montajes o dependencias observadas no demuestra exclusividad frente a todos los procesos, namespaces o escritores."
+}

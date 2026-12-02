@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soptraz.dev/schemas/disk-inventory-report.schema.json",
+  "title": "SOPTRAZ Physical Disk Inventory Report",
+  "description": "Salida advisory de inventario físico de almacenamiento. Nunca autoriza recuperación ni ejecución.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "collection_status",
+    "assessment",
+    "source",
+    "destination",
+    "topology_complete",
+    "native_identity_verified",
+    "media_independence_confirmed",
+    "physical_media_overlap",
+    "source_mounted_in_current_namespace",
+    "source_busy_observed",
+    "source_use_check_complete",
+    "execution_enabled",
+    "tool_invoked",
+    "mutations_applied",
+    "findings",
+    "privacy_notice",
+    "scope_note"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.1.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "collection_status": {
+      "enum": [
+        "ok",
+        "partial",
+        "unavailable",
+        "unsupported",
+        "timed_out"
+      ]
+    },
+    "assessment": {
+      "enum": [
+        "blocked",
+        "review_required"
+      ]
+    },
+    "source": {
+      "$ref": "#/$defs/sourceDevice"
+    },
+    "destination": {
+      "$ref": "#/$defs/destinationVolume"
+    },
+    "topology_complete": {
+      "type": "boolean"
+    },
+    "native_identity_verified": {
+      "type": "boolean"
+    },
+    "media_independence_confirmed": {
+      "type": "boolean"
+    },
+    "physical_media_overlap": {
+      "type": "boolean"
+    },
+    "source_mounted_in_current_namespace": {
+      "type": "boolean"
+    },
+    "source_busy_observed": {
+      "type": "boolean"
+    },
+    "source_use_check_complete": {
+      "type": "boolean"
+    },
+    "execution_enabled": {
+      "const": false
+    },
+    "tool_invoked": {
+      "const": false
+    },
+    "mutations_applied": {
+      "const": false
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "privacy_notice": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000
+    },
+    "scope_note": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 4000
+    }
+  },
+  "$defs": {
+    "physicalDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "stable_id",
+        "identity_source",
+        "capacity_bytes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "device_instance_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 192,
+          "pattern": "^[a-z][a-z0-9-]*:[A-Za-z0-9._:-]+$"
+        },
+        "major_minor": {
+          "type": "string",
+          "pattern": "^[0-9]+:[0-9]+$",
+          "maxLength": 32
+        },
+        "stable_id": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "identity_source": {
+          "enum": [
+            "wwid",
+            "wwn",
+            "nguid",
+            "eui",
+            "serial",
+            "vpd83"
+          ]
+        },
+        "capacity_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709552000
+        }
+      }
+    },
+    "sourceDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "physical_media"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "major_minor": {
+          "type": "string",
+          "pattern": "^[0-9]+:[0-9]+$",
+          "maxLength": 32
+        },
+        "capacity_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709552000
+        },
+        "physical_media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/physicalDevice"
+          }
+        }
+      }
+    },
+    "destinationVolume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read_only",
+        "read_only_known",
+        "physical_media"
+      ],
+      "properties": {
+        "filesystem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "major_minor": {
+          "type": "string",
+          "pattern": "^[0-9]+:[0-9]+$",
+          "maxLength": 32
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "physical_media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/physicalDevice"
+          }
+        },
+        "read_only_known": {
+          "type": "boolean"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "maxLength": 128
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "warning"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "physical_media_overlap": {
+            "const": true
+          }
+        },
+        "required": [
+          "physical_media_overlap"
+        ]
+      },
+      "then": {
+        "properties": {
+          "assessment": {
+            "const": "blocked"
+          },
+          "media_independence_confirmed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "assessment": {
+            "const": "review_required"
+          }
+        },
+        "required": [
+          "assessment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "collection_status": {
+            "const": "ok"
+          },
+          "topology_complete": {
+            "const": true
+          },
+          "native_identity_verified": {
+            "const": true
+          },
+          "media_independence_confirmed": {
+            "const": true
+          },
+          "physical_media_overlap": {
+            "const": false
+          },
+          "source_mounted_in_current_namespace": {
+            "const": false
+          },
+          "source_busy_observed": {
+            "const": false
+          },
+          "source_use_check_complete": {
+            "const": true
+          },
+          "source": {
+            "properties": {
+              "physical_media": {
+                "minItems": 1
+              }
+            }
+          },
+          "destination": {
+            "properties": {
+              "read_only": {
+                "const": false
+              },
+              "physical_media": {
+                "minItems": 1
+              },
+              "read_only_known": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "collection_status": {
+            "enum": [
+              "partial",
+              "unavailable",
+              "unsupported",
+              "timed_out"
+            ]
+          }
+        },
+        "required": [
+          "collection_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "assessment": {
+            "const": "blocked"
+          }
+        }
+      }
+    }
+  ]
+}

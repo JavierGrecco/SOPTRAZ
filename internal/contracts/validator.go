@@ -27,6 +27,7 @@ var schemaFiles = map[string]string{
 	"artifact":        "schemas/artifact-descriptor.schema.json",
 	"process-profile": "schemas/process-profile.schema.json",
 	"tool-pack":       "schemas/tool-pack-manifest.schema.json",
+	"disk-inventory-report": "schemas/disk-inventory-report.schema.json",
 }
 
 var (
@@ -92,7 +93,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, disk-inventory-report)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)

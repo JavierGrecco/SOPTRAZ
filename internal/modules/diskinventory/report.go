@@ -53,6 +53,7 @@ type DestinationVolume struct {
 	Filesystem    string           `json:"filesystem,omitempty"`
 	MajorMinor    string           `json:"major_minor,omitempty"`
 	ReadOnly      bool             `json:"read_only"`
+	ReadOnlyKnown bool             `json:"read_only_known"`
 	PhysicalMedia []PhysicalDevice `json:"physical_media"`
 }
 
@@ -110,6 +111,8 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 		GeneratedAt:      time.Now().UTC(),
 		CollectionStatus: CollectionUnavailable,
 		Assessment:       AssessmentBlocked,
+		Source:           SourceDevice{PhysicalMedia: []PhysicalDevice{}},
+		Destination:      DestinationVolume{PhysicalMedia: []PhysicalDevice{}},
 		Findings:         []Finding{},
 		ExecutionEnabled: false,
 		ToolInvoked:      false,
@@ -161,7 +164,13 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 
 	report.CollectionStatus = validCollectionStatus(snapshot.CollectionStatus)
 	report.Source = snapshot.Source
+	if report.Source.PhysicalMedia == nil {
+		report.Source.PhysicalMedia = []PhysicalDevice{}
+	}
 	report.Destination = snapshot.Destination
+	if report.Destination.PhysicalMedia == nil {
+		report.Destination.PhysicalMedia = []PhysicalDevice{}
+	}
 	report.TopologyComplete = snapshot.TopologyComplete
 	report.SourceMounted = snapshot.SourceMounted
 	report.SourceBusy = snapshot.SourceBusy
@@ -208,7 +217,9 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 	if report.SourceBusy {
 		report.addFinding("source_has_active_dependents", "blocker", "Se observó el origen en uso por swap o por otro dispositivo dependiente.")
 	}
-	if report.Destination.ReadOnly {
+	if !report.Destination.ReadOnlyKnown {
+		report.addFinding("destination_read_only_state_unverified", "blocker", "No se pudo verificar si el volumen de destino está montado en solo lectura.")
+	} else if report.Destination.ReadOnly {
 		report.addFinding("destination_read_only", "blocker", "El volumen de destino está montado en solo lectura.")
 	}
 	if report.CollectionStatus == CollectionPartial {

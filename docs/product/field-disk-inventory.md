@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. CI #1106 aprobó 7/7 grupos sobre el SHA exacto `0e8bffcefbbc092a25536c7b3ed8b2b7bac1eaaf`. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
+**Estado:** primera implementación Linux dentro del PR #133. CI #1108 aprobó 7/7 grupos sobre el SHA exacto `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`; el esquema de salida y el estado `read_only_known` se incorporan después y esperan CI #1109. Linux es el único adaptador nativo de esta etapa; macOS y Windows informan explícitamente que el inventario físico aún no está soportado. Los tests son automatizados y fixture-backed: todavía faltan ensayos de aceptación con discos reales. No habilita la recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -25,9 +25,13 @@ La implementación utiliza llamadas de sistema y archivos de información del ke
 - `/proc/self/mountinfo` para asociar la carpeta de destino con el montaje efectivo, detectar su formato y conocer si está montado en solo lectura.
 - `holders`, particiones y `/proc/swaps` para detectar usos observables del origen.
 
-El reporte usa `schema_version=1.1.0`. Cada medio incluye `device_instance_id`, un identificador local de la captura (no persistente), y `stable_id`, huella de identidad de hardware pseudonimizada. `major_minor` se conserva como dato Linux/compatibilidad y puede estar ausente en macOS/Windows. El reporte usa `schema_version=1.1.0`: `device_instance_id` identifica la instancia enumerada localmente y `stable_id` representa la huella de hardware. `major_minor` es Linux/compatibilidad y puede omitirse en Darwin y Windows. La validación común exige una huella SHA-256 completa, rechaza placeholders y bloquea asociaciones inconsistentes entre instancia, huella y capacidad.
+El reporte se valida con `soptraz validate disk-inventory-report archivo.json`; el JSON Schema embebido se encuentra en `internal/contracts/schemas/disk-inventory-report.schema.json` y el ejemplo en `examples/contracts/disk-inventory-report.example.json`. El campo `read_only_known` distingue una lectura real del modo de montaje de un `false` por defecto. `review_required` exige `read_only_known=true` y `read_only=false`; un provider sin soporte produce arrays vacíos y `read_only_known=false`, siempre bloqueado.
 
-Los identificadores serial/WWN/EUI/NGUID no se imprimen en claro: se transforma una representación normalizada en un SHA-256 determinista con dominio SOPTRAZ. Esto es pseudonimización, no cifrado ni anonimización; la misma unidad produce una huella correlacionable entre informes y esa huella debe tratarse como metadato sensible. Si no hay una identidad estable disponible, la topología queda sin verificar y se bloquea. La coincidencia de identificadores, o del mismo `major:minor`, bloquea el destino incluso si el técnico seleccionó nombres de partición distintos. El cálculo se centraliza en `internal/modules/diskinventory/identity.go`: un dominio común `soptraz.physical-disk.v1`, tipos explícitos (`wwid`, `wwn`, `nguid`, `eui`, `serial`, `vpd83`) y vendor/model obligatorio cuando la fuente sea un serial. Los adaptadores deben normalizar antes de llamar al helper; UUID de volumen o identificadores desconocidos se rechazan.
+El reporte usa `schema_version=1.1.0`: `device_instance_id` identifica la instancia local de dispositivo, `stable_id` es la huella persistente pseudónima y `major_minor` se conserva como campo Linux/compatibilidad, pero es opcional en macOS/Windows. La huella se valida como SHA-256 completo y se rechazan placeholders y asociaciones inconsistentes entre instancia, huella y capacidad.
+
+Los identificadores serial/WWN/EUI/NGUID no se imprimen en claro: se transforman mediante SHA-256 determinista con dominio SOPTRAZ. Esto es pseudonimización, no cifrado ni anonimización; la misma unidad produce una huella correlacionable entre informes y debe tratarse como metadato sensible. El helper común `internal/modules/diskinventory/identity.go` acepta únicamente `wwid`, `wwn`, `nguid`, `eui`, `serial` y `vpd83`; exige vendor/model para serial y rechaza valores vacíos, placeholders y entradas inválidas. No usa UUID de volumen como identidad física.
+
+El JSON de salida se valida con `soptraz validate disk-inventory-report archivo.json`. El contrato embebido está en `internal/contracts/schemas/disk-inventory-report.schema.json` y su ejemplo en `examples/contracts/disk-inventory-report.example.json`. Los flags de ejecución son constantes `false`. `read_only_known` distingue una observación real del modo de montaje de un `false` por defecto: solo `read_only_known=true` y `read_only=false` permiten considerar un destino escribible. Un adaptador no disponible informa `read_only_known=false`, arrays físicos vacíos (`[]`) y evaluación `blocked`.
 
 Las rutas de dispositivo cambian al reconectar discos; por eso `/dev/sdX`, `/dev/nvmeXnY` y `diskN` no se consideran identidades persistentes. La ruta indicada solo selecciona el dispositivo de esta captura. El informe no conserva ni presenta el path completo del dispositivo fuente.
 
@@ -78,12 +82,12 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 
 | Plataforma | Estado |
 |---|---|
-| Linux | Primera implementación read-only en el PR #133; CI #1100 aprobada; faltan pruebas en hardware real |
+| Linux | Primera implementación read-only en el PR #133; CI #1108 aprobada; faltan pruebas en hardware real y CI #1109 para el esquema nuevo |
 | macOS | `unsupported`; diseño nativo investigado en [diseño macOS](../research/macos-disk-inventory-design.md); falta implementación y validación Apple Silicon + Intel |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed son parte del PR #133. La CI #1106 aprobó 7/7 grupos sobre `0e8bffcefbbc092a25536c7b3ed8b2b7bac1eaaf`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
+La implementación y los tests fixture-backed son parte del PR #133. La CI #1108 aprobó 7/7 grupos sobre `fcce63ac70b97543c7d8cdbcfdb2c523372bf79e`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El contrato JSON Schema 1.1.0, el validador CLI y `read_only_known` se incorporan en el siguiente SHA y deben superar la CI #1109. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
 ## Próximo adaptador: macOS

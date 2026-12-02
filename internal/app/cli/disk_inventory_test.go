@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
 
@@ -84,6 +85,9 @@ func TestDiskInventoryCommandEmitsReviewOnlyJSON(t *testing.T) {
 	var report diskinventory.Report
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
+	}
+	if err := contracts.ValidateDocument("disk-inventory-report", stdout.Bytes()); err != nil {
+		t.Fatalf("CLI output did not satisfy the disk inventory report schema: %v", err)
 	}
 	if report.Assessment != diskinventory.AssessmentReviewRequired ||
 		!report.MediaIndependenceConfirmed || report.ExecutionEnabled || report.MutationsApplied {

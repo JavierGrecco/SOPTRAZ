@@ -30,6 +30,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"artifact", "artifact-descriptor.example.json"},
 		{"process-profile", "process-profile.example.json"},
 		{"tool-pack", "tool-pack-manifest.example.json"},
+		{"disk-inventory-report", "disk-inventory-report.example.json"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -290,5 +291,55 @@ func TestToolPackRequiresBinaryLicenseAndSBOM(t *testing.T) {
 	withoutSBOM := strings.Replace(raw, `"kind": "sbom"`, `"kind": "notice"`, 1)
 	if err := ValidateDocument("tool-pack", []byte(withoutSBOM)); err == nil || !strings.Contains(err.Error(), "no incluye SBOM") {
 		t.Fatalf("tool without SBOM: error = %v", err)
+	}
+}
+
+
+func TestDiskInventoryReportRejectsExecutionAndMalformedIdentity(t *testing.T) {
+	raw := string(readExample(t, "disk-inventory-report.example.json"))
+	tests := map[string]string{
+		"execution enabled": strings.Replace(raw, "\"execution_enabled\": false", "\"execution_enabled\": true", 1),
+		"malformed stable id": strings.Replace(raw, "\"stable_id\": \"sha256:"+strings.Repeat("1", 64)+"\"", "\"stable_id\": \"sha256:short\"", 1),
+		"wrong schema version": strings.Replace(raw, "\"schema_version\": \"1.1.0\"", "\"schema_version\": \"1.0.0\"", 1),
+		"placeholder identity source": strings.Replace(raw, "\"identity_source\": \"wwid\"", "\"identity_source\": \"unknown\"", 1),
+	}
+	for name, candidate := range tests {
+		t.Run(name, func(t *testing.T) {
+			if candidate == raw {
+				t.Fatal("test fixture replacement did not change the input")
+			}
+			if err := ValidateDocument("disk-inventory-report", []byte(candidate)); err == nil {
+				t.Fatal("invalid disk inventory report was accepted")
+			}
+		})
+	}
+}
+
+func TestDiskInventoryReportReviewRequiredNeedsCompleteIndependentEvidence(t *testing.T) {
+	raw := string(readExample(t, "disk-inventory-report.example.json"))
+	raw = strings.Replace(raw, "\"assessment\": \"blocked\"", "\"assessment\": \"review_required\"", 1)
+	raw = strings.Replace(raw, "\"media_independence_confirmed\": false", "\"media_independence_confirmed\": true", 1)
+	raw = strings.Replace(raw, "\"physical_media_overlap\": true", "\"physical_media_overlap\": false", 1)
+	raw = strings.Replace(raw, "\"stable_id\": \"sha256:"+strings.Repeat("1", 64)+"\"", "\"stable_id\": \"sha256:"+strings.Repeat("2", 64)+"\"", 1)
+	destinationStart := strings.Index(raw, "\"destination\": {")
+	if destinationStart < 0 {
+		t.Fatal("destination object not found in fixture")
+	}
+	prefix, destination := raw[:destinationStart], raw[destinationStart:]
+	destination = strings.Replace(destination, "\"device_instance_id\": \"linux:8:0\"", "\"device_instance_id\": \"linux:8:16\"", 1)
+	destination = strings.Replace(destination, "\"major_minor\": \"8:0\"", "\"major_minor\": \"8:16\"", 1)
+	raw = prefix + destination
+	if err := ValidateDocument("disk-inventory-report", []byte(raw)); err != nil {
+		t.Fatalf("complete independent review report should validate: %v", err)
+	}
+
+	incomplete := strings.Replace(raw, "\"topology_complete\": true", "\"topology_complete\": false", 1)
+	if err := ValidateDocument("disk-inventory-report", []byte(incomplete)); err == nil {
+		t.Fatal("review_required report with incomplete topology was accepted")
+	}
+
+	unknownReadOnly := strings.Replace(raw, "\"read_only_known\": true", "\"read_only_known\": false", 1)
+	if err := ValidateDocument("disk-inventory-report", []byte(unknownReadOnly)); err == nil {
+		t.Fatal("review_required report with unknown destination mount mode was accepted")
 	}
 }
