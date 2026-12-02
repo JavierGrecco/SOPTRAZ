@@ -38,7 +38,7 @@ func validDiskInventorySnapshot() diskinventory.Snapshot {
 			MajorMinor:    "8:0",
 			CapacityBytes: 1 << 40,
 			PhysicalMedia: []diskinventory.PhysicalDevice{{
-				Name: "sda", MajorMinor: "8:0", StableID: "sha256:origin",
+				Name: "sda", MajorMinor: "8:0", StableID: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
 				IdentitySource: "wwid", CapacityBytes: 1 << 40,
 			}},
 		},
@@ -46,7 +46,7 @@ func validDiskInventorySnapshot() diskinventory.Snapshot {
 			Filesystem: "ntfs3",
 			MajorMinor: "8:17",
 			PhysicalMedia: []diskinventory.PhysicalDevice{{
-				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:destination",
+				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
 				IdentitySource: "serial", CapacityBytes: 2 << 40,
 			}},
 		},

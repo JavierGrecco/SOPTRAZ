@@ -2,8 +2,11 @@ package diskinventory
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -243,21 +246,42 @@ func physicalDeviceInstanceID(device PhysicalDevice) string {
 	return device.MajorMinor
 }
 
+func validPhysicalFingerprint(value string) bool {
+	if len(value) != len("sha256:")+hex.EncodedLen(sha256.Size) || !strings.HasPrefix(value, "sha256:") || value != strings.ToLower(value) {
+		return false
+	}
+	decoded := make([]byte, hex.DecodedLen(len(value)-len("sha256:")))
+	if _, err := hex.Decode(decoded, []byte(value[len("sha256:"):])); err != nil {
+		return false
+	}
+	return true
+}
+
 func stableIdentities(devices []PhysicalDevice) (map[string]struct{}, bool) {
 	if len(devices) == 0 {
 		return nil, false
 	}
 	result := make(map[string]struct{}, len(devices))
 	instanceByIdentity := make(map[string]string, len(devices))
+	identityByInstance := make(map[string]string, len(devices))
+	capacityByIdentity := make(map[string]uint64, len(devices))
 	for _, device := range devices {
 		instanceID := physicalDeviceInstanceID(device)
-		if device.StableID == "" || instanceID == "" || device.CapacityBytes == 0 {
+		if !validPhysicalFingerprint(device.StableID) || instanceID == "" || device.CapacityBytes == 0 {
 			return nil, false
 		}
 		if existing, exists := instanceByIdentity[device.StableID]; exists && existing != instanceID {
 			return nil, false
 		}
+		if existing, exists := identityByInstance[instanceID]; exists && existing != device.StableID {
+			return nil, false
+		}
+		if existing, exists := capacityByIdentity[device.StableID]; exists && existing != device.CapacityBytes {
+			return nil, false
+		}
 		instanceByIdentity[device.StableID] = instanceID
+		identityByInstance[instanceID] = device.StableID
+		capacityByIdentity[device.StableID] = device.CapacityBytes
 		result[device.StableID] = struct{}{}
 	}
 	return result, true

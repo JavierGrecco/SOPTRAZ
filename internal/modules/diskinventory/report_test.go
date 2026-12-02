@@ -30,7 +30,7 @@ func validSnapshot() Snapshot {
 			MajorMinor:    "8:0",
 			CapacityBytes: 1 << 40,
 			PhysicalMedia: []PhysicalDevice{{
-				Name: "sda", MajorMinor: "8:0", StableID: "sha256:source",
+				Name: "sda", MajorMinor: "8:0", StableID: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
 				IdentitySource: "wwid", CapacityBytes: 1 << 40,
 			}},
 		},
@@ -38,7 +38,7 @@ func validSnapshot() Snapshot {
 			Filesystem: "ntfs3",
 			MajorMinor: "8:17",
 			PhysicalMedia: []PhysicalDevice{{
-				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:destination",
+				Name: "sdb", MajorMinor: "8:16", StableID: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
 				IdentitySource: "serial", CapacityBytes: 2 << 40,
 			}},
 		},
@@ -148,8 +148,8 @@ func TestCollectHonorsCancelledContext(t *testing.T) {
 
 func TestStableIdentitiesRejectDuplicateIdentifiersAcrossDevices(t *testing.T) {
 	devices := []PhysicalDevice{
-		{Name: "sda", MajorMinor: "8:0", StableID: "sha256:duplicate", CapacityBytes: 100},
-		{Name: "sdb", MajorMinor: "8:16", StableID: "sha256:duplicate", CapacityBytes: 200},
+		{Name: "sda", MajorMinor: "8:0", StableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CapacityBytes: 100},
+		{Name: "sdb", MajorMinor: "8:16", StableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CapacityBytes: 200},
 	}
 	if _, ok := stableIdentities(devices); ok {
 		t.Fatal("duplicate stable IDs across different physical devices were accepted")
@@ -157,10 +157,10 @@ func TestStableIdentitiesRejectDuplicateIdentifiersAcrossDevices(t *testing.T) {
 }
 
 func TestPhysicalMediaOverlapChecksBothIdentityAndKernelDeviceNumber(t *testing.T) {
-	left := []PhysicalDevice{{Name: "sda", MajorMinor: "8:0", StableID: "sha256:source"}}
+	left := []PhysicalDevice{{Name: "sda", MajorMinor: "8:0", StableID: "sha256:1111111111111111111111111111111111111111111111111111111111111111"}}
 	for _, right := range [][]PhysicalDevice{
-		{{Name: "alias", MajorMinor: "8:0", StableID: "sha256:different"}},
-		{{Name: "same", MajorMinor: "8:16", StableID: "sha256:source"}},
+		{{Name: "alias", MajorMinor: "8:0", StableID: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+		{{Name: "same", MajorMinor: "8:16", StableID: "sha256:1111111111111111111111111111111111111111111111111111111111111111"}},
 	} {
 		if !physicalMediaOverlap(left, right) {
 			t.Errorf("overlap was not detected for %#v", right)
@@ -248,7 +248,7 @@ func TestFingerprintPhysicalIdentityRejectsInvalidOrUnknownValues(t *testing.T) 
 func TestStableIdentitiesAcceptPlatformSpecificDeviceInstanceID(t *testing.T) {
 	devices := []PhysicalDevice{{
 		Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234",
-		StableID: "sha256:physical", IdentitySource: "wwn", CapacityBytes: 100,
+		StableID: "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", IdentitySource: "wwn", CapacityBytes: 100,
 	}}
 	if _, ok := stableIdentities(devices); !ok {
 		t.Fatal("platform instance ID without Linux major:minor was rejected")
@@ -257,8 +257,8 @@ func TestStableIdentitiesAcceptPlatformSpecificDeviceInstanceID(t *testing.T) {
 
 func TestStableIdentitiesRejectOneFingerprintForDifferentInstances(t *testing.T) {
 	devices := []PhysicalDevice{
-		{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:duplicate", CapacityBytes: 100},
-		{Name: "disk3", DeviceInstanceID: "darwin:iomedia:5678", StableID: "sha256:duplicate", CapacityBytes: 100},
+		{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CapacityBytes: 100},
+		{Name: "disk3", DeviceInstanceID: "darwin:iomedia:5678", StableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", CapacityBytes: 100},
 	}
 	if _, ok := stableIdentities(devices); ok {
 		t.Fatal("same physical fingerprint was accepted for distinct device instances")
@@ -266,17 +266,62 @@ func TestStableIdentitiesRejectOneFingerprintForDifferentInstances(t *testing.T)
 }
 
 func TestPhysicalMediaOverlapUsesPlatformInstanceIDs(t *testing.T) {
-	left := []PhysicalDevice{{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:left"}}
-	right := []PhysicalDevice{{Name: "disk3", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:right"}}
+	left := []PhysicalDevice{{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+	right := []PhysicalDevice{{Name: "disk3", DeviceInstanceID: "darwin:iomedia:1234", StableID: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	if !physicalMediaOverlap(left, right) {
 		t.Fatal("same native device instance was not detected as overlap")
 	}
 }
 
 func TestPhysicalMediaOverlapDoesNotMatchMissingLinuxDeviceNumbers(t *testing.T) {
-	left := []PhysicalDevice{{Name: "disk2", StableID: "sha256:left"}}
-	right := []PhysicalDevice{{Name: "disk3", StableID: "sha256:right"}}
+	left := []PhysicalDevice{{Name: "disk2", StableID: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+	right := []PhysicalDevice{{Name: "disk3", StableID: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	if physicalMediaOverlap(left, right) {
 		t.Fatal("two missing major:minor values were treated as the same device")
+	}
+}
+
+
+func TestFingerprintPhysicalIdentityRejectsHardwarePlaceholderValues(t *testing.T) {
+	for _, value := range []string{
+		"unknown", "UNKNOWN", "none", "null", "n/a", "not available",
+		"not specified", "not set", "default", "no serial",
+		"to be filled by o.e.m.", "00000000", "0000-0000", "0x00000000",
+	} {
+		if _, ok := fingerprintPhysicalIdentity("wwid", value, "", ""); ok {
+			t.Errorf("placeholder hardware identity %q was accepted", value)
+		}
+	}
+}
+
+func TestStableIdentitiesRejectsInconsistentInstanceAndFingerprintPairs(t *testing.T) {
+	tests := map[string][]PhysicalDevice{
+		"one instance with two fingerprints": {
+			{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1", StableID: "sha256:" + strings.Repeat("a", 64), CapacityBytes: 100},
+			{Name: "disk2", DeviceInstanceID: "darwin:iomedia:1", StableID: "sha256:" + strings.Repeat("b", 64), CapacityBytes: 100},
+		},
+		"one fingerprint with inconsistent capacities": {
+			{Name: "sda", DeviceInstanceID: "linux:8:0", StableID: "sha256:" + strings.Repeat("c", 64), CapacityBytes: 100},
+			{Name: "sda", DeviceInstanceID: "linux:8:0", StableID: "sha256:" + strings.Repeat("c", 64), CapacityBytes: 200},
+		},
+	}
+	for name, devices := range tests {
+		t.Run(name, func(t *testing.T) {
+			if _, ok := stableIdentities(devices); ok {
+				t.Fatal("inconsistent physical identity mapping was accepted")
+			}
+		})
+	}
+}
+
+func TestStableIdentitiesRejectsMalformedFingerprint(t *testing.T) {
+	for _, value := range []string{"", "sha256:short", "sha256:"+strings.Repeat("g", 64), "sha1:"+strings.Repeat("a", 40)} {
+		devices := []PhysicalDevice{{
+			Name: "disk2", DeviceInstanceID: "darwin:iomedia:1",
+			StableID: value, CapacityBytes: 100,
+		}}
+		if _, ok := stableIdentities(devices); ok {
+			t.Errorf("malformed fingerprint %q was accepted", value)
+		}
 	}
 }

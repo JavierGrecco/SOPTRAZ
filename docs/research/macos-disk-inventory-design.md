@@ -67,6 +67,8 @@ Orden de preferencia para una identidad de hardware:
 
 No usar `MediaUUID`, `VolumeUUID`, UUID APFS ni BSD name como identidad física. Una identidad ausente, nula, placeholder, duplicada o distinta entre dos lecturas bloquea la evaluación; no caer a nombre de dispositivo, tamaño, bus path o capacidad como sustituto.
 
+`IORegistryEntryGetRegistryEntryID` puede proporcionar el identificador local de instancia: Apple documenta que es global a las tareas, pero válido solo hasta reiniciar la máquina. Se usa únicamente como `device_instance_id`; nunca reemplaza la huella de hardware. [Referencia de Apple](https://developer.apple.com/documentation/iokit/1514719-ioregistryentrygetregistryentryi).
+
 La huella reportada será un SHA-256 determinista con separación de dominio y normalización. Esto es pseudonimización, no anonimización: permite correlacionar informes y se debe tratar como dato sensible. No se publican seriales originales ni rutas completas.
 
 ## Destino y montajes
