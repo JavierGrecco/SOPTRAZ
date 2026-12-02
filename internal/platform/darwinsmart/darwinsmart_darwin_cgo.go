@@ -357,7 +357,6 @@ import (
 	"unsafe"
 )
 
-
 func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 	var capture NVMeCapture
 	if ctx == nil {

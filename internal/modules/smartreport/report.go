@@ -81,7 +81,7 @@ type Report struct {
 	ATAThresholdsAvailable bool             `json:"ata_thresholds_available"`
 	AttributesTruncated    bool             `json:"attributes_truncated"`
 	NVMe                   *NVMeHealth      `json:"nvme,omitempty"`
-	NVMeHealthLog          *NVMeHealthLog   `json:"nvme_health_log,omitempty"`
+	NVMeController         *NVMeControllerSMARTData `json:"nvme_controller_smart_data,omitempty"`
 	Findings               []Finding        `json:"findings"`
 	ToolInvoked            bool             `json:"tool_invoked"`
 	MutationsApplied       bool             `json:"mutations_applied"`

@@ -217,7 +217,7 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 		if report.Device.Protocol == "ATA" {
 			fmt.Fprintf(w, "Umbrales ATA disponibles: %t\n", report.ATAThresholdsAvailable)
 		}
-		if report.NVMeHealthLog != nil {
+		if report.NVMeController != nil {
 			fmt.Fprintln(w, "Alcance SMART NVMe: controlador (no namespace)")
 		}
 	} else {
@@ -255,7 +255,7 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 	}
 
 	if report.NVMeHealthLog != nil {
-		log := report.NVMeHealthLog
+		log := report.NVMeController
 		fmt.Fprintln(w, "Contadores exactos del controlador (NVMe):")
 		writeOptionalString(w, "Unidades de datos leídas (miles de unidades de 512 bytes)", log.DataUnitsRead)
 		writeOptionalString(w, "Unidades de datos escritas (miles de unidades de 512 bytes)", log.DataUnitsWritten)
@@ -263,12 +263,9 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 		fmt.Fprintf(w, "Comandos de escritura completados: %s\n", log.HostWriteCommands)
 		fmt.Fprintf(w, "Tiempo ocupado del controlador: %s minutos\n", log.ControllerBusyTimeMinutes)
 		fmt.Fprintf(w, "Ciclos de encendido: %s\n", log.PowerCycles)
-		fmt.Fprintf(w, "Pérdidas inesperadas de alimentación: %s\n", log.UnexpectedPowerLosses)
-		fmt.Fprintf(w, "Tiempo sobre umbral térmico de advertencia/crítico: %d / %d minutos\n",
-			log.WarningCompositeTemperatureTimeMinutes, log.CriticalCompositeTemperatureTimeMinutes)
-		for _, sensor := range log.TemperatureSensors {
-			fmt.Fprintf(w, "Sensor térmico %d: %d K\n", sensor.Index, sensor.Kelvin)
-		}
+		fmt.Fprintf(w, "Horas encendido (contador exacto): %s\n", log.PowerOnHours)
+		fmt.Fprintf(w, "Errores de integridad del medio/datos: %s\n", log.MediaAndDataIntegrityErrors)
+		fmt.Fprintf(w, "Entradas de información de errores: %s\n", log.ErrorInformationLogEntries)
 	}
 	if len(report.ATAAttributeAlerts) > 0 {
 		fmt.Fprintln(w, "")

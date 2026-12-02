@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	ATADataSize = 512
+	ATADataSize  = 512
 	NVMeDataSize = 512
 )
 

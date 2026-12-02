@@ -292,7 +292,7 @@ func TestReadNativeStorageReportPrefersControllerScopedNVMe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nvmeCalls != 1 || ataCalls != 0 || report.Device.Type != "controller" || report.NVMeHealthLog == nil {
+	if nvmeCalls != 1 || ataCalls != 0 || report.Device.Type != "controller" || report.NVMeController == nil {
 		t.Fatalf("NVMe was not preferred or scope was lost: calls NVMe=%d ATA=%d report=%#v", nvmeCalls, ataCalls, report)
 	}
 }
