@@ -404,7 +404,6 @@ func TestDarwinIOKitParentWalkHonorsCancellationAndReleasesPendingRefs(t *testin
 	}
 }
 
-
 func TestDarwinIOKitParentWalkBoundsRepeatedRegistryEdges(t *testing.T) {
 	duplicates := make([]uint32, maxDarwinRegistryEdges+1)
 	for index := range duplicates {
