@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** el proveedor runtime Darwin sigue parcial en cuanto a identidad física y aptitud de rescate, pero la **proyección estructural del grafo ya está implementada y validada en Intel + Apple Silicon CI**. `getfsstat(MNT_NOWAIT)` observa montajes; Disk Arbitration/IOKit comprueba ascendencia; `native_darwin_apfs.go` enumera Physical Stores; `native_darwin_store_graph.go` captura las ramas IOService y propiedades tipadas; `native_darwin_projection.go` las proyecta a `darwinRegistryNode` mediante una whitelist explícita que incluye `IOGUIDPartitionScheme`. La proyección conserva relaciones APFS/RAID/particiones, valida nodos/aristas y falla cerrado ante clases desconocidas, referencias ausentes/duplicadas o ciclos. CI #1179 aprobó 7/7 sobre SHA `e7906f256b29dc61ca3ed4f0c1a7b32bf6ba2e3a`; ambos runners macOS ejecutaron el smoke de 3 nodos/2 aristas sobre grafos vivos de 15 nodos y la suite Go completa. Intel observó provider AHCI sin Vendor Name ni GUID; Apple Silicon observó provider VirtIO sin Vendor/Product/Revision/Serial/GUID/EUI utilizables. Son pruebas de la ruta de software sobre los providers de los runners, no ensayos con SSD físicos del usuario. `resolveDarwinRegistryGraph` sigue bloqueado por falta de identidad hardware verificada. El reporte mantiene `collection_status=partial` y `assessment=blocked`; no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba independencia/exclusividad y no autoriza rescate.
+**Estado:** el proveedor runtime Darwin sigue parcial en identidad física y aptitud de rescate. La proyección estructural APFS está validada en Intel + Apple Silicon CI: CI #1180 aprobó 7/7 sobre SHA `e9e2c4ac32e145e004c4cee96463b373a1af43b2`; Apple Silicon observó VirtIO virtual, no SSD físico. Se añadió cobertura de fixture para `IOEmbeddedNVMeBlockDevice` como provider `IOBlockStorageDevice`, siempre excluido del grafo físico. La nueva cabeza que contiene esa fixture necesita su propia CI exacta. `resolveDarwinRegistryGraph` sigue bloqueado por falta de identidad hardware verificada; el reporte mantiene `collection_status=partial` y `assessment=blocked`, no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba independencia/exclusividad y no autoriza rescate.
 
 ## Comprobación parcial de ascendencia de montajes implementada
 
@@ -182,6 +182,25 @@ La CI #1179 aprobó **7/7 grupos** sobre el SHA documental `e7906f256b29dc61ca3e
 - **Apple Silicon:** el grafo nativo tuvo 15 nodos; la proyección, 3 nodos y 2 aristas. Se observó `AppleVirtIODiskStorageDevice` / VirtIO. `device_guid_present`, `eui_fingerprint_available`, `vendor_valid`, `product_valid`, `revision_valid` y `serial_valid` fueron false. Es una prueba ARM64 del código sobre almacenamiento virtual de GitHub Actions, no un ensayo de SSD NVMe físico en un Mac.
 
 En ambos casos el resolvedor permaneció bloqueado por falta de identidad física verificada; no se completó `PhysicalMedia`, no se marcó `PhysicalLeaf` ni se autorizó rescate.
+
+#### CI #1180 — matriz completa en Intel + Apple Silicon
+
+CI #1180 terminó **7/7 jobs** sobre el SHA `e9e2c4ac32e145e004c4cee96463b373a1af43b2`: Ubuntu, Windows, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene ([run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46958913795)). Ambos runners macOS completaron el smoke de Physical Store/proyección y la suite Go. Apple Silicon volvió a exponer `AppleVirtIODiskStorageDevice`/VirtIO; es una comprobación ARM64 de software sobre almacenamiento virtual de CI, no un ensayo del SSD interno de un MacBook.
+
+#### Provider Embedded NVMe: clase de transporte, no identidad
+
+Hay equipos Apple Silicon donde el árbol IORegistry histórico muestra `IOEmbeddedNVMeBlockDevice` en la cadena de almacenamiento. Esa observación justifica una fixture específica, pero no permite asumir que todos los modelos ni todos los macOS publican esa clase. SOPTRAZ debe detectar la capacidad con `IOObjectConformsTo(..., "IOBlockStorageDevice")`, no mediante una lista cerrada de nombres concretos.
+
+La fixture añadida al colector verifica que `IOEmbeddedNVMeBlockDevice` se conserva como provider más cercano y que sus características se consultan solo porque conforma a `IOBlockStorageDevice`. La prueba de proyección verifica que tanto ese provider como `IOBlockStorageDriver` permanecen fuera de la ascendencia física, que el grafo APFS conserva sus 3 nodos/2 aristas y que el resolvedor sigue bloqueado. **No afirma haber probado un Mac físico ni convierte el provider en `PhysicalLeaf`.**
+
+#### Salud SMART e identidad física son capacidades independientes
+
+`SMARTReadData` puede exponer salud/telemetría cuando el provider y su UserClient lo soportan; eso no demuestra que `GetIdentifyData` devuelva una identidad válida del namespace. A la inversa, un EUI/NGUID utilizable no garantiza que la ruta SMART esté disponible. El diseño debe mantener dos resultados independientes:
+
+- `StorageHealthCapability`: datos SMART/log/temperatura/horas/desgaste, con estados `supported`, `unsupported`, `permission_denied`, `transport_unavailable` o `malformed_response`.
+- `PhysicalIdentityCapability`: WWN/EUI/NGUID/Namespace UUID válidos, asociados al medio o namespace exacto, con unicidad y estabilidad demostradas.
+
+No integrar aún interfaces SMART/Identify en el resolvedor. No ejecutar SMART enable/disable, self-tests, comandos de escritura, helper privilegiado ni desmontajes automáticos. Una telemetría disponible no puede desbloquear `PhysicalMedia`, `PhysicalLeaf`, exclusividad ni GNU ddrescue.
 
 ## Límites que siguen después de descubrir los Stores
 

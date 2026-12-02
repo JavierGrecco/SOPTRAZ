@@ -58,6 +58,32 @@ func TestProjectDarwinIOKitClassGraphPreservesStorageParentsAndBlocksPhysicalCla
 	}
 }
 
+func TestProjectDarwinIOKitClassGraphKeepsEmbeddedNVMeOutOfPhysicalAncestry(t *testing.T) {
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		projectionMedia(10, "disk2s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 20),
+		{RegistryID: 20, Class: "IOGUIDPartitionScheme", ParentIDs: []uint64{30}},
+		projectionMedia(30, "disk2", "GUID_partition_scheme", true, 2<<40, 40),
+		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		{RegistryID: 50, Class: "IOEmbeddedNVMeBlockDevice", IsBlockStorageDevice: true},
+	}}
+	projected, rootID, edges, err := projectDarwinIOKitClassGraph(context.Background(), graph, "disk2s2")
+	if err != nil { t.Fatal(err) }
+	if rootID != 10 || len(projected) != 3 || edges != 2 {
+		t.Fatalf("embedded NVMe transport changed APFS projection dimensions: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
+	}
+	for _, transportID := range []uint64{40, 50} {
+		if _, included := projected[transportID]; included { t.Fatalf("transport/provider node %d leaked into physical ancestry", transportID) }
+	}
+	for _, node := range projected {
+		if node.PhysicalLeaf || node.IdentitySource != "" || node.IdentityValue != "" {
+			t.Fatalf("structural projection made an unverified physical claim: %#v", node)
+		}
+	}
+	if _, err := resolveDarwinRegistryGraph(context.Background(), projected, rootID); !errors.Is(err, errDarwinTopologyIncomplete) {
+		t.Fatalf("embedded NVMe provider without verified media identity was accepted: %v", err)
+	}
+}
+
 func TestProjectDarwinIOKitClassGraphPreservesEveryRAIDMember(t *testing.T) {
 	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
 		projectionMedia(1, "disk8s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 2),
