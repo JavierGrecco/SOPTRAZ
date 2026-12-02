@@ -56,9 +56,25 @@ type darwinIOKitProtocolCharacteristics struct {
 	PhysicalInterconnectLocation darwinIOKitStringField
 }
 
+type darwinIOKitEUI64Field struct {
+	Present bool
+	Valid   bool
+	Value   uint64
+}
+
+// String and GoString prevent a device GUID from appearing in future debug output.
+func (field darwinIOKitEUI64Field) String() string {
+	return fmt.Sprintf("darwinIOKitEUI64Field{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)
+}
+
+func (field darwinIOKitEUI64Field) GoString() string {
+	return field.String()
+}
+
 type darwinIOKitStorageCharacteristics struct {
-	Device   darwinIOKitDeviceCharacteristics
-	Protocol darwinIOKitProtocolCharacteristics
+	Device    darwinIOKitDeviceCharacteristics
+	Protocol  darwinIOKitProtocolCharacteristics
+	DeviceGUID darwinIOKitEUI64Field
 }
 
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
@@ -75,6 +91,9 @@ type darwinIOKitStorageCharacteristicsSummary struct {
 	SerialNumberPresent         bool
 	SerialNumberValid           bool
 	SerialFingerprintAvailable  bool
+	DeviceGUIDPresent           bool
+	DeviceGUIDValid             bool
+	EUIFingerprintAvailable     bool
 	ProtocolPropertyPresent     bool
 	ProtocolDictionaryValid     bool
 	PhysicalInterconnectPresent bool
@@ -100,6 +119,8 @@ func summarizeDarwinIOKitStorageCharacteristics(
 		ProductRevisionValid:        device.ProductRevisionLevel.Present && device.ProductRevisionLevel.Valid,
 		SerialNumberPresent:         device.SerialNumber.Present,
 		SerialNumberValid:           device.SerialNumber.Present && device.SerialNumber.Valid,
+		DeviceGUIDPresent:           characteristics.DeviceGUID.Present,
+		DeviceGUIDValid:             characteristics.DeviceGUID.Present && characteristics.DeviceGUID.Valid,
 		ProtocolPropertyPresent:     protocol.Present,
 		ProtocolDictionaryValid:     protocol.Present && protocol.IsDictionary,
 		PhysicalInterconnectPresent: protocol.PhysicalInterconnect.Present,
@@ -113,6 +134,15 @@ func summarizeDarwinIOKitStorageCharacteristics(
 			device.SerialNumber.Value,
 			device.VendorName.Value,
 			device.ProductName.Value,
+		)
+	}
+	if summary.DeviceGUIDValid && characteristics.DeviceGUID.Value != 0 &&
+		characteristics.DeviceGUID.Value != ^uint64(0) {
+		_, summary.EUIFingerprintAvailable = fingerprintPhysicalIdentity(
+			"eui",
+			fmt.Sprintf("%016x", characteristics.DeviceGUID.Value),
+			"",
+			"",
 		)
 	}
 	if summary.PhysicalInterconnectValid {
@@ -145,6 +175,10 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 	if err != nil {
 		return darwinIOKitStorageCharacteristics{}, err
 	}
+	deviceGUID, err := api.DeviceGUID(entry)
+	if err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
 	protocolValues, protocolPresent, protocolDictionary, err := api.readStringDictionaryProperty(
 		entry,
 		darwinIOKitProtocolCharacteristicsKey,
@@ -172,7 +206,46 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 			PhysicalInterconnect:         protocolValues[darwinIOKitPhysicalInterconnectKey],
 			PhysicalInterconnectLocation: protocolValues[darwinIOKitInterconnectLocationKey],
 		},
+		DeviceGUID: deviceGUID,
 	}, nil
+}
+
+// DeviceGUID mirrors the public Disk Arbitration lookup: start at the
+// IOBlockStorageDevice and search parent entries recursively in IOService for
+// "GUID". Apple documents this value as an IEEE EUI-64 and exports it as 8
+// network-order bytes. We accept it only as a typed CFNumber converted to SInt64;
+// absence and malformed values remain distinct. The raw number is never logged.
+func (api *darwinStorageAPI) DeviceGUID(entry uint32) (darwinIOKitEUI64Field, error) {
+	if entry == 0 || api.registrySearchCFProp == nil || api.cfNumberGetTypeID == nil ||
+		api.cfNumberGetValue == nil || api.cfGetTypeID == nil || api.cfRelease == nil {
+		return darwinIOKitEUI64Field{}, errors.New("IOKit device GUID APIs are unavailable")
+	}
+	key, err := api.createCFString("GUID")
+	if err != nil {
+		return darwinIOKitEUI64Field{}, err
+	}
+	defer api.cfRelease(key)
+
+	plane := []byte("IOService\x00")
+	property := api.registrySearchCFProp(entry, &plane[0], key, 0, 0x03)
+	runtime.KeepAlive(plane)
+	if property == 0 {
+		return darwinIOKitEUI64Field{}, nil
+	}
+	defer api.cfRelease(property)
+
+	field := darwinIOKitEUI64Field{Present: true}
+	numberTypeID := api.cfNumberGetTypeID()
+	if numberTypeID == 0 || api.cfGetTypeID(property) != numberTypeID {
+		return field, nil
+	}
+	var value int64
+	if api.cfNumberGetValue(property, 4, &value) == 0 { // kCFNumberSInt64Type
+		return field, nil
+	}
+	field.Valid = true
+	field.Value = uint64(value)
+	return field, nil
 }
 
 func (api *darwinStorageAPI) readStringDictionaryProperty(

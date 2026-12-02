@@ -430,10 +430,13 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 			}
 			blockStorageDeviceCount++
 			summary := summarizeDarwinIOKitStorageCharacteristics(node.StorageCharacteristics)
-			t.Logf("IOBlockStorageDevice provider %s metadata: device_property_present=%t device_dictionary_valid=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
+			t.Logf("IOBlockStorageDevice provider %s metadata: device_property_present=%t device_dictionary_valid=%t device_guid_present=%t device_guid_valid=%t eui_fingerprint_available=%t vendor_present=%t vendor_valid=%t product_present=%t product_valid=%t revision_present=%t revision_valid=%t serial_present=%t serial_valid=%t serial_fingerprint_available=%t protocol_property_present=%t protocol_dictionary_valid=%t interconnect_present=%t interconnect_valid=%t location_present=%t location_valid=%t explicit_virtual=%t; raw identifiers redacted",
 				node.Class,
 				summary.DevicePropertyPresent,
 				summary.DeviceDictionaryValid,
+				summary.DeviceGUIDPresent,
+				summary.DeviceGUIDValid,
+				summary.EUIFingerprintAvailable,
 				summary.VendorNamePresent,
 				summary.VendorNameValid,
 				summary.ProductNamePresent,

@@ -78,6 +78,14 @@ func newFakeDarwinCFDictionaryAPI(
 		cfDictionaryGetValue: func(dictionary, key uintptr) uintptr {
 			return fake.values[dictionary][fake.strings[key]]
 		},
+		registrySearchCFProp: func(_ uint32, plane *byte, key uintptr, _ uintptr, options uint32) uintptr {
+			if cStringFromPointer(plane) != "IOService" || fake.strings[key] != "GUID" || options != 0x03 {
+				return 0
+			}
+			return 0
+		},
+		cfNumberGetTypeID: func() uintptr { return 90 },
+		cfNumberGetValue:  func(uintptr, int64, *int64) uint8 { return 0 },
 		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
 			value, exists := fake.strings[reference]
 			if !exists {
@@ -277,6 +285,126 @@ func TestDarwinIOKitStorageCharacteristicsKeepsVirtualInterfaceAsExplicitSignal(
 		!got.Protocol.PhysicalInterconnectLocation.Valid ||
 		got.Protocol.PhysicalInterconnectLocation.Value != "File" {
 		t.Fatalf("explicit virtual provider signal was lost: %#v", got.Protocol)
+	}
+}
+
+type fakeDarwinEUI64API struct {
+	propertyPresent bool
+	propertyTypeID  uintptr
+	numberValue     int64
+	conversionWorks bool
+	releases        map[uintptr]int
+}
+
+func newFakeDarwinEUI64API(fake fakeDarwinEUI64API) *darwinStorageAPI {
+	if fake.releases == nil {
+		fake.releases = map[uintptr]int{}
+	}
+	return &darwinStorageAPI{
+		cfStringCreate: func(_ uintptr, key *byte, _ uint32) uintptr {
+			if cStringFromPointer(key) != "GUID" {
+				return 0
+			}
+			return 101
+		},
+		registrySearchCFProp: func(_ uint32, plane *byte, key uintptr, _ uintptr, options uint32) uintptr {
+			if cStringFromPointer(plane) != "IOService" || key != 101 || options != 0x03 || !fake.propertyPresent {
+				return 0
+			}
+			return 202
+		},
+		cfRelease: func(reference uintptr) {
+			fake.releases[reference]++
+		},
+		cfGetTypeID: func(reference uintptr) uintptr {
+			if reference == 202 {
+				return fake.propertyTypeID
+			}
+			return 42
+		},
+		cfNumberGetTypeID: func() uintptr { return 90 },
+		cfNumberGetValue: func(_ uintptr, numberType int64, value *int64) uint8 {
+			if numberType != 4 || !fake.conversionWorks {
+				return 0
+			}
+			*value = fake.numberValue
+			return 1
+		},
+		cfStringGetTypeID: func() uintptr { return 42 },
+	}
+}
+
+func TestDarwinIOKitDeviceGUIDDistinguishesAbsentWrongTypeAndFailedConversion(t *testing.T) {
+	t.Run("absent", func(t *testing.T) {
+		fake := fakeDarwinEUI64API{propertyPresent: false}
+		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		if err != nil || field.Present || field.Valid {
+			t.Fatalf("absent GUID was not kept distinct: %#v, %v", field, err)
+		}
+		if fake.releases[101] != 1 {
+			t.Fatalf("GUID CFString key was not released exactly once: %#v", fake.releases)
+		}
+	})
+	t.Run("wrong CF type", func(t *testing.T) {
+		fake := fakeDarwinEUI64API{propertyPresent: true, propertyTypeID: 42, conversionWorks: true}
+		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		if err != nil || !field.Present || field.Valid {
+			t.Fatalf("wrong GUID CF type was not rejected: %#v, %v", field, err)
+		}
+		if fake.releases[101] != 1 || fake.releases[202] != 1 {
+			t.Fatalf("GUID key/property references were not released exactly once: %#v", fake.releases)
+		}
+	})
+	t.Run("number conversion fails", func(t *testing.T) {
+		fake := fakeDarwinEUI64API{propertyPresent: true, propertyTypeID: 90, conversionWorks: false}
+		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		if err != nil || !field.Present || field.Valid {
+			t.Fatalf("failed CFNumber conversion was accepted: %#v, %v", field, err)
+		}
+	})
+}
+
+func TestDarwinIOKitDeviceGUIDProvidesOnlyValidEUI64FingerprintCandidates(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		value     int64
+		available bool
+	}{
+		{name: "valid EUI-64", value: 0x0011223344556677, available: true},
+		{name: "zero", value: 0, available: false},
+		{name: "all ones", value: -1, available: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := fakeDarwinEUI64API{
+				propertyPresent: true, propertyTypeID: 90,
+				numberValue: test.value, conversionWorks: true,
+			}
+			field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+			if err != nil || !field.Present || !field.Valid || field.Value != uint64(test.value) {
+				t.Fatalf("typed EUI-64 field was not preserved: %#v, %v", field, err)
+			}
+			summary := summarizeDarwinIOKitStorageCharacteristics(
+				darwinIOKitStorageCharacteristics{DeviceGUID: field},
+			)
+			if summary.EUIFingerprintAvailable != test.available {
+				t.Fatalf("EUI fingerprint availability = %t, want %t", summary.EUIFingerprintAvailable, test.available)
+			}
+			if strings.Contains(fmt.Sprintf("%#v", field), fmt.Sprintf("%016x", uint64(test.value))) {
+				t.Fatal("raw EUI-64 value escaped into debug formatting")
+			}
+			if fake.releases[101] != 1 || fake.releases[202] != 1 {
+				t.Fatalf("GUID key/property references were not released exactly once: %#v", fake.releases)
+			}
+		})
+	}
+}
+
+func TestDarwinIOKitDeviceGUIDRejectsUnavailableAPIs(t *testing.T) {
+	if _, err := (&darwinStorageAPI{}).DeviceGUID(1); err == nil {
+		t.Fatal("missing IOKit/CoreFoundation GUID APIs were accepted")
+	}
+	if _, err := (&darwinStorageAPI{}).DeviceGUID(0); err == nil {
+		t.Fatal("zero registry entry was accepted")
 	}
 }
 
