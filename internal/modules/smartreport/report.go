@@ -67,26 +67,26 @@ type Source struct {
 }
 
 type Report struct {
-	SchemaVersion          string            `json:"schema_version"`
-	GeneratedAt            time.Time         `json:"generated_at"`
-	CapturedAt             *time.Time        `json:"captured_at,omitempty"`
-	Status                 string            `json:"status"`
-	Device                 Device            `json:"device"`
-	Source                 Source            `json:"source"`
-	SMARTAvailable         *bool             `json:"smart_available,omitempty"`
-	SMARTEnabled           *bool             `json:"smart_enabled,omitempty"`
-	SMARTPassed            *bool             `json:"smart_passed,omitempty"`
-	HealthDataAvailable    bool              `json:"device_health_data_available"`
-	ATAAttributeAlerts     []AttributeAlert  `json:"ata_attribute_alerts"`
-	ATAThresholdsAvailable bool              `json:"ata_thresholds_available"`
-	AttributesTruncated    bool              `json:"attributes_truncated"`
-	NVMe                   *NVMeHealth       `json:"nvme,omitempty"`
-	Findings               []Finding         `json:"findings"`
-	ToolInvoked            bool              `json:"tool_invoked"`
-	MutationsApplied       bool              `json:"mutations_applied"`
-	ScopeNote              string            `json:"scope_note"`
-	PrivacyNote            string            `json:"privacy_note"`
-	PreservationPlan       PreservationPlan  `json:"preservation_plan"`
+	SchemaVersion          string           `json:"schema_version"`
+	GeneratedAt            time.Time        `json:"generated_at"`
+	CapturedAt             *time.Time       `json:"captured_at,omitempty"`
+	Status                 string           `json:"status"`
+	Device                 Device           `json:"device"`
+	Source                 Source           `json:"source"`
+	SMARTAvailable         *bool            `json:"smart_available,omitempty"`
+	SMARTEnabled           *bool            `json:"smart_enabled,omitempty"`
+	SMARTPassed            *bool            `json:"smart_passed,omitempty"`
+	HealthDataAvailable    bool             `json:"device_health_data_available"`
+	ATAAttributeAlerts     []AttributeAlert `json:"ata_attribute_alerts"`
+	ATAThresholdsAvailable bool             `json:"ata_thresholds_available"`
+	AttributesTruncated    bool             `json:"attributes_truncated"`
+	NVMe                   *NVMeHealth      `json:"nvme,omitempty"`
+	Findings               []Finding        `json:"findings"`
+	ToolInvoked            bool             `json:"tool_invoked"`
+	MutationsApplied       bool             `json:"mutations_applied"`
+	ScopeNote              string           `json:"scope_note"`
+	PrivacyNote            string           `json:"privacy_note"`
+	PreservationPlan       PreservationPlan `json:"preservation_plan"`
 }
 
 type rawDocument struct {
