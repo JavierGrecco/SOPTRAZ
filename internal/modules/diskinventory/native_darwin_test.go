@@ -364,6 +364,55 @@ func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testin
 	}
 }
 
+func TestDarwinSourceCountsStoreGraphInspectionErrorsWithoutTreatingThemAsNegative(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinStoreGraphInspector{
+		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+			complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+			physicalStores: []string{"disk2s2", "disk3s2"},
+		},
+		summaries: map[string]darwinAPFSStoreGraphSummary{
+			"disk2s2": {
+				NodeCount: 15, MediaNodeCount: 4, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
+				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true, Complete: true,
+			},
+		},
+		errors: map[string]error{
+			"disk3s2": errors.New("simulated IOKit property read failure"),
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var message string
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "darwin_apfs_stores_backing_unresolved" {
+			message = finding.Message
+			break
+		}
+	}
+	for _, expected := range []string{
+		"inspeccionó 1 grafos read-only",
+		"inspecciones completas 1/2",
+		"grafos estructuralmente completos 1/2",
+		"raíces IOMedia válidas 1/2",
+	} {
+		if !strings.Contains(message, expected) {
+			t.Fatalf("Store graph inspection error was not reflected in %q: %q", expected, message)
+		}
+	}
+	if strings.Contains(message, "disk2s2") || strings.Contains(message, "disk3s2") {
+		t.Fatalf("raw BSD name leaked into runtime finding: %q", message)
+	}
+	if snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
+		len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatalf("failed Store inspection weakened the physical-backing blocker: %#v", snapshot)
+	}
+}
+
 func TestDarwinSourcePropagatesStoreGraphInspectionCancellation(t *testing.T) {
 	io := validDarwinInventoryIO()
 	registry := &fakeDarwinStoreGraphInspector{
