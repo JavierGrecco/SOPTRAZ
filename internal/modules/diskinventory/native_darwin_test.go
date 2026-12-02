@@ -5,6 +5,7 @@ package diskinventory
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,28 @@ func (inspector *fakeDarwinRegistryInspector) PhysicalStoresForBSDName(_ context
 	inspector.physicalStoresInput = name
 	return append([]string(nil), inspector.physicalStores...), inspector.physicalStoresIsAPFS,
 		inspector.physicalStoresComplete, inspector.physicalStoresErr
+}
+
+type fakeDarwinStoreGraphInspector struct {
+	*fakeDarwinRegistryInspector
+	summaries map[string]darwinAPFSStoreGraphSummary
+	errors    map[string]error
+	inspected []string
+}
+
+func (inspector *fakeDarwinStoreGraphInspector) InspectAPFSStoreGraph(
+	_ context.Context,
+	storeBSDName string,
+) (darwinAPFSStoreGraphSummary, error) {
+	inspector.inspected = append(inspector.inspected, storeBSDName)
+	if err := inspector.errors[storeBSDName]; err != nil {
+		return darwinAPFSStoreGraphSummary{}, err
+	}
+	summary, exists := inspector.summaries[storeBSDName]
+	if !exists {
+		return darwinAPFSStoreGraphSummary{}, errors.New("missing fake Store graph observation")
+	}
+	return summary, nil
 }
 
 type fakeDarwinInventoryIO struct {
@@ -281,6 +304,80 @@ func TestDarwinSourceEnumeratesAllAPFSStoresButKeepsPhysicalBackingBlocked(t *te
 	}
 	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
 		t.Fatal("BSD store names were promoted to physical hardware identities")
+	}
+}
+
+func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinStoreGraphInspector{
+		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+			complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+			physicalStores: []string{"disk2s2", "disk3s2"},
+		},
+		summaries: map[string]darwinAPFSStoreGraphSummary{
+			"disk2s2": {
+				NodeCount: 15, MediaNodeCount: 4, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
+				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true, Complete: true,
+			},
+			"disk3s2": {
+				NodeCount: 11, MediaNodeCount: 3, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
+				GraphComplete: false, RootMediaPropertiesValid: false, ProvidersResolved: true, Complete: false,
+			},
+		},
+		errors: map[string]error{},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(registry.inspected, ","), "disk2s2") ||
+		!strings.Contains(strings.Join(registry.inspected, ","), "disk3s2") ||
+		len(registry.inspected) != 2 {
+		t.Fatalf("runtime did not inspect every APFS Store: %v", registry.inspected)
+	}
+	var message string
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "darwin_apfs_stores_backing_unresolved" {
+			message = finding.Message
+			break
+		}
+	}
+	for _, expected := range []string{"inspecciones completas 1/2", "grafos estructuralmente completos 1/2",
+		"raíces IOMedia válidas 1/2", "Stores con todos los drivers resueltos 2/2",
+		"drivers resueltos a provider único=2/2", "nodos=26", "IOMedia=7", "drivers=2", "providers=2"} {
+		if !strings.Contains(message, expected) {
+			t.Fatalf("runtime graph evidence omitted %q: %q", expected, message)
+		}
+	}
+	for _, storeName := range []string{"disk2s2", "disk3s2"} {
+		if strings.Contains(message, storeName) {
+			t.Fatalf("raw BSD name leaked into runtime finding: %q", message)
+		}
+	}
+	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete {
+		t.Fatalf("Store graph observations incorrectly completed physical topology: %#v", snapshot)
+	}
+	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatal("observed Store graph nodes were promoted to PhysicalMedia")
+	}
+}
+
+func TestDarwinSourcePropagatesStoreGraphInspectionCancellation(t *testing.T) {
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinStoreGraphInspector{
+		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+			complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+			physicalStores: []string{"disk2s2"},
+		},
+		errors: map[string]error{"disk2s2": context.Canceled},
+	}
+	_, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Store graph cancellation was ignored: %v", err)
 	}
 }
 

@@ -99,6 +99,10 @@ func (osDarwinInventoryIO) ReadMounts() ([]darwinMountInfo, bool, error) {
 	return mounts, complete, nil
 }
 
+type darwinAPFSStoreGraphInspector interface {
+	InspectAPFSStoreGraph(context.Context, string) (darwinAPFSStoreGraphSummary, error)
+}
+
 type darwinSource struct {
 	io       darwinInventoryIO
 	registry darwinRegistryMountInspector
@@ -235,10 +239,51 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					Message:  "La fuente APFS no produjo una lista completa y verificable de Physical Stores.",
 				})
 			default:
+				message := fmt.Sprintf("IOKit enumeró %d Physical Stores APFS; todavía falta resolver cada Store/RAID hasta sus medios físicos e identidades de hardware.", len(stores))
+				if graphInspector, supportsGraphInspection := source.registry.(darwinAPFSStoreGraphInspector); supportsGraphInspection {
+					var inspected, inspectionComplete, graphComplete, rootPropertiesValid, providersResolved int
+					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
+					for _, storeName := range stores {
+						if contextErr := ctx.Err(); contextErr != nil {
+							return Snapshot{}, contextErr
+						}
+						observation, inspectErr := graphInspector.InspectAPFSStoreGraph(ctx, storeName)
+						if errors.Is(inspectErr, context.Canceled) || errors.Is(inspectErr, context.DeadlineExceeded) {
+							return Snapshot{}, inspectErr
+						}
+						if inspectErr != nil {
+							continue
+						}
+						inspected++
+						nodeCount += observation.NodeCount
+						mediaNodeCount += observation.MediaNodeCount
+						driverCount += observation.DriverCount
+						resolvedDriverCount += observation.ResolvedDriverCount
+						providerCount += observation.ProviderCount
+						if observation.Complete {
+							inspectionComplete++
+						}
+						if observation.GraphComplete {
+							graphComplete++
+						}
+						if observation.RootMediaPropertiesValid {
+							rootPropertiesValid++
+						}
+						if observation.ProvidersResolved {
+							providersResolved++
+						}
+					}
+					message = fmt.Sprintf(
+						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d; drivers resueltos a provider único=%d/%d; nodos=%d, IOMedia=%d, drivers=%d, providers=%d. Esto aún no demuestra identidad física ni independencia de medios; falta proyectar y resolver todas las ramas/RAID hasta hardware.",
+						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
+						rootPropertiesValid, len(stores), providersResolved, len(stores), resolvedDriverCount, driverCount,
+						nodeCount, mediaNodeCount, driverCount, providerCount,
+					)
+				}
 				snapshot.Findings = append(snapshot.Findings, Finding{
 					Code:     "darwin_apfs_stores_backing_unresolved",
 					Severity: "blocker",
-					Message:  fmt.Sprintf("IOKit enumeró %d Physical Stores APFS; todavía falta resolver cada Store/RAID hasta sus medios físicos e identidades de hardware.", len(stores)),
+					Message:  message,
 				})
 			}
 		}
