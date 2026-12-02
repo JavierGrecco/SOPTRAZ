@@ -138,8 +138,8 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 	value := darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
 			Present: true, IsDictionary: true,
-			VendorName:  darwinIOKitStringField{Present: true, Valid: true, Value: vendor},
-			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: model},
+			VendorName:   darwinIOKitStringField{Present: true, Valid: true, Value: vendor},
+			ProductName:  darwinIOKitStringField{Present: true, Valid: true, Value: model},
 			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: serial},
 		},
 		Protocol: darwinIOKitProtocolCharacteristics{
