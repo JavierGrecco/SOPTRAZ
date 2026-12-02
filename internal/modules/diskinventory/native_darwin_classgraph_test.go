@@ -13,16 +13,16 @@ import (
 )
 
 type fakeDarwinIOKitClassGraphReader struct {
-	ids        map[uint32]uint64
-	classes    map[uint32]string
-	parents    map[uint32][]uint32
-	idErr      map[uint32]error
-	classErr   map[uint32]error
-	parentErr            map[uint32]error
-	characteristics     map[uint32]darwinIOKitStorageCharacteristics
-	characteristicsErr  map[uint32]error
-	releaseErr          map[uint32]error
-	releases            map[uint32]int
+	ids                map[uint32]uint64
+	classes            map[uint32]string
+	parents            map[uint32][]uint32
+	idErr              map[uint32]error
+	classErr           map[uint32]error
+	parentErr          map[uint32]error
+	characteristics    map[uint32]darwinIOKitStorageCharacteristics
+	characteristicsErr map[uint32]error
+	releaseErr         map[uint32]error
+	releases           map[uint32]int
 }
 
 func (reader *fakeDarwinIOKitClassGraphReader) registryID(entry uint32) (uint64, error) {
@@ -84,13 +84,13 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 			3: {4},
 			4: {},
 		},
-		idErr:      map[uint32]error{},
-		classErr:   map[uint32]error{},
-		parentErr:           map[uint32]error{},
+		idErr:              map[uint32]error{},
+		classErr:           map[uint32]error{},
+		parentErr:          map[uint32]error{},
 		characteristics:    map[uint32]darwinIOKitStorageCharacteristics{},
 		characteristicsErr: map[uint32]error{},
 		releaseErr:         map[uint32]error{},
-		releases:   map[uint32]int{},
+		releases:           map[uint32]int{},
 	}
 }
 
