@@ -58,6 +58,7 @@ type NVMeHealth struct {
 }
 
 type Source struct {
+	Provider          string   `json:"provider,omitempty"`
 	Version           string   `json:"version,omitempty"`
 	ExitStatus        *int     `json:"exit_status,omitempty"`
 	ExitStatusDecoded []string `json:"exit_status_decoded"`
@@ -76,8 +77,9 @@ type Report struct {
 	SMARTEnabled        *bool            `json:"smart_enabled,omitempty"`
 	SMARTPassed         *bool            `json:"smart_passed,omitempty"`
 	HealthDataAvailable bool             `json:"device_health_data_available"`
-	ATAAttributeAlerts  []AttributeAlert `json:"ata_attribute_alerts"`
-	AttributesTruncated bool             `json:"attributes_truncated"`
+	ATAAttributeAlerts     []AttributeAlert `json:"ata_attribute_alerts"`
+	ATAThresholdsAvailable bool             `json:"ata_thresholds_available"`
+	AttributesTruncated    bool             `json:"attributes_truncated"`
 	NVMe                *NVMeHealth      `json:"nvme,omitempty"`
 	Findings            []Finding        `json:"findings"`
 	ToolInvoked         bool             `json:"tool_invoked"`
