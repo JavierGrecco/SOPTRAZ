@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,18 +65,11 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 			writeStorageReportUsage(stderr, "--format solo se utiliza con --input")
 			return 2
 		}
-		capture, err := darwinsmart.ReadATA(context.Background(), deviceName)
+		report, err := readNativeStorageReport(
+			context.Background(), deviceName, darwinsmart.ReadNVMe, darwinsmart.ReadATA,
+		)
 		if err != nil {
 			fmt.Fprintf(stderr, "no se pudo leer la información SMART del disco seleccionado: %v\n", err)
-			return 1
-		}
-		var thresholds []byte
-		if capture.ThresholdsAvailable {
-			thresholds = capture.Thresholds[:]
-		}
-		report, err := smartreport.ParseATASmartData(capture.Data[:], thresholds)
-		if err != nil {
-			fmt.Fprintf(stderr, "no se pudo interpretar la lectura ATA SMART: %v\n", err)
 			return 1
 		}
 		if jsonOutput {
@@ -127,6 +121,34 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+
+func readNativeStorageReport(
+	ctx context.Context,
+	device string,
+	readNVMe func(context.Context, string) (darwinsmart.NVMeCapture, error),
+	readATA func(context.Context, string) (darwinsmart.Capture, error),
+) (smartreport.Report, error) {
+	nvmeCapture, nvmeErr := readNVMe(ctx, device)
+	if nvmeErr == nil {
+		return smartreport.ParseNativeNVMeHealthLog(nvmeCapture.Data[:])
+	}
+	if !errors.Is(nvmeErr, darwinsmart.ErrProviderUnsupported) {
+		return smartreport.Report{}, nvmeErr
+	}
+	ataCapture, ataErr := readATA(ctx, device)
+	if ataErr != nil {
+		if errors.Is(ataErr, darwinsmart.ErrProviderUnsupported) {
+			return smartreport.Report{}, errors.New("el disco seleccionado no expone un provider NVMe ni ATA SMART compatible")
+		}
+		return smartreport.Report{}, ataErr
+	}
+	var thresholds []byte
+	if ataCapture.ThresholdsAvailable {
+		thresholds = ataCapture.Thresholds[:]
+	}
+	return smartreport.ParseATASmartData(ataCapture.Data[:], thresholds)
+}
+
 func writeStorageReportUsage(w io.Writer, message string) {
 	if message != "" {
 		fmt.Fprintln(w, message)
@@ -134,7 +156,7 @@ func writeStorageReportUsage(w io.Writer, message string) {
 	fmt.Fprintln(w, "uso:")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]")
-	fmt.Fprintln(w, "  soptraz storage-report --device disk0 [--json]  (macOS; solo disco ATA completo seleccionado)")
+	fmt.Fprintln(w, "  soptraz storage-report --device disk0 [--json]  (macOS; disco ATA/NVMe completo seleccionado)")
 }
 
 func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
@@ -192,7 +214,12 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 	fmt.Fprintf(w, "Modelo: %s | protocolo: %s\n", valueOrUnknown(report.Device.Model), valueOrUnknown(report.Device.Protocol))
 	if report.Source.Provider != "" {
 		fmt.Fprintf(w, "Fuente SMART: %s\n", report.Source.Provider)
-		fmt.Fprintf(w, "Umbrales ATA disponibles: %t\n", report.ATAThresholdsAvailable)
+		if report.Device.Protocol == "ATA" {
+			fmt.Fprintf(w, "Umbrales ATA disponibles: %t\n", report.ATAThresholdsAvailable)
+		}
+		if report.NVMeHealthLog != nil {
+			fmt.Fprintln(w, "Alcance SMART NVMe: controlador (no namespace)")
+		}
 	} else {
 		fmt.Fprintf(w, "Firmware: %s | smartctl: %s\n", valueOrUnknown(report.Device.Firmware), valueOrUnknown(report.Source.Version))
 		if report.Source.ExitStatus != nil {
@@ -225,6 +252,23 @@ func writeStorageReportText(w io.Writer, report smartreport.Report) {
 		writeOptionalUint(w, "Entradas en registro de errores", report.NVMe.ErrorLogEntries)
 		writeOptionalUint(w, "Horas encendido", report.NVMe.PowerOnHours)
 		writeOptionalUint(w, "Apagados no seguros", report.NVMe.UnsafeShutdowns)
+	}
+
+	if report.NVMeHealthLog != nil {
+		log := report.NVMeHealthLog
+		fmt.Fprintln(w, "Contadores exactos del controlador (NVMe):")
+		writeOptionalString(w, "Unidades de datos leídas (miles de unidades de 512 bytes)", log.DataUnitsRead)
+		writeOptionalString(w, "Unidades de datos escritas (miles de unidades de 512 bytes)", log.DataUnitsWritten)
+		fmt.Fprintf(w, "Comandos de lectura completados: %s\n", log.HostReadCommands)
+		fmt.Fprintf(w, "Comandos de escritura completados: %s\n", log.HostWriteCommands)
+		fmt.Fprintf(w, "Tiempo ocupado del controlador: %s minutos\n", log.ControllerBusyTimeMinutes)
+		fmt.Fprintf(w, "Ciclos de encendido: %s\n", log.PowerCycles)
+		fmt.Fprintf(w, "Pérdidas inesperadas de alimentación: %s\n", log.UnexpectedPowerLosses)
+		fmt.Fprintf(w, "Tiempo sobre umbral térmico de advertencia/crítico: %d / %d minutos\n",
+			log.WarningCompositeTemperatureTimeMinutes, log.CriticalCompositeTemperatureTimeMinutes)
+		for _, sensor := range log.TemperatureSensors {
+			fmt.Fprintf(w, "Sensor térmico %d: %d K\n", sensor.Index, sensor.Kelvin)
+		}
 	}
 	if len(report.ATAAttributeAlerts) > 0 {
 		fmt.Fprintln(w, "")

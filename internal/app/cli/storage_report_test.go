@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/platform/darwinsmart"
 )
 
 func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
@@ -264,5 +267,88 @@ func TestStorageReportNativeDeviceIsUnavailableOutsideDarwin(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "solo está disponible en macOS") {
 		t.Fatalf("unexpected platform error: %q", stderr.String())
+	}
+}
+
+func TestReadNativeStorageReportPrefersControllerScopedNVMe(t *testing.T) {
+	raw := make([]byte, darwinsmart.NVMeDataSize)
+	raw[3], raw[4] = 100, 10
+	var nvmeCalls, ataCalls int
+	report, err := readNativeStorageReport(context.Background(), "disk0",
+		func(_ context.Context, device string) (darwinsmart.NVMeCapture, error) {
+			nvmeCalls++
+			if device != "disk0" {
+				t.Fatalf("NVMe reader received %q", device)
+			}
+			var capture darwinsmart.NVMeCapture
+			copy(capture.Data[:], raw)
+			return capture, nil
+		},
+		func(_ context.Context, _ string) (darwinsmart.Capture, error) {
+			ataCalls++
+			return darwinsmart.Capture{}, errors.New("ATA fallback must not be called")
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nvmeCalls != 1 || ataCalls != 0 || report.Device.Type != "controller" || report.NVMeHealthLog == nil {
+		t.Fatalf("NVMe was not preferred or scope was lost: calls NVMe=%d ATA=%d report=%#v", nvmeCalls, ataCalls, report)
+	}
+}
+
+func TestReadNativeStorageReportFallsBackToATAOnlyWhenNVMeUnsupported(t *testing.T) {
+	var ataData [darwinsmart.ATADataSize]byte
+	ataData[0] = 1
+	var checksum byte
+	for _, value := range ataData[:511] {
+		checksum += value
+	}
+	ataData[511] = -checksum
+	var ataCalls int
+	report, err := readNativeStorageReport(context.Background(), "disk0",
+		func(_ context.Context, _ string) (darwinsmart.NVMeCapture, error) {
+			return darwinsmart.NVMeCapture{}, darwinsmart.ErrProviderUnsupported
+		},
+		func(_ context.Context, _ string) (darwinsmart.Capture, error) {
+			ataCalls++
+			return darwinsmart.Capture{Data: ataData}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ataCalls != 1 || report.Device.Protocol != "ATA" || report.Source.Provider != "macOS IOKit ATA" {
+		t.Fatalf("ATA fallback was not used correctly: calls=%d report=%#v", ataCalls, report)
+	}
+}
+
+func TestReadNativeStorageReportDoesNotFallbackAfterNVMePermissionFailure(t *testing.T) {
+	var ataCalls int
+	_, err := readNativeStorageReport(context.Background(), "disk0",
+		func(_ context.Context, _ string) (darwinsmart.NVMeCapture, error) {
+			return darwinsmart.NVMeCapture{}, darwinsmart.ErrPermissionDenied
+		},
+		func(_ context.Context, _ string) (darwinsmart.Capture, error) {
+			ataCalls++
+			return darwinsmart.Capture{}, nil
+		},
+	)
+	if !errors.Is(err, darwinsmart.ErrPermissionDenied) || ataCalls != 0 {
+		t.Fatalf("permission failure was masked by fallback: err=%v ATA calls=%d", err, ataCalls)
+	}
+}
+
+func TestReadNativeStorageReportRejectsDisksWithoutCompatibleProvider(t *testing.T) {
+	_, err := readNativeStorageReport(context.Background(), "disk0",
+		func(_ context.Context, _ string) (darwinsmart.NVMeCapture, error) {
+			return darwinsmart.NVMeCapture{}, darwinsmart.ErrProviderUnsupported
+		},
+		func(_ context.Context, _ string) (darwinsmart.Capture, error) {
+			return darwinsmart.Capture{}, darwinsmart.ErrProviderUnsupported
+		},
+	)
+	if err == nil || !strings.Contains(err.Error(), "no expone un provider NVMe ni ATA") {
+		t.Fatalf("missing SMART provider was not reported explicitly: %v", err)
 	}
 }

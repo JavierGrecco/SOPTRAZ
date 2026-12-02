@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	SchemaVersion          = "1.1.0"
+	SchemaVersion          = "1.2.0"
 	StatusHealthy          = "healthy"
 	StatusAttention        = "attention"
 	StatusCritical         = "critical"
@@ -81,6 +81,7 @@ type Report struct {
 	ATAThresholdsAvailable bool             `json:"ata_thresholds_available"`
 	AttributesTruncated    bool             `json:"attributes_truncated"`
 	NVMe                   *NVMeHealth      `json:"nvme,omitempty"`
+	NVMeHealthLog          *NVMeHealthLog   `json:"nvme_health_log,omitempty"`
 	Findings               []Finding        `json:"findings"`
 	ToolInvoked            bool             `json:"tool_invoked"`
 	MutationsApplied       bool             `json:"mutations_applied"`

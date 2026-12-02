@@ -26,3 +26,9 @@ func TestNormalizeBSDNameRejectsPartitionsAndAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeSMARTBufferSizesAreNVMeAndATA512Bytes(t *testing.T) {
+	if ATADataSize != 512 || NVMeDataSize != 512 {
+		t.Fatalf("native SMART buffer sizes = ATA %d / NVMe %d, want 512 each", ATADataSize, NVMeDataSize)
+	}
+}

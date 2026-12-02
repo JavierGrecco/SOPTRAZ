@@ -1,8 +1,8 @@
 # Informe SMART de almacenamiento
 
 **Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]`, `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]` o, en macOS, `soptraz storage-report --device disk0 [--json]`.
-**Estado:** parser offline y primer colector ATA nativo read-only en el PR #133 (draft). CI #1218 y #1219 aprobaron 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
-**Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; además puede leer datos ATA SMART de un disco completo elegido explícitamente en macOS mediante IOKit. No realiza pruebas ni escrituras de almacenamiento.
+**Estado:** parser offline y colectores ATA/NVMe nativos read-only en revisión dentro del PR #133 (draft). CI #1218, #1219, #1221 y #1223 aprobaron 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
+**Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; en macOS puede leer ATA SMART o el bloque NVMe SMART/Health del controlador de un disco completo elegido explícitamente mediante IOKit. La captura NVMe no se atribuye a un namespace. No realiza pruebas ni escrituras de almacenamiento.
 
 ## Uso actual
 
@@ -39,6 +39,22 @@ El parser verifica tamaño, checksum, revisión, consistencia entre estructuras 
 La llamada IOKit es síncrona: el contexto se comprueba antes de entrar al driver, pero no puede interrumpir una llamada nativa que ya está en curso. Si no existe provider compatible, la interfaz no está disponible o macOS deniega el acceso, el comando informa el error; no prueba otra ruta por detrás.
 
 La CI compila y valida el ABI ATA contra el SDK de macOS en runners Apple Silicon e Intel, y ejecuta tests con estructuras sintéticas. Esto no prueba lectura SMART en un disco físico real, ni compatibilidad con cada controlador, adaptador USB o RAID. Para habilitarlo en uso cotidiano todavía hacen falta ensayos con hardware ATA representativo y documentar qué modelos/controladores exponen el provider.
+
+
+## Uso: lectura NVMe nativa del controlador en macOS
+
+El comando --device intenta primero la interfaz NVMe SMART de IOKit y, solo cuando el disco no expone esa capacidad, prueba el provider ATA:
+
+    ./soptraz storage-report --device disk0
+    ./soptraz storage-report --device /dev/disk0 --json
+
+La ruta NVMe busca la propiedad NVMe SMART Capable, crea el user client NVMe y solicita IONVMeSMARTInterface. La única operación de datos invocada es SMARTReadData, que entrega el bloque SMART/Health de 512 bytes. Los UUID del user client y la interfaz siguen la definición de referencia utilizada por smartmontools. La función no llama a GetIdentifyData ni a GetLogPage, no solicita NSID, no enumera namespaces y no consulta serial, modelo, EUI o NGUID.
+
+**Alcance:** el log SMART/Health recuperado es telemetría del controlador NVMe. SOPTRAZ lo publica como device.type=controller, device.protocol=NVMe y conserva sus contadores de 128 bits como cadenas decimales exactas en nvme_health_log. No debe interpretarse como un diagnóstico individual de cada namespace ni como prueba de identidad del medio físico. Si no hay bits de alerta, el estado se conserva como desconocido; no se fabrica un resultado SMART aprobado.
+
+La selección del dispositivo sigue siendo explícita y se limita a diskN completo. Si existe un provider NVMe, pero el acceso está denegado o la interfaz falla, el comando no lo oculta intentando un fallback ATA. El fallback ATA solo ocurre cuando no se encuentra provider NVMe compatible. Esta interfaz depende de que el provider macOS exponga la propiedad y user client; su presencia no está garantizada en todos los modelos, bridges o versiones de macOS.
+
+La CI compila el ABI CGo contra los SDK de macOS Intel y Apple Silicon y prueba el parser sobre datos sintéticos. Eso no equivale a lectura con SSD físico real. En particular, todavía debe verificarse en el MacBook Air y en modelos de controlador representativos. No se afirma aún compatibilidad del SSD interno.
 
 ## Uso: volcado binario NVMe SMART/Health
 

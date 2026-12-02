@@ -5,17 +5,24 @@ import (
 	"strings"
 )
 
-const ATADataSize = 512
+const (
+	ATADataSize = 512
+	NVMeDataSize = 512
+)
 
 var (
 	ErrInvalidDevice       = errors.New("seleccioná un disco completo (no partición) con nombre diskN")
 	ErrDeviceNotFound      = errors.New("macOS no encontró el disco seleccionado")
-	ErrProviderUnsupported = errors.New("el disco seleccionado no expone un provider ATA SMART compatible")
-	ErrPermissionDenied    = errors.New("macOS denegó el acceso de lectura a la interfaz ATA SMART")
-	ErrReadFailed          = errors.New("no se pudo leer la información ATA SMART")
-	ErrUnsupported         = errors.New("la captura ATA SMART nativa solo está disponible en macOS")
-	ErrCGODisabled         = errors.New("la captura ATA SMART requiere una compilación macOS con cgo habilitado")
+	ErrProviderUnsupported = errors.New("el disco seleccionado no expone un provider ATA o NVMe SMART compatible")
+	ErrPermissionDenied    = errors.New("macOS denegó el acceso de lectura a la interfaz SMART nativa")
+	ErrReadFailed          = errors.New("no se pudo leer la información SMART del disco")
+	ErrUnsupported         = errors.New("la captura SMART nativa solo está disponible en macOS")
+	ErrCGODisabled         = errors.New("la captura SMART nativa requiere una compilación macOS con cgo habilitado")
 )
+
+type NVMeCapture struct {
+	Data [NVMeDataSize]byte
+}
 
 type Capture struct {
 	Data                [ATADataSize]byte

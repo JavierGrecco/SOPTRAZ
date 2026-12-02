@@ -63,7 +63,7 @@ func TestParseATASmartDataReportsCurrentAndHistoricalThresholds(t *testing.T) {
 	if report.Status != StatusCritical {
 		t.Fatalf("status = %q, want critical", report.Status)
 	}
-	if report.SchemaVersion != "1.1.0" {
+	if report.SchemaVersion != "1.2.0" {
 		t.Fatalf("schema_version = %q, want 1.1.0", report.SchemaVersion)
 	}
 	if !report.HealthDataAvailable || !report.ATAThresholdsAvailable {
