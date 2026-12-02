@@ -64,24 +64,24 @@ type darwinIOKitStorageCharacteristics struct {
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
 // availability/validity signals. Never add raw identifier or vendor/model values here.
 type darwinIOKitStorageCharacteristicsSummary struct {
-	DevicePropertyPresent        bool
-	DeviceDictionaryValid        bool
-	VendorNamePresent            bool
-	VendorNameValid              bool
-	ProductNamePresent           bool
-	ProductNameValid             bool
-	ProductRevisionPresent       bool
-	ProductRevisionValid         bool
-	SerialNumberPresent          bool
-	SerialNumberValid            bool
-	SerialFingerprintAvailable   bool
-	ProtocolPropertyPresent      bool
-	ProtocolDictionaryValid      bool
-	PhysicalInterconnectPresent  bool
-	PhysicalInterconnectValid    bool
-	InterconnectLocationPresent  bool
-	InterconnectLocationValid    bool
-	VirtualInterface             bool
+	DevicePropertyPresent       bool
+	DeviceDictionaryValid       bool
+	VendorNamePresent           bool
+	VendorNameValid             bool
+	ProductNamePresent          bool
+	ProductNameValid            bool
+	ProductRevisionPresent      bool
+	ProductRevisionValid        bool
+	SerialNumberPresent         bool
+	SerialNumberValid           bool
+	SerialFingerprintAvailable  bool
+	ProtocolPropertyPresent     bool
+	ProtocolDictionaryValid     bool
+	PhysicalInterconnectPresent bool
+	PhysicalInterconnectValid   bool
+	InterconnectLocationPresent bool
+	InterconnectLocationValid   bool
+	VirtualInterface            bool
 }
 
 func summarizeDarwinIOKitStorageCharacteristics(
