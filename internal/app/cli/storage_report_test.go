@@ -136,8 +136,6 @@ func TestStorageReportTextShowsPreservationInstructions(t *testing.T) {
 	}
 }
 
-
-
 func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) {
 	raw := make([]byte, 512)
 	raw[0], raw[3], raw[4], raw[5] = 0x04, 100, 10, 125

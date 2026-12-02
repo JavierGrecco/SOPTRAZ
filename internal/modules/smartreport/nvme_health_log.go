@@ -19,30 +19,30 @@ type NVMeTemperatureSensor struct {
 // log page (LID 02h). 128-bit counters are decimal strings to avoid truncation
 // and JSON number precision loss. This structure contains no device identity.
 type NVMeHealthLog struct {
-	CriticalWarning                          uint8                   `json:"critical_warning"`
+	CriticalWarning                         uint8                   `json:"critical_warning"`
 	CompositeTemperatureKelvin              *uint16                 `json:"composite_temperature_kelvin,omitempty"`
-	AvailableSparePercent                    uint8                   `json:"available_spare_percent"`
-	AvailableSpareThresholdPercent           uint8                   `json:"available_spare_threshold_percent"`
-	PercentageUsed                           uint8                   `json:"percentage_used"`
-	EnduranceGroupCriticalWarningSummary     uint8                   `json:"endurance_group_critical_warning_summary"`
-	DataUnitsRead                            *string                 `json:"data_units_read_thousands_of_512_byte_units,omitempty"`
-	DataUnitsWritten                         *string                 `json:"data_units_written_thousands_of_512_byte_units,omitempty"`
-	HostReadCommands                         string                  `json:"host_read_commands"`
-	HostWriteCommands                        string                  `json:"host_write_commands"`
-	ControllerBusyTimeMinutes                string                  `json:"controller_busy_time_minutes"`
-	PowerCycles                              string                  `json:"power_cycles"`
-	PowerOnHours                             string                  `json:"power_on_hours"`
-	UnexpectedPowerLosses                    string                  `json:"unexpected_power_losses"`
-	MediaAndDataIntegrityErrors              string                  `json:"media_and_data_integrity_errors"`
-	ErrorInformationLogEntries               string                  `json:"error_information_log_entries"`
-	WarningCompositeTemperatureTimeMinutes   uint32                  `json:"warning_composite_temperature_time_minutes"`
-	CriticalCompositeTemperatureTimeMinutes  uint32                  `json:"critical_composite_temperature_time_minutes"`
-	TemperatureSensors                       []NVMeTemperatureSensor `json:"temperature_sensors"`
-	ThermalManagementTemp1TransitionCount    uint32                  `json:"thermal_management_temp1_transition_count"`
-	ThermalManagementTemp2TransitionCount    uint32                  `json:"thermal_management_temp2_transition_count"`
-	TotalThermalManagementTemp1Seconds       uint32                  `json:"total_thermal_management_temp1_seconds"`
-	TotalThermalManagementTemp2Seconds       uint32                  `json:"total_thermal_management_temp2_seconds"`
-	OperationalLifetimeEnergyConsumedWh      *string                 `json:"operational_lifetime_energy_consumed_wh,omitempty"`
+	AvailableSparePercent                   uint8                   `json:"available_spare_percent"`
+	AvailableSpareThresholdPercent          uint8                   `json:"available_spare_threshold_percent"`
+	PercentageUsed                          uint8                   `json:"percentage_used"`
+	EnduranceGroupCriticalWarningSummary    uint8                   `json:"endurance_group_critical_warning_summary"`
+	DataUnitsRead                           *string                 `json:"data_units_read_thousands_of_512_byte_units,omitempty"`
+	DataUnitsWritten                        *string                 `json:"data_units_written_thousands_of_512_byte_units,omitempty"`
+	HostReadCommands                        string                  `json:"host_read_commands"`
+	HostWriteCommands                       string                  `json:"host_write_commands"`
+	ControllerBusyTimeMinutes               string                  `json:"controller_busy_time_minutes"`
+	PowerCycles                             string                  `json:"power_cycles"`
+	PowerOnHours                            string                  `json:"power_on_hours"`
+	UnexpectedPowerLosses                   string                  `json:"unexpected_power_losses"`
+	MediaAndDataIntegrityErrors             string                  `json:"media_and_data_integrity_errors"`
+	ErrorInformationLogEntries              string                  `json:"error_information_log_entries"`
+	WarningCompositeTemperatureTimeMinutes  uint32                  `json:"warning_composite_temperature_time_minutes"`
+	CriticalCompositeTemperatureTimeMinutes uint32                  `json:"critical_composite_temperature_time_minutes"`
+	TemperatureSensors                      []NVMeTemperatureSensor `json:"temperature_sensors"`
+	ThermalManagementTemp1TransitionCount   uint32                  `json:"thermal_management_temp1_transition_count"`
+	ThermalManagementTemp2TransitionCount   uint32                  `json:"thermal_management_temp2_transition_count"`
+	TotalThermalManagementTemp1Seconds      uint32                  `json:"total_thermal_management_temp1_seconds"`
+	TotalThermalManagementTemp2Seconds      uint32                  `json:"total_thermal_management_temp2_seconds"`
+	OperationalLifetimeEnergyConsumedWh     *string                 `json:"operational_lifetime_energy_consumed_wh,omitempty"`
 }
 
 // ParseNVMeHealthLog parses exactly one 512-byte NVMe SMART / Health
@@ -68,19 +68,19 @@ func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 		EnduranceGroupCriticalWarningSummary:    data[6],
 		HostReadCommands:                        littleEndian128Decimal(data[64:80]),
 		HostWriteCommands:                       littleEndian128Decimal(data[80:96]),
-		ControllerBusyTimeMinutes:                littleEndian128Decimal(data[96:112]),
-		PowerCycles:                              littleEndian128Decimal(data[112:128]),
-		PowerOnHours:                             littleEndian128Decimal(data[128:144]),
-		UnexpectedPowerLosses:                    littleEndian128Decimal(data[144:160]),
-		MediaAndDataIntegrityErrors:              littleEndian128Decimal(data[160:176]),
-		ErrorInformationLogEntries:               littleEndian128Decimal(data[176:192]),
+		ControllerBusyTimeMinutes:               littleEndian128Decimal(data[96:112]),
+		PowerCycles:                             littleEndian128Decimal(data[112:128]),
+		PowerOnHours:                            littleEndian128Decimal(data[128:144]),
+		UnexpectedPowerLosses:                   littleEndian128Decimal(data[144:160]),
+		MediaAndDataIntegrityErrors:             littleEndian128Decimal(data[160:176]),
+		ErrorInformationLogEntries:              littleEndian128Decimal(data[176:192]),
 		WarningCompositeTemperatureTimeMinutes:  binary.LittleEndian.Uint32(data[192:196]),
 		CriticalCompositeTemperatureTimeMinutes: binary.LittleEndian.Uint32(data[196:200]),
-		TemperatureSensors:                       make([]NVMeTemperatureSensor, 0, 8),
-		ThermalManagementTemp1TransitionCount:    binary.LittleEndian.Uint32(data[216:220]),
-		ThermalManagementTemp2TransitionCount:    binary.LittleEndian.Uint32(data[220:224]),
-		TotalThermalManagementTemp1Seconds:       binary.LittleEndian.Uint32(data[224:228]),
-		TotalThermalManagementTemp2Seconds:       binary.LittleEndian.Uint32(data[228:232]),
+		TemperatureSensors:                      make([]NVMeTemperatureSensor, 0, 8),
+		ThermalManagementTemp1TransitionCount:   binary.LittleEndian.Uint32(data[216:220]),
+		ThermalManagementTemp2TransitionCount:   binary.LittleEndian.Uint32(data[220:224]),
+		TotalThermalManagementTemp1Seconds:      binary.LittleEndian.Uint32(data[224:228]),
+		TotalThermalManagementTemp2Seconds:      binary.LittleEndian.Uint32(data[228:232]),
 	}
 	composite := binary.LittleEndian.Uint16(data[1:3])
 	result.CompositeTemperatureKelvin = &composite
