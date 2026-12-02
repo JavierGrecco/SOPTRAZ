@@ -159,10 +159,11 @@ func (api *darwinStorageAPI) readStringDictionaryProperty(
 }
 
 func (api *darwinStorageAPI) createCFString(value string) (uintptr, error) {
-	if value == "" || api.cfStringCreate == nil {
-		return 0, errors.New("Core Foundation cannot create an empty or unavailable string key")
+	if value == "" || len(value) > maxPhysicalIdentityComponentBytes || api.cfStringCreate == nil {
+		return 0, errors.New("Core Foundation cannot create an empty, overlong or unavailable string key")
 	}
-	bytes := append([]byte(value), 0)
+	bytes := make([]byte, maxPhysicalIdentityComponentBytes+1)
+	copy(bytes, value)
 	key := api.cfStringCreate(0, &bytes[0], darwinCFStringEncodingUTF8)
 	runtime.KeepAlive(bytes)
 	if key == 0 {

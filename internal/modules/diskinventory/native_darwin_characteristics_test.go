@@ -103,7 +103,7 @@ func cStringFromPointer(value *byte) string {
 	if value == nil {
 		return ""
 	}
-	buffer := unsafe.Slice(value, 4096)
+	buffer := unsafe.Slice(value, maxPhysicalIdentityComponentBytes+1)
 	terminator := 0
 	for terminator < len(buffer) && buffer[terminator] != 0 {
 		terminator++
