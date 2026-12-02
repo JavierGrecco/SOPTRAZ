@@ -118,7 +118,7 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 		ToolInvoked:      false,
 		MutationsApplied: false,
 		PrivacyNotice:    "Los identificadores WWN/serial/EUI/NGUID se pseudonimizan con SHA-256 determinista. No se publican sus valores originales; la huella sigue siendo correlacionable entre informes y debe tratarse como dato sensible.",
-		ScopeNote:        "Inventario local de solo lectura. Linux resuelve relaciones sysfs/mountinfo; macOS lee getfsstat(MNT_NOWAIT) para describir montajes, pero aún no resuelve el backing físico APFS/RAID. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. La ausencia de montajes o dependencias observadas no demuestra exclusividad frente a todos los procesos, namespaces o escritores.",
+		ScopeNote:        "Inventario local de solo lectura. Linux resuelve relaciones sysfs/mountinfo; macOS usa getfsstat(MNT_NOWAIT) y recorre antecesores IOKit de fuentes BSD montadas para detectar coincidencias positivas con el origen. Es una comprobación parcial: no resuelve todo el backing físico APFS/RAID, otros namespaces ni escritores. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. Una búsqueda negativa no demuestra exclusividad.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
