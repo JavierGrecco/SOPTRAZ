@@ -284,13 +284,24 @@ func (r *Report) addAttributeAlert(id int, name string, current, worst, threshol
 		Condition: condition, Severity: severity,
 	})
 	code := "ata_attribute_failed"
-	if severity == "critical" {
-		r.addFinding(code, "critical", "Atributo SMART en fallo actual", fmt.Sprintf("Atributo %d (%s): %s.", id, clean(name), condition))
-	} else if severity == "warning" {
-		r.addFinding(code+"_historical", "warning", "Atributo SMART con fallo histórico", fmt.Sprintf("Atributo %d (%s): %s. El dispositivo puede informar estado actual correcto, pero conserva un umbral histórico superado.", id, clean(name), condition))
-	} else {
+	description := fmt.Sprintf("Atributo %d (%s): %s.", id, clean(name), condition)
+	switch {
+	case severity == "critical":
+		r.addFinding(code, "critical", "Atributo SMART en condición de pre-fallo", description+" El tipo de atributo indica una condición de pre-fallo.")
+	case severity == "warning" && isHistoricalAttributeCondition(condition):
+		r.addFinding(code+"_historical", "warning", "Atributo SMART con umbral histórico superado", description+" El valor actual está por encima del umbral, pero el peor valor registrado lo había alcanzado.")
+	case severity == "warning":
+		r.addFinding("ata_attribute_advisory", "warning", "Atributo SMART en condición de aviso", description+" El umbral actual se alcanzó en un atributo de tipo advisory; no se etiqueta como pre-fallo.")
+	default:
 		r.addFinding(code+"_unrecognized", "unknown", "Atributo SMART con condición no reconocida", fmt.Sprintf("Atributo %d (%s): condición %s.", id, clean(name), condition))
 	}
+}
+
+func isHistoricalAttributeCondition(condition string) bool {
+	value := strings.ToLower(condition)
+	return strings.Contains(value, "past") ||
+		strings.Contains(value, "histórico") ||
+		strings.Contains(value, "historico")
 }
 
 func (r *Report) assessNVMe() {
