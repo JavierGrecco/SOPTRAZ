@@ -234,13 +234,13 @@ func TestStorageReportNativeDeviceRequiresWholeDiskAndExclusiveInput(t *testing.
 
 func TestStorageReportNativeTextDoesNotPretendToBeSmartctl(t *testing.T) {
 	report := smartreport.Report{
-		Status: smartreport.StatusUnknown,
-		Device: smartreport.Device{Type: "disk", Protocol: "ATA"},
-		Source: smartreport.Source{Provider: "macOS IOKit ATA"},
+		Status:                 smartreport.StatusUnknown,
+		Device:                 smartreport.Device{Type: "disk", Protocol: "ATA"},
+		Source:                 smartreport.Source{Provider: "macOS IOKit ATA"},
 		ATAThresholdsAvailable: true,
-		ATAAttributeAlerts: []smartreport.AttributeAlert{},
-		Findings: []smartreport.Finding{},
-		PreservationPlan: smartreport.PreservationPlan{},
+		ATAAttributeAlerts:     []smartreport.AttributeAlert{},
+		Findings:               []smartreport.Finding{},
+		PreservationPlan:       smartreport.PreservationPlan{},
 	}
 	var output bytes.Buffer
 	writeStorageReportText(&output, report)
