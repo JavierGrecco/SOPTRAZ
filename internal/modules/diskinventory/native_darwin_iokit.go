@@ -33,7 +33,6 @@ type darwinStorageAPI struct {
 	cfRelease             func(uintptr)
 	objectRelease         func(uint32) int32
 	registryEntryID       func(uint32, *uint64) int32
-	registryEntryInPlane  func(uint32, *byte) uint32
 	parentIterator        func(uint32, *byte, *uint32) int32
 	iteratorNext          func(uint32) uint32
 }
@@ -89,7 +88,6 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			{coreFoundationHandle, "CFRelease"},
 			{ioKitHandle, "IOObjectRelease"},
 			{ioKitHandle, "IORegistryEntryGetRegistryEntryID"},
-			{ioKitHandle, "IORegistryEntryInPlane"},
 			{ioKitHandle, "IORegistryEntryGetParentIterator"},
 			{ioKitHandle, "IOIteratorNext"},
 		} {
@@ -108,7 +106,6 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 		purego.RegisterFunc(&api.cfRelease, symbols["CFRelease"])
 		purego.RegisterFunc(&api.objectRelease, symbols["IOObjectRelease"])
 		purego.RegisterFunc(&api.registryEntryID, symbols["IORegistryEntryGetRegistryEntryID"])
-		purego.RegisterFunc(&api.registryEntryInPlane, symbols["IORegistryEntryInPlane"])
 		purego.RegisterFunc(&api.parentIterator, symbols["IORegistryEntryGetParentIterator"])
 		purego.RegisterFunc(&api.iteratorNext, symbols["IOIteratorNext"])
 		darwinStorageAPIValue = api
@@ -290,13 +287,6 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 			complete = false
 			continue
 		}
-		if api.registryEntryInPlane(current.handle, &plane[0]) == 0 {
-			// An object outside the expected plane is not proof of a root node.
-			// Keep the negative result unknown instead of certifying no ancestry.
-			complete = false
-			continue
-		}
-
 		var iterator uint32
 		iteratorResult := api.parentIterator(current.handle, &plane[0], &iterator)
 		if iteratorResult != 0 || iterator == 0 {
