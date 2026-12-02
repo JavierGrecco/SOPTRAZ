@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	darwinIOKitDeviceCharacteristicsKey   = "Device Characteristics"
-	darwinIOKitProtocolCharacteristicsKey = "Protocol Characteristics"
-	darwinIOKitVendorNameKey               = "Vendor Name"
-	darwinIOKitProductNameKey              = "Product Name"
-	darwinIOKitProductRevisionKey          = "Product Revision Level"
-	darwinIOKitSerialNumberKey             = "Serial Number"
-	darwinIOKitPhysicalInterconnectKey     = "Physical Interconnect"
-	darwinIOKitInterconnectLocationKey     = "Physical Interconnect Location"
+	darwinIOKitDeviceCharacteristicsKey     = "Device Characteristics"
+	darwinIOKitProtocolCharacteristicsKey   = "Protocol Characteristics"
+	darwinIOKitVendorNameKey                = "Vendor Name"
+	darwinIOKitProductNameKey               = "Product Name"
+	darwinIOKitProductRevisionKey           = "Product Revision Level"
+	darwinIOKitSerialNumberKey              = "Serial Number"
+	darwinIOKitPhysicalInterconnectKey      = "Physical Interconnect"
+	darwinIOKitInterconnectLocationKey      = "Physical Interconnect Location"
 )
 
 // darwinIOKitStringField distinguishes a missing dictionary key from a
@@ -40,9 +40,9 @@ type darwinIOKitDeviceCharacteristics struct {
 }
 
 type darwinIOKitProtocolCharacteristics struct {
-	Present                    bool
-	IsDictionary               bool
-	PhysicalInterconnect       darwinIOKitStringField
+	Present                      bool
+	IsDictionary                 bool
+	PhysicalInterconnect         darwinIOKitStringField
 	PhysicalInterconnectLocation darwinIOKitStringField
 }
 

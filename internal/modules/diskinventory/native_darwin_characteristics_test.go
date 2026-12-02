@@ -160,7 +160,7 @@ func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
 func TestDarwinIOKitStorageCharacteristicsDistinguishesMissingAndWrongTypes(t *testing.T) {
 	api, _ := newFakeDarwinCFDictionaryAPI(
 		map[string]fakeDarwinCFValue{
-			darwinIOKitVendorNameKey:  {value: "Vendor", typeID: 42},
+			darwinIOKitVendorNameKey:   {value: "Vendor", typeID: 42},
 			darwinIOKitSerialNumberKey: {value: "serial-bytes", typeID: 99},
 		},
 		map[string]fakeDarwinCFValue{

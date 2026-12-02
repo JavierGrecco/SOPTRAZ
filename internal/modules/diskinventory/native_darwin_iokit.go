@@ -43,7 +43,7 @@ type darwinStorageAPI struct {
 	cfGetTypeID           func(uintptr) uintptr
 	cfStringGetTypeID     func() uintptr
 	cfDictionaryGetTypeID func() uintptr
-	cfDictionaryGetValue func(uintptr, uintptr) uintptr
+	cfDictionaryGetValue  func(uintptr, uintptr) uintptr
 }
 
 var (

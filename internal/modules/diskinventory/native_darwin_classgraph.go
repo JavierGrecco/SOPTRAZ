@@ -14,9 +14,9 @@ import (
 // identities. The graph is not fed to the physical-media resolver until each
 // provider class and its identity semantics have been reviewed.
 type darwinIOKitClassNode struct {
-	RegistryID          uint64
-	Class               string
-	ParentIDs           []uint64
+	RegistryID             uint64
+	Class                  string
+	ParentIDs              []uint64
 	StorageCharacteristics darwinIOKitStorageCharacteristics
 }
 
