@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 )
 
 func TestStorageReportReadsSMARTCaptureWithoutExposingSerial(t *testing.T) {
@@ -227,5 +229,40 @@ func TestStorageReportNativeDeviceRequiresWholeDiskAndExclusiveInput(t *testing.
 		if code := Run(args, &stdout, &stderr); code != 2 {
 			t.Errorf("Run(%v) code = %d, want 2; stderr=%q", args, code, stderr.String())
 		}
+	}
+}
+
+func TestStorageReportNativeTextDoesNotPretendToBeSmartctl(t *testing.T) {
+	report := smartreport.Report{
+		Status: smartreport.StatusUnknown,
+		Device: smartreport.Device{Type: "disk", Protocol: "ATA"},
+		Source: smartreport.Source{Provider: "macOS IOKit ATA"},
+		ATAThresholdsAvailable: true,
+		ATAAttributeAlerts: []smartreport.AttributeAlert{},
+		Findings: []smartreport.Finding{},
+		PreservationPlan: smartreport.PreservationPlan{},
+	}
+	var output bytes.Buffer
+	writeStorageReportText(&output, report)
+	text := output.String()
+	if !strings.Contains(text, "Fuente SMART: macOS IOKit ATA") ||
+		!strings.Contains(text, "Umbrales ATA disponibles: true") {
+		t.Fatalf("native report source was not rendered: %s", text)
+	}
+	if strings.Contains(text, "smartctl") || strings.Contains(text, "Firmware:") {
+		t.Fatalf("native report was mislabeled as smartctl output: %s", text)
+	}
+}
+
+func TestStorageReportNativeDeviceIsUnavailableOutsideDarwin(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("no se debe acceder a un disco físico desde una prueba automatizada de macOS")
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"storage-report", "--device", "disk0"}, &stdout, &stderr); code != 1 {
+		t.Fatalf("Run() code = %d, want 1; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "solo está disponible en macOS") {
+		t.Fatalf("unexpected platform error: %q", stderr.String())
 	}
 }
