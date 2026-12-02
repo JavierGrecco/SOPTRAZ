@@ -1,8 +1,8 @@
 # Informe SMART de almacenamiento
 
-**Comando:** `soptraz storage-report --input captura-smartctl.json [--json]`  
+**Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]` o `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]`
 **Estado:** normalizador en revisión dentro del PR #133. No está en `main` y no ejecuta smartctl.  
-**Alcance:** análisis local, de solo lectura, de una captura JSON de smartmontools.
+**Alcance:** análisis offline de capturas JSON smartctl y de volcados binarios NVMe SMART/Health LID `0x02` previamente adquiridos. No abre dispositivos ni captura datos en vivo.
 
 ## Uso actual
 
@@ -25,7 +25,7 @@ El parser también acepta exactamente **512 bytes** de un log NVMe SMART / Healt
     go run ./cmd/soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log
     go run ./cmd/soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log --json
 
-Este modo es un analizador offline, no un colector: SOPTRAZ todavía no llama a Apple SMARTReadData, no ejecuta comandos NVMe ni obtiene la captura desde el dispositivo. El archivo debe contener el log page completo, sin cabeceras ni bytes adicionales.
+Este modo es un analizador offline, no un colector: SOPTRAZ todavía no llama a Apple `SMARTReadData` ni a `IONVMeSMARTInterface.GetLogPage`, no ejecuta comandos NVMe ni obtiene la captura desde el dispositivo. El archivo debe contener el log page completo, sin cabeceras ni bytes adicionales.
 
 Los contadores de 128 bits se serializan como cadenas decimales exactas; nunca se truncan a uint64 ni se emiten como números JSON que puedan perder precisión. Data Units Read/Written se conservan como el contador expresado en miles de unidades de 512 bytes, redondeadas hacia arriba por la especificación; SOPTRAZ no los convierte en bytes exactos. Las temperaturas se conservan en Kelvin y los sensores cuyo valor es cero (no implementados) se omiten. Los campos definidos como “no reportados” al valer cero se representan como ausentes.
 
@@ -70,11 +70,14 @@ El parser es un paso de integración, no la incorporación completa del proyecto
 2. Crear los builds por OS/arquitectura, fuente GPL correspondiente, avisos, parches reproducibles y SBOM.
 3. Publicar un Tool Pack offline verificable y resolver el estado de confianza last-known-good después de reiniciar sin Internet.
 4. Completar el runner de mínimo privilegio con rutas privadas, perfiles tipados, cuotas, timeout, cancelación y auditoría.
-5. Validar smartctl real en hardware SATA/NVMe, USB bridge y RAID, en Windows/macOS/Linux.
+5. En macOS, validar el ABI/SDK de `IOATASMARTInterface` y `IONVMeSMARTInterface`; para NVMe, probar `GetLogPage` LID `0x02` en modo estrictamente read-only y no asumir que el resultado corresponde a un NSID específico.
+6. Validar smartctl real en hardware SATA/NVMe, USB bridge y RAID, en Windows/macOS/Linux.
 
 Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico, pero SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
 
-El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written y Operational Lifetime Energy se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo.\n\n## Referencias
+El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written y Operational Lifetime Energy se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo. El log LID `0x02` no aporta una identidad física comprobada ni, en la futura interfaz `GetLogPage` descrita por el backend Darwin de referencia, un parámetro NSID explícito.
+
+## Referencias
 
 - [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
 - [Guía upstream de instalación y lectura JSON](https://github.com/smartmontools/smartmontools/blob/main/doc/INSTALL.md)

@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** el proveedor runtime Darwin sigue parcial en identidad física y aptitud de rescate. La proyección APFS y los nuevos fixtures del provider Embedded NVMe pasaron CI #1182 7/7 sobre SHA `5f171a9425e76ffba0fe6126cfe2738d0d8b1424`. Ambos runners macOS completaron smoke nativo y suite Go; el runner Apple Silicon expone VirtIO virtual y no certifica un SSD de Mac. `IOEmbeddedNVMeBlockDevice` se reconoce por conformidad `IOBlockStorageDevice`, pero queda excluido del grafo físico. `resolveDarwinRegistryGraph` sigue bloqueado por falta de identidad hardware verificada; el reporte mantiene `collection_status=partial` y `assessment=blocked`, no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba independencia/exclusividad y no autoriza rescate.
+**Estado:** el proveedor runtime Darwin sigue parcial en identidad física y aptitud de rescate. CI #1187 aprobó 7/7 sobre SHA `d6dbc8ed3555a1b76047ad2f04494ba143b2953f`, incluidos el parser de captura NVMe, la CLI y suites en Windows/macOS/Linux. El parser offline analiza el log SMART/Health LID `0x02` de 512 bytes, pero no captura datos desde IOKit. La ejecución ARM64 de CI usa VirtIO virtual, no un SSD de Mac. `IOEmbeddedNVMeBlockDevice` se clasifica como provider `IOBlockStorageDevice`, pero queda fuera del grafo físico. `resolveDarwinRegistryGraph` sigue bloqueado; no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba exclusividad y no autoriza rescate.
 
 ## Comprobación parcial de ascendencia de montajes implementada
 
@@ -190,6 +190,10 @@ CI #1180 terminó **7/7 jobs** sobre el SHA `e9e2c4ac32e145e004c4cee96463b373a1a
 #### CI #1182 — fixture Embedded NVMe validada en ambas arquitecturas
 
 CI #1182 aprobó **7/7 jobs** sobre el SHA `5f171a9425e76ffba0fe6126cfe2738d0d8b1424`: Ubuntu, Windows, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene ([run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46963117169)). Ambos runners macOS completaron smoke APFS/proyección y `go test -count=1 ./...`; las fixtures del provider Embedded NVMe están incluidas en esa suite. Apple Silicon observó VirtIO del runner; no se probó el SSD interno de hardware Apple real.
+#### CI #1187 — parser offline NVMe integrado, sin captura nativa
+
+CI #1187 aprobó **7/7 jobs** sobre SHA `d6dbc8ed3555a1b76047ad2f04494ba143b2953f`: Ubuntu, Windows, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene ([run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46967072898)). Los tests del parser y la CLI se ejecutaron en Windows y Apple Silicon además de los demás paquetes Go. El parser cubre LID `0x02` de 512 bytes, endianess, contadores de 128 bits, porcentajes reservados, sensores y salida JSON/texto. No prueba una llamada nativa ni hardware físico.
+
 #### Provider Embedded NVMe: clase de transporte, no identidad
 
 Hay equipos Apple Silicon donde el árbol IORegistry histórico muestra `IOEmbeddedNVMeBlockDevice` en la cadena de almacenamiento. Esa observación justifica una fixture específica, pero no permite asumir que todos los modelos ni todos los macOS publican esa clase. SOPTRAZ debe detectar la capacidad con `IOObjectConformsTo(..., "IOBlockStorageDevice")`, no mediante una lista cerrada de nombres concretos.
@@ -204,6 +208,18 @@ La fixture añadida al colector verifica que `IOEmbeddedNVMeBlockDevice` se cons
 - `PhysicalIdentityCapability`: WWN/EUI/NGUID/Namespace UUID válidos, asociados al medio o namespace exacto, con unicidad y estabilidad demostradas.
 
 No integrar aún interfaces SMART/Identify en el resolvedor. No ejecutar SMART enable/disable, self-tests, comandos de escritura, helper privilegiado ni desmontajes automáticos. Una telemetría disponible no puede desbloquear `PhysicalMedia`, `PhysicalLeaf`, exclusividad ni GNU ddrescue.
+
+#### Interfaces IOKit SMART/NVMe: lo que se puede afirmar y lo que falta
+
+Apple documenta para ATA una interfaz `IOATASMARTInterface` con `SMARTReadData` (estructura SMART de 512 bytes) y `GetATAIdentifyData` (IDENTIFY DEVICE de 512 bytes) como métodos distintos. La misma interfaz expone además operaciones que pueden alterar estado o escribir (SMART enable/disable, offline immediate y SMART write log); SOPTRAZ no debe exponer ni invocar esas operaciones. La implementación futura debe permitir una lista explícita de métodos de lectura y rechazar todo lo demás. Referencia: [Apple Developer — IOATASMARTInterface](https://developer.apple.com/documentation/iokit/ioatasmartinterface).
+
+El header Darwin de smartmontools describe `IONVMeSMARTInterface` con `IUNKNOWN_C_GUTS`, `version`, `revision`, los callbacks `SMARTReadData` y `GetIdentifyData`, dos campos `UInt64` reservados y luego `GetLogPage`, además de slots reservados adicionales. Esta disposición demuestra por qué no se debe improvisar el orden o el tamaño de una vtable `purego`: un desplazamiento incorrecto puede llamar a un puntero equivocado. Referencia de implementación (no sustituye el SDK de Apple): [smartmontools — IONVMeSMARTInterface](https://www.smartmontools.org/static/doxygen/structIONVMeSMARTInterface.html).
+
+En el backend Darwin actual de smartmontools, la apertura sube por `IOService` hasta un provider marcado como SMART-capable, crea el plugin IOKit y consulta la interfaz NVMe. Para el log de salud, su capa NVMe usa `GetLogPage` con LID `0x02`; el parámetro de longitud se expresa como dwords menos uno. La firma de `GetLogPage` no recibe NSID, a diferencia de `GetIdentifyData`, que sí recibe un entero NSID. Por eso la captura del log LID `0x02` no se debe etiquetar como específica de un namespace ni usar como identidad física. Fuentes de implementación: [smartmontools os_darwin.cpp](https://www.smartmontools.org/static/doxygen/os__darwin_8cpp_source.html) y [nvmecmds.cpp](https://www.smartmontools.org/static/doxygen/nvmecmds_8cpp_source.html).
+
+El parser añadido en `internal/modules/smartreport/nvme_health_log.go` acepta exactamente 512 bytes del log LID `0x02`; convierte los contadores de 128 bits a cadenas decimales exactas, conserva temperaturas en Kelvin y los bytes de advertencia sin inferir un veredicto. La CLI `storage-report --format nvme-health-log` analiza un archivo local previamente adquirido. **No invoca `SMARTReadData`, `GetLogPage`, `GetIdentifyData` ni IOKit; no abre un dispositivo ni conoce el provider/NSID de origen.**
+
+**Gates antes de una integración nativa:** compilar un adaptador mínimo contra el header público exacto del SDK macOS objetivo; verificar el tamaño/orden de vtable, UUIDs, callbacks y ownership de plugin/interface; comprobar el flag SMART-capable del provider; probar únicamente lectura LID `0x02` con longitud 512 bytes (127 dwords cero-based) y retorno tipado; clasificar `unsupported`, `permission_denied`, `transport_unavailable` y `malformed_response`; ensayar en SSD NVMe reales Apple Silicon e Intel. No integrar self-tests, SMART enable/disable, escrituras, helpers privilegiados ni desmontajes automáticos. `GetIdentifyData` requiere un trabajo aparte que valide su buffer y semántica namespace-specific contra el SDK y dispositivos reales.
 
 ## Límites que siguen después de descubrir los Stores
 
