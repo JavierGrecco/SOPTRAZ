@@ -307,10 +307,6 @@ func newFakeDarwinStorageAPI(t *testing.T, parents map[uint32][]uint32) (*darwin
 			*id = value
 			return 0
 		},
-		registryEntryInPlane: func(uint32, *byte) uint32 {
-			// Even a leaf IOMedia belongs to the IOService plane.
-			return 1
-		},
 		parentIterator: func(entry uint32, _ *byte, iterator *uint32) int32 {
 			nextIterator++
 			*iterator = nextIterator
@@ -408,22 +404,6 @@ func TestDarwinIOKitParentWalkHonorsCancellationAndReleasesPendingRefs(t *testin
 	}
 }
 
-func TestDarwinIOKitParentWalkMarksUnknownPlaneMembershipIncomplete(t *testing.T) {
-	api, releases, _ := newFakeDarwinStorageAPI(t, map[uint32][]uint32{1: {}})
-	api.registryEntryInPlane = func(uint32, *byte) uint32 {
-		return 0
-	}
-	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 999)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if matched || complete {
-		t.Fatalf("out-of-plane object was treated as a proven root: matched=%v complete=%v", matched, complete)
-	}
-	if releases[1] != 0 {
-		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
-	}
-}
 
 func TestDarwinIOKitParentWalkBoundsRepeatedRegistryEdges(t *testing.T) {
 	duplicates := make([]uint32, maxDarwinRegistryEdges+1)
@@ -443,5 +423,24 @@ func TestDarwinIOKitParentWalkBoundsRepeatedRegistryEdges(t *testing.T) {
 	}
 	if releases[2] != maxDarwinRegistryEdges+1 {
 		t.Fatalf("all returned duplicate/overflow references were not released: got=%d want=%d", releases[2], maxDarwinRegistryEdges+1)
+	}
+}
+
+func TestDarwinIOKitParentWalkTreatsEmptyParentIteratorAsTerminal(t *testing.T) {
+	api, releases, iterators := newFakeDarwinStorageAPI(t, map[uint32][]uint32{1: {}})
+	matched, complete, err := api.mediaHasAncestor(context.Background(), 1, 999)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched || !complete {
+		t.Fatalf("empty successful parent iterator was not treated as terminal: matched=%v complete=%v", matched, complete)
+	}
+	if releases[1] != 0 {
+		t.Fatal("mediaHasAncestor released the root handle owned by its caller")
+	}
+	for iterator := range iterators {
+		if releases[iterator] != 1 {
+			t.Errorf("terminal parent iterator %d was not released: %#v", iterator, releases)
+		}
 	}
 }
