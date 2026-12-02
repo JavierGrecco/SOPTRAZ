@@ -294,13 +294,12 @@ func TestToolPackRequiresBinaryLicenseAndSBOM(t *testing.T) {
 	}
 }
 
-
 func TestDiskInventoryReportRejectsExecutionAndMalformedIdentity(t *testing.T) {
 	raw := string(readExample(t, "disk-inventory-report.example.json"))
 	tests := map[string]string{
-		"execution enabled": strings.Replace(raw, "\"execution_enabled\": false", "\"execution_enabled\": true", 1),
-		"malformed stable id": strings.Replace(raw, "\"stable_id\": \"sha256:"+strings.Repeat("1", 64)+"\"", "\"stable_id\": \"sha256:short\"", 1),
-		"wrong schema version": strings.Replace(raw, "\"schema_version\": \"1.1.0\"", "\"schema_version\": \"1.0.0\"", 1),
+		"execution enabled":           strings.Replace(raw, "\"execution_enabled\": false", "\"execution_enabled\": true", 1),
+		"malformed stable id":         strings.Replace(raw, "\"stable_id\": \"sha256:"+strings.Repeat("1", 64)+"\"", "\"stable_id\": \"sha256:short\"", 1),
+		"wrong schema version":        strings.Replace(raw, "\"schema_version\": \"1.1.0\"", "\"schema_version\": \"1.0.0\"", 1),
 		"placeholder identity source": strings.Replace(raw, "\"identity_source\": \"wwid\"", "\"identity_source\": \"unknown\"", 1),
 	}
 	for name, candidate := range tests {
