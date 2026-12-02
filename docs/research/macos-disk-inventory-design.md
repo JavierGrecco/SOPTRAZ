@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado:** el proveedor runtime Darwin sigue parcial en identidad física y aptitud de rescate. La proyección estructural APFS está validada en Intel + Apple Silicon CI: CI #1180 aprobó 7/7 sobre SHA `e9e2c4ac32e145e004c4cee96463b373a1af43b2`; Apple Silicon observó VirtIO virtual, no SSD físico. Se añadió cobertura de fixture para `IOEmbeddedNVMeBlockDevice` como provider `IOBlockStorageDevice`, siempre excluido del grafo físico. La nueva cabeza que contiene esa fixture necesita su propia CI exacta. `resolveDarwinRegistryGraph` sigue bloqueado por falta de identidad hardware verificada; el reporte mantiene `collection_status=partial` y `assessment=blocked`, no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba independencia/exclusividad y no autoriza rescate.
+**Estado:** el proveedor runtime Darwin sigue parcial en identidad física y aptitud de rescate. La proyección APFS y los nuevos fixtures del provider Embedded NVMe pasaron CI #1182 7/7 sobre SHA `5f171a9425e76ffba0fe6126cfe2738d0d8b1424`. Ambos runners macOS completaron smoke nativo y suite Go; el runner Apple Silicon expone VirtIO virtual y no certifica un SSD de Mac. `IOEmbeddedNVMeBlockDevice` se reconoce por conformidad `IOBlockStorageDevice`, pero queda excluido del grafo físico. `resolveDarwinRegistryGraph` sigue bloqueado por falta de identidad hardware verificada; el reporte mantiene `collection_status=partial` y `assessment=blocked`, no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba independencia/exclusividad y no autoriza rescate.
 
 ## Comprobación parcial de ascendencia de montajes implementada
 
@@ -187,6 +187,9 @@ En ambos casos el resolvedor permaneció bloqueado por falta de identidad físic
 
 CI #1180 terminó **7/7 jobs** sobre el SHA `e9e2c4ac32e145e004c4cee96463b373a1af43b2`: Ubuntu, Windows, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene ([run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46958913795)). Ambos runners macOS completaron el smoke de Physical Store/proyección y la suite Go. Apple Silicon volvió a exponer `AppleVirtIODiskStorageDevice`/VirtIO; es una comprobación ARM64 de software sobre almacenamiento virtual de CI, no un ensayo del SSD interno de un MacBook.
 
+#### CI #1182 — fixture Embedded NVMe validada en ambas arquitecturas
+
+CI #1182 aprobó **7/7 jobs** sobre el SHA `5f171a9425e76ffba0fe6126cfe2738d0d8b1424`: Ubuntu, Windows, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene ([run](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46963117169)). Ambos runners macOS completaron smoke APFS/proyección y `go test -count=1 ./...`; las fixtures del provider Embedded NVMe están incluidas en esa suite. Apple Silicon observó VirtIO del runner; no se probó el SSD interno de hardware Apple real.
 #### Provider Embedded NVMe: clase de transporte, no identidad
 
 Hay equipos Apple Silicon donde el árbol IORegistry histórico muestra `IOEmbeddedNVMeBlockDevice` en la cadena de almacenamiento. Esa observación justifica una fixture específica, pero no permite asumir que todos los modelos ni todos los macOS publican esa clase. SOPTRAZ debe detectar la capacidad con `IOObjectConformsTo(..., "IOBlockStorageDevice")`, no mediante una lista cerrada de nombres concretos.
