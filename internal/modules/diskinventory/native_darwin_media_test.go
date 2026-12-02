@@ -9,11 +9,11 @@ import (
 
 type fakeDarwinMediaPropertyAPI struct {
 	properties map[string]uintptr
-	strings map[uintptr]string
-	numbers map[uintptr]int64
-	booleans map[uintptr]bool
-	types map[uintptr]uintptr
-	releases map[uintptr]int
+	strings    map[uintptr]string
+	numbers    map[uintptr]int64
+	booleans   map[uintptr]bool
+	types      map[uintptr]uintptr
+	releases   map[uintptr]int
 }
 
 func cStringForDarwinMediaTest(pointer *byte) string {
@@ -70,10 +70,10 @@ func newFakeDarwinMediaPropertyAPI(fake *fakeDarwinMediaPropertyAPI) *darwinStor
 func TestDarwinIOMediaPropertiesReadTypedDirectFieldsAndReleaseReferences(t *testing.T) {
 	fake := &fakeDarwinMediaPropertyAPI{
 		properties: map[string]uintptr{"BSD Name": 201, "Content": 202, "Whole": 203, "Size": 204},
-		strings: map[uintptr]string{201: "disk4s2", 202: darwinAPFSPhysicalStoreContent},
-		numbers: map[uintptr]int64{204: 1 << 40},
-		booleans: map[uintptr]bool{203: true},
-		types: map[uintptr]uintptr{201: 1, 202: 1, 203: 3, 204: 2},
+		strings:    map[uintptr]string{201: "disk4s2", 202: darwinAPFSPhysicalStoreContent},
+		numbers:    map[uintptr]int64{204: 1 << 40},
+		booleans:   map[uintptr]bool{203: true},
+		types:      map[uintptr]uintptr{201: 1, 202: 1, 203: 3, 204: 2},
 	}
 	got, err := newFakeDarwinMediaPropertyAPI(fake).MediaProperties(1)
 	if err != nil { t.Fatal(err) }
@@ -100,8 +100,8 @@ func TestDarwinIOMediaPropertiesReadTypedDirectFieldsAndReleaseReferences(t *tes
 func TestDarwinIOMediaPropertiesPreserveMissingAndInvalidFields(t *testing.T) {
 	fake := &fakeDarwinMediaPropertyAPI{
 		properties: map[string]uintptr{"BSD Name": 0, "Content": 212, "Whole": 213, "Size": 214},
-		numbers: map[uintptr]int64{214: -1},
-		types: map[uintptr]uintptr{212: 2, 213: 1, 214: 2},
+		numbers:    map[uintptr]int64{214: -1},
+		types:      map[uintptr]uintptr{212: 2, 213: 1, 214: 2},
 	}
 	got, err := newFakeDarwinMediaPropertyAPI(fake).MediaProperties(1)
 	if err != nil { t.Fatal(err) }
