@@ -243,6 +243,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 				if graphInspector, supportsGraphInspection := source.registry.(darwinAPFSStoreGraphInspector); supportsGraphInspection {
 					var inspected, inspectionComplete, graphComplete, rootPropertiesValid, providersResolved int
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
+					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					for _, storeName := range stores {
 						if contextErr := ctx.Err(); contextErr != nil {
 							return Snapshot{}, contextErr
@@ -272,11 +273,17 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						if observation.ProvidersResolved {
 							providersResolved++
 						}
+						if observation.StorageProjectionComplete {
+							projectedStores++
+						}
+						projectedNodeCount += observation.ProjectedNodeCount
+						projectedEdgeCount += observation.ProjectedEdgeCount
 					}
 					message = fmt.Sprintf(
-						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d; drivers resueltos a provider único=%d/%d; nodos=%d, IOMedia=%d, drivers=%d, providers=%d. Esto aún no demuestra identidad física ni independencia de medios; falta proyectar y resolver todas las ramas/RAID hasta hardware.",
+						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. La proyección no acredita identidad física ni independencia de medios; ambos siguen bloqueados.",
 						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
-						rootPropertiesValid, len(stores), providersResolved, len(stores), resolvedDriverCount, driverCount,
+						rootPropertiesValid, len(stores), providersResolved, len(stores), projectedStores, len(stores),
+						projectedNodeCount, projectedEdgeCount, resolvedDriverCount, driverCount,
 						nodeCount, mediaNodeCount, driverCount, providerCount,
 					)
 				}

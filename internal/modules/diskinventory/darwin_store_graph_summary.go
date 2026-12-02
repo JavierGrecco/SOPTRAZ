@@ -11,5 +11,8 @@ type darwinAPFSStoreGraphSummary struct {
 	GraphComplete            bool
 	RootMediaPropertiesValid bool
 	ProvidersResolved        bool
+	StorageProjectionComplete bool
+	ProjectedNodeCount       int
+	ProjectedEdgeCount       int
 	Complete                 bool
 }

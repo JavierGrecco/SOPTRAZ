@@ -91,6 +91,14 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	}
 	summary.GraphComplete = summary.GraphComplete && rootFound
 	summary.ProvidersResolved = summary.DriverCount > 0 && summary.ResolvedDriverCount == summary.DriverCount
-	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid && summary.ProvidersResolved
+
+	projected, _, projectedEdges, projectionErr := projectDarwinIOKitClassGraph(ctx, graph, storeBSDName)
+	if projectionErr == nil {
+		summary.StorageProjectionComplete = true
+		summary.ProjectedNodeCount = len(projected)
+		summary.ProjectedEdgeCount = projectedEdges
+	}
+	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
+		summary.ProvidersResolved && summary.StorageProjectionComplete
 	return summary, nil
 }
