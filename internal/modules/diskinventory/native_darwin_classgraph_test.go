@@ -510,7 +510,6 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 	}
 }
 
-
 func TestDarwinIOKitClassNameRequiresValidTerminatedOutput(t *testing.T) {
 	tests := []struct {
 		name   string

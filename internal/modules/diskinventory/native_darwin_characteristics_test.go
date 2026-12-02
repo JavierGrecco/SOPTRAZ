@@ -305,7 +305,10 @@ type fakeDarwinEUI64API struct {
 	releases        map[uintptr]int
 }
 
-func newFakeDarwinEUI64API(fake fakeDarwinEUI64API) *darwinStorageAPI {
+func newFakeDarwinEUI64API(fake *fakeDarwinEUI64API) *darwinStorageAPI {
+	if fake == nil {
+		panic("fake EUI-64 API state must not be nil")
+	}
 	if fake.releases == nil {
 		fake.releases = map[uintptr]int{}
 	}
@@ -346,7 +349,7 @@ func newFakeDarwinEUI64API(fake fakeDarwinEUI64API) *darwinStorageAPI {
 func TestDarwinIOKitDeviceGUIDDistinguishesAbsentWrongTypeAndFailedConversion(t *testing.T) {
 	t.Run("absent", func(t *testing.T) {
 		fake := fakeDarwinEUI64API{propertyPresent: false}
-		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		field, err := newFakeDarwinEUI64API(&fake).DeviceGUID(1)
 		if err != nil || field.Present || field.Valid {
 			t.Fatalf("absent GUID was not kept distinct: %#v, %v", field, err)
 		}
@@ -356,7 +359,7 @@ func TestDarwinIOKitDeviceGUIDDistinguishesAbsentWrongTypeAndFailedConversion(t 
 	})
 	t.Run("wrong CF type", func(t *testing.T) {
 		fake := fakeDarwinEUI64API{propertyPresent: true, propertyTypeID: 42, conversionWorks: true}
-		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		field, err := newFakeDarwinEUI64API(&fake).DeviceGUID(1)
 		if err != nil || !field.Present || field.Valid {
 			t.Fatalf("wrong GUID CF type was not rejected: %#v, %v", field, err)
 		}
@@ -366,9 +369,12 @@ func TestDarwinIOKitDeviceGUIDDistinguishesAbsentWrongTypeAndFailedConversion(t 
 	})
 	t.Run("number conversion fails", func(t *testing.T) {
 		fake := fakeDarwinEUI64API{propertyPresent: true, propertyTypeID: 90, conversionWorks: false}
-		field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+		field, err := newFakeDarwinEUI64API(&fake).DeviceGUID(1)
 		if err != nil || !field.Present || field.Valid {
 			t.Fatalf("failed CFNumber conversion was accepted: %#v, %v", field, err)
+		}
+		if fake.releases[101] != 1 || fake.releases[202] != 1 {
+			t.Fatalf("GUID key/property references were not released after failed conversion: %#v", fake.releases)
 		}
 	})
 }
@@ -388,7 +394,7 @@ func TestDarwinIOKitDeviceGUIDProvidesOnlyValidEUI64FingerprintCandidates(t *tes
 				propertyPresent: true, propertyTypeID: 90,
 				numberValue: test.value, conversionWorks: true,
 			}
-			field, err := newFakeDarwinEUI64API(fake).DeviceGUID(1)
+			field, err := newFakeDarwinEUI64API(&fake).DeviceGUID(1)
 			if err != nil || !field.Present || !field.Valid || field.Value != uint64(test.value) {
 				t.Fatalf("typed EUI-64 field was not preserved: %#v, %v", field, err)
 			}
