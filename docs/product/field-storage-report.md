@@ -1,8 +1,8 @@
 # Informe SMART de almacenamiento
 
-**Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]` o `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]`
-**Estado:** normalizador en revisión dentro del PR #133. No está en `main` y no ejecuta smartctl.  
-**Alcance:** análisis offline de capturas JSON smartctl y de volcados binarios NVMe SMART/Health LID `0x02` previamente adquiridos. No abre dispositivos ni captura datos en vivo.
+**Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]`, `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]` o, en macOS, `soptraz storage-report --device disk0 [--json]`.
+**Estado:** parser offline y primer colector ATA nativo read-only en revisión dentro del PR #133. No está en `main` ni ejecuta smartmontools.
+**Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; además puede leer datos ATA SMART de un disco completo elegido explícitamente en macOS mediante IOKit. No realiza pruebas ni escrituras de almacenamiento.
 
 ## Uso actual
 
@@ -17,6 +17,28 @@ go run ./cmd/soptraz storage-report --input captura-smartctl.json --json
 `DISPOSITIVO` debe ser el dispositivo elegido por el técnico según el sistema operativo, controlador y salida de `smartctl --scan`. La ruta no es universal: puede variar en SATA, NVMe, RAID, USB y bridges. El comando de SOPTRAZ solo analiza el archivo; no intenta adivinar ni abrir dispositivos.
 
 El lector admite archivos regulares locales y limita la captura a `contracts.MaxDocumentBytes`. Rechaza symlinks y archivos especiales. La evaluación se puede repetir sin conexión y sin el dispositivo conectado.
+
+## Uso: lectura ATA SMART nativa en macOS
+
+En macOS, el técnico puede solicitar una captura del disco completo seleccionado:
+
+    ./soptraz storage-report --device disk0
+    ./soptraz storage-report --device /dev/disk0 --json
+
+Esta primera versión acepta únicamente nombres BSD de disco completo (por ejemplo, disk0). Rechaza particiones como disk0s1 y alias rdiskN. El comando no enumera discos ni elige uno por su cuenta: el técnico debe identificar y seleccionar el dispositivo correcto. Por ahora solo funciona cuando IOKit expone un provider ATA SMART compatible; NVMe, USB bridges y RAID sin passthrough ATA quedan fuera de este adaptador.
+
+La implementación resuelve el nombre mediante IOBSDNameMatching, recorre la cadena de servicios IOKit y solicita la interfaz pública IOATASMARTInterface al provider ATA. Solo invoca:
+
+- SMARTReadData: lectura de la estructura ATA SMART de 512 bytes.
+- SMARTReadDataThresholds: lectura opcional de los umbrales de 512 bytes.
+
+No consulta GetATAIdentifyData, SMARTReturnStatus ni ejecuta SMARTValidateReadData. Tampoco habilita/deshabilita SMART, cambia autosave, inicia operaciones offline, lee/escribe logs ni ejecuta self-tests. No hay fallback automático a smartctl, diskutil ni comandos de shell.
+
+El parser verifica tamaño, checksum, revisión, consistencia entre estructuras y ausencia de IDs duplicados. Solo conserva ID de atributo, flags y valores normalizados; no exporta nombre BSD, serie, modelo, firmware ni bytes crudos. Si los umbrales no están disponibles, no presume que los atributos estén dentro de límites. No llama al método de estado global SMARTReturnStatus: por eso un informe sin umbrales superados permanece como desconocido y nunca recibe healthy por esta captura aislada. Los umbrales de fabricante no se convierten en predicciones universales de vida útil.
+
+La llamada IOKit es síncrona: el contexto se comprueba antes de entrar al driver, pero no puede interrumpir una llamada nativa que ya está en curso. Si no existe provider compatible, la interfaz no está disponible o macOS deniega el acceso, el comando informa el error; no prueba otra ruta por detrás.
+
+La CI compila y valida el ABI ATA contra el SDK de macOS en runners Apple Silicon e Intel, y ejecuta tests con estructuras sintéticas. Esto no prueba lectura SMART en un disco físico real, ni compatibilidad con cada controlador, adaptador USB o RAID. Para habilitarlo en uso cotidiano todavía hacen falta ensayos con hardware ATA representativo y documentar qué modelos/controladores exponen el provider.
 
 ## Uso: volcado binario NVMe SMART/Health
 
@@ -54,7 +76,7 @@ Los bits NVMe que indican fiabilidad degradada, medio en solo lectura o fallo de
 
 El informe incluye `preservation_plan` con prioridad, motivo, acciones, condiciones del destino y operaciones a evitar. `execution_enabled` permanece siempre en `false`: el planificador no lanza ddrescue, no copia archivos y no modifica dispositivos.
 
-- No se ejecuta smartctl, no se abre un dispositivo y no se realizan self-tests.
+- El modo de archivo no ejecuta smartctl ni abre dispositivos. El modo nativo macOS abre exclusivamente la interfaz IOKit del disco ATA seleccionado y solo realiza las dos lecturas anteriores; no ejecuta self-tests.
 - No se ejecutan CHKDSK, fsck, benchmarks, escaneos de superficie, desfragmentación ni reparaciones.
 - El JSON normalizado omite número de serie, WWN, argumentos originales y la ruta/identificador original del dispositivo. La captura fuente puede contener esos valores: tratarla como sensible y no compartirla sin revisarla.
 - Un estado `healthy` exige que SMART esté disponible y habilitado, que el resultado general pase y que el código de salida sea cero sin señales incompletas. Solo significa que los campos presentes no reportaron alertas; no garantiza que el disco esté sano ni que no haya fallos intermitentes.
@@ -70,7 +92,7 @@ El parser es un paso de integración, no la incorporación completa del proyecto
 2. Crear los builds por OS/arquitectura, fuente GPL correspondiente, avisos, parches reproducibles y SBOM.
 3. Publicar un Tool Pack offline verificable y resolver el estado de confianza last-known-good después de reiniciar sin Internet.
 4. Completar el runner de mínimo privilegio con rutas privadas, perfiles tipados, cuotas, timeout, cancelación y auditoría.
-5. En macOS, validar el ABI/SDK de `IOATASMARTInterface` y `IONVMeSMARTInterface`; para NVMe, probar `GetLogPage` LID `0x02` en modo estrictamente read-only y no asumir que el resultado corresponde a un NSID específico.
+5. En macOS, ya se valida en CI el ABI/SDK de `IOATASMARTInterface` en Apple Silicon e Intel y existe la primera ruta ATA read-only. Falta probarla con discos físicos y controladores reales. Para NVMe, confirmar el ABI/provider de `IONVMeSMARTInterface`, probar `GetLogPage` LID `0x02` en modo estrictamente read-only y no asumir que el resultado corresponde a un NSID específico.
 6. Validar smartctl real en hardware SATA/NVMe, USB bridge y RAID, en Windows/macOS/Linux.
 
 Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico, pero SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
@@ -78,6 +100,10 @@ Hasta cerrar esas puertas, el comando analiza capturas aportadas por el técnico
 El modo binario conserva contadores de 128 bits como cadenas y no infiere un estado de salud. Cero en Data Units Read/Written se representa como no informado; los sensores de temperatura con cero se omiten, mientras que la temperatura compuesta conserva el valor crudo. Los bytes 232–511 permanecen sin interpretar por estar reservados en la especificación. El log LID `0x02` no aporta una identidad física comprobada ni, en la futura interfaz `GetLogPage` descrita por el backend Darwin de referencia, un parámetro NSID explícito.
 
 ## Referencias
+
+- [Apple — ATASMARTLib.h](https://developer.apple.com/documentation/iokit/atasmartlib_h)
+- [Apple — IOATASMARTInterface](https://developer.apple.com/documentation/iokit/ioatasmartinterface)
+- [Apple — IOBSDNameMatching](https://developer.apple.com/documentation/iokit/1514486-iobsdnamematching)
 
 - [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
 - [Guía upstream de instalación y lectura JSON](https://github.com/smartmontools/smartmontools/blob/main/doc/INSTALL.md)
