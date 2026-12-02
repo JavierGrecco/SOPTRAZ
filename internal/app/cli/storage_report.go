@@ -75,7 +75,7 @@ func runStorageReport(args []string, stdout, stderr io.Writer) int {
 		}
 		report, err := smartreport.ParseATASmartData(capture.Data[:], thresholds)
 		if err != nil {
-			fmt.Fprintf(stderr, "no se pudo interpretar la lectura ATA SMART: %v\\n", err)
+			fmt.Fprintf(stderr, "no se pudo interpretar la lectura ATA SMART: %v\n", err)
 			return 1
 		}
 		if jsonOutput {
