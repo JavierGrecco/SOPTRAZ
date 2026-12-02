@@ -9,14 +9,14 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
 
 const (
-	darwinStorageRTLDLazy = 1
-	darwinIOServicePlane = "IOService"
+	darwinStorageRTLDLazy    = 1
+	darwinIOServicePlane     = "IOService"
+	maxDarwinRegistryEdges  = 1024
 )
 
 type darwinRegistryMountInspector interface {
@@ -26,9 +26,10 @@ type darwinRegistryMountInspector interface {
 type darwinNativeRegistryInspector struct{}
 
 type darwinStorageAPI struct {
-	sessionCreate        func(uintptr) uintptr
+	handles               []uintptr
+	sessionCreate         func(uintptr) uintptr
 	diskCreateFromBSDName func(uintptr, uintptr, *byte) uintptr
-	diskCopyIOMedia      func(uintptr) uint32
+	diskCopyIOMedia       func(uintptr) uint32
 	cfRelease             func(uintptr)
 	objectRelease         func(uint32) int32
 	registryEntryID       func(uint32, *uint64) int32
@@ -100,7 +101,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			symbols[item.name] = symbol
 		}
 
-		api := &darwinStorageAPI{}
+		api := &darwinStorageAPI{handles: []uintptr{diskHandle, ioKitHandle, coreFoundationHandle}}
 		purego.RegisterFunc(&api.sessionCreate, symbols["DASessionCreate"])
 		purego.RegisterFunc(&api.diskCreateFromBSDName, symbols["DADiskCreateFromBSDName"])
 		purego.RegisterFunc(&api.diskCopyIOMedia, symbols["DADiskCopyIOMedia"])
@@ -293,11 +294,21 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 		}
 
 		var iterator uint32
-		if api.parentIterator(current.handle, &plane[0], &iterator) != 0 || iterator == 0 {
+		iteratorResult := api.parentIterator(current.handle, &plane[0], &iterator)
+		if iteratorResult != 0 || iterator == 0 {
+			if iterator != 0 && api.objectRelease(iterator) != 0 {
+				complete = false
+			}
 			complete = false
 			continue
 		}
 		for {
+			if err := ctx.Err(); err != nil {
+				if api.objectRelease(iterator) != 0 {
+					complete = false
+				}
+				return false, false, err
+			}
 			parent := api.iteratorNext(iterator)
 			if parent == 0 {
 				break
@@ -316,7 +327,8 @@ func (api *darwinStorageAPI) mediaHasAncestor(
 				}
 				continue
 			}
-			if len(visited) >= maxDarwinRegistryNodes {
+			if len(visited) >= maxDarwinRegistryNodes || len(queue) >= maxDarwinRegistryNodes ||
+				len(queue)-1 >= maxDarwinRegistryEdges {
 				if api.objectRelease(parent) != 0 {
 					complete = false
 				}
