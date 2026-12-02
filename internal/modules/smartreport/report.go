@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	SchemaVersion          = "1.0.0"
+	SchemaVersion          = "1.1.0"
 	StatusHealthy          = "healthy"
 	StatusAttention        = "attention"
 	StatusCritical         = "critical"
