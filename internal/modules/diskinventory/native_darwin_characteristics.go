@@ -27,7 +27,7 @@ const (
 type darwinIOKitStringField struct {
 	Present bool
 	Valid   bool
-	Value   string
+	Value   string `json:"-"`
 }
 
 // String and GoString redact the raw field value by default so a future
@@ -59,7 +59,7 @@ type darwinIOKitProtocolCharacteristics struct {
 type darwinIOKitEUI64Field struct {
 	Present bool
 	Valid   bool
-	Value   uint64
+	Value   uint64 `json:"-"`
 }
 
 // String and GoString prevent a device GUID from appearing in future debug output.

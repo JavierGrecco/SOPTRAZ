@@ -3,6 +3,7 @@
 package diskinventory
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -126,6 +127,39 @@ func isFakeDarwinIOServicePlane(value *byte) bool {
 	const plane = "IOService"
 	buffer := unsafe.Slice(value, len(plane)+1)
 	return string(buffer[:len(plane)]) == plane && buffer[len(plane)] == 0
+}
+
+func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.T) {
+	const serial = "JSON-MUST-NOT-CONTAIN-THIS-SERIAL"
+	const vendor = "JSON-MUST-NOT-CONTAIN-THIS-VENDOR"
+	const model = "JSON-MUST-NOT-CONTAIN-THIS-MODEL"
+	const guidHex = "0011223344556677"
+
+	value := darwinIOKitStorageCharacteristics{
+		Device: darwinIOKitDeviceCharacteristics{
+			Present: true, IsDictionary: true,
+			VendorName:  darwinIOKitStringField{Present: true, Valid: true, Value: vendor},
+			ProductName: darwinIOKitStringField{Present: true, Valid: true, Value: model},
+			SerialNumber: darwinIOKitStringField{Present: true, Valid: true, Value: serial},
+		},
+		Protocol: darwinIOKitProtocolCharacteristics{
+			Present: true, IsDictionary: true,
+			PhysicalInterconnect: darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
+		},
+		DeviceGUID: darwinIOKitEUI64Field{Present: true, Valid: true, Value: 0x0011223344556677},
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal("could not marshal redacted storage characteristics")
+	}
+	for _, secret := range []string{serial, vendor, model, guidHex, "SATA"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatal("serialized IOKit storage characteristics exposed a raw device property")
+		}
+	}
+	if !strings.Contains(string(encoded), "Present") || !strings.Contains(string(encoded), "Valid") {
+		t.Fatal("safe property availability signals were omitted from JSON")
+	}
 }
 
 func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
