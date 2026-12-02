@@ -100,11 +100,12 @@ func (osDarwinInventoryIO) ReadMounts() ([]darwinMountInfo, bool, error) {
 }
 
 type darwinSource struct {
-	io darwinInventoryIO
+	io       darwinInventoryIO
+	registry darwinRegistryMountInspector
 }
 
 func NewNativeSource() Source {
-	return darwinSource{io: osDarwinInventoryIO{}}
+	return darwinSource{io: osDarwinInventoryIO{}, registry: darwinNativeRegistryInspector{}}
 }
 
 func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
@@ -201,15 +202,74 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 	snapshot.Destination.ReadOnlyKnown = true
 	snapshot.DestinationLocalBlockFS = isDarwinLocalBlockMount(mount)
 
-	if mount.Source == sourcePath {
-		snapshot.SourceMounted = true
-	} else if strings.HasPrefix(mount.Source, "/dev/") {
-		mountedRdev, mountedIsBlock, statErr := source.io.StatBlock(mount.Source)
+	for _, mounted := range mounts {
+		if mounted.Source == sourcePath {
+			snapshot.SourceMounted = true
+			break
+		}
+		if !strings.HasPrefix(mounted.Source, "/dev/") {
+			continue
+		}
+		mountedRdev, mountedIsBlock, statErr := source.io.StatBlock(mounted.Source)
 		if statErr == nil && mountedIsBlock && mountedRdev == sourceRdev {
 			snapshot.SourceMounted = true
+			break
+		}
+	}
+
+	if source.registry != nil {
+		sourceName, sourceNameOK := darwinBSDNameFromDevicePath(sourcePath)
+		mountedNames := make([]string, 0, len(mounts))
+		inputsComplete := sourceNameOK
+		for _, mounted := range mounts {
+			if !strings.HasPrefix(mounted.Source, "/dev/") {
+				continue
+			}
+			name, ok := darwinBSDNameFromDevicePath(mounted.Source)
+			if !ok {
+				inputsComplete = false
+				continue
+			}
+			mountedNames = append(mountedNames, name)
+		}
+		if sourceNameOK && len(mountedNames) > 0 {
+			mounted, checkComplete, checkErr := source.registry.SourceMounted(ctx, sourceName, mountedNames)
+			if checkErr != nil {
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_registry_mount_check_failed",
+					Severity: "blocker",
+					Message:  "IOKit no pudo completar la relación entre el origen y los dispositivos montados.",
+				})
+			} else if mounted {
+				snapshot.SourceMounted = true
+			}
+			if !checkComplete || !inputsComplete {
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_registry_mount_check_incomplete",
+					Severity: "blocker",
+					Message:  "No se pudo recorrer de forma completa el árbol de padres IOKit de todos los volúmenes montados.",
+				})
+			}
+		} else {
+			snapshot.Findings = append(snapshot.Findings, Finding{
+				Code:     "darwin_registry_mount_check_incomplete",
+				Severity: "blocker",
+				Message:  "No hay suficientes nombres BSD de discos para contrastar el origen con los volúmenes montados.",
+			})
 		}
 	}
 	return snapshot, nil
+}
+
+func darwinBSDNameFromDevicePath(devicePath string) (string, bool) {
+	if !strings.HasPrefix(devicePath, "/dev/") || filepath.Clean(devicePath) != devicePath {
+		return "", false
+	}
+	name := strings.TrimPrefix(devicePath, "/dev/")
+	if strings.Contains(name, "/") || !validDarwinBSDName(name) {
+		return "", false
+	}
+	return name, true
 }
 
 func selectDarwinDestinationMount(mounts []darwinMountInfo, destination string) (darwinMountInfo, bool, bool) {
