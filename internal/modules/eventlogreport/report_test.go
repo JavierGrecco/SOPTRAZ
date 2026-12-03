@@ -85,48 +85,48 @@ func TestCollectKeepsUnsupportedCoverageExplicit(t *testing.T) {
 
 
 func TestNormalizeUnifiedLogUsesStructuredMetadataAndNativeSeverity(t *testing.T) {
-\tcreated := time.Date(2026, 12, 3, 19, 0, 0, 0, time.UTC)
-\tevent, ok := normalizeEvent(RawEvent{
-\t\tChannel: ChannelUnifiedLog,
-\t\tProvider: "com.apple.iokit.storage",
-\t\tNativeCategory: "disk",
-\t\tLevel: 4,
-\t\tSeverity: "error",
-\t\tTimeCreated: &created,
-\t})
-\tif !ok {
-\t\tt.Fatal("Unified Logging event was rejected")
-\t}
-\tif event.Category != CategoryStorageIO || event.Severity != "error" {
-\t\tt.Fatalf("unexpected Unified Logging classification: %#v", event)
-\t}
-\tif event.EventID != 0 || event.NativeCategory != "disk" {
-\t\tt.Fatalf("native metadata was not preserved accurately: %#v", event)
-\t}
-\tencoded, err := json.Marshal(event)
-\tif err != nil {
-\t\tt.Fatal(err)
-\t}
-\tif strings.Contains(string(encoded), "event_id") || strings.Contains(string(encoded), "composedMessage") {
-\t\tt.Fatalf("unavailable ID or raw message marker was exported: %s", encoded)
-\t}
+	created := time.Date(2026, 12, 3, 19, 0, 0, 0, time.UTC)
+	event, ok := normalizeEvent(RawEvent{
+		Channel: ChannelUnifiedLog,
+		Provider: "com.apple.iokit.storage",
+		NativeCategory: "disk",
+		Level: 4,
+		Severity: "error",
+		TimeCreated: &created,
+	})
+	if !ok {
+		t.Fatal("Unified Logging event was rejected")
+	}
+	if event.Category != CategoryStorageIO || event.Severity != "error" {
+		t.Fatalf("unexpected Unified Logging classification: %#v", event)
+	}
+	if event.EventID != 0 || event.NativeCategory != "disk" {
+		t.Fatalf("native metadata was not preserved accurately: %#v", event)
+	}
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "event_id") || strings.Contains(string(encoded), "composedMessage") {
+		t.Fatalf("unavailable ID or raw message marker was exported: %s", encoded)
+	}
 }
 
 func TestClassifyUnifiedLogDoesNotInventSpecificCauses(t *testing.T) {
-\tcategory, _, _ := classifyUnifiedLog("com.example.application", "general", "error")
-\tif category != CategorySystem {
-\t\tt.Fatalf("generic application subsystem classified as %q, want system", category)
-\t}
-\tcategory, _, _ = classifyUnifiedLog("com.apple.iokit", "driver", "critical")
-\tif category != CategoryDeviceDriver {
-\t\tt.Fatalf("IOKit driver category = %q, want device_driver", category)
-\t}
+	category, _, _ := classifyUnifiedLog("com.example.application", "general", "error")
+	if category != CategorySystem {
+		t.Fatalf("generic application subsystem classified as %q, want system", category)
+	}
+	category, _, _ = classifyUnifiedLog("com.apple.iokit", "driver", "critical")
+	if category != CategoryDeviceDriver {
+		t.Fatalf("IOKit driver category = %q, want device_driver", category)
+	}
 }
 
 func TestNormalizeRejectsUnrecognizedChannels(t *testing.T) {
-\tfor _, channel := range []string{"Security", "DiagnosticReports", "Other"} {
-\t\tif _, ok := normalizeEvent(RawEvent{Channel: channel, Provider: "provider"}); ok {
-\t\t\tt.Errorf("unexpected channel %q was accepted", channel)
-\t\t}
-\t}
+	for _, channel := range []string{"Security", "DiagnosticReports", "Other"} {
+		if _, ok := normalizeEvent(RawEvent{Channel: channel, Provider: "provider"}); ok {
+			t.Errorf("unexpected channel %q was accepted", channel)
+		}
+	}
 }
