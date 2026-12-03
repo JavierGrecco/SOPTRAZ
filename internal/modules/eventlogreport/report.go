@@ -15,8 +15,9 @@ const (
 	ChannelApplication = "Application"
 	ChannelUnifiedLog  = "UnifiedLog"
 	ChannelJournal     = "Journal"
+	ChannelDiagnosticReports = "DiagnosticReports"
 
-	SchemaVersion              = "1.2.0"
+	SchemaVersion              = "1.3.0"
 	DefaultWindowHours         = 24
 	MinWindowHours             = 1
 	MaxWindowHours             = 168
@@ -130,8 +131,8 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 		Events:           []Event{},
 		Warnings:         []Warning{},
 		MutationsApplied: false,
-		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. No se exportan XML crudos, mensajes, argumentos, nombres de equipo, SID, nombres de usuario, rutas, procesos ni identificadores de proceso/hilo.",
-		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log, macOS Unified Logging o el journal de systemd en Linux según la plataforma. En Linux solo se consultan registros locales del sistema y kernel accesibles al usuario actual; la cobertura puede ser parcial. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
+		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. Para crash reports macOS se conserva el nombre corto del proceso y el tipo/señal de excepción. No se exportan XML crudos, mensajes, argumentos, incident IDs, nombres de equipo, SID, nombres de usuario, rutas, PID, hilos, backtraces ni direcciones de memoria.",
+		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log, macOS Unified Logging y crash reports .ips del sistema, o el journal de systemd en Linux según la plataforma. En Linux solo se consultan registros locales del sistema y kernel accesibles al usuario actual; la cobertura puede ser parcial. En macOS, los informes .ips se limitan a bug_type 309 de plataforma macOS; los panic logs no se interpretan todavía. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -237,7 +238,7 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 
 func normalizeEvent(raw RawEvent) (Event, bool) {
 	channel := strings.TrimSpace(raw.Channel)
-	if channel != ChannelSystem && channel != ChannelApplication && channel != ChannelUnifiedLog && channel != ChannelJournal {
+	if channel != ChannelSystem && channel != ChannelApplication && channel != ChannelUnifiedLog && channel != ChannelJournal && channel != ChannelDiagnosticReports {
 		return Event{}, false
 	}
 	provider := sanitizeText(raw.Provider, 128)
@@ -255,6 +256,8 @@ func normalizeEvent(raw RawEvent) (Event, bool) {
 		category, summary, recommendation = classifyUnifiedLog(provider, nativeCategory, severity)
 	case ChannelJournal:
 		category, summary, recommendation = classifyJournal(provider, nativeCategory, severity)
+	case ChannelDiagnosticReports:
+		category, summary, recommendation = classifyDiagnosticReport(provider, nativeCategory)
 	default:
 		category, summary, recommendation = classifyEvent(provider, raw.EventID)
 	}
@@ -281,6 +284,17 @@ func normalizeSeverity(value string) string {
 	default:
 		return "unknown"
 	}
+}
+
+// classifyDiagnosticReport classifies a macOS process crash from allowlisted
+// metadata only; it does not infer a hardware root cause.
+func classifyDiagnosticReport(provider, exception string) (string, string, string) {
+	summary := "macOS registró un cierre anormal del proceso " + provider + "."
+	if exception != "" {
+		summary += " Excepción: " + exception + "."
+	}
+	return CategoryApplicationCrash, summary,
+		"Revisar la versión de la aplicación y correlacionar la fecha con Unified Logging, actualizaciones y cambios recientes. El crash report por sí solo no demuestra una avería de hardware."
 }
 
 // classifyJournal uses only structured metadata; journal messages and
@@ -410,7 +424,7 @@ func normalizeChannels(source []ChannelStatus) []ChannelStatus {
 	seen := make(map[string]bool)
 	for _, channel := range source {
 		name := strings.TrimSpace(channel.Name)
-		if name != ChannelSystem && name != ChannelApplication && name != ChannelUnifiedLog && name != ChannelJournal {
+		if name != ChannelSystem && name != ChannelApplication && name != ChannelUnifiedLog && name != ChannelJournal && name != ChannelDiagnosticReports {
 			continue
 		}
 		if seen[name] {

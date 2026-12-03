@@ -10,6 +10,7 @@ import "C"
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -21,7 +22,7 @@ type nativeSource struct{}
 // the log command, Console, shell commands, or DiagnosticReports export tools.
 func NewNativeSource() Source { return nativeSource{} }
 
-func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot, error) {
+func snapshotDarwinUnifiedLog(ctx context.Context, hours, maximum int) (Snapshot, error) {
 	if ctx == nil {
 		return Snapshot{}, ErrSourceUnavailable
 	}
@@ -98,6 +99,41 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 		Events:   events,
 		Warnings: warnings,
 	}, nil
+}
+
+
+func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot, error) {
+	if ctx == nil {
+		return Snapshot{}, ErrSourceUnavailable
+	}
+	reports := collectDarwinDiagnosticReports(ctx, hours, maximum)
+	if err := ctx.Err(); err != nil {
+		return reports, nil
+	}
+	unified, err := snapshotDarwinUnifiedLog(ctx, hours, maximum)
+	if err != nil {
+		status := CollectionUnavailable
+		switch {
+		case errors.Is(err, ErrSourcePermissionDenied):
+			status = CollectionPermissionDenied
+		case errors.Is(err, ErrSourceUnsupported):
+			status = CollectionUnsupported
+		case errors.Is(err, context.DeadlineExceeded):
+			status = CollectionTimedOut
+		}
+		reports.Channels = append(reports.Channels, ChannelStatus{
+			Name: ChannelUnifiedLog,
+			CollectionStatus: status,
+		})
+		appendDiagnosticWarning(&reports, "unified_log_unavailable", "No se pudo leer Unified Logging; se conserva la cobertura disponible de Diagnostic Reports.")
+		reports.CollectionStatus = CollectionPartial
+		if reports.Source == "" {
+			reports.Source = macOSDiagnosticReportsSource
+		}
+		reports.Source = macOSUnifiedLogSource + "+" + reports.Source
+		return reports, nil
+	}
+	return mergeDarwinEventSnapshots(unified, reports), nil
 }
 
 func macOSUnifiedLogSeverity(level uint32) string {

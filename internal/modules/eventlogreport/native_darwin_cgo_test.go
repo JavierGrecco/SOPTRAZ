@@ -5,6 +5,7 @@ package eventlogreport
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -19,24 +20,40 @@ func TestDarwinUnifiedLogProviderUsesBoundedStructuredMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read local Unified Logging store: %v", err)
 	}
-	if snapshot.Source != macOSUnifiedLogSource {
-		t.Fatalf("source = %q, want %q", snapshot.Source, macOSUnifiedLogSource)
+	if !strings.Contains(snapshot.Source, macOSUnifiedLogSource) || !strings.Contains(snapshot.Source, macOSDiagnosticReportsSource) {
+		t.Fatalf("combined source = %q, expected Unified Logging and Diagnostic Reports", snapshot.Source)
 	}
-	if snapshot.InspectedCount < 0 || snapshot.InspectedCount > 20001 {
-		t.Fatalf("inspected count outside scan bound: %d", snapshot.InspectedCount)
+	channelNames := map[string]bool{}
+	for _, channel := range snapshot.Channels {
+		channelNames[channel.Name] = true
+		if channel.InspectedCount < 0 || channel.InspectedCount > 20000+maxDiagnosticReportFiles {
+			t.Fatalf("channel inspected count outside hard bound: %#v", channel)
+		}
 	}
-	if len(snapshot.Events) > 10 {
-		t.Fatalf("returned %d events, want at most 10", len(snapshot.Events))
+	if !channelNames[ChannelUnifiedLog] || !channelNames[ChannelDiagnosticReports] {
+		t.Fatalf("combined channel coverage is incomplete: %#v", snapshot.Channels)
+	}
+	if len(snapshot.Events) > 20 {
+		t.Fatalf("returned %d events, want at most 20 across two sources", len(snapshot.Events))
 	}
 	for _, event := range snapshot.Events {
-		if event.Channel != ChannelUnifiedLog || event.TimeCreated == nil || event.TimeCreated.IsZero() {
-			t.Fatalf("invalid native Unified Log envelope: %#v", event)
+		if event.TimeCreated == nil || event.TimeCreated.IsZero() {
+			t.Fatalf("invalid native event timestamp: %#v", event)
 		}
 		if event.EventID != 0 || event.RecordID != 0 {
 			t.Fatalf("adapter invented a numeric event/record ID: %#v", event)
 		}
-		if event.Severity != "error" && event.Severity != "critical" {
-			t.Fatalf("unexpected native severity: %#v", event)
+		switch event.Channel {
+		case ChannelUnifiedLog:
+			if event.Severity != "error" && event.Severity != "critical" {
+				t.Fatalf("unexpected Unified Logging severity: %#v", event)
+			}
+		case ChannelDiagnosticReports:
+			if event.Category != CategoryApplicationCrash || event.Severity != "error" {
+				t.Fatalf("unexpected Diagnostic Reports event: %#v", event)
+			}
+		default:
+			t.Fatalf("unexpected channel in native macOS snapshot: %#v", event)
 		}
 	}
 }

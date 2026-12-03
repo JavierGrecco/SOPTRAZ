@@ -123,7 +123,7 @@ func TestClassifyUnifiedLogDoesNotInventSpecificCauses(t *testing.T) {
 }
 
 func TestNormalizeRejectsUnrecognizedChannels(t *testing.T) {
-	for _, channel := range []string{"Security", "DiagnosticReports", "Other"} {
+	for _, channel := range []string{"Security", "CrashReports", "Other"} {
 		if _, ok := normalizeEvent(RawEvent{Channel: channel, Provider: "provider"}); ok {
 			t.Errorf("unexpected channel %q was accepted", channel)
 		}
