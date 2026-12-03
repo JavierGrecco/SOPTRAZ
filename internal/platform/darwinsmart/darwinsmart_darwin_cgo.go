@@ -504,7 +504,6 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 	}
 }
 
-
 func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
 	var capture ATAIdentifyCapture
 	if ctx == nil {
