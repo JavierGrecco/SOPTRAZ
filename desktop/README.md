@@ -27,7 +27,7 @@ go test -count=1 ./...
 go test -race -count=1 ./...
 ```
 
-La CI de este módulo valida Windows, Linux, macOS Apple Silicon y macOS Intel por separado. También ejecuta el generador de bindings de Wails para detectar incompatibilidades entre el contrato Go y el frontend futuro.
+La CI de este módulo compila, analiza y prueba el adaptador en Windows, Linux, macOS Apple Silicon y macOS Intel; en Linux también ejecuta el detector de carreras. La generación de bindings Wails se habilitará cuando exista el entrypoint del host de escritorio. En esta etapa no hay una aplicación ejecutable ni bindings de frontend generados.
 
 ## Lo que sigue pendiente
 

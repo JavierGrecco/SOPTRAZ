@@ -63,9 +63,15 @@ jobs:
           go mod download
           go mod download -json github.com/wailsapp/wails/v3
           go mod verify
-      - name: Generate typed Wails bindings
+      - name: Generate typed Wails bindings when desktop host exists
         working-directory: desktop
-        run: go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -clean -b -noevents -time-type=Date -d "$RUNNER_TEMP/soptraz-bindings"
+        shell: bash
+        run: |
+          if ! find . -maxdepth 1 -type f -name '*.go' -print -quit | grep -q .; then
+            echo "::notice::Skipping Wails binding generation: the desktop host entrypoint is not implemented yet."
+            exit 0
+          fi
+          go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -clean -b -noevents -time-type=Date -d "$RUNNER_TEMP/soptraz-bindings"
       - name: Vet Wails adapter
         working-directory: desktop
         run: go vet ./...
