@@ -12,6 +12,7 @@ package darwinsmart
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <IOKit/storage/ata/IOATAStorageDefines.h>
 #include <IOKit/storage/ata/ATASMARTLib.h>
+#include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
 #include <mach/mach.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -23,9 +24,6 @@ package darwinsmart
 #endif
 #ifndef kIOPropertySMARTCapableKey
 #define kIOPropertySMARTCapableKey "SMART Capable"
-#endif
-#ifndef kIOPropertyNVMeSMARTCapableKey
-#define kIOPropertyNVMeSMARTCapableKey "NVMe SMART Capable"
 #endif
 
 enum {
@@ -41,78 +39,12 @@ enum {
 };
 
 
-// Packed layout copied from Apple's NVMeSMARTLibExternal.h NVMeSMARTData
-// declaration. This is the legacy controller SMART structure returned by
-// SMARTReadData, not a newer extended NVMe log-page layout.
-#pragma pack(push, 1)
-typedef struct {
-	uint8_t CRITICAL_WARNING;
-	uint16_t TEMPERATURE;
-	uint8_t AVAILABLE_SPARE;
-	uint8_t AVAILABLE_SPARE_THRESHOLD;
-	uint8_t PERCENTAGE_USED;
-	uint8_t RESERVED1[26];
-	uint64_t DATA_UNITS_READ[2];
-	uint64_t DATA_UNITS_WRITTEN[2];
-	uint64_t HOST_READ_COMMANDS[2];
-	uint64_t HOST_WRITE_COMMANDS[2];
-	uint64_t CONTROLLER_BUSY_TIME[2];
-	uint64_t POWER_CYCLES[2];
-	uint64_t POWER_ON_HOURS[2];
-	uint64_t UNSAFE_SHUTDOWNS[2];
-	uint64_t MEDIA_ERRORS[2];
-	uint64_t NUM_ERROR_INFO_LOG_ENTRIES[2];
-	uint8_t RESERVED2[320];
-} SOPTRAZAppleNVMeSMARTData;
-#pragma pack(pop)
-
-_Static_assert(sizeof(SOPTRAZAppleNVMeSMARTData) == 512,
+// The implementation consumes Apple's SDK types directly. The standalone
+// ABI probe checks every documented field offset and the method signature.
+_Static_assert(sizeof(NVMeSMARTData) == 512,
 	"Apple NVMeSMARTData must be exactly 512 bytes");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, CRITICAL_WARNING) == 0,
-	"unexpected Apple NVMe critical-warning offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, TEMPERATURE) == 1,
-	"unexpected Apple NVMe temperature offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, AVAILABLE_SPARE) == 3,
-	"unexpected Apple NVMe available-spare offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, RESERVED1) == 6,
-	"unexpected Apple NVMe first-reserved offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, DATA_UNITS_READ) == 32,
-	"unexpected Apple NVMe data-units-read offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, DATA_UNITS_WRITTEN) == 48,
-	"unexpected Apple NVMe data-units-written offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, HOST_READ_COMMANDS) == 64,
-	"unexpected Apple NVMe host-read-commands offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, HOST_WRITE_COMMANDS) == 80,
-	"unexpected Apple NVMe host-write-commands offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, CONTROLLER_BUSY_TIME) == 96,
-	"unexpected Apple NVMe controller-busy-time offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, POWER_CYCLES) == 112,
-	"unexpected Apple NVMe power-cycles offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, POWER_ON_HOURS) == 128,
-	"unexpected Apple NVMe power-on-hours offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, UNSAFE_SHUTDOWNS) == 144,
-	"unexpected Apple NVMe unsafe-shutdowns offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, MEDIA_ERRORS) == 160,
-	"unexpected Apple NVMe media-errors offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, NUM_ERROR_INFO_LOG_ENTRIES) == 176,
-	"unexpected Apple NVMe error-log-entries offset");
-_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, RESERVED2) == 192,
-	"unexpected Apple NVMe second-reserved offset");
-
-typedef struct {
-	void *_reserved;
-	SInt32 (*QueryInterface)(void *thisPointer, CFUUIDBytes iid, void **ppv);
-	UInt32 (*AddRef)(void *thisPointer);
-	UInt32 (*Release)(void *thisPointer);
-	UInt16 version;
-	UInt16 revision;
-	IOReturn (*SMARTReadData)(void *interface, SOPTRAZAppleNVMeSMARTData *data);
-} SOPTRAZNVMeSMARTInterface;
-
-#if __LP64__
-_Static_assert(offsetof(SOPTRAZNVMeSMARTInterface, SMARTReadData) == 40,
-	"unexpected IONVMeSMARTInterface SMARTReadData ABI offset");
-#endif
+_Static_assert(offsetof(IONVMeSMARTInterface, SMARTReadData) == 40,
+	"unexpected Apple IONVMeSMARTInterface SMARTReadData offset on 64-bit macOS");
 
 static int soptraz_valid_bsd_name(const char *name) {
 	const char *cursor;
@@ -455,7 +387,7 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 	io_service_t current = MACH_PORT_NULL;
 	io_service_t provider = MACH_PORT_NULL;
 	IOCFPlugInInterface **plugin = NULL;
-	SOPTRAZNVMeSMARTInterface **smart = NULL;
+	IONVMeSMARTInterface **smart = NULL;
 	SInt32 score = 0;
 	IOReturn result;
 
@@ -494,12 +426,8 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		return SOPTRAZ_SMART_PROVIDER_UNSUPPORTED;
 	}
 
-	CFUUIDRef user_client_type = CFUUIDGetConstantUUIDWithBytes(
-		NULL, 0xAA, 0x0F, 0xA6, 0xF9, 0xC2, 0xD6, 0x45, 0x7F,
-		0xB1, 0x0B, 0x59, 0xA1, 0x32, 0x53, 0x29, 0x2F);
-	CFUUIDRef smart_interface_id = CFUUIDGetConstantUUIDWithBytes(
-		NULL, 0xCC, 0xD1, 0xDB, 0x19, 0xFD, 0x9A, 0x4D, 0xAF,
-		0xBF, 0x95, 0x12, 0x45, 0x4B, 0x23, 0x0A, 0xB6);
+	CFUUIDRef user_client_type = kIONVMeSMARTUserClientTypeID;
+	CFUUIDRef smart_interface_id = kIONVMeSMARTInterfaceID;
 
 	result = IOCreatePlugInInterfaceForService(
 		provider, user_client_type, kIOCFPlugInInterfaceID, &plugin, &score);
@@ -533,7 +461,7 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
 	}
 
-	result = (*smart)->SMARTReadData(smart, (SOPTRAZAppleNVMeSMARTData *)data_out);
+	result = (*smart)->SMARTReadData(smart, (NVMeSMARTData *)data_out);
 	(*smart)->Release(smart);
 	IODestroyPlugInInterface(plugin);
 	IOObjectRelease(provider);

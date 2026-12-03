@@ -85,7 +85,7 @@ jobs:
       - name: Inspect APFS provider class graph (read-only)
         if: runner.os == 'macOS'
         run: go test -v -count=1 -run TestDarwinNativeAPFSProviderClassGraphSmoke ./internal/modules/diskinventory
-      - name: Verify ATA SMART ABI against the installed macOS SDK (no hardware access)
+      - name: Verify ATA/NVMe SMART ABI against the installed macOS SDK (no hardware access)
         if: runner.os == 'macOS'
         run: bash scripts/dev/check-macos-smart-abi.sh
       - name: Test

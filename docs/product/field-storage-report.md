@@ -38,7 +38,7 @@ El parser verifica tamaño, checksum, revisión, consistencia entre estructuras 
 
 La llamada IOKit es síncrona: el contexto se comprueba antes de entrar al driver, pero no puede interrumpir una llamada nativa que ya está en curso. Si no existe provider compatible, la interfaz no está disponible o macOS deniega el acceso, el comando informa el error; no prueba otra ruta por detrás.
 
-La CI compila y valida el ABI ATA contra el SDK de macOS en runners Apple Silicon e Intel, y ejecuta tests con estructuras sintéticas. Esto no prueba lectura SMART en un disco físico real, ni compatibilidad con cada controlador, adaptador USB o RAID. Para habilitarlo en uso cotidiano todavía hacen falta ensayos con hardware ATA representativo y documentar qué modelos/controladores exponen el provider.
+La CI compila y valida los ABI ATA y NVMe contra los headers públicos del SDK de macOS en runners Apple Silicon e Intel, y ejecuta tests con estructuras sintéticas. Esto valida declaraciones, offsets y firmas en tiempo de compilación; no prueba lectura SMART en un disco físico real ni compatibilidad con cada controlador, adaptador USB o RAID. Para habilitarlo en uso cotidiano todavía hacen falta ensayos con hardware ATA/NVMe representativo y documentar qué modelos/controladores exponen los providers.
 
 
 ## Uso: lectura NVMe nativa del controlador en macOS
@@ -48,13 +48,13 @@ El comando --device intenta primero la interfaz NVMe SMART de IOKit y, solo cuan
     ./soptraz storage-report --device disk0
     ./soptraz storage-report --device /dev/disk0 --json
 
-La ruta NVMe busca la propiedad NVMe SMART Capable, crea el user client NVMe y solicita IONVMeSMARTInterface. La única operación de datos invocada es SMARTReadData, que entrega el bloque SMART/Health de 512 bytes. Los UUID del user client y la interfaz siguen la definición de referencia utilizada por smartmontools. La función no llama a GetIdentifyData ni a GetLogPage, no solicita NSID, no enumera namespaces y no consulta serial, modelo, EUI o NGUID. La estructura NVMeSMARTData de Apple reserva expresamente los bytes 192–511; SOPTRAZ solo interpreta los campos definidos entre 0 y 191. Esto evita confundir el layout de esa interfaz antigua con el layout ampliado de un log NVMe moderno.
+La ruta NVMe busca la propiedad NVMe SMART Capable, crea el user client NVMe y solicita `IONVMeSMARTInterface` usando los tipos, la propiedad y los UUID definidos por `NVMeSMARTLibExternal.h` en el SDK de Apple. La única operación de datos invocada es `SMARTReadData`, que entrega el bloque SMART/Health de 512 bytes. La función no llama a `GetIdentifyData` ni a `GetLogPage`, no solicita NSID, no enumera namespaces y no consulta serial, modelo, EUI o NGUID. La estructura `NVMeSMARTData` de Apple reserva expresamente los bytes 192–511; SOPTRAZ solo interpreta los campos definidos entre 0 y 191. Esto evita confundir el layout de esa interfaz antigua con el layout ampliado de un log NVMe moderno.
 
 **Alcance:** el log SMART/Health recuperado es telemetría del controlador NVMe. SOPTRAZ lo publica como device.type=controller, device.protocol=NVMe y conserva sus contadores de 128 bits como cadenas decimales exactas en nvme_controller_smart_data. La definición de Apple solo declara campos hasta el byte 191; los 320 bytes restantes están reservados y se ignoran, sin reinterpretarlos como sensores o métricas térmicas de revisiones posteriores. No debe interpretarse como un diagnóstico individual de cada namespace ni como prueba de identidad del medio físico. Si no hay bits de alerta, el estado se conserva como desconocido; no se fabrica un resultado SMART aprobado.
 
 La selección del dispositivo sigue siendo explícita y se limita a diskN completo. Si existe un provider NVMe, pero el acceso está denegado o la interfaz falla, el comando no lo oculta intentando un fallback ATA. El fallback ATA solo ocurre cuando no se encuentra provider NVMe compatible. Esta interfaz depende de que el provider macOS exponga la propiedad y user client; su presencia no está garantizada en todos los modelos, bridges o versiones de macOS.
 
-La CI #1227 compila el ABI CGo contra los SDK de macOS Intel y Apple Silicon, ejecuta los tests en ambas arquitecturas y prueba el parser sobre datos sintéticos. Eso no equivale a lectura con SSD físico real. En particular, todavía debe verificarse en el MacBook Air y en modelos de controlador representativos. No se afirma aún compatibilidad del SSD interno.
+La CI compila el CGo y ejecuta los tests en macOS Intel y Apple Silicon, mientras que el probe de ABI compara las declaraciones ATA y NVMe con los headers del SDK instalado. Eso no equivale a lectura con SSD físico real. En particular, todavía debe verificarse en el MacBook Air y en modelos de controlador representativos. No se afirma aún compatibilidad del SSD interno.
 
 ## Uso: volcado binario NVMe SMART/Health
 
@@ -108,7 +108,7 @@ El parser es un paso de integración, no la incorporación completa del proyecto
 2. Crear los builds por OS/arquitectura, fuente GPL correspondiente, avisos, parches reproducibles y SBOM.
 3. Publicar un Tool Pack offline verificable y resolver el estado de confianza last-known-good después de reiniciar sin Internet.
 4. Completar el runner de mínimo privilegio con rutas privadas, perfiles tipados, cuotas, timeout, cancelación y auditoría.
-5. En macOS existen rutas nativas ATA y NVMe read-only. La CI #1227 valida la ruta ATA contra el header público del SDK y compila/prueba la ruta NVMe CGo en Intel y Apple Silicon. Esta última usa una declaración local del prefijo de `IONVMeSMARTInterface` basada en el backend Darwin de smartmontools 7.5, con `SMARTReadData` en el offset 40 comprobado estáticamente. El probe ABI del SDK no verifica esa interfaz NVMe contra un header público Apple ni demuestra que el provider esté disponible en un equipo concreto. Falta ensayar las dos rutas con discos físicos y controladores reales; NVMe se mantiene a nivel de controlador, sin `NSID` ni `GetLogPage`.
+5. En macOS existen rutas nativas ATA y NVMe read-only. La implementación NVMe usa directamente `NVMeSMARTData`, `IONVMeSMARTInterface` y los UUID del header `IOKit/storage/nvme/NVMeSMARTLibExternal.h` del SDK; ya no mantiene una copia local del prefijo de la vtable. El probe verifica la firma de `SMARTReadData`, offsets del bloque de 512 bytes y posiciones de los métodos de la interfaz contra ese header. Falta ensayar ambas rutas con discos físicos y controladores reales; NVMe se mantiene a nivel de controlador, sin `NSID` ni `GetLogPage`.
 6. Validar smartctl real en hardware SATA/NVMe, USB bridge y RAID, en Windows/macOS/Linux.
 
 Hasta cerrar esas puertas, `--input` sigue siendo un analizador de capturas aportadas por el técnico y `--device` ofrece colectores nativos read-only únicamente en macOS, todavía en el PR #133 y pendientes de prueba física. SOPTRAZ no declara smartmontools empaquetado ni ejecutable.
@@ -119,6 +119,7 @@ El modo offline del log NVMe estándar LID `0x02` conserva contadores de 128 bit
 
 - [Apple — ATASMARTLib.h](https://developer.apple.com/documentation/iokit/atasmartlib_h)
 - [Apple — IOATASMARTInterface](https://developer.apple.com/documentation/iokit/ioatasmartinterface)
+- [Apple — NVMeSMARTData](https://developer.apple.com/documentation/iokit/nvmesmartdata)
 - [Apple — IOBSDNameMatching](https://developer.apple.com/documentation/iokit/1514486-iobsdnamematching)
 
 - [Manual smartctl 7.5 — formato JSON y código de salida](https://fossies.org/linux/privat/smartmontools-7.5.tar.gz/smartmontools-7.5/smartctl.8.in)
@@ -135,19 +136,21 @@ El JSON incluye `device_health_data_available`: es `true` solo cuando existe la 
 
 **Plan de preservación:** el JSON y la salida de texto incluyen un plan conservador (`preservation_plan`). Prioriza imagen con mapfile ante alertas críticas, backup lógico verificado ante advertencias históricas y estado no evaluable cuando faltan datos o el dispositivo no es accesible. No ejecuta ninguna acción. Ver [Plan de preservación](field-preservation-plan.md).
 
-## Verificación previa de la interfaz ATA SMART en macOS
+## Verificación previa de las interfaces ATA y NVMe SMART en macOS
 
-La CI nativa macOS ejecuta `scripts/dev/check-macos-smart-abi.sh` contra el SDK que trae cada runner Apple Silicon e Intel. El probe incluye el header público `IOKit/storage/ata/ATASMARTLib.h` y comprueba en compilación:
+La CI nativa macOS ejecuta `scripts/dev/check-macos-smart-abi.sh` contra el SDK que trae cada runner Apple Silicon e Intel. El probe incluye los headers públicos `IOKit/storage/ata/ATASMARTLib.h` y `IOKit/storage/nvme/NVMeSMARTLibExternal.h` y comprueba en compilación:
 
 - `ATASMARTData` y `ATASMARTDataThresholds` ocupan exactamente 512 bytes.
 - Las firmas declaradas por el SDK para `SMARTReadData` y `SMARTReadDataThresholds` coinciden con los tipos esperados.
 - Los offsets y el tamaño de `IOATASMARTInterface` se obtienen del header instalado, no de una vtable copiada manualmente.
-- Los métodos de lectura aparecen antes del método de escritura en el contrato declarado.
+- Los métodos ATA de lectura aparecen antes del método de escritura en el contrato declarado.
+- `NVMeSMARTData` ocupa exactamente 512 bytes y mantiene los offsets documentados de sus campos (incluidos los 320 bytes reservados desde el byte 192).
+- La firma SDK de `IONVMeSMARTInterface.SMARTReadData` coincide con `(void *, NVMeSMARTData *)`; también se comprueban los offsets de `version`, `revision`, `SMARTReadData`, `GetIdentifyData` y `GetLogPage`.
 
 El probe **no abre servicios IOKit, no crea UserClients, no invoca métodos, no enumera discos y no lee hardware**. Solo compila y ejecuta una inspección de layout de los headers del SDK. Que pase no demuestra que un provider concreto ofrezca SMART ni que el UserClient permita abrirlo.
 
 La captura ATA llama exclusivamente a `SMARTReadData` y, si se necesita correlacionar umbrales, `SMARTReadDataThresholds`. Quedan prohibidos `SMARTEnableDisableAutosave`, `SMARTEnableDisableOperations`, `SMARTExecuteOffLineImmediate`, `SMARTWriteLogAtAddress` y cualquier self-test. No se consultará `GetATAIdentifyData` desde el módulo de telemetría: la identidad física seguirá siendo una capacidad separada.
 
-NVMe queda fuera de este probe ATA. La ruta nativa ya invoca solo `IONVMeSMARTInterface.SMARTReadData`; el prefijo de vtable local se basa en la definición Darwin de smartmontools 7.5 y comprueba que el método esté en el offset 40 en 64 bits. Esto no reemplaza una validación con un provider NVMe físico ni atribuye el resultado a un namespace. `GetIdentifyData` y `GetLogPage` no se invocan.
+La ruta NVMe también consume los tipos y UUID del SDK de Apple, y el probe verifica el ABI contra `NVMeSMARTLibExternal.h` (incluido el método `SMARTReadData` en el offset 40 de 64 bits). Esto no reemplaza una validación con un provider NVMe físico ni atribuye el resultado a un namespace. `GetIdentifyData` y `GetLogPage` no se invocan.
 
 Para analizar una captura SCSI VPD page 0x83 de forma offline existe un comando separado: [Informe SCSI VPD 0x83](field-scsi-vpd-report.md). No ejecuta INQUIRY ni establece identidad física.
