@@ -16,6 +16,7 @@ type darwinAPFSStoreGraphSummary struct {
 	ProjectedEdgeCount                 int
 	ATAIdentifyTargetCount             int
 	ATAIdentifyTargetDiscoveryComplete bool
+	ATAIdentifyTargets                 []darwinATAIdentifyTarget           `json:"-"`
 	ATAIdentityCaptureAttempted        bool
 	ATAIdentityCaptureComplete         bool
 	ATAIdentityReadSucceededCount      int

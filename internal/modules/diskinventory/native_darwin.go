@@ -249,8 +249,10 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
-					var ataIdentityCaptureStores, ataIdentityReadSucceeded int
-					var ataIdentityReadFailed, ataIdentityMalformed, ataIdentityWWNAvailable int
+					var discoveredATAIdentifyTargets []darwinATAIdentifyTarget
+					var identityCapture darwinATAIdentityCaptureSummary
+					var identityCaptureAttempted bool
+					var identityCaptureComplete bool
 					for _, storeName := range stores {
 						if contextErr := ctx.Err(); contextErr != nil {
 							return Snapshot{}, contextErr
@@ -289,25 +291,63 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							ataTargetDiscoveryStores++
 						}
 						ataIdentifyTargetCount += observation.ATAIdentifyTargetCount
-						if observation.ATAIdentityCaptureAttempted {
-							ataIdentityCaptureStores++
-						}
-						ataIdentityReadSucceeded += observation.ATAIdentityReadSucceededCount
-						ataIdentityReadFailed += observation.ATAIdentityReadFailedCount
-						ataIdentityMalformed += observation.ATAIdentityMalformedCount
-						ataIdentityWWNAvailable += observation.ATAIdentityWWNAvailableCount
+						discoveredATAIdentifyTargets = append(
+							discoveredATAIdentifyTargets, observation.ATAIdentifyTargets...,
+						)
+						// Retain compatibility with injected inspectors used by
+						// tests; the native inspector returns targets, not reads.
 						destinationATAIdentityObservations = append(
 							destinationATAIdentityObservations, observation.ATAIdentityObservations...,
 						)
 					}
+					uniqueATAIdentifyTargets, deduplicateErr := deduplicateDarwinATAIdentifyTargets(discoveredATAIdentifyTargets)
+					if deduplicateErr != nil {
+						snapshot.Findings = append(snapshot.Findings, Finding{
+							Code:     "darwin_apfs_ata_identity_targets_ambiguous",
+							Severity: "blocker",
+							Message:  "Los grafos APFS produjeron candidatos ATA incompatibles para el mismo objeto IOKit; se omitió la captura de identidad.",
+						})
+					} else if len(uniqueATAIdentifyTargets) > 0 {
+						capturer, available := source.registry.(darwinATAIdentityCaptureInspector)
+						if !available {
+							snapshot.Findings = append(snapshot.Findings, Finding{
+								Code:     "darwin_apfs_ata_identity_capture_unavailable",
+								Severity: "blocker",
+								Message:  "Se encontraron candidatos ATA en los Physical Stores APFS, pero no está disponible el capturador fijado al provider.",
+							})
+						} else {
+							identityCaptureAttempted = true
+							var captureErr error
+							identityCapture, captureErr = capturer.CaptureATAIdentityTargets(ctx, uniqueATAIdentifyTargets)
+							if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+								return Snapshot{}, captureErr
+							}
+							if captureErr != nil {
+								snapshot.Findings = append(snapshot.Findings, Finding{
+									Code:     "darwin_apfs_ata_identity_capture_failed",
+									Severity: "blocker",
+									Message:  "No se pudo completar la captura agregada ATA IDENTIFY de los medios observados en los Physical Stores APFS.",
+								})
+							} else {
+								identityCaptureComplete = identityCapture.CaptureComplete
+								destinationATAIdentityObservations = append(
+									destinationATAIdentityObservations, identityCapture.Observations...,
+								)
+							}
+						}
+					}
+
 					message = fmt.Sprintf(
-						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; candidatos ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); Stores con captura IDENTIFY intentada=%d, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. El WWN se conserva solo como fingerprint interno pseudonimizado: todavía no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico o independencia.",
+						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; candidatos ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); medios únicos por RegistryEntryID de instancia=%d (duplicados de grafo omitidos=%d); captura agregada intentada=%t, completa=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. El WWN se conserva solo como fingerprint interno pseudonimizado: todavía no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico o independencia.",
 						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
 						rootPropertiesValid, len(stores), providersResolved, len(stores), projectedStores, len(stores),
 						projectedNodeCount, projectedEdgeCount, resolvedDriverCount, driverCount,
 						ataIdentifyTargetCount, ataTargetDiscoveryStores, len(stores),
-						ataIdentityCaptureStores, ataIdentityReadSucceeded, ataIdentityReadFailed, ataIdentityMalformed,
-						ataIdentityWWNAvailable, nodeCount, mediaNodeCount, driverCount, providerCount,
+						len(uniqueATAIdentifyTargets), max(0, len(discoveredATAIdentifyTargets)-len(uniqueATAIdentifyTargets)),
+						identityCaptureAttempted, identityCaptureComplete,
+						identityCapture.ReadSucceededCount, identityCapture.ReadFailedCount,
+						identityCapture.MalformedCount, identityCapture.WWNAvailableCount,
+						nodeCount, mediaNodeCount, driverCount, providerCount,
 					)
 				}
 				snapshot.Findings = append(snapshot.Findings, Finding{

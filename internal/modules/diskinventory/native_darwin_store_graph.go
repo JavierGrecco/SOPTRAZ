@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// InspectAPFSStoreGraph captures a bounded, read-only IOKit graph and probes
-// discovered ATA endpoints with provider-pinned IDENTIFY reads. It retains
-// only device-scoped WWN fingerprints internally, never raw IDENTIFY bytes,
-// and never promotes IOMedia or providers to verified physical disks.
+// InspectAPFSStoreGraph captures a bounded, read-only IOKit graph and returns
+// ATA candidates for the inventory caller to deduplicate across all APFS
+// Physical Stores before any provider-pinned IDENTIFY read. It never promotes
+// IOMedia or providers to verified physical disks.
 func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	ctx context.Context,
 	storeBSDName string,
@@ -101,21 +101,7 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	if targets, targetErr := discoverDarwinATAIdentifyTargets(ctx, graph, storeBSDName); targetErr == nil {
 		summary.ATAIdentifyTargetDiscoveryComplete = true
 		summary.ATAIdentifyTargetCount = len(targets)
-		identityCapture, captureErr := captureDarwinATAIdentityObservations(
-			ctx, targets, readDarwinATAIdentifyForProvider,
-		)
-		if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
-			return summary, captureErr
-		}
-		if captureErr == nil {
-			summary.ATAIdentityCaptureAttempted = len(targets) > 0
-			summary.ATAIdentityCaptureComplete = identityCapture.CaptureComplete
-			summary.ATAIdentityReadSucceededCount = identityCapture.ReadSucceededCount
-			summary.ATAIdentityReadFailedCount = identityCapture.ReadFailedCount
-			summary.ATAIdentityMalformedCount = identityCapture.MalformedCount
-			summary.ATAIdentityWWNAvailableCount = identityCapture.WWNAvailableCount
-			summary.ATAIdentityObservations = identityCapture.Observations
-		}
+		summary.ATAIdentifyTargets = targets
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return summary, targetErr
 	}

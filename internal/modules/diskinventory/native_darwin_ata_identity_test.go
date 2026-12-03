@@ -168,3 +168,64 @@ func TestCaptureDarwinATAIdentityObservationsDoesNotClaimReadWhenNoCandidates(t 
 		t.Fatalf("empty candidate set was reported as a device read: called=%t summary=%#v err=%v", called, summary, err)
 	}
 }
+
+func TestDeduplicateDarwinATAIdentifyTargetsRemovesOnlyExactIOKitObjectDuplicates(t *testing.T) {
+	target := darwinATAIdentifyTarget{
+		MediaRegistryID: 10, DriverRegistryID: 20, ProviderRegistryID: 30,
+		BSDName: "disk4", CapacityBytes: 1 << 40,
+	}
+	got, err := deduplicateDarwinATAIdentifyTargets([]darwinATAIdentifyTarget{target, target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != target {
+		t.Fatalf("exact in-process IOKit duplicate was not deduplicated: %#v", got)
+	}
+}
+
+func TestDeduplicateDarwinATAIdentifyTargetsRejectsConflictingObjectMappings(t *testing.T) {
+	base := darwinATAIdentifyTarget{
+		MediaRegistryID: 10, DriverRegistryID: 20, ProviderRegistryID: 30,
+		BSDName: "disk4", CapacityBytes: 1 << 40,
+	}
+	conflicts := map[string][]darwinATAIdentifyTarget{
+		"same media different provider": {
+			base,
+			{MediaRegistryID: 10, DriverRegistryID: 20, ProviderRegistryID: 31, BSDName: "disk4", CapacityBytes: 1 << 40},
+		},
+		"same provider different media": {
+			base,
+			{MediaRegistryID: 11, DriverRegistryID: 20, ProviderRegistryID: 30, BSDName: "disk5", CapacityBytes: 1 << 40},
+		},
+		"same media changed capacity": {
+			base,
+			{MediaRegistryID: 10, DriverRegistryID: 20, ProviderRegistryID: 30, BSDName: "disk4", CapacityBytes: 2 << 40},
+		},
+	}
+	for name, targets := range conflicts {
+		t.Run(name, func(t *testing.T) {
+			got, err := deduplicateDarwinATAIdentifyTargets(targets)
+			if !errors.Is(err, errDarwinTopologyIncomplete) || len(got) != 0 {
+				t.Fatalf("conflicting graph mappings were accepted: got=%#v err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestDeduplicateDarwinATAIdentifyTargetsSortsDeterministically(t *testing.T) {
+	first := darwinATAIdentifyTarget{
+		MediaRegistryID: 20, DriverRegistryID: 21, ProviderRegistryID: 22,
+		BSDName: "disk5", CapacityBytes: 1 << 40,
+	}
+	second := darwinATAIdentifyTarget{
+		MediaRegistryID: 10, DriverRegistryID: 11, ProviderRegistryID: 12,
+		BSDName: "disk4", CapacityBytes: 1 << 40,
+	}
+	got, err := deduplicateDarwinATAIdentifyTargets([]darwinATAIdentifyTarget{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != second || got[1] != first {
+		t.Fatalf("deduplicated candidates are not deterministically ordered: %#v", got)
+	}
+}

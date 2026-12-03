@@ -36,9 +36,13 @@ func (inspector *fakeDarwinRegistryInspector) PhysicalStoresForBSDName(_ context
 
 type fakeDarwinStoreGraphInspector struct {
 	*fakeDarwinRegistryInspector
-	summaries map[string]darwinAPFSStoreGraphSummary
-	errors    map[string]error
-	inspected []string
+	summaries      map[string]darwinAPFSStoreGraphSummary
+	errors         map[string]error
+	inspected      []string
+	captureCalls   int
+	captured       []darwinATAIdentifyTarget
+	captureSummary darwinATAIdentityCaptureSummary
+	captureErr     error
 }
 
 func (inspector *fakeDarwinStoreGraphInspector) InspectAPFSStoreGraph(
@@ -54,6 +58,15 @@ func (inspector *fakeDarwinStoreGraphInspector) InspectAPFSStoreGraph(
 		return darwinAPFSStoreGraphSummary{}, errors.New("missing fake Store graph observation")
 	}
 	return summary, nil
+}
+
+func (inspector *fakeDarwinStoreGraphInspector) CaptureATAIdentityTargets(
+	_ context.Context,
+	targets []darwinATAIdentifyTarget,
+) (darwinATAIdentityCaptureSummary, error) {
+	inspector.captureCalls++
+	inspector.captured = append([]darwinATAIdentifyTarget(nil), targets...)
+	return inspector.captureSummary, inspector.captureErr
 }
 
 type fakeDarwinInventoryIO struct {
@@ -1021,5 +1034,70 @@ func TestDarwinSourcePropagatesNonAPFSDestinationGraphCancellation(t *testing.T)
 	)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("destination graph cancellation was ignored: %v", err)
+	}
+}
+
+func TestDarwinSourceDeduplicatesAPFSATAReadsAcrossPhysicalStores(t *testing.T) {
+	target := darwinATAIdentifyTarget{
+		MediaRegistryID:  100,
+		DriverRegistryID: 200,
+		ProviderRegistryID: 300,
+		BSDName:          "disk7",
+		CapacityBytes:    2 << 40,
+	}
+	fingerprint := "sha256:" + strings.Repeat("9", 64)
+	identity := darwinATAIdentityObservation{
+		MediaRegistryID: target.MediaRegistryID, ProviderRegistryID: target.ProviderRegistryID,
+		DeviceInstanceID: darwinRegistryInstanceID(target.MediaRegistryID),
+		CapacityBytes: target.CapacityBytes, fingerprint: fingerprint,
+	}
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinStoreGraphInspector{
+		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+			complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+			physicalStores: []string{"disk5s2", "disk6s2"},
+		},
+		summaries: map[string]darwinAPFSStoreGraphSummary{
+			"disk5s2": {ATAIdentifyTargetDiscoveryComplete: true, ATAIdentifyTargetCount: 1,
+				ATAIdentifyTargets: []darwinATAIdentifyTarget{target}},
+			"disk6s2": {ATAIdentifyTargetDiscoveryComplete: true, ATAIdentifyTargetCount: 1,
+				ATAIdentifyTargets: []darwinATAIdentifyTarget{target}},
+		},
+		errors: map[string]error{},
+		captureSummary: darwinATAIdentityCaptureSummary{
+			CandidateCount: 1, ReadSucceededCount: 1, WWNAvailableCount: 1,
+			CaptureComplete: true, Observations: []darwinATAIdentityObservation{identity},
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registry.captureCalls != 1 || len(registry.captured) != 1 || registry.captured[0] != target {
+		t.Fatalf("duplicate Store references were not captured once: calls=%d targets=%#v", registry.captureCalls, registry.captured)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_apfs_stores_backing_unresolved") ||
+		snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
+		len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatalf("deduplicated identity capture promoted incomplete physical topology: %#v", snapshot)
+	}
+	var message string
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "darwin_apfs_stores_backing_unresolved" {
+			message = finding.Message
+		}
+	}
+	for _, expected := range []string{
+		"medios únicos por RegistryEntryID de instancia=1",
+		"duplicados de grafo omitidos=1",
+		"captura agregada intentada=true",
+		"lecturas correctas=1",
+		"WWN device-scope válidos=1",
+	} {
+		if !strings.Contains(message, expected) {
+			t.Fatalf("aggregate ATA capture diagnostic omitted %q: %q", expected, message)
+		}
 	}
 }
