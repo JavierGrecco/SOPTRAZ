@@ -74,9 +74,9 @@ func TestParseATAIdentifyDeviceRejectsNonATAAndReservedNAA(t *testing.T) {
 		word108 uint16
 	}{
 		"ATAPI signature": {word0: 0x8000, word108: 0x5001},
-		"empty device":   {word0: 0, word108: 0x5001},
-		"reserved NAA":   {word0: 0x0040, word108: 0xf001},
-		"missing NAA":    {word0: 0x0040, word108: 0x0001},
+		"empty device":    {word0: 0, word108: 0x5001},
+		"reserved NAA":    {word0: 0x0040, word108: 0xf001},
+		"missing NAA":     {word0: 0x0040, word108: 0x0001},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

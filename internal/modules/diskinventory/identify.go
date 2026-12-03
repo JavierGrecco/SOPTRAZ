@@ -10,7 +10,7 @@ import (
 
 const (
 	ataIdentifyDeviceSize = 512
-	nvmeIdentifyDataSize   = 4096
+	nvmeIdentifyDataSize  = 4096
 )
 
 // storageIdentityEvidence is an in-memory, scope-labelled identity candidate.
