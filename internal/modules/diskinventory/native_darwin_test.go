@@ -747,8 +747,11 @@ func TestDarwinATAIdentityOverlapDetectsOnlyPositiveDeviceWWNMatches(t *testing.
 
 type fakeDarwinATAOverlapRegistry struct {
 	*fakeDarwinStoreGraphInspector
-	sourceSummary darwinSourceMediaGraphSummary
-	sourceName    string
+	sourceSummary  darwinSourceMediaGraphSummary
+	sourceName     string
+	mountedSummary darwinSourceMediaGraphSummary
+	mountedErr     error
+	mountedName    string
 }
 
 func (registry *fakeDarwinATAOverlapRegistry) InspectSourceMediaGraph(
@@ -757,6 +760,14 @@ func (registry *fakeDarwinATAOverlapRegistry) InspectSourceMediaGraph(
 ) (darwinSourceMediaGraphSummary, error) {
 	registry.sourceName = bsdName
 	return registry.sourceSummary, nil
+}
+
+func (registry *fakeDarwinATAOverlapRegistry) InspectMountedMediaGraph(
+	_ context.Context,
+	bsdName string,
+) (darwinSourceMediaGraphSummary, error) {
+	registry.mountedName = bsdName
+	return registry.mountedSummary, registry.mountedErr
 }
 
 func TestDarwinSourceBlocksPositiveATAWWNMatchWithAPFSDestination(t *testing.T) {
@@ -860,5 +871,155 @@ func TestDarwinSourceDoesNotTreatDifferentATAWWNsAsProofOfIndependence(t *testin
 	if snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
 		snapshot.SourceWholePhysicalDisk || snapshot.SourceUseCheckComplete {
 		t.Fatalf("different fingerprints were treated as proof of independence: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceBlocksPositiveATAWWNMatchWithNonAPFSDestination(t *testing.T) {
+	fingerprint := "sha256:" + strings.Repeat("f", 64)
+	sourceObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 10, ProviderRegistryID: 20,
+		DeviceInstanceID: darwinRegistryInstanceID(10), CapacityBytes: 1 << 40,
+		fingerprint: fingerprint,
+	}
+	destinationObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: fingerprint,
+	}
+	io := validDarwinInventoryIO()
+	io.mounts[0].Filesystem = "hfs"
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
+			summaries:                   map[string]darwinAPFSStoreGraphSummary{},
+			errors:                      map[string]error{},
+		},
+		sourceSummary: darwinSourceMediaGraphSummary{
+			GraphComplete: true, RootMediaPropertiesValid: true, RootWholeMedia: true,
+			RootATAIdentityObservation: &sourceObservation,
+		},
+		mountedSummary: darwinSourceMediaGraphSummary{
+			ATAIdentityObservations: []darwinATAIdentityObservation{destinationObservation},
+			ATAIdentifyTargetCount:  1, ATAIdentifyTargetDiscoveryComplete: true,
+			ATAIdentityCaptureAttempted: true, ATAIdentityReadSucceededCount: 1,
+			ATAIdentityWWNAvailableCount: 1,
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registry.mountedName != "disk5s1" {
+		t.Fatalf("destination graph used unexpected BSD name %q", registry.mountedName)
+	}
+	var overlap Finding
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "darwin_source_destination_ata_wwn_match" {
+			overlap = finding
+			break
+		}
+	}
+	if overlap.Code == "" || overlap.Severity != "blocker" {
+		t.Fatalf("positive non-APFS ATA WWN overlap was not a blocker: %#v", snapshot.Findings)
+	}
+	if strings.Contains(overlap.Message, fingerprint) || snapshot.TopologyComplete ||
+		snapshot.CollectionStatus != CollectionPartial ||
+		len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatalf("non-APFS identity overlap leaked a fingerprint or promoted physical inventory: %#v", snapshot)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_destination_media_graph_observed") {
+		t.Fatalf("non-APFS destination graph observation was not reported: %#v", snapshot.Findings)
+	}
+}
+
+func TestDarwinSourceDoesNotTreatDifferentNonAPFSATAWWNsAsIndependence(t *testing.T) {
+	sourceObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 10, ProviderRegistryID: 20,
+		DeviceInstanceID: darwinRegistryInstanceID(10), CapacityBytes: 1 << 40,
+		fingerprint: "sha256:" + strings.Repeat("1", 64),
+	}
+	destinationObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: "sha256:" + strings.Repeat("2", 64),
+	}
+	io := validDarwinInventoryIO()
+	io.mounts[0].Filesystem = "exfat"
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
+			summaries:                   map[string]darwinAPFSStoreGraphSummary{},
+			errors:                      map[string]error{},
+		},
+		sourceSummary: darwinSourceMediaGraphSummary{
+			RootWholeMedia: true, RootMediaPropertiesValid: true,
+			RootATAIdentityObservation: &sourceObservation,
+		},
+		mountedSummary: darwinSourceMediaGraphSummary{
+			ATAIdentityObservations: []darwinATAIdentityObservation{destinationObservation},
+			ATAIdentifyTargetCount:  1, ATAIdentifyTargetDiscoveryComplete: true,
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasDarwinFinding(snapshot.Findings, "darwin_source_destination_ata_wwn_match") {
+		t.Fatal("different non-APFS WWN fingerprints should not create a positive overlap finding")
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_destination_media_graph_observed") ||
+		snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
+		snapshot.SourceWholePhysicalDisk || snapshot.SourceUseCheckComplete {
+		t.Fatalf("different non-APFS fingerprints were treated as proof of independence: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceKeepsNonAPFSDestinationBlockedWhenGraphInspectionFails(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].Filesystem = "hfs"
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
+			summaries:                   map[string]darwinAPFSStoreGraphSummary{},
+			errors:                      map[string]error{},
+		},
+		mountedErr: errors.New("simulated destination IOKit failure"),
+		sourceSummary: darwinSourceMediaGraphSummary{
+			RootWholeMedia: true, RootMediaPropertiesValid: true,
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_destination_media_graph_unavailable") ||
+		snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
+		len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatalf("destination graph failure weakened the fail-closed state: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourcePropagatesNonAPFSDestinationGraphCancellation(t *testing.T) {
+	io := validDarwinInventoryIO()
+	io.mounts[0].Filesystem = "exfat"
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
+			summaries:                   map[string]darwinAPFSStoreGraphSummary{},
+			errors:                      map[string]error{},
+		},
+		mountedErr: context.Canceled,
+	}
+	_, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("destination graph cancellation was ignored: %v", err)
 	}
 }

@@ -11,6 +11,20 @@ type darwinSourceMediaGraphInspector interface {
 	InspectSourceMediaGraph(context.Context, string) (darwinSourceMediaGraphSummary, error)
 }
 
+type darwinMountedMediaGraphInspector interface {
+	InspectMountedMediaGraph(context.Context, string) (darwinSourceMediaGraphSummary, error)
+}
+
+// InspectMountedMediaGraph reuses the bounded, read-only IOKit traversal and
+// provider-pinned ATA observation for a mounted local block filesystem. It
+// does not certify the graph as a complete physical inventory.
+func (darwinNativeRegistryInspector) InspectMountedMediaGraph(
+	ctx context.Context,
+	mountedBSDName string,
+) (darwinSourceMediaGraphSummary, error) {
+	return (darwinNativeRegistryInspector{}).InspectSourceMediaGraph(ctx, mountedBSDName)
+}
+
 // darwinSourceMediaGraphSummary describes only the source IOMedia registry
 // graph. Whole=true and an ATA endpoint are observations, not proof that the
 // root is a physical disk or that its identity is stable.

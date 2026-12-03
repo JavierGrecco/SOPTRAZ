@@ -319,6 +319,53 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 		}
 	}
 
+	if !strings.EqualFold(mount.Filesystem, "apfs") && snapshot.DestinationLocalBlockFS {
+		graphInspector, available := source.registry.(darwinMountedMediaGraphInspector)
+		if !available {
+			snapshot.Findings = append(snapshot.Findings, Finding{
+				Code:     "darwin_destination_media_graph_unavailable",
+				Severity: "blocker",
+				Message:  "El destino local no-APFS usa un dispositivo de bloque, pero el inspector nativo de su grafo IOKit no está disponible.",
+			})
+		} else if mountedBSDName, valid := darwinBSDNameFromDevicePath(mount.Source); !valid {
+			snapshot.Findings = append(snapshot.Findings, Finding{
+				Code:     "darwin_destination_media_name_invalid",
+				Severity: "blocker",
+				Message:  "La fuente BSD del destino local no-APFS no se pudo validar para inspeccionar su grafo de medios.",
+			})
+		} else {
+			observation, inspectErr := graphInspector.InspectMountedMediaGraph(ctx, mountedBSDName)
+			if errors.Is(inspectErr, context.Canceled) || errors.Is(inspectErr, context.DeadlineExceeded) {
+				return Snapshot{}, inspectErr
+			}
+			if inspectErr != nil {
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_destination_media_graph_unavailable",
+					Severity: "blocker",
+					Message:  "IOKit no pudo capturar el grafo de medios del volumen destino local no-APFS.",
+				})
+			} else {
+				destinationATAIdentityObservations = append(
+					destinationATAIdentityObservations, observation.ATAIdentityObservations...,
+				)
+				message := fmt.Sprintf(
+					"IOKit inspeccionó el grafo del destino local no-APFS: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, proyección completa=%t (nodos=%d, aristas=%d), candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d. Las observaciones solo permiten detectar coincidencias positivas; no demuestran independencia, inventario físico completo ni ausencia de RAID/filtros.",
+					observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
+					observation.StorageProjectionComplete, observation.ProjectedNodeCount, observation.ProjectedEdgeCount,
+					observation.ATAIdentifyTargetCount, observation.ATAIdentifyTargetDiscoveryComplete,
+					observation.ATAIdentityCaptureAttempted, observation.ATAIdentityReadSucceededCount,
+					observation.ATAIdentityReadFailedCount, observation.ATAIdentityMalformedCount,
+					observation.ATAIdentityWWNAvailableCount,
+				)
+				snapshot.Findings = append(snapshot.Findings, Finding{
+					Code:     "darwin_destination_media_graph_observed",
+					Severity: "blocker",
+					Message:  message,
+				})
+			}
+		}
+	}
+
 	for _, mounted := range mounts {
 		if mounted.Source == sourcePath {
 			snapshot.SourceMounted = true
@@ -372,7 +419,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						snapshot.Findings = append(snapshot.Findings, Finding{
 							Code:     "darwin_source_destination_ata_wwn_match",
 							Severity: "blocker",
-							Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino APFS; el destino puede compartir el mismo disco físico y no debe utilizarse para el rescate.",
+							Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino; ambos pueden compartir el mismo disco físico y no debe utilizarse para el rescate.",
 						})
 					}
 				}
