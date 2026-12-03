@@ -41,6 +41,64 @@ enum {
 };
 
 
+// Packed layout copied from Apple's NVMeSMARTLibExternal.h NVMeSMARTData
+// declaration. This is the legacy controller SMART structure returned by
+// SMARTReadData, not a newer extended NVMe log-page layout.
+#pragma pack(push, 1)
+typedef struct {
+	uint8_t CRITICAL_WARNING;
+	uint16_t TEMPERATURE;
+	uint8_t AVAILABLE_SPARE;
+	uint8_t AVAILABLE_SPARE_THRESHOLD;
+	uint8_t PERCENTAGE_USED;
+	uint8_t RESERVED1[26];
+	uint64_t DATA_UNITS_READ[2];
+	uint64_t DATA_UNITS_WRITTEN[2];
+	uint64_t HOST_READ_COMMANDS[2];
+	uint64_t HOST_WRITE_COMMANDS[2];
+	uint64_t CONTROLLER_BUSY_TIME[2];
+	uint64_t POWER_CYCLES[2];
+	uint64_t POWER_ON_HOURS[2];
+	uint64_t UNSAFE_SHUTDOWNS[2];
+	uint64_t MEDIA_ERRORS[2];
+	uint64_t NUM_ERROR_INFO_LOG_ENTRIES[2];
+	uint8_t RESERVED2[320];
+} SOPTRAZAppleNVMeSMARTData;
+#pragma pack(pop)
+
+_Static_assert(sizeof(SOPTRAZAppleNVMeSMARTData) == 512,
+	"Apple NVMeSMARTData must be exactly 512 bytes");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, CRITICAL_WARNING) == 0,
+	"unexpected Apple NVMe critical-warning offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, TEMPERATURE) == 1,
+	"unexpected Apple NVMe temperature offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, AVAILABLE_SPARE) == 3,
+	"unexpected Apple NVMe available-spare offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, RESERVED1) == 6,
+	"unexpected Apple NVMe first-reserved offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, DATA_UNITS_READ) == 32,
+	"unexpected Apple NVMe data-units-read offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, DATA_UNITS_WRITTEN) == 48,
+	"unexpected Apple NVMe data-units-written offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, HOST_READ_COMMANDS) == 64,
+	"unexpected Apple NVMe host-read-commands offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, HOST_WRITE_COMMANDS) == 80,
+	"unexpected Apple NVMe host-write-commands offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, CONTROLLER_BUSY_TIME) == 96,
+	"unexpected Apple NVMe controller-busy-time offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, POWER_CYCLES) == 112,
+	"unexpected Apple NVMe power-cycles offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, POWER_ON_HOURS) == 128,
+	"unexpected Apple NVMe power-on-hours offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, UNSAFE_SHUTDOWNS) == 144,
+	"unexpected Apple NVMe unsafe-shutdowns offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, MEDIA_ERRORS) == 160,
+	"unexpected Apple NVMe media-errors offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, NUM_ERROR_INFO_LOG_ENTRIES) == 176,
+	"unexpected Apple NVMe error-log-entries offset");
+_Static_assert(offsetof(SOPTRAZAppleNVMeSMARTData, RESERVED2) == 192,
+	"unexpected Apple NVMe second-reserved offset");
+
 typedef struct {
 	void *_reserved;
 	SInt32 (*QueryInterface)(void *thisPointer, CFUUIDBytes iid, void **ppv);
@@ -48,7 +106,7 @@ typedef struct {
 	UInt32 (*Release)(void *thisPointer);
 	UInt16 version;
 	UInt16 revision;
-	IOReturn (*SMARTReadData)(void *interface, void *data);
+	IOReturn (*SMARTReadData)(void *interface, SOPTRAZAppleNVMeSMARTData *data);
 } SOPTRAZNVMeSMARTInterface;
 
 #if __LP64__
@@ -475,7 +533,7 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
 	}
 
-	result = (*smart)->SMARTReadData(smart, data_out);
+	result = (*smart)->SMARTReadData(smart, (SOPTRAZAppleNVMeSMARTData *)data_out);
 	(*smart)->Release(smart);
 	IODestroyPlugInInterface(plugin);
 	IOObjectRelease(provider);
