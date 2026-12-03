@@ -37,12 +37,12 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 
 - Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
 - Temperaturas, ventiladores y throttling térmico.
-- Salud de batería y ciclos por modelo/plataforma.
+- Salud física de batería, ciclos y degradación. El comando separado `battery-report` informa fuente y carga actual, pero no certifica salud ni está integrado todavía en `pc-check`.
 - Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
 - Drivers, firmware, integridad de archivos y componentes del sistema operativo.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 
-Estas capacidades se incorporarán en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
+La captura separada de fuente y carga está implementada en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
 
 ## Flujo de trabajo previsto
 

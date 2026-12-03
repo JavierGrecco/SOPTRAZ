@@ -38,7 +38,7 @@ Las direcciones IP locales no se incluyen por defecto. La opción **--include-ne
 ## Siguientes verticales
 
 1. Consolidar primero la salud local del PC con `pc-check`: recursos, procesos y servicios, todos read-only y sin requerir Internet. La implementación está en revisión en PR #133 y todavía no forma parte de `main`.
-2. Añadir eventos/logs, SMART de lectura con smartctl, temperatura, batería, drivers e integridad del sistema mediante fuentes reales por plataforma. SMART depende de cerrar la verificación criptográfica y distribución offline del Tool Pack.
+2. Añadir eventos/logs, SMART de lectura con smartctl, temperatura, drivers e integridad del sistema mediante fuentes reales por plataforma. La fuente y carga de batería tienen un informe separado (`battery-report`) en el PR #133; todavía no están integradas en `system-report`. SMART depende de cerrar la verificación criptográfica y distribución offline del Tool Pack.
 3. Construir un plan de reparación explicable con precondiciones, riesgo, respaldo, rollback y verificación posterior; no habilitar mutaciones hasta cerrar el supervisor seguro.
 4. Unificar intervenciones, evidencias, comparación antes/después y exportación de informes.
 5. Después de caracterizar el equipo, avanzar a DNS, gateway, rutas y pruebas activas de red únicamente bajo solicitud explícita.

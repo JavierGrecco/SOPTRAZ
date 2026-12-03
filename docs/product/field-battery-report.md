@@ -13,7 +13,7 @@
 
 ## Adaptadores
 
-- **macOS:** API pública IOKit Power Sources (`IOPSCopyPowerSourcesInfo`, `IOPSCopyPowerSourcesList`, `IOPSGetPowerSourceDescription` y `IOPSGetProvidingPowerSourceType`). Se liberan las referencias Core Foundation copiadas. No se consulta el árbol privado de AppleSmartBattery ni se extraen seriales o identificadores.
+- **macOS:** API pública IOKit Power Sources (`IOPSCopyPowerSourcesInfo`, `IOPSCopyPowerSourcesList`, `IOPSGetPowerSourceDescription` y `IOPSGetProvidingPowerSourceType`). Se liberan las referencias Core Foundation copiadas. IOKit contempla baterías y UPS; la captura filtra el campo público `kIOPSTypeKey` por `kIOPSInternalBatteryType` y excluye los registros UPS. No se consulta el árbol privado de AppleSmartBattery ni se extraen seriales o identificadores.
 - **Windows:** `GetSystemPowerStatus` de Kernel32. Es un estado agregado del sistema, no inventario individual de packs.
 - **Linux:** `/sys/class/power_supply`, leyendo tipo, estado, capacidad/energía y estado `online` de las fuentes externas conocidas. Cuando falta la observación de una entrada AC no se infiere que el equipo está usando batería.
 
