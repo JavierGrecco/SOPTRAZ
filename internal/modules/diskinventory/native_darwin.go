@@ -206,6 +206,10 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 	snapshot.Destination.ReadOnlyKnown = true
 	snapshot.DestinationLocalBlockFS = isDarwinLocalBlockMount(mount)
 
+	// Only positive, device-scoped ATA WWN matches can establish observed
+	// overlap. A missing/different fingerprint never proves independence.
+	var destinationATAIdentityObservations []darwinATAIdentityObservation
+
 	if strings.EqualFold(mount.Filesystem, "apfs") {
 		enumerator, available := source.registry.(darwinAPFSStoreEnumerator)
 		if !available {
@@ -292,6 +296,9 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						ataIdentityReadFailed += observation.ATAIdentityReadFailedCount
 						ataIdentityMalformed += observation.ATAIdentityMalformedCount
 						ataIdentityWWNAvailable += observation.ATAIdentityWWNAvailableCount
+						destinationATAIdentityObservations = append(
+							destinationATAIdentityObservations, observation.ATAIdentityObservations...,
+						)
 					}
 					message = fmt.Sprintf(
 						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; candidatos ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); Stores con captura IDENTIFY intentada=%d, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. El WWN se conserva solo como fingerprint interno pseudonimizado: todavía no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico o independencia.",
@@ -358,6 +365,16 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						Severity: "blocker",
 						Message:  message,
 					})
+					if darwinATAIdentityOverlap(
+						observation.RootATAIdentityObservation,
+						destinationATAIdentityObservations,
+					) {
+						snapshot.Findings = append(snapshot.Findings, Finding{
+							Code:     "darwin_source_destination_ata_wwn_match",
+							Severity: "blocker",
+						Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino APFS; el destino puede compartir el mismo disco físico y no debe utilizarse para el rescate.",
+						})
+					}
 				}
 			}
 		}

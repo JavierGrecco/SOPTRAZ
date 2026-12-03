@@ -711,3 +711,156 @@ func TestDarwinNativeIOKitMountedVolumeAncestrySmoke(t *testing.T) {
 	}
 	t.Logf("read-only IOKit ancestry scan completed for %s; this does not prove exclusivity or physical-disk identity", selectedName)
 }
+
+
+func TestDarwinATAIdentityOverlapDetectsOnlyPositiveDeviceWWNMatches(t *testing.T) {
+	fingerprint := "sha256:" + strings.Repeat("a", 64)
+	source := &darwinATAIdentityObservation{
+		MediaRegistryID: 10, ProviderRegistryID: 20,
+		DeviceInstanceID: darwinRegistryInstanceID(10), CapacityBytes: 1 << 40,
+		fingerprint: fingerprint,
+	}
+	matching := []darwinATAIdentityObservation{{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: fingerprint,
+	}}
+	if !darwinATAIdentityOverlap(source, matching) {
+		t.Fatal("matching device-scoped WWN fingerprints did not report observed overlap")
+	}
+
+	nonMatching := []darwinATAIdentityObservation{{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: "sha256:" + strings.Repeat("b", 64),
+	}}
+	if darwinATAIdentityOverlap(source, nonMatching) {
+		t.Fatal("different fingerprints reported a positive overlap")
+	}
+	if darwinATAIdentityOverlap(nil, matching) {
+		t.Fatal("missing source evidence reported a positive overlap")
+	}
+	invalid := []darwinATAIdentityObservation{{fingerprint: "unknown"}}
+	if darwinATAIdentityOverlap(source, invalid) {
+		t.Fatal("invalid destination fingerprint reported a positive overlap")
+	}
+}
+
+
+type fakeDarwinATAOverlapRegistry struct {
+	*fakeDarwinStoreGraphInspector
+	sourceSummary darwinSourceMediaGraphSummary
+	sourceName    string
+}
+
+func (registry *fakeDarwinATAOverlapRegistry) InspectSourceMediaGraph(
+	_ context.Context,
+	bsdName string,
+) (darwinSourceMediaGraphSummary, error) {
+	registry.sourceName = bsdName
+	return registry.sourceSummary, nil
+}
+
+func TestDarwinSourceBlocksPositiveATAWWNMatchWithAPFSDestination(t *testing.T) {
+	fingerprint := "sha256:" + strings.Repeat("c", 64)
+	sourceObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 10, ProviderRegistryID: 20,
+		DeviceInstanceID: darwinRegistryInstanceID(10), CapacityBytes: 1 << 40,
+		fingerprint: fingerprint,
+	}
+	destinationObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: fingerprint,
+	}
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+				complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+				physicalStores: []string{"disk5s2"},
+			},
+			summaries: map[string]darwinAPFSStoreGraphSummary{
+				"disk5s2": {
+					ATAIdentityObservations: []darwinATAIdentityObservation{destinationObservation},
+					ATAIdentityWWNAvailableCount: 1,
+				},
+			},
+			errors: map[string]error{},
+		},
+		sourceSummary: darwinSourceMediaGraphSummary{
+			GraphComplete: true, RootMediaPropertiesValid: true, RootWholeMedia: true,
+			RootATAIdentityObservation: &sourceObservation,
+			ATAIdentityWWNAvailableCount: 1,
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registry.sourceName != "disk4" {
+		t.Fatalf("source graph used unexpected BSD name %q", registry.sourceName)
+	}
+	var overlap Finding
+	for _, finding := range snapshot.Findings {
+		if finding.Code == "darwin_source_destination_ata_wwn_match" {
+			overlap = finding
+			break
+		}
+	}
+	if overlap.Code == "" || overlap.Severity != "blocker" {
+		t.Fatalf("positive ATA WWN overlap was not a blocker: %#v", snapshot.Findings)
+	}
+	if strings.Contains(overlap.Message, fingerprint) || snapshot.TopologyComplete ||
+		snapshot.CollectionStatus != CollectionPartial ||
+		len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
+		t.Fatalf("identity overlap leaked a fingerprint or promoted physical inventory: %#v", snapshot)
+	}
+}
+
+func TestDarwinSourceDoesNotTreatDifferentATAWWNsAsProofOfIndependence(t *testing.T) {
+	sourceFingerprint := "sha256:" + strings.Repeat("d", 64)
+	destinationFingerprint := "sha256:" + strings.Repeat("e", 64)
+	sourceObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 10, ProviderRegistryID: 20,
+		DeviceInstanceID: darwinRegistryInstanceID(10), CapacityBytes: 1 << 40,
+		fingerprint: sourceFingerprint,
+	}
+	destinationObservation := darwinATAIdentityObservation{
+		MediaRegistryID: 30, ProviderRegistryID: 40,
+		DeviceInstanceID: darwinRegistryInstanceID(30), CapacityBytes: 2 << 40,
+		fingerprint: destinationFingerprint,
+	}
+	io := validDarwinInventoryIO()
+	registry := &fakeDarwinATAOverlapRegistry{
+		fakeDarwinStoreGraphInspector: &fakeDarwinStoreGraphInspector{
+			fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{
+				complete: true, physicalStoresIsAPFS: true, physicalStoresComplete: true,
+				physicalStores: []string{"disk5s2"},
+			},
+			summaries: map[string]darwinAPFSStoreGraphSummary{
+				"disk5s2": {ATAIdentityObservations: []darwinATAIdentityObservation{destinationObservation}},
+			},
+			errors: map[string]error{},
+		},
+		sourceSummary: darwinSourceMediaGraphSummary{
+			GraphComplete: true, RootMediaPropertiesValid: true, RootWholeMedia: true,
+			RootATAIdentityObservation: &sourceObservation,
+		},
+	}
+	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
+		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasDarwinFinding(snapshot.Findings, "darwin_source_destination_ata_wwn_match") {
+		t.Fatal("different WWN fingerprints should not create a positive overlap finding")
+	}
+	if snapshot.TopologyComplete || snapshot.CollectionStatus != CollectionPartial ||
+		snapshot.SourceWholePhysicalDisk || snapshot.SourceUseCheckComplete {
+		t.Fatalf("different fingerprints were treated as proof of independence: %#v", snapshot)
+	}
+}

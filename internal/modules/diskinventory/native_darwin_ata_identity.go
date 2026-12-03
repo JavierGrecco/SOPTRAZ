@@ -163,3 +163,24 @@ func captureDarwinATAIdentityObservations(
 			summary.ReadFailedCount == 0 && summary.MalformedCount == 0
 	return summary, nil
 }
+
+
+// darwinATAIdentityOverlap detects only a positive match between a verified
+// device-scoped ATA WWN fingerprint on the whole-disk source root and any
+// observed destination APFS backing medium. A non-match is not evidence of
+// independence; absent, malformed or unverified fingerprints are ignored.
+func darwinATAIdentityOverlap(
+	source *darwinATAIdentityObservation,
+	destination []darwinATAIdentityObservation,
+) bool {
+	if source == nil || !validPhysicalFingerprint(source.fingerprintValue()) {
+		return false
+	}
+	for index := range destination {
+		fingerprint := destination[index].fingerprintValue()
+		if validPhysicalFingerprint(fingerprint) && fingerprint == source.fingerprintValue() {
+			return true
+		}
+	}
+	return false
+}

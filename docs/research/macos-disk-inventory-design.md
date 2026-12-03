@@ -340,3 +340,10 @@ El inventario Darwin ahora ejecuta la lectura ATA IDENTIFY únicamente para cand
 El buffer de 512 bytes se procesa en memoria con el parser ATA existente. Solo se conserva un fingerprint SHA-256 del WWN device-scope cuando word 87 confirma validez y soporte; no hay fallback a serial, modelo, BSD name ni GUID. El buffer crudo se borra tras el parseo y los mensajes muestran únicamente contadores de candidatos, lecturas, respuestas malformadas y WWN válidos. Los fingerprints permanecen como observaciones internas y no se publican en el reporte.
 
 **Límite deliberado:** esta conexión todavía no promueve IOMedia a `PhysicalLeaf`, no rellena `PhysicalMedia` y no permite `review_required`. Falta usar los fingerprints para resolver todas las ramas de APFS/RAID, probar unicidad y estabilidad en hardware real y comprobar origen/destino en la misma captura. La CI prueba compilación, contrato, parser y política; no demuestra que un SSD o bridge real exponga la interfaz ATA SMART.
+
+
+### Comparación positiva de WWN entre origen y destino APFS
+
+Se agrega una comprobación conservadora sobre los fingerprints ATA device-scope capturados por provider fijado: si el WWN pseudonimizado del disco completo origen coincide con cualquiera de los medios observados bajo los Physical Stores APFS del destino, SOPTRAZ agrega el blocker `darwin_source_destination_ata_wwn_match`. El mensaje no expone el fingerprint ni los identificadores crudos.
+
+La ausencia de coincidencia no se interpreta como independencia. Un destino con otra huella, sin WWN, con identidad no soportada o con captura incompleta sigue bloqueado por topología no resuelta. Esta comparación es una detección de solapamiento positivo, no una certificación de medios independientes: quedan pendientes los transportes NVMe/SCSI, los destinos no APFS, los casos de RAID/filtros y las pruebas físicas de estabilidad/unicidad.
