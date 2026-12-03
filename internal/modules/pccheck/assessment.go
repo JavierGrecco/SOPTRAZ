@@ -11,13 +11,14 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.1.0"
+const SchemaVersion = "1.2.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -39,6 +40,7 @@ type CollectionSummary struct {
 	DeviceErrors string `json:"device_errors,omitempty"`
 	Battery      string `json:"battery,omitempty"`
 	Thermal      string `json:"thermal,omitempty"`
+	EventLogs    string `json:"event_logs,omitempty"`
 }
 
 type HostSummary struct {
@@ -81,6 +83,16 @@ type DeviceErrorSummary struct {
 	Issues    []DeviceErrorItem `json:"issues"`
 }
 
+type EventLogSummary struct {
+	CollectionStatus string `json:"collection_status"`
+	WindowHours int `json:"window_hours"`
+	InspectedCount int `json:"inspected_count"`
+	ReturnedCount int `json:"returned_count"`
+	Truncated bool `json:"truncated"`
+	CategoryCounts map[string]int `json:"category_counts"`
+	Recent []eventlogreport.Event `json:"recent"`
+}
+
 type Finding struct {
 	Code           string `json:"code"`
 	Severity       string `json:"severity"`
@@ -103,6 +115,7 @@ type Report struct {
 	DeviceErrors       *DeviceErrorSummary         `json:"device_errors,omitempty"`
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
+	EventLogs          *EventLogSummary            `json:"event_logs,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
@@ -139,6 +152,133 @@ func AssessWithTelemetry(
 		deviceErrorReport = &value
 	}
 	return assess(system, processes, services, &battery, &thermal, deviceErrorReport)
+}
+
+// AssessWithEventLogs combines the existing local assessment with a bounded
+// native event-log snapshot. Unsupported platforms remain explicitly unknown.
+func AssessWithEventLogs(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	battery batteryreport.Report,
+	thermal thermalreport.Report,
+	deviceErrors deviceerrors.Report,
+	eventLogs eventlogreport.Report,
+) Report {
+	report := AssessWithTelemetry(system, processes, services, battery, thermal, deviceErrors)
+	summary := EventLogSummary{
+		CollectionStatus: eventLogs.CollectionStatus,
+		WindowHours: eventLogs.WindowHours,
+		InspectedCount: eventLogs.InspectedCount,
+		ReturnedCount: eventLogs.ReturnedCount,
+		Truncated: eventLogs.Truncated,
+		CategoryCounts: map[string]int{},
+		Recent: []eventlogreport.Event{},
+	}
+	for _, item := range eventLogs.Events {
+		summary.CategoryCounts[item.Category]++
+		if len(summary.Recent) < 5 {
+			summary.Recent = append(summary.Recent, item)
+		}
+	}
+	report.EventLogs = &summary
+	report.Collections.EventLogs = eventLogs.CollectionStatus
+	if eventLogs.CollectionStatus != eventlogreport.CollectionOK {
+		report.Findings = append(report.Findings, Finding{
+			Code: "event_log_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Title: "Diagnóstico de eventos parcial o no soportado",
+			Evidence: "Estado de captura: " + nonEmpty(eventLogs.CollectionStatus, "desconocido"),
+			Recommendation: "Consultar la cobertura del adaptador de registros de este sistema operativo. La ausencia de eventos no demuestra que el sistema esté sano.",
+		})
+	}
+	addEventLogFindings(&report, eventLogs)
+	finalizeAssessment(&report)
+	return report
+}
+
+func addEventLogFindings(report *Report, source eventlogreport.Report) {
+	byCategory := map[string][]eventlogreport.Event{}
+	for _, item := range source.Events {
+		switch item.Category {
+		case eventlogreport.CategoryUnexpectedShutdown,
+			eventlogreport.CategoryBugcheck,
+			eventlogreport.CategoryServiceFailure,
+			eventlogreport.CategoryDeviceDriver,
+			eventlogreport.CategoryStorageIO,
+			eventlogreport.CategoryHardware,
+			eventlogreport.CategoryApplicationCrash,
+			eventlogreport.CategoryPlannedShutdown,
+			eventlogreport.CategorySystemUpdate:
+			byCategory[item.Category] = append(byCategory[item.Category], item)
+		}
+	}
+	categories := make([]string, 0, len(byCategory))
+	for category := range byCategory {
+		categories = append(categories, category)
+	}
+	sort.Strings(categories)
+	for _, category := range categories {
+		items := byCategory[category]
+		first := items[0]
+		severity := SeverityInfo
+		switch category {
+		case eventlogreport.CategoryUnexpectedShutdown,
+			eventlogreport.CategoryBugcheck,
+			eventlogreport.CategoryServiceFailure,
+			eventlogreport.CategoryStorageIO,
+			eventlogreport.CategoryHardware,
+			eventlogreport.CategoryApplicationCrash:
+			severity = SeverityWarning
+		}
+		details := make([]string, 0, min(3, len(items)))
+		for _, item := range items {
+			if len(details) == 3 {
+				break
+			}
+			details = append(details, fmt.Sprintf("%s / ID %d", item.Provider, item.EventID))
+		}
+		report.Findings = append(report.Findings, Finding{
+			Code: "event_log_" + category,
+			Severity: severity,
+			Category: "events",
+			Title: first.Summary,
+			Evidence: fmt.Sprintf("%d evento(s) en los últimos %d h; proveedor/ID: %s", len(items), source.WindowHours, strings.Join(details, "; ")),
+			Recommendation: first.Recommendation,
+		})
+	}
+}
+
+func finalizeAssessment(report *Report) {
+	sort.Slice(report.Findings, func(i, j int) bool {
+		left, right := report.Findings[i], report.Findings[j]
+		if severityRank(left.Severity) != severityRank(right.Severity) {
+			return severityRank(left.Severity) < severityRank(right.Severity)
+		}
+		if left.Category != right.Category {
+			return left.Category < right.Category
+		}
+		return left.Code < right.Code
+	})
+	hasAttention, hasIncomplete := false, false
+	for _, finding := range report.Findings {
+		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {
+			hasAttention = true
+		}
+		if finding.Severity == SeverityUnknown {
+			hasIncomplete = true
+		}
+	}
+	switch {
+	case hasAttention:
+		report.Status = StatusAttention
+		report.Summary = "Se detectaron señales que conviene revisar antes de optimizar o intervenir."
+	case hasIncomplete:
+		report.Status = StatusIncomplete
+		report.Summary = "La captura no cubre todas las fuentes; no hay base suficiente para concluir que el equipo esté sano."
+	default:
+		report.Status = StatusNoMajorFindings
+		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
+	}
 }
 
 func assess(

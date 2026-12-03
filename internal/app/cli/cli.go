@@ -55,6 +55,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDeviceProfile(args, stdout, stderr)
 	case "device-errors-report":
 		return runDeviceErrorsReport(args, stdout, stderr)
+	case "event-log-report":
+		return runEventLogReport(args, stdout, stderr)
 	case "system-report":
 		return runSystemReport(args, stdout, stderr)
 	case "process-report":
@@ -272,6 +274,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz host-info [--json]")
 	fmt.Fprintln(w, "  soptraz device-profile [--json]")
 	fmt.Fprintln(w, "  soptraz device-errors-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")

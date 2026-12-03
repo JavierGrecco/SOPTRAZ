@@ -7,6 +7,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -414,5 +415,61 @@ func TestAssessUnsupportedPnPSourceRemainsUnknown(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing explicit unsupported PnP coverage finding: %#v", report.Findings)
+	}
+}
+
+
+func TestAssessWithEventLogsCorrelatesRestartAndServiceIncidents(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable}
+	thermal := thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported}
+	pnp := deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported}
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours: 24,
+		InspectedCount: 2,
+		ReturnedCount: 2,
+		Events: []eventlogreport.Event{
+			{Channel: "System", Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado", Recommendation: "Correlacionar con eventos próximos."},
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Category: eventlogreport.CategoryServiceFailure, Summary: "Fallo de servicio", Recommendation: "Revisar dependencias del servicio."},
+		},
+	}
+	report := AssessWithEventLogs(system, processes, services, battery, thermal, pnp, events)
+	if report.Status != StatusAttention || report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionOK {
+		t.Fatalf("event diagnosis not integrated: %#v", report)
+	}
+	if report.EventLogs.CategoryCounts[eventlogreport.CategoryUnexpectedShutdown] != 1 {
+		t.Fatalf("unexpected-shutdown count missing: %#v", report.EventLogs.CategoryCounts)
+	}
+	foundRestart, foundService := false, false
+	for _, finding := range report.Findings {
+		foundRestart = foundRestart || finding.Code == "event_log_unexpected_shutdown"
+		foundService = foundService || finding.Code == "event_log_service_failure"
+	}
+	if !foundRestart || !foundService {
+		t.Fatalf("event findings missing: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithUnsupportedEventProviderRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported},
+	)
+	if report.Collections.EventLogs != eventlogreport.CollectionUnsupported {
+		t.Fatalf("event coverage was hidden: %#v", report.Collections)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_inventory_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing unsupported event-log finding: %#v", report.Findings)
 	}
 }

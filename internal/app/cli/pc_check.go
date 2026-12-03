@@ -9,6 +9,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
@@ -17,6 +18,7 @@ import (
 )
 
 const deviceErrorsPCCheckTimeout = 10 * time.Second
+const eventLogPCCheckTimeout = 15 * time.Second
 
 func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	jsonOutput := false
@@ -35,8 +37,9 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	var battery batteryreport.Report
 	var thermal thermalreport.Report
 	var pnp deviceerrors.Report
+	var eventLogs eventlogreport.Report
 	var wait sync.WaitGroup
-	wait.Add(6)
+	wait.Add(7)
 
 	go func() {
 		defer wait.Done()
@@ -80,8 +83,15 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 		pnp = deviceerrors.Collect(ctx, deviceerrors.NewNativeSource(), deviceerrors.DefaultLimit)
 	}()
 
+	go func() {
+		defer wait.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), eventLogPCCheckTimeout)
+		defer cancel()
+		eventLogs = eventlogreport.Collect(ctx, eventlogreport.NewNativeSource(), eventlogreport.DefaultWindowHours, eventlogreport.DefaultLimit)
+	}()
+
 	wait.Wait()
-	report := pccheck.AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
+	report := pccheck.AssessWithEventLogs(system, processes, services, battery, thermal, pnp, eventLogs)
 	if jsonOutput {
 		return writeJSON(stdout, report)
 	}
@@ -173,6 +183,18 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 		}
 	}
 	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "EVENTOS DEL SISTEMA")
+	if report.EventLogs == nil {
+		fmt.Fprintln(w, "  Captura de eventos: no incluida")
+	} else {
+		fmt.Fprintf(w, "  Recolección: %s | ventana: %d h | inspeccionados: %d | devueltos: %d\n",
+			eventLogCollectionLabel(report.Collections.EventLogs), report.EventLogs.WindowHours,
+			report.EventLogs.InspectedCount, report.EventLogs.ReturnedCount)
+		for _, item := range report.EventLogs.Recent {
+			fmt.Fprintf(w, "  [%s] %s / ID %d — %s\n", item.Channel, item.Provider, item.EventID, item.Summary)
+		}
+	}
+	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "HALLAZGOS")
 	if len(report.Findings) == 0 {
 		fmt.Fprintln(w, "  No se detectaron señales prioritarias con los datos disponibles.")
@@ -195,6 +217,23 @@ func pcCheckStatusLabel(value string) string {
 		return "datos incompletos"
 	default:
 		return "sin alertas prioritarias detectadas"
+	}
+}
+
+func eventLogCollectionLabel(value string) string {
+	switch value {
+	case eventlogreport.CollectionOK:
+		return "completa"
+	case eventlogreport.CollectionPartial:
+		return "parcial"
+	case eventlogreport.CollectionUnsupported:
+		return "no soportada en este sistema"
+	case eventlogreport.CollectionPermissionDenied:
+		return "permisos insuficientes"
+	case eventlogreport.CollectionTimedOut:
+		return "tiempo agotado"
+	default:
+		return "no disponible"
 	}
 }
 

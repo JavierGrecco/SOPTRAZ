@@ -122,8 +122,13 @@ func queryWindowsEventChannel(
 		return nil, false, nil, ErrSourceUnavailable
 	}
 	windowMilliseconds := hours * 60 * 60 * 1000
+	eventFilter := "(Level=1 or Level=2 or Level=3)"
+	if channel == "System" {
+		eventFilter = "(Level=1 or Level=2 or Level=3 or EventID=12 or EventID=13 or EventID=19 or EventID=1074 or EventID=6005 or EventID=6006 or EventID=6009)"
+	}
 	queryText := fmt.Sprintf(
-		"*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= %d]]]",
+		"*[System[%s and TimeCreated[timediff(@SystemTime) <= %d]]]",
+		eventFilter,
 		windowMilliseconds,
 	)
 	query, err := windows.UTF16PtrFromString(queryText)
