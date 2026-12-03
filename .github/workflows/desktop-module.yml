@@ -47,21 +47,21 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
       - name: Verify Go formatting
         shell: bash
         run: |
-          mapfile -t sources < <(find internal/app/desktop desktop -type f -name '*.go' -print)
-          files="$(gofmt -l "${sources[@]}")"
+          files="$(find internal/app/desktop desktop -type f -name '*.go' -exec gofmt -l {} +)"
           if [ -n "$files" ]; then
             echo "$files"
-            gofmt -d "${sources[@]}"
+            find internal/app/desktop desktop -type f -name '*.go' -exec gofmt -d {} +
             exit 1
           fi
       - name: Download and verify module checksums
         working-directory: desktop
         run: |
           go mod download
+          go mod download -json github.com/wailsapp/wails/v3
           go mod verify
       - name: Generate typed Wails bindings
         working-directory: desktop
