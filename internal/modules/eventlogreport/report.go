@@ -38,7 +38,7 @@ const (
 	CategoryStorageIO          = "storage_io"
 	CategoryHardware           = "hardware"
 	CategoryApplicationCrash   = "application_crash"
-	CategoryKernelPanic         = "kernel_panic"
+	CategoryKernelPanic        = "kernel_panic"
 	CategorySystemUpdate       = "system_update"
 	CategorySystem             = "system"
 )
