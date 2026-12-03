@@ -101,6 +101,21 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	if targets, targetErr := discoverDarwinATAIdentifyTargets(ctx, graph, storeBSDName); targetErr == nil {
 		summary.ATAIdentifyTargetDiscoveryComplete = true
 		summary.ATAIdentifyTargetCount = len(targets)
+		identityCapture, captureErr := captureDarwinATAIdentityObservations(
+			ctx, targets, readDarwinATAIdentifyForProvider,
+		)
+		if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+			return summary, captureErr
+		}
+		if captureErr == nil {
+			summary.ATAIdentityCaptureAttempted = true
+			summary.ATAIdentityCaptureComplete = identityCapture.CaptureComplete
+			summary.ATAIdentityReadSucceededCount = identityCapture.ReadSucceededCount
+			summary.ATAIdentityReadFailedCount = identityCapture.ReadFailedCount
+			summary.ATAIdentityMalformedCount = identityCapture.MalformedCount
+			summary.ATAIdentityWWNAvailableCount = identityCapture.WWNAvailableCount
+			summary.ATAIdentityObservations = identityCapture.Observations
+		}
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return summary, targetErr
 	}

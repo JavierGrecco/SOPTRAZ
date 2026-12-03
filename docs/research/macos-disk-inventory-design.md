@@ -331,3 +331,12 @@ La detección de candidatos ATA compara el RegistryEntryID de la raíz con cada 
 El paquete Darwin SMART incorpora `ReadATAIdentifyForProvider(ctx, diskN, expectedRegistryEntryID)`. A diferencia de la API histórica que busca cualquier ancestro SMART-capable, esta variante requiere un RegistryEntryID no nulo, vuelve a resolver el BSD name y solo acepta el objeto IOKit cuyo ID coincide exactamente con el esperado. La misma referencia de servicio queda retenida hasta completar `GetATAIdentifyData`; si el provider desapareció, cambió, no puede identificarse o ya no es SMART-capable, la llamada devuelve `ErrProviderChanged` y no prueba otro provider.
 
 La API es una primitiva de captura read-only y está cubierta por validaciones comunes de ID, nombre de dispositivo y cancelación. **Todavía no está conectada al inventario ni al flujo de rescate**: primero faltan pruebas físicas para confirmar que el provider seleccionado por el grafo de almacenamiento coincide con el objeto SMART-capable en cada familia ATA/SATA. El contrato no convierte RegistryEntryID (válido solo dentro de la sesión de arranque) en identidad de hardware, no crea `stable_id` y no cambia el estado macOS `partial/blocked`.
+
+
+### Captura ATA IDENTIFY fijada al provider — primer recorrido conectado
+
+El inventario Darwin ahora ejecuta la lectura ATA IDENTIFY únicamente para candidatos completos previamente seleccionados por el grafo IOKit. Cada lectura usa `ReadATAIdentifyForProvider` con el `RegistryEntryID` exacto del provider: si el dispositivo cambió, desapareció o el objeto ya no coincide, la lectura queda fallida y no se busca otro provider.
+
+El buffer de 512 bytes se procesa en memoria con el parser ATA existente. Solo se conserva un fingerprint SHA-256 del WWN device-scope cuando word 87 confirma validez y soporte; no hay fallback a serial, modelo, BSD name ni GUID. El buffer crudo se borra tras el parseo y los mensajes muestran únicamente contadores de candidatos, lecturas, respuestas malformadas y WWN válidos. Los fingerprints permanecen como observaciones internas y no se publican en el reporte.
+
+**Límite deliberado:** esta conexión todavía no promueve IOMedia a `PhysicalLeaf`, no rellena `PhysicalMedia` y no permite `review_required`. Falta usar los fingerprints para resolver todas las ramas de APFS/RAID, probar unicidad y estabilidad en hardware real y comprobar origen/destino en la misma captura. La CI prueba compilación, contrato, parser y política; no demuestra que un SSD o bridge real exponga la interfaz ATA SMART.

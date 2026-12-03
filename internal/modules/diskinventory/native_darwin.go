@@ -245,6 +245,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
+					var ataIdentityCaptureStores, ataIdentityReadSucceeded int
+					var ataIdentityReadFailed, ataIdentityMalformed, ataIdentityWWNAvailable int
 					for _, storeName := range stores {
 						if contextErr := ctx.Err(); contextErr != nil {
 							return Snapshot{}, contextErr
@@ -283,14 +285,22 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							ataTargetDiscoveryStores++
 						}
 						ataIdentifyTargetCount += observation.ATAIdentifyTargetCount
+						if observation.ATAIdentityCaptureAttempted {
+							ataIdentityCaptureStores++
+						}
+						ataIdentityReadSucceeded += observation.ATAIdentityReadSucceededCount
+						ataIdentityReadFailed += observation.ATAIdentityReadFailedCount
+						ataIdentityMalformed += observation.ATAIdentityMalformedCount
+						ataIdentityWWNAvailable += observation.ATAIdentityWWNAvailableCount
 					}
 					message = fmt.Sprintf(
-						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; rutas candidatas ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. Las rutas ATA solo seleccionan endpoints para una futura lectura; no ejecutan IDENTIFY ni prueban identidad física o independencia de medios.",
+						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; candidatos ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); Stores con captura IDENTIFY intentada=%d, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. El WWN se conserva solo como fingerprint interno pseudonimizado: todavía no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico o independencia.",
 						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
 						rootPropertiesValid, len(stores), providersResolved, len(stores), projectedStores, len(stores),
 						projectedNodeCount, projectedEdgeCount, resolvedDriverCount, driverCount,
 						ataIdentifyTargetCount, ataTargetDiscoveryStores, len(stores),
-						nodeCount, mediaNodeCount, driverCount, providerCount,
+						ataIdentityCaptureStores, ataIdentityReadSucceeded, ataIdentityReadFailed, ataIdentityMalformed,
+						ataIdentityWWNAvailable, nodeCount, mediaNodeCount, driverCount, providerCount,
 					)
 				}
 				snapshot.Findings = append(snapshot.Findings, Finding{
@@ -333,13 +343,15 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					})
 				} else {
 					message := fmt.Sprintf(
-						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t. No se leyó IDENTIFY ni se verificaron identidad física, exclusividad o independencia de medios.",
+						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d. El fingerprint permanece interno: no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
 						observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
 						observation.RootCapacityBytes, observation.StorageProjectionComplete,
 						observation.ProjectedNodeCount, observation.ProjectedEdgeCount,
 						observation.ResolvedDriverCount, observation.DriverCount,
 						observation.ATAIdentifyTargetCount, observation.ATAIdentifyTargetDiscoveryComplete,
-						observation.RootATAIdentifyCandidate,
+						observation.RootATAIdentifyCandidate, observation.ATAIdentityCaptureAttempted,
+						observation.ATAIdentityReadSucceededCount, observation.ATAIdentityReadFailedCount,
+						observation.ATAIdentityMalformedCount, observation.ATAIdentityWWNAvailableCount,
 					)
 					snapshot.Findings = append(snapshot.Findings, Finding{
 						Code:     "darwin_source_media_graph_observed",

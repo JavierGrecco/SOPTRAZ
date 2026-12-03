@@ -55,7 +55,7 @@ func TestSummarizeDarwinSourceMediaGraphFindsWholeRootATAEndpointWithoutPromotin
 		{RegistryID: 20, Class: "IOBlockStorageDriver", ParentIDs: []uint64{30}},
 		sourceGraphProviderNode(30),
 	}}
-	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4")
+	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestSummarizeDarwinSourceMediaGraphDoesNotTreatPartitionAsWholeRoot(t *test
 		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
 		sourceGraphProviderNode(50),
 	}}
-	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4s2")
+	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4s2", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestDarwinSourceInspectsSourceGraphButKeepsPhysicalIdentityBlocked(t *testi
 			message = finding.Message
 		}
 	}
-	for _, expected := range []string{"Whole=true", "candidato ATA de la propia raíz=true", "No se leyó IDENTIFY"} {
+	for _, expected := range []string{"Whole=true", "candidato ATA de la propia raíz=true", "captura IDENTIFY intentada=false"} {
 		if !strings.Contains(message, expected) {
 			t.Fatalf("source graph evidence omitted %q: %q", expected, message)
 		}

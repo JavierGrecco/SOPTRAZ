@@ -14,7 +14,14 @@ type darwinAPFSStoreGraphSummary struct {
 	StorageProjectionComplete          bool
 	ProjectedNodeCount                 int
 	ProjectedEdgeCount                 int
-	ATAIdentifyTargetCount             int
-	ATAIdentifyTargetDiscoveryComplete bool
-	Complete                           bool
+	ATAIdentifyTargetCount               int
+	ATAIdentifyTargetDiscoveryComplete   bool
+	ATAIdentityCaptureAttempted          bool
+	ATAIdentityCaptureComplete           bool
+	ATAIdentityReadSucceededCount       int
+	ATAIdentityReadFailedCount          int
+	ATAIdentityMalformedCount           int
+	ATAIdentityWWNAvailableCount        int
+	ATAIdentityObservations             []darwinATAIdentityObservation
+	Complete                             bool
 }

@@ -31,6 +31,14 @@ type darwinSourceMediaGraphSummary struct {
 	ATAIdentifyTargetCount             int
 	ATAIdentifyTargetDiscoveryComplete bool
 	RootATAIdentifyCandidate           bool
+	ATAIdentityCaptureAttempted        bool
+	ATAIdentityCaptureComplete         bool
+	ATAIdentityReadSucceededCount     int
+	ATAIdentityReadFailedCount        int
+	ATAIdentityMalformedCount         int
+	ATAIdentityWWNAvailableCount      int
+	ATAIdentityObservations           []darwinATAIdentityObservation
+	RootATAIdentityObservation        *darwinATAIdentityObservation
 	Complete                           bool
 }
 
@@ -73,7 +81,9 @@ func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 	if graphErr != nil || releaseErr != nil {
 		return summary, errors.Join(graphErr, releaseErr)
 	}
-	return summarizeDarwinSourceMediaGraph(ctx, graph, rootID, sourceBSDName)
+	return summarizeDarwinSourceMediaGraph(
+		ctx, graph, rootID, sourceBSDName, readDarwinATAIdentifyForProvider,
+	)
 }
 
 func summarizeDarwinSourceMediaGraph(
@@ -81,6 +91,7 @@ func summarizeDarwinSourceMediaGraph(
 	graph darwinIOKitClassGraph,
 	rootRegistryID uint64,
 	sourceBSDName string,
+	read darwinATAIdentifyReadFunc,
 ) (darwinSourceMediaGraphSummary, error) {
 	var summary darwinSourceMediaGraphSummary
 	if ctx == nil {
@@ -148,6 +159,29 @@ func summarizeDarwinSourceMediaGraph(
 			if target.MediaRegistryID == rootRegistryID && target.BSDName == sourceBSDName {
 				summary.RootATAIdentifyCandidate = true
 				break
+			}
+		}
+		if read != nil {
+			identityCapture, captureErr := captureDarwinATAIdentityObservations(ctx, targets, read)
+			if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+				return darwinSourceMediaGraphSummary{}, captureErr
+			}
+			if captureErr == nil {
+				summary.ATAIdentityCaptureAttempted = true
+				summary.ATAIdentityCaptureComplete = identityCapture.CaptureComplete
+				summary.ATAIdentityReadSucceededCount = identityCapture.ReadSucceededCount
+				summary.ATAIdentityReadFailedCount = identityCapture.ReadFailedCount
+				summary.ATAIdentityMalformedCount = identityCapture.MalformedCount
+				summary.ATAIdentityWWNAvailableCount = identityCapture.WWNAvailableCount
+				summary.ATAIdentityObservations = identityCapture.Observations
+				for index := range summary.ATAIdentityObservations {
+					observation := summary.ATAIdentityObservations[index]
+					if observation.MediaRegistryID == rootRegistryID {
+						rootObservation := observation
+						summary.RootATAIdentityObservation = &rootObservation
+						break
+					}
+				}
 			}
 		}
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
