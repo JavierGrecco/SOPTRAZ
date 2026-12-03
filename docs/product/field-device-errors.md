@@ -8,7 +8,7 @@
 
 En Windows enumera dispositivos Plug and Play presentes mediante SetupAPI (`SetupDiGetClassDevsW` con `DIGCF_ALLCLASSES | DIGCF_PRESENT`) y lee el código de problema de la propiedad del sistema `DEVPKEY_Device_ProblemCode`. Para presentar cada hallazgo usa únicamente el nombre visible y la clase del dispositivo.
 
-La propiedad de código de problema es de solo lectura. Los códigos corresponden a `CM_PROB_*`; SOPTRAZ incluye explicaciones en español para los códigos documentados y conserva el valor numérico si aparece uno todavía no catalogado. La explicación ayuda a orientar el diagnóstico, pero no identifica la causa raíz ni recomienda instalar un controlador automáticamente.
+La propiedad de código de problema es de solo lectura. Su clave es `{4340A6C5-93FA-4706-972C-7B648008A5A7}` con PID `3` y tipo `DEVPROP_TYPE_INT32`, según Microsoft. Los códigos corresponden a `CM_PROB_*`; SOPTRAZ incluye explicaciones en español para los códigos documentados y conserva el valor numérico si aparece uno todavía no catalogado. La explicación ayuda a orientar el diagnóstico, pero no identifica la causa raíz ni recomienda instalar un controlador automáticamente.
 
 ## Uso
 

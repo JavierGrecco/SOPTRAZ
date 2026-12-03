@@ -43,9 +43,10 @@ var (
 	setupDiGetDeviceProperty         = setupAPIDLL.NewProc("SetupDiGetDevicePropertyW")
 	setupDiGetDeviceRegistryProperty = setupAPIDLL.NewProc("SetupDiGetDeviceRegistryPropertyW")
 	deviceProblemCodeKey             = devpropKey{
+		// DEVPKEY_Device_ProblemCode is the read-only problem-code property.
 		FmtID: windows.GUID{
-			Data1: 0xa45c254e, Data2: 0xdf1c, Data3: 0x4efd,
-			Data4: [8]byte{0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0},
+			Data1: 0x4340a6c5, Data2: 0x93fa, Data3: 0x4706,
+			Data4: [8]byte{0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7},
 		},
 		Pid: 3,
 	}

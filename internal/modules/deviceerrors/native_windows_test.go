@@ -27,3 +27,20 @@ func TestNativeWindowsDeviceErrorSnapshotIsBoundedAndReadOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceProblemCodePropertyKeyMatchesWindowsDefinition(t *testing.T) {
+	key := deviceProblemCodeKey
+	if key.FmtID.Data1 != 0x4340a6c5 || key.FmtID.Data2 != 0x93fa || key.FmtID.Data3 != 0x4706 {
+		t.Fatalf("property GUID prefix = %08x-%04x-%04x, want 4340a6c5-93fa-4706", key.FmtID.Data1, key.FmtID.Data2, key.FmtID.Data3)
+	}
+	wantData4 := [8]byte{0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}
+	if key.FmtID.Data4 != wantData4 {
+		t.Fatalf("property GUID suffix = %x, want %x", key.FmtID.Data4, wantData4)
+	}
+	if key.Pid != 3 {
+		t.Fatalf("property PID = %d, want 3", key.Pid)
+	}
+	if devpropTypeInt32 != 0x00000006 {
+		t.Fatalf("property type = %#x, want DEVPROP_TYPE_INT32 (0x6)", devpropTypeInt32)
+	}
+}
