@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	pccheckusecase "github.com/JavierGrecco/SOPTRAZ/internal/usecases/pccheck"
 )
