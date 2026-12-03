@@ -67,6 +67,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runPCCheck(args, stdout, stderr)
 	case "storage-report":
 		return runStorageReport(args, stdout, stderr)
+	case "scsi-vpd-report":
+		return runSCSIVPDReport(args, stdout, stderr)
 	case "recovery-plan":
 		return runRecoveryPlan(args, stdout, stderr)
 	case "disk-inventory":
@@ -274,6 +276,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
+	fmt.Fprintln(w, "  soptraz scsi-vpd-report --input captura-vpd83.bin [--json]")
 	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
 	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")

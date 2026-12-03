@@ -149,5 +149,7 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyNamespace -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
       - name: Fuzz NVMe Identify Controller parser and redaction
         run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyController -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz SCSI VPD 0x83 descriptor parser and association scope
+        run: go test -run=^a^ -fuzz=FuzzParseSCSIVPD83 -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
       - name: Fuzz bounded process output validation
         run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor

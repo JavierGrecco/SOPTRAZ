@@ -149,3 +149,5 @@ El probe **no abre servicios IOKit, no crea UserClients, no invoca métodos, no 
 La captura ATA llama exclusivamente a `SMARTReadData` y, si se necesita correlacionar umbrales, `SMARTReadDataThresholds`. Quedan prohibidos `SMARTEnableDisableAutosave`, `SMARTEnableDisableOperations`, `SMARTExecuteOffLineImmediate`, `SMARTWriteLogAtAddress` y cualquier self-test. No se consultará `GetATAIdentifyData` desde el módulo de telemetría: la identidad física seguirá siendo una capacidad separada.
 
 NVMe queda fuera de este probe ATA. La ruta nativa ya invoca solo `IONVMeSMARTInterface.SMARTReadData`; el prefijo de vtable local se basa en la definición Darwin de smartmontools 7.5 y comprueba que el método esté en el offset 40 en 64 bits. Esto no reemplaza una validación con un provider NVMe físico ni atribuye el resultado a un namespace. `GetIdentifyData` y `GetLogPage` no se invocan.
+
+Para analizar una captura SCSI VPD page 0x83 de forma offline existe un comando separado: [Informe SCSI VPD 0x83](field-scsi-vpd-report.md). No ejecuta INQUIRY ni establece identidad física.

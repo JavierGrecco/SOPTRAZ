@@ -351,3 +351,11 @@ Se agrega una comprobación conservadora sobre fingerprints ATA device-scope cap
 La captura no abre los dispositivos ni modifica montajes. Se propaga la cancelación; un nombre BSD inválido, un error de IOKit o la falta del inspector produce un blocker específico. El resultado es una observación parcial del grafo, no una certificación de topología: RAID, filtros, capas sintetizadas y componentes no expuestos pueden quedar fuera.
 
 La ausencia de coincidencia no se interpreta como independencia. Un destino con otra huella, sin WWN, con identidad no soportada o con captura incompleta sigue bloqueado por topología no resuelta. Esta comparación es una detección de solapamiento positivo, no una certificación de medios independientes: quedan pendientes transportes NVMe/SCSI, RAID/filtros, destinos no locales y pruebas físicas de estabilidad/unicidad.
+
+### Parser offline de SCSI VPD page 0x83
+
+El comando `soptraz scsi-vpd-report --input captura-vpd83.bin [--json]` analiza una respuesta binaria completa de Device Identification VPD page 0x83. Valida el código de página, longitud declarada, límites de todos los descriptores, bits reservados, code set y asociación. Conserva por separado el ámbito de cada descriptor: unidad lógica, puerto destino o dispositivo destino; también conserva PIV/Protocol Identifier, tipo de designator y longitud.
+
+Los valores identificadores se descartan durante el parseo y no aparecen en TXT/JSON. No se generan fingerprints ni `stable_id`, no se crea `PhysicalMedia` y la salida mantiene `physical_identity_verified=false`. En particular, un NAA/EUI asociado a una unidad lógica puede identificar un LUN virtual creado por un RAID; no prueba el medio físico subyacente ni su independencia.
+
+La captura es offline: SOPTRAZ no envía INQUIRY, no abre un dispositivo SCSI, no solicita acceso exclusivo ni quiesce drivers. La ruta nativa SCSI/SAS en macOS permanece fuera de alcance hasta demostrar una API segura sin alterar el acceso del sistema y realizar pruebas con hardware directo, bridges y RAID.
