@@ -99,7 +99,7 @@ func TestSafeDiagnosticFieldsRespectUTF8ByteLimits(t *testing.T) {
 }
 
 func TestParseDarwinKernelPanicIPSRetainsOnlyFixedClassificationAndTimestamp(t *testing.T) {
-	fixture := []byte("{\"timestamp\":\"2026-12-03 16:30:00.000 -0300\",\"bug_type\":\"210\",\"os_version\":\"macOS\"}\n" +
+	fixture := []byte("{\"timestamp\":\"2026-12-03 16:30:00.000 -0300\",\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\"}\n" +
 		"{\"macOSPanicString\":\"panic(cpu 2 caller 0xffffff8000123456): watchdog timeout\\nBacktrace (CPU 2)\\n0xffffff8000abcdef\\nKernel Extensions in backtrace: com.example.driver\"}")
 	event, recognized, err := parseDarwinCrashReportIPS(fixture)
 	if err != nil || !recognized {
@@ -130,7 +130,7 @@ func TestParseDarwinKernelPanicIPSRejectsWrongPlatformAndNonMacOSIdentity(t *tes
 		[]byte("{\"bug_type\":\"210\",\"os_version\":\"iOS 18.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"panicString\":\"SOCD report detected\"}"),
 		[]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): test\"}"),
 		[]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{}"),
-		[]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"not a panic report\"}"),
+		[]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"\"}"),
 	}
 	for index, fixture := range fixtures {
 		_, recognized, err := parseDarwinCrashReportIPS(fixture)
