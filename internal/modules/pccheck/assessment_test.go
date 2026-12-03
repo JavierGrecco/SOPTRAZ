@@ -627,3 +627,40 @@ func TestAssessWithDiagnosticReportCreatesApplicationCrashFinding(t *testing.T) 
 	}
 	t.Fatalf("Diagnostic Reports application crash was not included in pc-check: %#v", report.Findings)
 }
+
+func TestAssessWithEventLogsFlagsMacOSKernelPanicAsCriticalWithoutCauseInference(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelDiagnosticReports,
+			Provider:       "kernel",
+			NativeCategory: "kernel_panic",
+			Severity:       "critical",
+			Category:       eventlogreport.CategoryKernelPanic,
+			Summary:        "macOS registró un pánico del kernel.",
+			Recommendation: "Preservar los datos y correlacionar la fecha con reinicios y otros diagnósticos.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	if report.Status != StatusAttention || report.EventLogs == nil ||
+		report.EventLogs.CategoryCounts[eventlogreport.CategoryKernelPanic] != 1 {
+		t.Fatalf("kernel panic was not included in the PC assessment: %#v", report)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_kernel_panic" {
+			if finding.Severity != SeverityCritical || !strings.Contains(finding.Title, "pánico del kernel") {
+				t.Fatalf("kernel panic finding lost critical severity: %#v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing kernel panic finding: %#v", report.Findings)
+}

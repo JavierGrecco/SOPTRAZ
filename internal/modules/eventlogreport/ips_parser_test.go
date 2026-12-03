@@ -97,3 +97,70 @@ func TestSafeDiagnosticFieldsRespectUTF8ByteLimits(t *testing.T) {
 		t.Fatalf("exception token exceeded its byte bound or broke UTF-8: bytes=%d value=%q", len(token), token)
 	}
 }
+
+func TestParseDarwinKernelPanicIPSRetainsOnlyFixedClassificationAndTimestamp(t *testing.T) {
+	fixture := []byte("{\"timestamp\":\"2026-12-03 16:30:00.000 -0300\",\"bug_type\":\"210\",\"os_version\":\"macOS\"}\n" +
+		"{\"macOSPanicString\":\"panic(cpu 2 caller 0xffffff8000123456): watchdog timeout\\nBacktrace (CPU 2)\\n0xffffff8000abcdef\\nKernel Extensions in backtrace: com.example.driver\"}")
+	event, recognized, err := parseDarwinCrashReportIPS(fixture)
+	if err != nil || !recognized {
+		t.Fatalf("recognized=%v err=%v", recognized, err)
+	}
+	if event.Channel != ChannelDiagnosticReports || event.Provider != "kernel" ||
+		event.NativeCategory != "kernel_panic" || event.Severity != "critical" {
+		t.Fatalf("unexpected kernel panic event: %#v", event)
+	}
+	want := time.Date(2026, 12, 3, 19, 30, 0, 0, time.UTC)
+	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) {
+		t.Fatalf("timestamp=%v want=%v", event.TimeCreated, want)
+	}
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"watchdog timeout", "Backtrace", "ffffff", "Kernel Extensions", "com.example.driver"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Errorf("kernel panic payload %q escaped: %s", forbidden, encoded)
+		}
+	}
+}
+
+func TestParseDarwinKernelPanicIPSRejectsWrongPlatformAndMissingPanicString(t *testing.T) {
+	fixtures := [][]byte{
+		[]byte("{\"bug_type\":\"210\",\"platform\":2,\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): test\"}"),
+		[]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"not a panic report\"}"),
+	}
+	_, recognized, err := parseDarwinCrashReportIPS(fixtures[0])
+	if recognized || err != nil {
+		t.Fatalf("non-macOS panic fixture recognized=%v err=%v", recognized, err)
+	}
+	_, recognized, err = parseDarwinCrashReportIPS(fixtures[1])
+	if recognized || err == nil {
+		t.Fatalf("malformed panic fixture recognized=%v err=%v", recognized, err)
+	}
+}
+
+func TestNormalizeDiagnosticReportClassifiesKernelPanicSeparately(t *testing.T) {
+	event, ok := normalizeEvent(RawEvent{
+		Channel: ChannelDiagnosticReports, Provider: "kernel",
+		NativeCategory: "kernel_panic", Severity: "critical",
+	})
+	if !ok || event.Category != CategoryKernelPanic || event.Severity != "critical" {
+		t.Fatalf("unexpected kernel panic normalization: %#v ok=%v", event, ok)
+	}
+}
+
+func FuzzParseDarwinKernelPanicIPS(f *testing.F) {
+	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): watchdog timeout\"}"))
+	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{}"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		event, recognized, err := parseDarwinCrashReportIPS(data)
+		if err != nil || !recognized || event.Provider != "kernel" {
+			return
+		}
+		if event.Channel != ChannelDiagnosticReports || event.NativeCategory != "kernel_panic" ||
+			event.Severity != "critical" || event.TimeCreated == nil ||
+			event.EventID != 0 || event.RecordID != 0 {
+			t.Fatalf("kernel panic parser returned unsafe or incomplete metadata: %#v", event)
+		}
+	})
+}

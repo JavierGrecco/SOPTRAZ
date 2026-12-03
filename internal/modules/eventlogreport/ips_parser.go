@@ -36,8 +36,12 @@ type darwinIPSBody struct {
 	Exception   darwinIPSException `json:"exception"`
 }
 
-// parseDarwinCrashReportIPS parses the two-object macOS .ips crash format.
-// It never retains IDs, paths, PIDs, threads, backtraces or raw messages.
+type darwinIPSKernelPanicBody struct {
+	PanicString string `json:"macOSPanicString"`
+}
+
+// parseDarwinCrashReportIPS parses allowlisted two-object macOS .ips formats.
+// It retains neither application payloads nor kernel panic strings/backtraces.
 func parseDarwinCrashReportIPS(data []byte) (RawEvent, bool, error) {
 	if len(data) == 0 || len(data) > maxDiagnosticReportFileBytes || !utf8.Valid(data) {
 		return RawEvent{}, false, errInvalidDiagnosticReport
@@ -55,7 +59,29 @@ func parseDarwinCrashReportIPS(data []byte) (RawEvent, bool, error) {
 	if !decodeOneJSON(header, &metadata) {
 		return RawEvent{}, false, errInvalidDiagnosticReport
 	}
-	if jsonScalarString(metadata.BugType) != "309" || metadata.Platform.String() != "1" {
+	bugType := jsonScalarString(metadata.BugType)
+	if bugType == "210" {
+		platform := metadata.Platform.String()
+		if platform != "" && platform != "1" {
+			return RawEvent{}, false, nil
+		}
+		var body darwinIPSKernelPanicBody
+		if !decodeOneJSON(bodyData, &body) || !strings.HasPrefix(strings.TrimSpace(body.PanicString), "panic(") {
+			return RawEvent{}, false, errInvalidDiagnosticReport
+		}
+		created, ok := parseDarwinCrashTimestamp(metadata.Timestamp)
+		if !ok {
+			return RawEvent{}, false, errInvalidDiagnosticReport
+		}
+		return RawEvent{
+			Channel:        ChannelDiagnosticReports,
+			Provider:       "kernel",
+			NativeCategory: "kernel_panic",
+			Severity:       "critical",
+			TimeCreated:    &created,
+		}, true, nil
+	}
+	if bugType != "309" || metadata.Platform.String() != "1" {
 		return RawEvent{}, false, nil
 	}
 	var body darwinIPSBody

@@ -18,7 +18,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.3.0"
+const SchemaVersion = "1.4.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -207,6 +207,7 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 			eventlogreport.CategoryStorageIO,
 			eventlogreport.CategoryHardware,
 			eventlogreport.CategoryApplicationCrash,
+			eventlogreport.CategoryKernelPanic,
 			eventlogreport.CategoryPlannedShutdown,
 			eventlogreport.CategorySystemUpdate:
 			byCategory[item.Category] = append(byCategory[item.Category], item)
@@ -241,7 +242,8 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 				eventlogreport.CategoryServiceFailure,
 				eventlogreport.CategoryStorageIO,
 				eventlogreport.CategoryHardware,
-				eventlogreport.CategoryApplicationCrash:
+				eventlogreport.CategoryApplicationCrash,
+				eventlogreport.CategoryKernelPanic:
 				severity = SeverityWarning
 			}
 		}

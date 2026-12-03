@@ -17,7 +17,7 @@ const (
 	ChannelJournal           = "Journal"
 	ChannelDiagnosticReports = "DiagnosticReports"
 
-	SchemaVersion              = "1.3.0"
+	SchemaVersion              = "1.4.0"
 	DefaultWindowHours         = 24
 	MinWindowHours             = 1
 	MaxWindowHours             = 168
@@ -38,6 +38,7 @@ const (
 	CategoryStorageIO          = "storage_io"
 	CategoryHardware           = "hardware"
 	CategoryApplicationCrash   = "application_crash"
+	CategoryKernelPanic         = "kernel_panic"
 	CategorySystemUpdate       = "system_update"
 	CategorySystem             = "system"
 )
@@ -131,8 +132,8 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 		Events:           []Event{},
 		Warnings:         []Warning{},
 		MutationsApplied: false,
-		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. Para crash reports macOS se conserva el nombre corto del proceso y el tipo/señal de excepción. No se exportan XML crudos, mensajes, argumentos, incident IDs, nombres de equipo, SID, nombres de usuario, rutas, PID, hilos, backtraces ni direcciones de memoria.",
-		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log, macOS Unified Logging y crash reports .ips del sistema, o el journal de systemd en Linux según la plataforma. En Linux solo se consultan registros locales del sistema y kernel accesibles al usuario actual; la cobertura puede ser parcial. En macOS, los informes .ips se limitan a bug_type 309 de plataforma macOS; los panic logs no se interpretan todavía. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
+		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. Para crash reports macOS se conserva el nombre corto del proceso y el tipo/señal de excepción; para kernel panic solo una etiqueta fija y la fecha. No se exportan XML crudos, mensajes, argumentos, incident IDs, nombres de equipo, SID, nombres de usuario, rutas, PID, hilos, backtraces, cadenas de panic ni direcciones de memoria.",
+		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log, macOS Unified Logging y crash reports .ips del sistema, o el journal de systemd en Linux según la plataforma. En Linux solo se consultan registros locales del sistema y kernel accesibles al usuario actual; la cobertura puede ser parcial. En macOS, los informes .ips incluyen bug_type 309 de plataforma macOS y bug_type 210 con macOSPanicString reconocible; los archivos .panic históricos y los informes en subdirectorios no se interpretan todavía. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -286,9 +287,13 @@ func normalizeSeverity(value string) string {
 	}
 }
 
-// classifyDiagnosticReport classifies a macOS process crash from allowlisted
-// metadata only; it does not infer a hardware root cause.
+// classifyDiagnosticReport classifies process crashes and kernel panics from
+// allowlisted metadata only; it does not infer a hardware root cause.
 func classifyDiagnosticReport(provider, exception string) (string, string, string) {
+	if provider == "kernel" && exception == "kernel_panic" {
+		return CategoryKernelPanic, "macOS registró un pánico del kernel.",
+			"Preservar los datos y correlacionar la fecha con reinicios, temperatura, almacenamiento, dispositivos y cambios recientes. El informe no demuestra por sí solo una avería física ni identifica un controlador culpable."
+	}
 	summary := "macOS registró un cierre anormal del proceso " + provider + "."
 	if exception != "" {
 		summary += " Excepción: " + exception + "."
