@@ -31,9 +31,8 @@ type darwinATAIdentityObservation struct {
 
 func (observation darwinATAIdentityObservation) String() string {
 	return fmt.Sprintf(
-		"darwinATAIdentityObservation{MediaRegistryID:%d, ProviderRegistryID:%d, DeviceInstanceID:%q, CapacityBytes:%d, Fingerprint:<redacted>}",
-		observation.MediaRegistryID, observation.ProviderRegistryID,
-		observation.DeviceInstanceID, observation.CapacityBytes,
+		"darwinATAIdentityObservation{RegistryEntryIDs:<redacted>, DeviceInstanceID:<redacted>, CapacityBytes:%d, Fingerprint:<redacted>}",
+		observation.CapacityBytes,
 	)
 }
 
@@ -46,13 +45,13 @@ func (observation darwinATAIdentityObservation) fingerprintValue() string {
 }
 
 type darwinATAIdentityCaptureSummary struct {
-	CandidateCount       int
-	ReadSucceededCount   int
-	ReadFailedCount      int
-	MalformedCount       int
-	WWNAvailableCount    int
-	CaptureComplete      bool
-	Observations         []darwinATAIdentityObservation
+	CandidateCount     int
+	ReadSucceededCount int
+	ReadFailedCount    int
+	MalformedCount     int
+	WWNAvailableCount  int
+	CaptureComplete    bool
+	Observations       []darwinATAIdentityObservation `json:"-"`
 }
 
 // readDarwinATAIdentifyForProvider invokes only the exact provider pinned by

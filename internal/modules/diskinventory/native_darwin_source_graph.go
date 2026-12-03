@@ -33,18 +33,18 @@ type darwinSourceMediaGraphSummary struct {
 	RootATAIdentifyCandidate           bool
 	ATAIdentityCaptureAttempted        bool
 	ATAIdentityCaptureComplete         bool
-	ATAIdentityReadSucceededCount     int
-	ATAIdentityReadFailedCount        int
-	ATAIdentityMalformedCount         int
-	ATAIdentityWWNAvailableCount      int
-	ATAIdentityObservations           []darwinATAIdentityObservation
-	RootATAIdentityObservation        *darwinATAIdentityObservation
+	ATAIdentityReadSucceededCount      int
+	ATAIdentityReadFailedCount         int
+	ATAIdentityMalformedCount          int
+	ATAIdentityWWNAvailableCount       int
+	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
+	RootATAIdentityObservation         *darwinATAIdentityObservation `json:"-"`
 	Complete                           bool
 }
 
 // InspectSourceMediaGraph captures the bounded parent graph of a source BSD
-// media name. It performs no IDENTIFY/SMART request and never returns identity
-// material. The result is diagnostic evidence only.
+// media name. It may issue a provider-pinned, read-only ATA IDENTIFY request;
+// only a pseudonymized device-scoped WWN fingerprint is retained internally.
 func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 	ctx context.Context,
 	sourceBSDName string,
@@ -167,7 +167,7 @@ func summarizeDarwinSourceMediaGraph(
 				return darwinSourceMediaGraphSummary{}, captureErr
 			}
 			if captureErr == nil {
-				summary.ATAIdentityCaptureAttempted = true
+				summary.ATAIdentityCaptureAttempted = len(targets) > 0
 				summary.ATAIdentityCaptureComplete = identityCapture.CaptureComplete
 				summary.ATAIdentityReadSucceededCount = identityCapture.ReadSucceededCount
 				summary.ATAIdentityReadFailedCount = identityCapture.ReadFailedCount

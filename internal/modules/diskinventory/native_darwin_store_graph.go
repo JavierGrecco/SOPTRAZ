@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// InspectAPFSStoreGraph performs the same bounded, read-only graph capture used
-// by the CI smoke test, now on the runtime inventory path. It reports only
-// safe counts and validity flags; it never promotes IOMedia or providers to a
-// verified physical disk.
+// InspectAPFSStoreGraph captures a bounded, read-only IOKit graph and probes
+// discovered ATA endpoints with provider-pinned IDENTIFY reads. It retains
+// only device-scoped WWN fingerprints internally, never raw IDENTIFY bytes,
+// and never promotes IOMedia or providers to verified physical disks.
 func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	ctx context.Context,
 	storeBSDName string,
@@ -108,7 +108,7 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 			return summary, captureErr
 		}
 		if captureErr == nil {
-			summary.ATAIdentityCaptureAttempted = true
+			summary.ATAIdentityCaptureAttempted = len(targets) > 0
 			summary.ATAIdentityCaptureComplete = identityCapture.CaptureComplete
 			summary.ATAIdentityReadSucceededCount = identityCapture.ReadSucceededCount
 			summary.ATAIdentityReadFailedCount = identityCapture.ReadFailedCount

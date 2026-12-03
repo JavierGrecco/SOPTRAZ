@@ -114,7 +114,7 @@ func TestCaptureDarwinATAIdentityObservationsRejectsDuplicateOrInvalidTargets(t 
 	}
 	for name, targets := range map[string][]darwinATAIdentifyTarget{
 		"duplicate media": {valid, valid},
-		"zero provider":    {{MediaRegistryID: 10, DriverRegistryID: 20, BSDName: "disk4", CapacityBytes: 1}},
+		"zero provider":   {{MediaRegistryID: 10, DriverRegistryID: 20, BSDName: "disk4", CapacityBytes: 1}},
 		"partition name":  {{MediaRegistryID: 10, ProviderRegistryID: 30, BSDName: "disk4s2", CapacityBytes: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -150,5 +150,22 @@ func TestCaptureDarwinATAIdentityObservationsHonorsCancellation(t *testing.T) {
 	)
 	if !errors.Is(err, context.Canceled) || called {
 		t.Fatalf("cancelled identity capture called reader or returned unexpected error: called=%t err=%v", called, err)
+	}
+}
+
+
+func TestCaptureDarwinATAIdentityObservationsDoesNotClaimReadWhenNoCandidates(t *testing.T) {
+	called := false
+	summary, err := captureDarwinATAIdentityObservations(
+		context.Background(),
+		[]darwinATAIdentifyTarget{},
+		func(context.Context, string, uint64) ([darwinsmart.ATAIdentifyDataSize]byte, error) {
+			called = true
+			return validDarwinATAIdentifyResponse(), nil
+		},
+	)
+	if err != nil || called || !summary.CaptureComplete || summary.CandidateCount != 0 ||
+		summary.ReadSucceededCount != 0 || summary.WWNAvailableCount != 0 {
+		t.Fatalf("empty candidate set was reported as a device read: called=%t summary=%#v err=%v", called, summary, err)
 	}
 }
