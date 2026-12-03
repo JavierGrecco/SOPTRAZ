@@ -124,18 +124,19 @@ func TestParseDarwinKernelPanicIPSRetainsOnlyFixedClassificationAndTimestamp(t *
 	}
 }
 
-func TestParseDarwinKernelPanicIPSRejectsWrongPlatformAndMissingPanicString(t *testing.T) {
+func TestParseDarwinKernelPanicIPSRejectsWrongPlatformAndNonMacOSIdentity(t *testing.T) {
 	fixtures := [][]byte{
 		[]byte("{\"bug_type\":\"210\",\"platform\":2,\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): test\"}"),
-		[]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"not a panic report\"}"),
+		[]byte("{\"bug_type\":\"210\",\"os_version\":\"iOS 18.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"panicString\":\"SOCD report detected\"}"),
+		[]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): test\"}"),
+		[]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{}"),
+		[]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"not a panic report\"}"),
 	}
-	_, recognized, err := parseDarwinCrashReportIPS(fixtures[0])
-	if recognized || err != nil {
-		t.Fatalf("non-macOS panic fixture recognized=%v err=%v", recognized, err)
-	}
-	_, recognized, err = parseDarwinCrashReportIPS(fixtures[1])
-	if recognized || err == nil {
-		t.Fatalf("malformed panic fixture recognized=%v err=%v", recognized, err)
+	for index, fixture := range fixtures {
+		_, recognized, err := parseDarwinCrashReportIPS(fixture)
+		if recognized || err == nil {
+			t.Errorf("fixture %d recognized=%v err=%v; want rejected", index, recognized, err)
+		}
 	}
 }
 
@@ -150,7 +151,7 @@ func TestNormalizeDiagnosticReportClassifiesKernelPanicSeparately(t *testing.T) 
 }
 
 func FuzzParseDarwinKernelPanicIPS(f *testing.F) {
-	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): watchdog timeout\"}"))
+	f.Add([]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 14.0\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): watchdog timeout\"}"))
 	f.Add([]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 26\"}\n{\"date\":\"2026-12-03 19:30:00 +0000\",\"panicString\":\"SOCD report detected: (iBoot panic)\"}"))
 	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{}"))
 	f.Fuzz(func(t *testing.T, data []byte) {

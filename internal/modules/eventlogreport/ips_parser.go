@@ -23,6 +23,7 @@ type darwinIPSMetadata struct {
 	Platform  json.Number     `json:"platform"`
 	Name      string          `json:"name"`
 	Timestamp string          `json:"timestamp"`
+	OSVersion string          `json:"os_version"`
 }
 
 type darwinIPSException struct {
@@ -65,6 +66,9 @@ func parseDarwinCrashReportIPS(data []byte) (RawEvent, bool, error) {
 	if bugType == "210" {
 		platform := metadata.Platform.String()
 		if platform != "" && platform != "1" {
+			return RawEvent{}, false, nil
+		}
+		if platform == "" && !isMacOSDiagnosticVersion(metadata.OSVersion) {
 			return RawEvent{}, false, nil
 		}
 		var body darwinIPSKernelPanicBody
@@ -155,6 +159,11 @@ func jsonScalarString(value json.RawMessage) string {
 		return number.String()
 	}
 	return ""
+}
+
+func isMacOSDiagnosticVersion(value string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	return strings.HasPrefix(value, "macos ") || strings.HasPrefix(value, "mac os x ")
 }
 
 func parseDarwinCrashTimestamp(value string) (time.Time, bool) {
