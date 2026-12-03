@@ -49,8 +49,9 @@ func TestDarwinUnifiedLogProviderUsesBoundedStructuredMetadata(t *testing.T) {
 				t.Fatalf("unexpected Unified Logging severity: %#v", event)
 			}
 		case ChannelDiagnosticReports:
-			if event.Category != CategoryApplicationCrash || event.Severity != "error" {
-				t.Fatalf("unexpected Diagnostic Reports event: %#v", event)
+			normalized, ok := normalizeEvent(event)
+			if !ok || normalized.Category != CategoryApplicationCrash || normalized.Severity != "error" {
+				t.Fatalf("unexpected Diagnostic Reports event: raw=%#v normalized=%#v ok=%v", event, normalized, ok)
 			}
 		default:
 			t.Fatalf("unexpected channel in native macOS snapshot: %#v", event)

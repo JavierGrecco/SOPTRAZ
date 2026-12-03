@@ -138,7 +138,7 @@ func parseDarwinCrashTimestamp(value string) (time.Time, bool) {
 }
 
 func safeDiagnosticProcessName(value string) string {
-	value = sanitizeText(value, 128)
+	value = truncateDiagnosticUTF8(sanitizeText(value, 128), 128)
 	if value == "" || strings.ContainsAny(value, "/\\") {
 		return ""
 	}
@@ -146,7 +146,7 @@ func safeDiagnosticProcessName(value string) string {
 }
 
 func safeDiagnosticToken(value string) string {
-	value = sanitizeText(value, 64)
+	value = truncateDiagnosticUTF8(sanitizeText(value, 64), 64)
 	var builder strings.Builder
 	for _, character := range value {
 		if unicode.IsLetter(character) || unicode.IsDigit(character) || character == '_' || character == '-' || character == '.' || character == '+' {
@@ -154,4 +154,18 @@ func safeDiagnosticToken(value string) string {
 		}
 	}
 	return builder.String()
+}
+
+func truncateDiagnosticUTF8(value string, maximum int) string {
+	if maximum <= 0 {
+		return ""
+	}
+	if len(value) <= maximum {
+		return value
+	}
+	value = value[:maximum]
+	for len(value) > 0 && !utf8.ValidString(value) {
+		value = value[:len(value)-1]
+	}
+	return value
 }

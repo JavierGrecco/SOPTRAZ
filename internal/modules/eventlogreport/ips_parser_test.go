@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func validDarwinIPSFixture() []byte {
@@ -83,5 +84,16 @@ func TestNormalizeDiagnosticReportClassifiesProcessCrashWithoutInventingID(t *te
 	event, ok := normalizeEvent(RawEvent{Channel: ChannelDiagnosticReports, Provider: "ExampleApp", NativeCategory: "EXC_BAD_ACCESS / SIGSEGV", Severity: "error"})
 	if !ok || event.Category != CategoryApplicationCrash || event.Severity != "error" || event.EventID != 0 || event.RecordID != 0 {
 		t.Fatalf("unexpected diagnostic normalization: %#v ok=%v", event, ok)
+	}
+}
+
+func TestSafeDiagnosticFieldsRespectUTF8ByteLimits(t *testing.T) {
+	process := safeDiagnosticProcessName(strings.Repeat("界", 50))
+	if len(process) > 128 || !utf8.ValidString(process) {
+		t.Fatalf("process name exceeded its byte bound or broke UTF-8: bytes=%d value=%q", len(process), process)
+	}
+	token := safeDiagnosticToken(strings.Repeat("界", 30))
+	if len(token) > 64 || !utf8.ValidString(token) {
+		t.Fatalf("exception token exceeded its byte bound or broke UTF-8: bytes=%d value=%q", len(token), token)
 	}
 }
