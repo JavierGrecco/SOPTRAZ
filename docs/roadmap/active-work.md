@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-02  
-**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; tras esta sincronización documental, el PR #133 queda con 231 commits delante y 0 detrás. El trabajo anterior de #109, #132 y #133 está consolidado en una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. La CI #1238 aprobó 7/7 jobs sobre el SHA de código `013c01631010a6922c51b500bd1c86b933ad94d1`: Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. `pc-check` captura ahora sistema, procesos, servicios y batería en paralelo; el estado de batería también está disponible por separado con `battery-report`. Una carga de 15% o menos genera atención cuando el sistema depende de la batería; 5% o menos se marca crítica. Es una alerta operativa de carga, no una evaluación de salud, ciclos, degradación ni autonomía. La implementación usa IOKit Power Sources en macOS y filtra por `kIOPSTypeKey = kIOPSInternalBatteryType`, porque la API también enumera UPS. No se probaron baterías físicas ni lecturas SMART en discos físicos. La prueba con SSD físico del MacBook Air sigue pendiente; la verificación OpenPGP de smartmontools continúa probada solo con un fixture GnuPG y falta verificar el archivo oficial adquirido. La identidad física y el resolvedor APFS macOS siguen bloqueados, igual que el rescate ejecutable, detrás de sus gates de evidencia y seguridad. `main` permanece intacta y el PR sigue draft.
+**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; antes de esta sincronización documental, el PR #133 registraba 235 commits delante y 0 detrás. El trabajo anterior de #109, #132 y #133 está consolidado en una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. La CI #1243 aprobó 7/7 jobs sobre el SHA de código `ee98d8b9997c9bd8662fd0dbd3367779898ebdfa`: Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. `pc-check` captura cinco fuentes en paralelo: sistema, procesos, servicios, batería y térmica. `battery-report` y `thermal-report` siguen disponibles como comandos independientes. La batería muestra carga y fuente, sin estimar salud, ciclos ni autonomía. La captura térmica pública de macOS informa `ProcessInfo.thermalState` agregado, no grados; Linux lee `/sys/class/thermal/thermal_zone*/temp` en miligrados Celsius; Windows informa fuente no soportada en esta versión. Las temperaturas Linux no disparan umbrales universales. No se probaron baterías ni sensores térmicos en portátiles físicos; tampoco lecturas SMART en discos físicos. La prueba con SSD físico del MacBook Air sigue pendiente; la verificación OpenPGP de smartmontools continúa probada solo con un fixture GnuPG y falta verificar el archivo oficial adquirido. La identidad física y el resolvedor APFS macOS siguen bloqueados, igual que el rescate ejecutable, detrás de sus gates de evidencia y seguridad. `main` permanece intacta y el PR sigue draft.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -85,14 +85,15 @@ go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 ~~~
 
-- Combina cuatro capturas nativas y locales — sistema/recursos, procesos, servicios y batería/alimentación — ejecutadas en paralelo con límites y timeouts acotados.
+- Combina cinco capturas nativas y locales — sistema/recursos, procesos, servicios, batería/alimentación y temperatura/estado térmico — ejecutadas en paralelo con límites y timeouts acotados.
 - Prioriza señales verificables: RAM con disponibilidad muy baja, volúmenes sin espacio y servicios que su API informa explícitamente como `failed`. Los procesos con mayor RAM se muestran como contexto, no como culpables.
-- Integra el snapshot de `battery-report` en el campo `battery` del JSON y expone `collections.battery` para que la cobertura sea visible. El comando autónomo `battery-report [--json]` sigue disponible.
-- La alerta de batería se limita a carga operativa: 15% o menos cuando el sistema está usando batería; 5% o menos es crítico. No genera esa alerta cuando la alimentación observada es AC. No mide salud, ciclos, degradación ni autonomía.
+- Integra `battery-report` en el campo `battery` y la captura térmica en `thermal`; `collections.battery` y `collections.thermal` exponen la cobertura de cada fuente. Ambos informes siguen disponibles como comandos autónomos.
+- La alerta de batería se limita a carga operativa: 15% o menos cuando el sistema está usando batería; 5% o menos es crítico. No genera esa alerta cuando la alimentación observada es AC.
+- La fuente térmica de macOS consulta el estado agregado público de `ProcessInfo.thermalState`: `fair` genera información, `serious` atención y `critical` una alerta crítica. No es una temperatura en grados. En Linux se presentan las zonas térmicas disponibles del kernel en °C, sin umbrales universales; Windows declara la fuente no soportada hasta contar con un adaptador nativo fiable.
 - No interpreta un servicio detenido como falla, no usa CPU acumulada como porcentaje instantáneo y no promete que un resultado sin alertas certifique que el equipo esté sano. Fuentes ausentes, parciales o no soportadas quedan como desconocidas/incompletas.
-- No requiere Internet, no prueba DNS/TCP, no realiza cambios ni repara automáticamente. SMART, temperatura, salud/ciclos de batería, eventos, drivers e integridad del SO siguen pendientes de fuentes reales y pruebas por plataforma.
+- No requiere Internet, no prueba DNS/TCP, no realiza cambios ni repara automáticamente. SMART, eventos/logs, sensores térmicos completos, ventiladores, salud/ciclos de batería, drivers e integridad del SO siguen pendientes de cobertura completa y pruebas físicas por plataforma.
 
-CI #1238 aprobó 7/7 jobs sobre el SHA de código `013c01631010a6922c51b500bd1c86b933ad94d1`. Esa validación no reemplaza las pruebas con portátiles, baterías y equipos físicos reales.
+CI #1243 aprobó 7/7 jobs sobre el SHA de código `ee98d8b9997c9bd8662fd0dbd3367779898ebdfa`. Esa validación no reemplaza las pruebas con portátiles, sensores y equipos físicos reales.
 
 ### 1.2.5. Informe local de batería y alimentación — en revisión en PR #133
 
@@ -102,7 +103,19 @@ El mismo snapshot se integra en `pc-check` como cuarta fuente en paralelo; la sa
 
 **No confunde carga con salud:** no estima ciclos, capacidad original, degradación ni autonomía; no entra en APIs privadas de Apple ni publica seriales/identificadores. Una ausencia o campo desconocido no se interpreta como batería sana. La implementación y su contrato están en [Informe local de batería](../product/field-battery-report.md). CI #1235 validó el comando autónomo y CI #1238 validó su integración en `pc-check`, ambas con 7/7 jobs; ninguna sustituye pruebas físicas con baterías reales en cada plataforma.
 
-### 1.2.6. Catálogo integral de herramientas del técnico — investigación y priorización
+
+### 1.2.6. Informe local térmico — en revisión en PR #133
+
+El comando `soptraz thermal-report [--json]` ofrece una captura local, offline y de solo lectura, también incluida como quinta fuente de `pc-check`.
+
+- **macOS:** usa la API pública Foundation `ProcessInfo.thermalState` para informar el estado térmico agregado (`nominal`, `fair`, `serious`, `critical`). No entrega grados Celsius ni inventario de sensores.
+- **Linux:** lee `/sys/class/thermal/thermal_zone*/type` y `temp`; la ABI del kernel expresa `temp` en miligrados Celsius, que SOPTRAZ normaliza a °C. Se limita a 64 zonas y valores de -100 a 300 °C; no modifica `mode`, trip points ni emulación.
+- **Windows:** declara `unsupported` en esta versión; no se convierte una clase WMI ausente o no implementada en una lectura inventada.
+- **Interpretación:** macOS genera hallazgos según los estados de presión que entrega el sistema. Linux solo muestra las lecturas disponibles: no hay un umbral universal seguro para todos los sensores y modelos. Windows permanece con cobertura desconocida.
+
+No ejecuta benchmarks ni pruebas de estrés, no cambia perfiles, ventiladores o límites, y no usa APIs privadas de Apple. La guía [Informe térmico local](../product/field-thermal-report.md) documenta fuente, campos, límites y ejemplos. CI #1243 aprobó 7/7 jobs; aún se requieren pruebas físicas con equipos y sensores reales.
+
+### 1.2.7. Catálogo integral de herramientas del técnico — investigación y priorización
 
 La guía [Catálogo integral de herramientas para el técnico](../research/technician-toolbox-catalog.md) amplía el alcance de Field a PC desktop, notebooks, tablets y dispositivos móviles. Releva herramientas upstream, procedimientos nativos, límites, licencias pendientes, riesgos y arquitectura de distribución.
 
@@ -119,7 +132,7 @@ La guía [Catálogo integral de herramientas para el técnico](../research/techn
 
 La guía es investigación y roadmap, no un inventario de binarios ya integrados. osquery y smartmontools están fijados en el lock, pero falta su paquete ejecutable verificable. Recovery Media y Mobile Pack tampoco están disponibles aún. La siguiente entrega será cerrar osquery y smartmontools y preparar el manifiesto de medios de rescate, con pruebas offline reales.
 
-### 1.2.7. Prevalidación de rescate de discos — en revisión en PR #133
+### 1.2.8. Prevalidación de rescate de discos — en revisión en PR #133
 
 La primera capa de integración no ejecuta GNU ddrescue: valida un plan de caso declarado por el técnico y devuelve `blocked` o `review_required`. En el estado actual, un resultado `review_required` significa que no se encontraron contradicciones en los datos aportados; **no significa que el disco y el destino hayan sido identificados por hardware ni que el rescate esté autorizado**.
 
@@ -137,7 +150,7 @@ La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión 
 - **Hardening de reserva de espacio:** la prevalidación calcula ahora `capacidad_origen + max(1 GiB, 1 %)`; bloquea si el cálculo desborda o si el espacio libre declarado no alcanza. Es un margen preliminar: aún no mide el filesystem ni vigila el crecimiento del mapfile durante una captura.
 - **Investigación upstream y APIs nativas:** la guía de recuperación incorpora la matriz Linux/sysfs, macOS/Disk Arbitration + IOKit y Windows IOCTLs, más la selección preliminar de GNU ddrescue 1.30. El tarball oficial anuncia SHA-256 y fingerprint, pero el archivo no pudo descargarse/verificarse en esta sesión; aún no se incorpora al lock ni al Tool Pack.
 
-### 1.2.8. Inventario físico de almacenamiento — Linux implementado, CI #1112 7/7
+### 1.2.9. Inventario físico de almacenamiento — Linux implementado, CI #1112 7/7
 
 El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <directorio> [--json]`. En Linux el adaptador nativo es read-only: usa `stat(2)`, `/sys/dev/block`, la jerarquía de `/sys/devices`, `slaves`/ `holders`, `/proc/self/mountinfo` y `/proc/swaps`. Asocia el origen a un disco completo, resuelve los medios de un volumen de destino a través de capas device-mapper/LVM/RAID, compara huellas físicas pseudonimizadas y bloquea si el destino comparte un disco con el origen. Son SHA-256 deterministas, no cifrado ni anonimización: permiten correlación entre informes y deben tratarse como metadatos sensibles.
 
@@ -148,7 +161,7 @@ El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <
 - La salida siempre declara `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. macOS/Windows conservan adaptador explícito `unsupported`; no se infiere compatibilidad a partir de que el binario compile.
 
 La documentación completa está en [inventario físico](../product/field-disk-inventory.md), y se enlaza desde [prevalidación de rescate](../product/field-recovery-plan.md) e [Issue #136](https://github.com/JavierGrecco/SOPTRAZ/issues/136). La implementación Linux inicial aprobó CI #1097 7/7; la cabeza de identidad pasó CI #1108 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` pasaron CI #1112 7/7; y las pruebas de salida `unsupported` y rechazo de medios compartidos pasaron CI #1114 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. La cabeza actual agrega bloqueo para cualquier snapshot con `collection_status` distinto de `ok`, incluso si el adaptador no devuelve error Go; se comprueba en el dominio y en el JSON del CLI. CI #1115 aprobó **7/7 grupos** sobre `5e31af9ebbb18001660b3046fc33f37b60dea7e3`. Después, CI #1117 aprobó 7/7 sobre la cabeza consolidada `546b0e58fd8bd5f4b23d811adeb7d45c592b3bac`, incluyendo Windows, Ubuntu, macOS ARM64/Intel, Race Detector, fuzzing/auditoría e higiene. Ambas son pruebas automatizadas basadas en fixtures y no sustituyen ensayos con discos físicos reales. Las pruebas automatizadas siguen siendo fixture-backed y no sustituyen los ensayos con discos físicos reales ni demuestran ausencia de escritores en otros namespaces. macOS y Windows continúan `unsupported`; ddrescue no está incorporado ni se ejecuta.
-### 1.2.8.1. Huella común de identidad física — helper y validación estricta
+### 1.2.9.1. Huella común de identidad física — helper y validación estricta
 
 El cálculo de huellas está centralizado en `internal/modules/diskinventory/identity.go`: un único dominio SHA-256 para Linux, macOS y Windows; tipos explícitos `wwid`, `wwn`, `nguid`, `eui`, `serial` y `vpd83`. Rechaza tipos desconocidos, placeholders (`unknown`, `N/A`, sólo ceros), valores vacíos, controles, UTF-8 inválido y componentes mayores a 1 KiB. El serial exige vendor/model.
 
@@ -157,19 +170,19 @@ El contrato `schema_version=1.1.0` separa `device_instance_id` (instancia local,
 La huella sigue siendo pseudónima correlacionable, no anónima. Los tests cubren estabilidad, separación por namespace, placeholders, serial con contexto, identidades inconsistentes y la ausencia de números Linux en otras plataformas.
 
 
-### 1.2.8.2. Contrato de instancia multiplataforma y resolvedor APFS puro
+### 1.2.9.2. Contrato de instancia multiplataforma y resolvedor APFS puro
 
 El contrato `schema_version=1.1.0` separa `device_instance_id` (instancia enumerada localmente por el SO) de `stable_id` (huella pseudónima del hardware). `major_minor` se conserva como campo Linux/compatibilidad y puede faltar en Darwin/Windows. El helper común rechaza placeholders, huellas malformadas y relaciones inconsistentes entre instancia, identidad y capacidad.
 
 `internal/modules/diskinventory/darwin_topology.go` implementa un resolvedor puro del grafo IORegistry: contempla APFS ContainerScheme con varios Physical Stores y RAID con varios miembros, y bloquea clases desconocidas, nodos faltantes, ciclos, padres duplicados, identidades ausentes y límites excedidos. Está cubierto por fixtures. La nueva capa `native_darwin_apfs.go` ya conecta Disk Arbitration/IOKit para descubrir todos los BSD names de Physical Stores APFS de un volumen montado; todavía no construye el grafo completo hasta los transportes físicos ni entrega identidades de hardware.
 
-### 1.2.8.3. Esquema de salida disk-inventory — JSON Schema 1.1.0
+### 1.2.9.3. Esquema de salida disk-inventory — JSON Schema 1.1.0
 
 Se añade `internal/contracts/schemas/disk-inventory-report.schema.json`, registrado en `contracts.ValidateDocument`, más el ejemplo `examples/contracts/disk-inventory-report.example.json`. El CLI permite `soptraz validate disk-inventory-report archivo.json`; el test del comando valida contra el esquema el JSON que realmente produce.
 
 El esquema fija `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. Un resultado `review_required` solo valida si colección y topología están completas, las identidades son válidas, los medios son independientes, el origen no está montado/en uso y el destino fue confirmado no-RO. `read_only_known` evita tratar un `false` por defecto como evidencia: sin lectura fiable se informa desconocido y se bloquea. Providers no soportados generan arrays vacíos (`[]`), no `null`. El CLI normaliza snapshots Linux legados sin `device_instance_id` a `linux:<major:minor>`; el esquema exige instancia local en todos los medios de un reporte `review_required`, pero permite evidencia incompleta en un reporte `blocked`.
 
-### 1.2.9. Adaptador de almacenamiento macOS — proyección estructural APFS implementada, identidad física bloqueada
+### 1.2.10. Adaptador de almacenamiento macOS — proyección estructural APFS implementada, identidad física bloqueada
 
 El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consulta `getfsstat(MNT_NOWAIT)` en solo lectura. Relaciona el directorio de destino con el punto de montaje más específico, informa filesystem y flag `MNT_RDONLY` cuando la entrada es inequívoca, y detecta empate/tabla incompleta como bloqueo. No invoca `diskutil`, shell ni procesos externos; no abre discos.
 
@@ -196,7 +209,7 @@ El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consult
 
 [Diseño técnico macOS](../research/macos-disk-inventory-design.md).
 
-### 1.2.10. Adaptador de almacenamiento Windows — diseño nativo investigado
+### 1.2.11. Adaptador de almacenamiento Windows — diseño nativo investigado
 
 El proveedor Windows no va a simular Linux ni a recurrir a PowerShell, WSL o Cygwin. Su diseño utiliza APIs Win32 y Storage IOCTL dentro del proceso: FindFirstVolumeW/FindNextVolumeW, GetVolumePathNameW/GetVolumePathNamesForVolumeNameW, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, IOCTL_DISK_GET_LENGTH_INFO, IOCTL_DISK_GET_DRIVE_LAYOUT_EX e IOCTL_STORAGE_QUERY_PROPERTY.
 
