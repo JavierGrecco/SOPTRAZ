@@ -184,7 +184,7 @@ El esquema fija `execution_enabled=false`, `tool_invoked=false` y `mutations_app
 
 ### 1.2.10. Adaptador de almacenamiento macOS — proyección estructural APFS implementada, identidad física bloqueada
 
-El paquete `internal/modules/diskinventory/identify.go` incorpora parsers offline con ámbitos separados: WWN ATA del dispositivo, identificadores NGUID/EUI NVMe del namespace y correlación del Identify Controller NVMe. Ningún namespace ID se promociona a huella de disco; los valores crudos se redactan y aún falta conectar capturas nativas seguras y demostrar el transporte físico.
+El paquete `internal/modules/diskinventory/identify.go` incorpora parsers offline con ámbitos separados: WWN ATA del dispositivo, identificadores NGUID/EUI NVMe del namespace y correlación del Identify Controller NVMe. Ningún namespace ID se promociona a huella de disco; los valores crudos se redactan. Los tres parsers tienen fuzz targets dedicados y CI #1254 los aprobó. `native_darwin_ata_targets.go` ahora selecciona, sin ejecutar comandos, endpoints ATA de IOMedia completos tras APFS/RAID cuando el provider y sus propiedades ATA/SATA + ubicación son inequívocos. Todavía no captura IDENTIFY desde esos targets, no marca medios físicos ni completa la topología origen/destino.
 
 El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consulta `getfsstat(MNT_NOWAIT)` en solo lectura. Relaciona el directorio de destino con el punto de montaje más específico, informa filesystem y flag `MNT_RDONLY` cuando la entrada es inequívoca, y detecta empate/tabla incompleta como bloqueo. No invoca `diskutil`, shell ni procesos externos; no abre discos.
 

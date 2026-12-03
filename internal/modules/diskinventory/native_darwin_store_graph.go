@@ -98,6 +98,12 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 		summary.ProjectedNodeCount = len(projected)
 		summary.ProjectedEdgeCount = projectedEdges
 	}
+	if targets, targetErr := discoverDarwinATAIdentifyTargets(ctx, graph, storeBSDName); targetErr == nil {
+		summary.ATAIdentifyTargetDiscoveryComplete = true
+		summary.ATAIdentifyTargetCount = len(targets)
+	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
+		return summary, targetErr
+	}
 	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
 		summary.ProvidersResolved && summary.StorageProjectionComplete
 	return summary, nil

@@ -244,6 +244,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					var inspected, inspectionComplete, graphComplete, rootPropertiesValid, providersResolved int
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
+					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
 					for _, storeName := range stores {
 						if contextErr := ctx.Err(); contextErr != nil {
 							return Snapshot{}, contextErr
@@ -278,12 +279,17 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						}
 						projectedNodeCount += observation.ProjectedNodeCount
 						projectedEdgeCount += observation.ProjectedEdgeCount
+						if observation.ATAIdentifyTargetDiscoveryComplete {
+							ataTargetDiscoveryStores++
+						}
+						ataIdentifyTargetCount += observation.ATAIdentifyTargetCount
 					}
 					message = fmt.Sprintf(
-						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. La proyección no acredita identidad física ni independencia de medios; ambos siguen bloqueados.",
+						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; rutas candidatas ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. Las rutas ATA solo seleccionan endpoints para una futura lectura; no ejecutan IDENTIFY ni prueban identidad física o independencia de medios.",
 						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
 						rootPropertiesValid, len(stores), providersResolved, len(stores), projectedStores, len(stores),
 						projectedNodeCount, projectedEdgeCount, resolvedDriverCount, driverCount,
+						ataIdentifyTargetCount, ataTargetDiscoveryStores, len(stores),
 						nodeCount, mediaNodeCount, driverCount, providerCount,
 					)
 				}
