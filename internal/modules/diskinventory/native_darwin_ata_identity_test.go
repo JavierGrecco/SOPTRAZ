@@ -153,7 +153,6 @@ func TestCaptureDarwinATAIdentityObservationsHonorsCancellation(t *testing.T) {
 	}
 }
 
-
 func TestCaptureDarwinATAIdentityObservationsDoesNotClaimReadWhenNoCandidates(t *testing.T) {
 	called := false
 	summary, err := captureDarwinATAIdentityObservations(

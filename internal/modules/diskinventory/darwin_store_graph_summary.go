@@ -22,6 +22,6 @@ type darwinAPFSStoreGraphSummary struct {
 	ATAIdentityReadFailedCount         int
 	ATAIdentityMalformedCount          int
 	ATAIdentityWWNAvailableCount       int
-	ATAIdentityObservations             []darwinATAIdentityObservation `json:"-"`
+	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
 	Complete                           bool
 }
