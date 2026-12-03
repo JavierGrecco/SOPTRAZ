@@ -228,3 +228,24 @@ La causa no estaba en el proveedor, la firma, el protocolo RFC 10049 ni el fallb
 | [Branch hygiene #73](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/46297879136) | 4e04ab1acb8ee5938a16ba5af850f93ce136552d | Aprobado | La poda automática conservó solo las ramas con commits exclusivos y retiró la rama integrada. |
 
 **Prevención:** no enlazar un listener TCP al número asignado por ListenPacket("udp", "...:0") en Windows. Para probar un agujero UDP, reservar UDP y TCP en listeners independientes; validar explícitamente que el endpoint UDP usado por el proveedor sea el agujero y el endpoint TCP sea el servidor firmado.
+
+
+## 12. Módulo Desktop Wails: grafo Go incompleto y generación prematura de bindings — 2026-12-03
+
+La incorporación del módulo aislado `desktop/` agregó un workflow propio, con `go vet` y `go test` para Ubuntu, Windows, macOS Apple Silicon y macOS Intel. El primer run de esa matriz falló de la misma manera en las cuatro plataformas; no fue una incompatibilidad de WebKit, GTK, Wails ni una diferencia de API entre sistemas.
+
+**Causa raíz observada en los logs:** desde el módulo anidado `desktop`, `go vet ./...` terminó con `go: updates to go.mod needed; to update it: go mod tidy`. El módulo importaba paquetes internos del núcleo SOPTRAZ, pero su propio manifiesto no expresaba el grafo transitivo requerido por esos imports. Por separado, la fase de generación de bindings de Wails se ejecutó aunque `desktop/` todavía no tenía un archivo Go en su raíz; el generador informó `no Go files`, `0 Services` y `0 Methods`. El paso terminaba con código cero, pero no había generado bindings de una aplicación ejecutable. Ambos problemas eran de preparación/integración del módulo, no un fallo nativo específico de macOS.
+
+**Corrección en el commit `5fada04d8f2c0cc7da4e6896b1eca860a21d44ed`:**
+- Completar `desktop/go.mod` con los requisitos del grafo del módulo raíz y combinar los checksums necesarios en `desktop/go.sum`.
+- Hacer condicional la generación de bindings: se ejecutará solo cuando exista el entrypoint Go del host Desktop. Hasta entonces el workflow deja una anotación clara y continúa con el análisis y pruebas del adaptador.
+- Alinear `desktop/README.md` con el estado real: se valida una fachada de servicio, pero no hay aún host Wails, frontend React/TypeScript ni aplicación empaquetable.
+
+| Run | SHA | Resultado | Lectura |
+|---|---|---|---|
+| [Desktop CI #2](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/47228256468) | `fe50ddf` | Falló en las cuatro plataformas, en `go vet` | Mismo error de manifiesto Go anidado en Ubuntu, Windows, macOS Apple Silicon e Intel. |
+| [CI #1328](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/47228256556) | `fe50ddf` | 7/7 aprobado | El núcleo ya pasaba; esta matriz no incluía la validación independiente del módulo Desktop. |
+| [CI #1329](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/47230175553) | `5fada04` | **7/7 aprobado** | Núcleo, cuatro plataformas, Race Detector, fuzzing e higiene. |
+| [Desktop CI #3](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/47230175608) | `5fada04` | Tres plataformas aprobaron; macOS Intel seguía en curso al redactar esta actualización | Windows, Ubuntu y macOS Apple Silicon completaron `go vet` y `go test`; no declarar la matriz completa hasta que Intel termine. |
+
+**Prevención:** mantener cada módulo Go anidado con su propio grafo reproducible y checksums; no interpretar una ejecución del generador sin paquetes/servicios detectados como bindings generados. La futura GUI seguirá siendo un entregable separado del adaptador de servicio y deberá añadir pruebas de host, frontend, accesibilidad y empaquetado nativo por plataforma.
