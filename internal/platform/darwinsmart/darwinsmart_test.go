@@ -98,3 +98,12 @@ func TestReadATAIdentifyForProviderHonorsCancellation(t *testing.T) {
 		t.Fatalf("cancelled request returned %v", err)
 	}
 }
+
+
+func TestReadATAIdentifyForProviderChecksCancellationBeforeProviderID(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ReadATAIdentifyForProvider(ctx, "disk4", 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request with invalid provider ID returned %v", err)
+	}
+}

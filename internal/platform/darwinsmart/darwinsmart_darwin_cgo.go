@@ -552,6 +552,14 @@ func ReadATAIdentifyForProvider(
 	device string,
 	expectedProviderRegistryID uint64,
 ) (ATAIdentifyCapture, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return ATAIdentifyCapture{}, err
+		}
+	}
+	if _, err := normalizeBSDName(device); err != nil {
+		return ATAIdentifyCapture{}, err
+	}
 	if expectedProviderRegistryID == 0 {
 		return ATAIdentifyCapture{}, ErrInvalidProviderRegistryID
 	}
