@@ -267,6 +267,7 @@ func queryWindowsEventChannel(
 				)
 				continue
 			}
+			events = append(events, raw)
 			if len(events) >= maximum {
 				for _, pendingHandle := range handles[index+1 : returned] {
 					if pendingHandle != 0 {
@@ -279,7 +280,6 @@ func queryWindowsEventChannel(
 				)
 				return events, inspected, true, warnings, nil
 			}
-			events = append(events, raw)
 		}
 	}
 
