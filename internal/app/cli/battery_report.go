@@ -17,13 +17,13 @@ func runBatteryReport(args []string, stdout, stderr io.Writer) int {
 
 func runBatteryReportWithSource(args []string, stdout, stderr io.Writer, source batteryreport.Source) int {
 	jsonOutput := false
-	for index, argument := range args[1:] {
-		if argument != "--json" || jsonOutput {
-			fmt.Fprintf(stderr, "opción no válida para battery-report: %s\n", argument)
+	for _, argument := range args[1:] {
+		if argument != "--json" {
+			fmt.Fprintf(stderr, "opción no reconocida para battery-report: %s\n", argument)
 			fmt.Fprintln(stderr, "uso: soptraz battery-report [--json]")
 			return 2
 		}
-		if index > 0 {
+		if jsonOutput {
 			fmt.Fprintln(stderr, "opción repetida: --json")
 			return 2
 		}

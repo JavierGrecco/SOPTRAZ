@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -155,7 +154,6 @@ func Collect(ctx context.Context, source Source) Report {
 		}
 		report.Batteries = append(report.Batteries, battery)
 	}
-	sort.Slice(report.Batteries, func(i, j int) bool { return report.Batteries[i].Name < report.Batteries[j].Name })
 	report.BatteryCount = len(report.Batteries)
 	report.CollectionStatus = CollectionAvailable
 	if len(report.Warnings) > 0 {

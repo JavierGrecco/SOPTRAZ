@@ -3,7 +3,6 @@ package batteryreport
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 )
@@ -67,9 +66,6 @@ func TestCollectMapsUnsupportedAndTimeout(t *testing.T) {
 	permission := Collect(context.Background(), staticSource{err: ErrSourcePermissionDenied})
 	if permission.CollectionStatus != CollectionPermissionDenied {
 		t.Fatalf("permission status = %q", permission.CollectionStatus)
-	}
-	if !errors.Is(context.DeadlineExceeded, context.DeadlineExceeded) {
-		t.Fatal("deadline sentinel unexpectedly changed")
 	}
 }
 

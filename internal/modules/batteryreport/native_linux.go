@@ -47,6 +47,12 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		Warnings: []Warning{},
 	}
 	present := false
+	typeCollectionIncomplete := false
+	if len(entries) > 128 {
+		entries = entries[:128]
+		typeCollectionIncomplete = true
+		snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "power_supply_entry_limit", Count: 1, Message: "Se alcanzó el límite de fuentes de energía inspeccionadas."})
+	}
 	externalSeen := false
 	externalOnline := false
 	upsOnline := false
@@ -60,6 +66,7 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		directory := filepath.Join(root, name)
 		kind, readErr := readPowerValue(filepath.Join(directory, "type"))
 		if readErr != nil {
+			typeCollectionIncomplete = true
 			snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "power_supply_type_unavailable", Count: 1, Message: "No se pudo identificar el tipo de una fuente de energía."})
 			continue
 		}
@@ -113,13 +120,15 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			}
 			if online == "1" {
 				upsOnline = true
+			} else if online != "0" {
+				snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "ups_power_state_invalid", Count: 1, Message: "Una UPS devolvió un estado online no reconocido."})
 			}
 		}
 	}
 
 	if present {
 		snapshot.BatteryPresent = boolPointer(true)
-	} else {
+	} else if !typeCollectionIncomplete {
 		snapshot.BatteryPresent = boolPointer(false)
 	}
 	switch {
@@ -129,9 +138,6 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		snapshot.PowerSource = PowerSourceUPS
 	case externalSeen && present:
 		snapshot.PowerSource = PowerSourceBattery
-	}
-	if len(snapshot.Warnings) > 0 {
-		// The shared normalizer preserves all observations but marks the result partial.
 	}
 	return snapshot, nil
 }

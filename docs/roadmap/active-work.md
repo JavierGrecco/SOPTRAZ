@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-02  
-**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; el PR #133 acumula 222 commits delante y 0 detrás. El trabajo de PR #109, #132 y #133 está consolidado en [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), con una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. Las CI #1227, #1229 y #1230 aprobaron 7/7 jobs; #1229 validó la sincronización documental actual, incluidos Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. CI #1230 validó la cabeza previa de batería report sobre el commit 13cc39c8; el siguiente run debe validar el nuevo SHA. La matriz validó formato, `go vet`, tests, compilación CGo en ambos macOS y el probe ATA del SDK; no ejecutó lectura SMART sobre hardware físico. El informe SMART incorpora captura nativa ATA y NVMe en macOS; la ruta NVMe invoca únicamente `IONVMeSMARTInterface.SMARTReadData` y etiqueta el resultado como telemetría del controlador, no de un namespace. La estructura Apple NVMeSMARTData solo define campos hasta el byte 191; el parser ignora los 320 bytes reservados y conserva los contadores de 128 bits como cadenas exactas. La ruta NVMe usa un prefijo de interfaz local basado en smartmontools 7.5 con offset 40 verificado estáticamente; el probe ABI del SDK comprueba ATA, no prueba compatibilidad universal del provider NVMe. El verificador OpenPGP aislado de smartmontools está probado con GnuPG real sobre un fixture; todavía falta usarlo con el source archive oficial realmente adquirido. La prueba con SSD físico del MacBook Air sigue pendiente. La captura NVMe no desbloquea la identidad física: la atribución por namespace y la resolución de discos continúan bloqueadas. Identidad física comprobada y rescate ejecutable también siguen detrás de sus gates propios. `main` no se modificó y el PR permanece draft.
+**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; el PR #133 acumula 224 commits delante y 0 detrás. El trabajo de PR #109, #132 y #133 está consolidado en [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), con una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. Las CI #1227, #1229 y #1230 aprobaron 7/7 jobs; #1229 validó la sincronización documental actual, incluidos Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. CI #1230 validó la cabeza previa de batería report sobre el commit 13cc39c8; el siguiente run debe validar el nuevo SHA. La matriz validó formato, `go vet`, tests, compilación CGo en ambos macOS y el probe ATA del SDK; no ejecutó lectura SMART sobre hardware físico. El informe SMART incorpora captura nativa ATA y NVMe en macOS; la ruta NVMe invoca únicamente `IONVMeSMARTInterface.SMARTReadData` y etiqueta el resultado como telemetría del controlador, no de un namespace. La estructura Apple NVMeSMARTData solo define campos hasta el byte 191; el parser ignora los 320 bytes reservados y conserva los contadores de 128 bits como cadenas exactas. La ruta NVMe usa un prefijo de interfaz local basado en smartmontools 7.5 con offset 40 verificado estáticamente; el probe ABI del SDK comprueba ATA, no prueba compatibilidad universal del provider NVMe. El verificador OpenPGP aislado de smartmontools está probado con GnuPG real sobre un fixture; todavía falta usarlo con el source archive oficial realmente adquirido. La prueba con SSD físico del MacBook Air sigue pendiente. La captura NVMe no desbloquea la identidad física: la atribución por namespace y la resolución de discos continúan bloqueadas. Identidad física comprobada y rescate ejecutable también siguen detrás de sus gates propios. `main` no se modificó y el PR permanece draft.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -103,7 +103,7 @@ El comando `soptraz battery-report [--json]` agrega una utilidad autónoma de so
 **No confunde carga con salud:** no estima ciclos, capacidad original, degradación ni autonomía; no entra en APIs privadas de Apple ni publica seriales/identificadores. Una ausencia o campo desconocido no se interpreta como batería sana. La implementación y su contrato están en [Informe local de batería](../product/field-battery-report.md). Aún requiere CI sobre la cabeza nueva y pruebas físicas en portátiles de cada plataforma.
 
 
-### 1.2.5. Catálogo integral de herramientas del técnico — investigación y priorización
+### 1.2.6. Catálogo integral de herramientas del técnico — investigación y priorización
 
 La guía [Catálogo integral de herramientas para el técnico](../research/technician-toolbox-catalog.md) amplía el alcance de Field a PC desktop, notebooks, tablets y dispositivos móviles. Releva herramientas upstream, procedimientos nativos, límites, licencias pendientes, riesgos y arquitectura de distribución.
 
@@ -120,7 +120,7 @@ La guía [Catálogo integral de herramientas para el técnico](../research/techn
 
 La guía es investigación y roadmap, no un inventario de binarios ya integrados. osquery y smartmontools están fijados en el lock, pero falta su paquete ejecutable verificable. Recovery Media y Mobile Pack tampoco están disponibles aún. La siguiente entrega será cerrar osquery y smartmontools y preparar el manifiesto de medios de rescate, con pruebas offline reales.
 
-### 1.2.6. Prevalidación de rescate de discos — en revisión en PR #133
+### 1.2.7. Prevalidación de rescate de discos — en revisión en PR #133
 
 La primera capa de integración no ejecuta GNU ddrescue: valida un plan de caso declarado por el técnico y devuelve `blocked` o `review_required`. En el estado actual, un resultado `review_required` significa que no se encontraron contradicciones en los datos aportados; **no significa que el disco y el destino hayan sido identificados por hardware ni que el rescate esté autorizado**.
 
@@ -138,7 +138,7 @@ La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión 
 - **Hardening de reserva de espacio:** la prevalidación calcula ahora `capacidad_origen + max(1 GiB, 1 %)`; bloquea si el cálculo desborda o si el espacio libre declarado no alcanza. Es un margen preliminar: aún no mide el filesystem ni vigila el crecimiento del mapfile durante una captura.
 - **Investigación upstream y APIs nativas:** la guía de recuperación incorpora la matriz Linux/sysfs, macOS/Disk Arbitration + IOKit y Windows IOCTLs, más la selección preliminar de GNU ddrescue 1.30. El tarball oficial anuncia SHA-256 y fingerprint, pero el archivo no pudo descargarse/verificarse en esta sesión; aún no se incorpora al lock ni al Tool Pack.
 
-### 1.2.7. Inventario físico de almacenamiento — Linux implementado, CI #1112 7/7
+### 1.2.8. Inventario físico de almacenamiento — Linux implementado, CI #1112 7/7
 
 El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <directorio> [--json]`. En Linux el adaptador nativo es read-only: usa `stat(2)`, `/sys/dev/block`, la jerarquía de `/sys/devices`, `slaves`/ `holders`, `/proc/self/mountinfo` y `/proc/swaps`. Asocia el origen a un disco completo, resuelve los medios de un volumen de destino a través de capas device-mapper/LVM/RAID, compara huellas físicas pseudonimizadas y bloquea si el destino comparte un disco con el origen. Son SHA-256 deterministas, no cifrado ni anonimización: permiten correlación entre informes y deben tratarse como metadatos sensibles.
 
@@ -149,7 +149,7 @@ El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <
 - La salida siempre declara `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. macOS/Windows conservan adaptador explícito `unsupported`; no se infiere compatibilidad a partir de que el binario compile.
 
 La documentación completa está en [inventario físico](../product/field-disk-inventory.md), y se enlaza desde [prevalidación de rescate](../product/field-recovery-plan.md) e [Issue #136](https://github.com/JavierGrecco/SOPTRAZ/issues/136). La implementación Linux inicial aprobó CI #1097 7/7; la cabeza de identidad pasó CI #1108 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` pasaron CI #1112 7/7; y las pruebas de salida `unsupported` y rechazo de medios compartidos pasaron CI #1114 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. La cabeza actual agrega bloqueo para cualquier snapshot con `collection_status` distinto de `ok`, incluso si el adaptador no devuelve error Go; se comprueba en el dominio y en el JSON del CLI. CI #1115 aprobó **7/7 grupos** sobre `5e31af9ebbb18001660b3046fc33f37b60dea7e3`. Después, CI #1117 aprobó 7/7 sobre la cabeza consolidada `546b0e58fd8bd5f4b23d811adeb7d45c592b3bac`, incluyendo Windows, Ubuntu, macOS ARM64/Intel, Race Detector, fuzzing/auditoría e higiene. Ambas son pruebas automatizadas basadas en fixtures y no sustituyen ensayos con discos físicos reales. Las pruebas automatizadas siguen siendo fixture-backed y no sustituyen los ensayos con discos físicos reales ni demuestran ausencia de escritores en otros namespaces. macOS y Windows continúan `unsupported`; ddrescue no está incorporado ni se ejecuta.
-### 1.2.7.1. Huella común de identidad física — helper y validación estricta
+### 1.2.8.1. Huella común de identidad física — helper y validación estricta
 
 El cálculo de huellas está centralizado en `internal/modules/diskinventory/identity.go`: un único dominio SHA-256 para Linux, macOS y Windows; tipos explícitos `wwid`, `wwn`, `nguid`, `eui`, `serial` y `vpd83`. Rechaza tipos desconocidos, placeholders (`unknown`, `N/A`, sólo ceros), valores vacíos, controles, UTF-8 inválido y componentes mayores a 1 KiB. El serial exige vendor/model.
 
@@ -158,19 +158,19 @@ El contrato `schema_version=1.1.0` separa `device_instance_id` (instancia local,
 La huella sigue siendo pseudónima correlacionable, no anónima. Los tests cubren estabilidad, separación por namespace, placeholders, serial con contexto, identidades inconsistentes y la ausencia de números Linux en otras plataformas.
 
 
-### 1.2.7.2. Contrato de instancia multiplataforma y resolvedor APFS puro
+### 1.2.8.2. Contrato de instancia multiplataforma y resolvedor APFS puro
 
 El contrato `schema_version=1.1.0` separa `device_instance_id` (instancia enumerada localmente por el SO) de `stable_id` (huella pseudónima del hardware). `major_minor` se conserva como campo Linux/compatibilidad y puede faltar en Darwin/Windows. El helper común rechaza placeholders, huellas malformadas y relaciones inconsistentes entre instancia, identidad y capacidad.
 
 `internal/modules/diskinventory/darwin_topology.go` implementa un resolvedor puro del grafo IORegistry: contempla APFS ContainerScheme con varios Physical Stores y RAID con varios miembros, y bloquea clases desconocidas, nodos faltantes, ciclos, padres duplicados, identidades ausentes y límites excedidos. Está cubierto por fixtures. La nueva capa `native_darwin_apfs.go` ya conecta Disk Arbitration/IOKit para descubrir todos los BSD names de Physical Stores APFS de un volumen montado; todavía no construye el grafo completo hasta los transportes físicos ni entrega identidades de hardware.
 
-### 1.2.7.3. Esquema de salida disk-inventory — JSON Schema 1.1.0
+### 1.2.8.3. Esquema de salida disk-inventory — JSON Schema 1.1.0
 
 Se añade `internal/contracts/schemas/disk-inventory-report.schema.json`, registrado en `contracts.ValidateDocument`, más el ejemplo `examples/contracts/disk-inventory-report.example.json`. El CLI permite `soptraz validate disk-inventory-report archivo.json`; el test del comando valida contra el esquema el JSON que realmente produce.
 
 El esquema fija `execution_enabled=false`, `tool_invoked=false` y `mutations_applied=false`. Un resultado `review_required` solo valida si colección y topología están completas, las identidades son válidas, los medios son independientes, el origen no está montado/en uso y el destino fue confirmado no-RO. `read_only_known` evita tratar un `false` por defecto como evidencia: sin lectura fiable se informa desconocido y se bloquea. Providers no soportados generan arrays vacíos (`[]`), no `null`. El CLI normaliza snapshots Linux legados sin `device_instance_id` a `linux:<major:minor>`; el esquema exige instancia local en todos los medios de un reporte `review_required`, pero permite evidencia incompleta en un reporte `blocked`.
 
-### 1.2.8. Adaptador de almacenamiento macOS — proyección estructural APFS implementada, identidad física bloqueada
+### 1.2.9. Adaptador de almacenamiento macOS — proyección estructural APFS implementada, identidad física bloqueada
 
 El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consulta `getfsstat(MNT_NOWAIT)` en solo lectura. Relaciona el directorio de destino con el punto de montaje más específico, informa filesystem y flag `MNT_RDONLY` cuando la entrada es inequívoca, y detecta empate/tabla incompleta como bloqueo. No invoca `diskutil`, shell ni procesos externos; no abre discos.
 
@@ -197,7 +197,7 @@ El proveedor Darwin `internal/modules/diskinventory/native_darwin.go` ya consult
 
 [Diseño técnico macOS](../research/macos-disk-inventory-design.md).
 
-### 1.2.9. Adaptador de almacenamiento Windows — diseño nativo investigado
+### 1.2.10. Adaptador de almacenamiento Windows — diseño nativo investigado
 
 El proveedor Windows no va a simular Linux ni a recurrir a PowerShell, WSL o Cygwin. Su diseño utiliza APIs Win32 y Storage IOCTL dentro del proceso: FindFirstVolumeW/FindNextVolumeW, GetVolumePathNameW/GetVolumePathNamesForVolumeNameW, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, IOCTL_DISK_GET_LENGTH_INFO, IOCTL_DISK_GET_DRIVE_LAYOUT_EX e IOCTL_STORAGE_QUERY_PROPERTY.
 

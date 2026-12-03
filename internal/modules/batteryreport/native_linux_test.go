@@ -109,3 +109,21 @@ func TestLinuxBatterySnapshotRejectsCanceledContext(t *testing.T) {
 		t.Fatal("Snapshot() error = nil, want cancellation")
 	}
 }
+
+func TestLinuxBatteryPresenceStaysUnknownWhenTypeEnumerationIsIncomplete(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "unreadable-type"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := (linuxSource{root: root}).Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	if snapshot.BatteryPresent != nil {
+		t.Fatalf("battery presence = %#v, want unknown after a classification failure", snapshot.BatteryPresent)
+	}
+	report := Collect(context.Background(), staticSource{snapshot: snapshot})
+	if report.CollectionStatus != CollectionPartial {
+		t.Fatalf("collection status = %q, want partial", report.CollectionStatus)
+	}
+}

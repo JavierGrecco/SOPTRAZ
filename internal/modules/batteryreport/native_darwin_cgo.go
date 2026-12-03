@@ -8,7 +8,6 @@ package batteryreport
 #include <IOKit/ps/IOPowerSources.h>
 #include <IOKit/ps/IOPSKeys.h>
 #include <stdint.h>
-#include <string.h>
 
 typedef struct {
 	int32_t current_capacity;
@@ -32,34 +31,45 @@ static int soptraz_battery_snapshot(SOPTRAZBatterySnapshot *items, int maximum, 
 		CFRelease(info);
 		return -1;
 	}
-	CFIndex total = CFArrayGetCount(sources);
-	CFIndex count = total < maximum ? total : maximum;
-	for (CFIndex index = 0; index < count; index++) {
-		items[index].current_capacity = -1;
-		items[index].maximum_capacity = -1;
-		items[index].is_charging = -1;
+	CFIndex source_count = CFArrayGetCount(sources);
+	int battery_count = 0;
+	for (CFIndex index = 0; index < source_count; index++) {
 		CFTypeRef source = CFArrayGetValueAtIndex(sources, index);
 		CFDictionaryRef description = IOPSGetPowerSourceDescription(info, source);
 		if (description == NULL) continue;
 
-		CFTypeRef current = CFDictionaryGetValue(description, CFSTR(kIOPSCurrentCapacityKey));
-		CFTypeRef maximum_value = CFDictionaryGetValue(description, CFSTR(kIOPSMaxCapacityKey));
-		if (current != NULL && CFGetTypeID(current) == CFNumberGetTypeID()) {
-			int32_t value = -1;
-			if (CFNumberGetValue((CFNumberRef)current, kCFNumberSInt32Type, &value)) items[index].current_capacity = value;
+		// IOPS also exposes UPS devices. Do not present those as internal batteries.
+		CFTypeRef ups_id = CFDictionaryGetValue(description, CFSTR(kIOPSPowerSourceIDKey));
+		if (ups_id != NULL) continue;
+		CFTypeRef is_present = CFDictionaryGetValue(description, CFSTR(kIOPSIsPresentKey));
+		if (is_present != NULL && CFGetTypeID(is_present) == CFBooleanGetTypeID() &&
+			!CFBooleanGetValue((CFBooleanRef)is_present)) continue;
+
+		if (battery_count < maximum) {
+			items[battery_count].current_capacity = -1;
+			items[battery_count].maximum_capacity = -1;
+			items[battery_count].is_charging = -1;
+
+			CFTypeRef current = CFDictionaryGetValue(description, CFSTR(kIOPSCurrentCapacityKey));
+			CFTypeRef maximum_value = CFDictionaryGetValue(description, CFSTR(kIOPSMaxCapacityKey));
+			if (current != NULL && CFGetTypeID(current) == CFNumberGetTypeID()) {
+				int32_t value = -1;
+				if (CFNumberGetValue((CFNumberRef)current, kCFNumberSInt32Type, &value)) items[battery_count].current_capacity = value;
+			}
+			if (maximum_value != NULL && CFGetTypeID(maximum_value) == CFNumberGetTypeID()) {
+				int32_t value = -1;
+				if (CFNumberGetValue((CFNumberRef)maximum_value, kCFNumberSInt32Type, &value)) items[battery_count].maximum_capacity = value;
+			}
+			CFTypeRef charging = CFDictionaryGetValue(description, CFSTR(kIOPSIsChargingKey));
+			if (charging != NULL && CFGetTypeID(charging) == CFBooleanGetTypeID()) {
+				items[battery_count].is_charging = CFBooleanGetValue((CFBooleanRef)charging) ? 1 : 0;
+			}
 		}
-		if (maximum_value != NULL && CFGetTypeID(maximum_value) == CFNumberGetTypeID()) {
-			int32_t value = -1;
-			if (CFNumberGetValue((CFNumberRef)maximum_value, kCFNumberSInt32Type, &value)) items[index].maximum_capacity = value;
-		}
-		CFTypeRef charging = CFDictionaryGetValue(description, CFSTR(kIOPSIsChargingKey));
-		if (charging != NULL && CFGetTypeID(charging) == CFBooleanGetTypeID()) {
-			items[index].is_charging = CFBooleanGetValue((CFBooleanRef)charging) ? 1 : 0;
-		}
+		battery_count++;
 	}
 	CFRelease(sources);
 	CFRelease(info);
-	return (int)total;
+	return battery_count;
 }
 */
 import "C"
@@ -76,30 +86,30 @@ type nativeSource struct{}
 
 func NewNativeSource() Source { return nativeSource{} }
 
-func (nativeSource) Snapshot(ctx context.Context) (batteryreport.Snapshot, error) {
+func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	if ctx == nil {
-		return batteryreport.Snapshot{}, batteryreport.ErrSourceUnavailable
+		return Snapshot{}, ErrSourceUnavailable
 	}
 	if err := ctx.Err(); err != nil {
-		return batteryreport.Snapshot{}, err
+		return Snapshot{}, err
 	}
-	var items [batteryreport.MaxBatteries]C.SOPTRAZBatterySnapshot
+	var items [MaxBatteries]C.SOPTRAZBatterySnapshot
 	var powerSource C.int
 	count := int(C.soptraz_battery_snapshot(&items[0], C.int(len(items)), &powerSource))
 	if count < 0 {
-		return batteryreport.Snapshot{}, batteryreport.ErrSourceUnavailable
+		return Snapshot{}, ErrSourceUnavailable
 	}
-	snapshot := batteryreport.Snapshot{
+	snapshot := Snapshot{
 		Source: darwinBatterySource,
 		PowerSource: darwinPowerSource(int(powerSource)),
 		BatteryPresent: boolPointer(count > 0),
-		Batteries: []batteryreport.Battery{},
-		Warnings: []batteryreport.Warning{},
+		Batteries: []Battery{},
+		Warnings: []Warning{},
 	}
 	limit := count
-	if limit > batteryreport.MaxBatteries {
-		limit = batteryreport.MaxBatteries
-		snapshot.Warnings = append(snapshot.Warnings, batteryreport.Warning{Code: "battery_limit_reached", Count: 1, Message: "Se alcanzó el límite de fuentes de energía inspeccionadas."})
+	if limit > MaxBatteries {
+		limit = MaxBatteries
+		snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "battery_limit_reached", Count: 1, Message: "Se alcanzó el límite de fuentes de energía inspeccionadas."})
 	}
 	for index := 0; index < limit; index++ {
 		item := items[index]
@@ -113,7 +123,7 @@ func (nativeSource) Snapshot(ctx context.Context) (batteryreport.Snapshot, error
 			value := item.is_charging == 1
 			charging = &value
 		}
-		snapshot.Batteries = append(snapshot.Batteries, batteryreport.Battery{
+		snapshot.Batteries = append(snapshot.Batteries, Battery{
 			Name: fmt.Sprintf("batería %d", index+1),
 			State: darwinBatteryState(charging, snapshot.PowerSource, percent),
 			ChargePercent: percent,
@@ -126,30 +136,30 @@ func (nativeSource) Snapshot(ctx context.Context) (batteryreport.Snapshot, error
 func darwinPowerSource(value int) string {
 	switch value {
 	case 1:
-		return batteryreport.PowerSourceAC
+		return PowerSourceAC
 	case 2:
-		return batteryreport.PowerSourceBattery
+		return PowerSourceBattery
 	case 3:
-		return batteryreport.PowerSourceUPS
+		return PowerSourceUPS
 	default:
-		return batteryreport.PowerSourceUnknown
+		return PowerSourceUnknown
 	}
 }
 
 func darwinBatteryState(charging *bool, powerSource string, percent *float64) string {
 	if charging != nil && *charging {
-		return batteryreport.StateCharging
+		return StateCharging
 	}
-	if powerSource == batteryreport.PowerSourceBattery {
-		return batteryreport.StateDischarging
+	if powerSource == PowerSourceBattery {
+		return StateDischarging
 	}
 	if percent != nil && *percent >= 100 {
-		return batteryreport.StateFull
+		return StateFull
 	}
 	if charging != nil {
-		return batteryreport.StateNotCharging
+		return StateNotCharging
 	}
-	return batteryreport.StateUnknown
+	return StateUnknown
 }
 
 func boolPointer(value bool) *bool { return &value }
