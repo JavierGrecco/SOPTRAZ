@@ -9,11 +9,11 @@ import (
 )
 
 type darwinATAIdentifyTarget struct {
-	MediaRegistryID   uint64
-	DriverRegistryID  uint64
+	MediaRegistryID    uint64
+	DriverRegistryID   uint64
 	ProviderRegistryID uint64
-	BSDName           string
-	CapacityBytes     uint64
+	BSDName            string
+	CapacityBytes      uint64
 }
 
 // isDarwinWholeDiskBSDName rejects partition slices and raw-device aliases.

@@ -81,9 +81,9 @@ func TestDiscoverDarwinATAIdentifyTargetsPreservesEveryRAIDMember(t *testing.T) 
 
 func TestDiscoverDarwinATAIdentifyTargetsRejectsVirtualAndUnsupportedTransports(t *testing.T) {
 	for _, test := range []struct {
-		name        string
+		name         string
 		interconnect string
-		location    string
+		location     string
 	}{
 		{name: "virtual interface", interconnect: "Virtual Interface", location: "File"},
 		{name: "USB bridge", interconnect: "USB", location: "External"},
