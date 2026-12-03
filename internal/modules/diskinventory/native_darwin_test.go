@@ -745,7 +745,6 @@ func TestDarwinATAIdentityOverlapDetectsOnlyPositiveDeviceWWNMatches(t *testing.
 	}
 }
 
-
 type fakeDarwinATAOverlapRegistry struct {
 	*fakeDarwinStoreGraphInspector
 	sourceSummary darwinSourceMediaGraphSummary
