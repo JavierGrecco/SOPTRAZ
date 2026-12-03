@@ -1,0 +1,165 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+)
+
+type pcCheckRunnerFunc func(context.Context) pccheck.Report
+
+func (runner pcCheckRunnerFunc) Collect(ctx context.Context) pccheck.Report {
+	return runner(ctx)
+}
+
+func TestNewPCCheckServiceRequiresRunner(t *testing.T) {
+	if _, err := NewPCCheckService(nil); !errors.Is(err, ErrPCCheckRunnerRequired) {
+		t.Fatalf("NewPCCheckService(nil) error = %v, want ErrPCCheckRunnerRequired", err)
+	}
+}
+
+func TestStartPCCheckReturnsJobAndCollectsReport(t *testing.T) {
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(context.Context) pccheck.Report {
+		return pccheck.Report{Summary: "captura de prueba"}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+	defer service.Close()
+
+	started, err := service.StartPCCheck()
+	if err != nil {
+		t.Fatalf("StartPCCheck: %v", err)
+	}
+	if started.ID == "" || started.Status != PCCheckJobRunning {
+		t.Fatalf("started job = %#v, want a running job with ID", started)
+	}
+
+	completed := waitForPCCheckStatus(t, service, started.ID, PCCheckJobCompleted)
+	if completed.Report == nil || completed.Report.Summary != "captura de prueba" {
+		t.Fatalf("completed report = %#v, want test summary", completed.Report)
+	}
+	if completed.FinishedAt == nil || completed.FinishedAt.Before(completed.StartedAt) {
+		t.Fatalf("invalid job timestamps: started=%v finished=%v", completed.StartedAt, completed.FinishedAt)
+	}
+}
+
+func TestPCCheckServiceRejectsConcurrentRunAndPropagatesCancel(t *testing.T) {
+	entered := make(chan struct{})
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(ctx context.Context) pccheck.Report {
+		close(entered)
+		<-ctx.Done()
+		return pccheck.Report{Summary: "captura interrompida"}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+	defer service.Close()
+
+	started, err := service.StartPCCheck()
+	if err != nil {
+		t.Fatalf("StartPCCheck: %v", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("collector did not start")
+	}
+
+	if _, err := service.StartPCCheck(); !errors.Is(err, ErrPCCheckAlreadyRunning) {
+		t.Fatalf("second StartPCCheck error = %v, want ErrPCCheckAlreadyRunning", err)
+	}
+	if err := service.CancelPCCheck(started.ID); err != nil {
+		t.Fatalf("CancelPCCheck: %v", err)
+	}
+	cancelled := waitForPCCheckStatus(t, service, started.ID, PCCheckJobCancelled)
+	if cancelled.Report == nil || cancelled.Report.Summary != "captura interrompida" {
+		t.Fatalf("cancelled report = %#v, want partial evidence preserved", cancelled.Report)
+	}
+	if err := service.CancelPCCheck(started.ID); !errors.Is(err, ErrPCCheckJobNotRunning) {
+		t.Fatalf("second CancelPCCheck error = %v, want ErrPCCheckJobNotRunning", err)
+	}
+}
+
+func TestPCCheckServiceCloseCancelsActiveJobAndRejectsNewWork(t *testing.T) {
+	entered := make(chan struct{})
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(ctx context.Context) pccheck.Report {
+		close(entered)
+		<-ctx.Done()
+		return pccheck.Report{}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+
+	started, err := service.StartPCCheck()
+	if err != nil {
+		t.Fatalf("StartPCCheck: %v", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("collector did not start")
+	}
+
+	if err := service.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	waitForPCCheckStatus(t, service, started.ID, PCCheckJobCancelled)
+	if _, err := service.StartPCCheck(); !errors.Is(err, ErrPCCheckServiceClosed) {
+		t.Fatalf("StartPCCheck after Close error = %v, want ErrPCCheckServiceClosed", err)
+	}
+}
+
+func TestPCCheckServiceSupportsSafeConcurrentAccess(t *testing.T) {
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(context.Context) pccheck.Report {
+		return pccheck.Report{}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+	defer service.Close()
+
+	started, err := service.StartPCCheck()
+	if err != nil {
+		t.Fatalf("StartPCCheck: %v", err)
+	}
+
+	var wait sync.WaitGroup
+	for range 16 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for range 20 {
+				_, _ = service.GetPCCheckJob(started.ID)
+			}
+		}()
+	}
+	wait.Wait()
+	waitForPCCheckStatus(t, service, started.ID, PCCheckJobCompleted)
+}
+
+func waitForPCCheckStatus(t *testing.T, service *PCCheckService, id string, status PCCheckJobStatus) PCCheckJob {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		job, err := service.GetPCCheckJob(id)
+		if err != nil {
+			t.Fatalf("GetPCCheckJob(%q): %v", id, err)
+		}
+		if job.Status == status {
+			return job
+		}
+		time.Sleep(time.Millisecond)
+	}
+	job, err := service.GetPCCheckJob(id)
+	if err != nil {
+		t.Fatalf("GetPCCheckJob(%q) after timeout: %v", id, err)
+	}
+	t.Fatalf("job status = %q, want %q", job.Status, status)
+	return PCCheckJob{}
+}

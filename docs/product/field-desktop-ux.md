@@ -95,6 +95,8 @@ El informe debe preservar los estados parciales y las notas interpretativas. No 
 
 ### Etapa 1 — Núcleo compartido y shell de escritorio
 
+- La orquestación compartida de `pc-check` ya está extraída en `internal/usecases/pccheck` en la rama de integración; CLI y Desktop pueden consumir la misma evaluación.
+- El servicio de escritorio mantiene el trabajo fuera del hilo de UI: inicia una captura, devuelve un ID, permite consultar el estado y cancelar la ejecución, y conserva el resultado parcial si se interrumpe.
 - Extraer la recolección de `pc-check` a un caso de uso reutilizable por CLI y Desktop.
 - Crear un entrypoint independiente `cmd/soptraz-desktop`; no reemplazar `cmd/soptraz`.
 - Añadir `frontend/` con React, TypeScript y Vite, y un host Wails separado.
