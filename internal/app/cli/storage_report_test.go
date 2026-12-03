@@ -159,7 +159,9 @@ func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) 
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if report["critical_warning"] != float64(4) || report["power_on_hours"] != "8760" {
+	if report["critical_warning"] != float64(4) || report["power_on_hours"] != "8760" ||
+		report["composite_temperature_kelvin"] != float64(305) ||
+		report["composite_temperature_celsius"] != float64(32) {
 		t.Fatalf("unexpected parsed NVMe values: %#v", report)
 	}
 	if _, exists := report["serial_number"]; exists || strings.Contains(stdout.String(), "/dev/") {
@@ -173,6 +175,8 @@ func TestStorageReportParsesRawNVMeHealthLogWithoutOpeningDevices(t *testing.T) 
 func TestStorageReportRawNVMeHealthLogTextDeclaresNoHealthVerdict(t *testing.T) {
 	raw := make([]byte, 512)
 	raw[3] = 100
+	binary.LittleEndian.PutUint16(raw[1:3], 305)
+	binary.LittleEndian.PutUint16(raw[200:202], 309)
 	raw[232] = 0xa5 // Reserved NVMe log bytes must be ignored in text output too.
 	path := filepath.Join(t.TempDir(), "nvme-health.bin")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
@@ -182,7 +186,7 @@ func TestStorageReportRawNVMeHealthLogTextDeclaresNoHealthVerdict(t *testing.T) 
 	if code := Run([]string{"storage-report", "--input", path, "--format", "nvme-health-log"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
-	for _, expected := range []string{"INFORME NVMe SMART/HEALTH", "Advertencias críticas", "No se infiere un estado de salud", "No se realizaron pruebas"} {
+	for _, expected := range []string{"INFORME NVMe SMART/HEALTH", "Temperatura compuesta: 305 K (32 °C)", "Sensor térmico 1: 309 K (36 °C)", "Advertencias críticas", "No se infiere un estado de salud", "No se realizaron pruebas"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Fatalf("text report missing %q: %s", expected, stdout.String())
 		}

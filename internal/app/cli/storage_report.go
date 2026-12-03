@@ -162,7 +162,7 @@ func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
 	fmt.Fprintln(w, "INFORME NVMe SMART/HEALTH (CAPTURA BINARIA)")
 	fmt.Fprintf(w, "Advertencias críticas (byte sin interpretar): 0x%02x\n", log.CriticalWarning)
 	fmt.Fprintf(w, "Resumen de advertencias de grupos de resistencia (byte sin interpretar): 0x%02x\n", log.EnduranceGroupCriticalWarningSummary)
-	writeOptionalUint16(w, "Temperatura compuesta (valor crudo)", log.CompositeTemperatureKelvin, " K")
+	writeOptionalNVMeTemperature(w, "Temperatura compuesta", log.CompositeTemperatureKelvin, log.CompositeTemperatureCelsius)
 	fmt.Fprintf(w, "Reserva disponible: %d%%\n", log.AvailableSparePercent)
 	fmt.Fprintf(w, "Umbral de reserva disponible: %d%%\n", log.AvailableSpareThresholdPercent)
 	fmt.Fprintf(w, "Uso estimado de resistencia: %d%%\n", log.PercentageUsed)
@@ -179,7 +179,7 @@ func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
 	fmt.Fprintf(w, "Tiempo sobre umbral térmico de advertencia: %d minutos\n", log.WarningCompositeTemperatureTimeMinutes)
 	fmt.Fprintf(w, "Tiempo sobre umbral térmico crítico: %d minutos\n", log.CriticalCompositeTemperatureTimeMinutes)
 	for _, sensor := range log.TemperatureSensors {
-		fmt.Fprintf(w, "Sensor térmico %d: %d K\n", sensor.Index, sensor.Kelvin)
+		fmt.Fprintf(w, "Sensor térmico %d: %d K (%d °C)\n", sensor.Index, sensor.Kelvin, sensor.Celsius)
 	}
 	fmt.Fprintf(w, "Transiciones de gestión térmica T1/T2: %d / %d\n",
 		log.ThermalManagementTemp1TransitionCount, log.ThermalManagementTemp2TransitionCount)
@@ -191,12 +191,12 @@ func writeNVMeHealthLogText(w io.Writer, log smartreport.NVMeHealthLog) {
 	fmt.Fprintln(w, "No se realizaron pruebas, escrituras, self-tests ni reparaciones.")
 }
 
-func writeOptionalUint16(w io.Writer, label string, value *uint16, suffix string) {
-	if value == nil {
+func writeOptionalNVMeTemperature(w io.Writer, label string, kelvin *uint16, celsius *int) {
+	if kelvin == nil || celsius == nil {
 		fmt.Fprintf(w, "%s: no informada\n", label)
 		return
 	}
-	fmt.Fprintf(w, "%s: %d%s\n", label, *value, suffix)
+	fmt.Fprintf(w, "%s: %d K (%d °C)\n", label, *kelvin, *celsius)
 }
 
 func writeOptionalString(w io.Writer, label string, value *string) {

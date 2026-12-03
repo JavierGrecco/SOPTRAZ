@@ -11,8 +11,9 @@ const NVMeHealthLogSize = 512
 // NVMeTemperatureSensor identifies one controller-reported temperature sensor.
 // Temperature is kept in Kelvin, the unit used by the NVMe log page.
 type NVMeTemperatureSensor struct {
-	Index  int    `json:"index"`
-	Kelvin uint16 `json:"kelvin"`
+	Index   int    `json:"index"`
+	Kelvin  uint16 `json:"kelvin"`
+	Celsius int    `json:"celsius"`
 }
 
 // NVMeHealthLog is a normalized copy of the NVMe SMART / Health Information
@@ -21,6 +22,7 @@ type NVMeTemperatureSensor struct {
 type NVMeHealthLog struct {
 	CriticalWarning                         uint8                   `json:"critical_warning"`
 	CompositeTemperatureKelvin              *uint16                 `json:"composite_temperature_kelvin,omitempty"`
+	CompositeTemperatureCelsius             *int                    `json:"composite_temperature_celsius,omitempty"`
 	AvailableSparePercent                   uint8                   `json:"available_spare_percent"`
 	AvailableSpareThresholdPercent          uint8                   `json:"available_spare_threshold_percent"`
 	PercentageUsed                          uint8                   `json:"percentage_used"`
@@ -82,7 +84,11 @@ func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 		TotalThermalManagementTemp2Seconds:      binary.LittleEndian.Uint32(data[228:232]),
 	}
 	composite := binary.LittleEndian.Uint16(data[1:3])
-	result.CompositeTemperatureKelvin = &composite
+	if composite != 0 {
+		result.CompositeTemperatureKelvin = &composite
+		celsius := int(composite) - 273
+		result.CompositeTemperatureCelsius = &celsius
+	}
 	if value := littleEndian128Decimal(data[32:48]); value != "0" {
 		result.DataUnitsRead = &value
 	}
@@ -96,8 +102,9 @@ func ParseNVMeHealthLog(data []byte) (NVMeHealthLog, error) {
 			continue
 		}
 		result.TemperatureSensors = append(result.TemperatureSensors, NVMeTemperatureSensor{
-			Index:  index + 1,
-			Kelvin: kelvin,
+			Index:   index + 1,
+			Kelvin:  kelvin,
+			Celsius: int(kelvin) - 273,
 		})
 	}
 	return result, nil

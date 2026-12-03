@@ -34,7 +34,8 @@ func TestParseNVMeHealthLogPreserves128BitCountersAndUnits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseNVMeHealthLog() error = %v", err)
 	}
-	if got.CriticalWarning != 0x0d || got.CompositeTemperatureKelvin == nil || *got.CompositeTemperatureKelvin != 308 {
+	if got.CriticalWarning != 0x0d || got.CompositeTemperatureKelvin == nil || *got.CompositeTemperatureKelvin != 308 ||
+		got.CompositeTemperatureCelsius == nil || *got.CompositeTemperatureCelsius != 35 {
 		t.Fatalf("critical warning/composite temperature = %#v", got)
 	}
 	if got.AvailableSparePercent != 95 || got.AvailableSpareThresholdPercent != 10 || got.PercentageUsed != 255 {
@@ -56,8 +57,8 @@ func TestParseNVMeHealthLogPreserves128BitCountersAndUnits(t *testing.T) {
 		t.Fatalf("temperature time counters = %#v", got)
 	}
 	if len(got.TemperatureSensors) != 2 ||
-		got.TemperatureSensors[0] != (NVMeTemperatureSensor{Index: 1, Kelvin: 309}) ||
-		got.TemperatureSensors[1] != (NVMeTemperatureSensor{Index: 8, Kelvin: 302}) {
+		got.TemperatureSensors[0] != (NVMeTemperatureSensor{Index: 1, Kelvin: 309, Celsius: 36}) ||
+		got.TemperatureSensors[1] != (NVMeTemperatureSensor{Index: 8, Kelvin: 302, Celsius: 29}) {
 		t.Fatalf("temperature sensors = %#v", got.TemperatureSensors)
 	}
 	if got.ThermalManagementTemp1TransitionCount != 3 || got.ThermalManagementTemp2TransitionCount != 4 ||
@@ -115,8 +116,7 @@ func TestParseNVMeHealthLogPreservesUnknownCriticalWarningBits(t *testing.T) {
 		t.Fatalf("warning bytes were not preserved for caller-side interpretation: %#v", got)
 	}
 	if len(got.TemperatureSensors) != 0 || got.DataUnitsRead != nil || got.DataUnitsWritten != nil ||
-		got.CompositeTemperatureKelvin == nil ||
-		*got.CompositeTemperatureKelvin != 0 {
+		got.CompositeTemperatureKelvin != nil || got.CompositeTemperatureCelsius != nil {
 		t.Fatalf("zero values were not preserved/omitted according to their field semantics: %#v", got)
 	}
 }
