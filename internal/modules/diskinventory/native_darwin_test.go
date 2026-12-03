@@ -1039,17 +1039,17 @@ func TestDarwinSourcePropagatesNonAPFSDestinationGraphCancellation(t *testing.T)
 
 func TestDarwinSourceDeduplicatesAPFSATAReadsAcrossPhysicalStores(t *testing.T) {
 	target := darwinATAIdentifyTarget{
-		MediaRegistryID:  100,
-		DriverRegistryID: 200,
+		MediaRegistryID:    100,
+		DriverRegistryID:   200,
 		ProviderRegistryID: 300,
-		BSDName:          "disk7",
-		CapacityBytes:    2 << 40,
+		BSDName:            "disk7",
+		CapacityBytes:      2 << 40,
 	}
 	fingerprint := "sha256:" + strings.Repeat("9", 64)
 	identity := darwinATAIdentityObservation{
 		MediaRegistryID: target.MediaRegistryID, ProviderRegistryID: target.ProviderRegistryID,
 		DeviceInstanceID: darwinRegistryInstanceID(target.MediaRegistryID),
-		CapacityBytes: target.CapacityBytes, fingerprint: fingerprint,
+		CapacityBytes:    target.CapacityBytes, fingerprint: fingerprint,
 	}
 	io := validDarwinInventoryIO()
 	registry := &fakeDarwinStoreGraphInspector{
