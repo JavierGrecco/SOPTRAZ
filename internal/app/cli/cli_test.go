@@ -62,8 +62,9 @@ func TestDiagnosticsPathCommandPrintsLocalReportFolder(t *testing.T) {
 	if code := Run([]string{"diagnostics-path"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("Run(diagnostics-path) code = %d; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), want) {
-		t.Fatalf("diagnostics path output = %q, want %q", stdout.String(), want)
+	wantOutput := "Carpeta de informes técnicos: " + want + "\n"
+	if stdout.String() != wantOutput {
+		t.Fatalf("diagnostics path output = %q, want exactly %q", stdout.String(), wantOutput)
 	}
 	if strings.TrimSpace(stderr.String()) != "" {
 		t.Fatalf("diagnostics path wrote unexpected stderr: %q", stderr.String())
