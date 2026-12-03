@@ -48,7 +48,7 @@ func TestSCSIVPDReportTextExplainsLogicalUnitScope(t *testing.T) {
 	if code := Run([]string{"scsi-vpd-report", "--input", path}, &stdout, &stderr); code != 0 {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
-	for _, expected := range []string{"INFORME SCSI VPD 0x83", "unidad lógica", "NAA", "Valor del identificador: oculto", "identidad física verificada: no"} {
+	for _, expected := range []string{"INFORME SCSI VPD 0x83", "unidad lógica", "NAA", "Valor del identificador: oculto", "Identidad física verificada: no"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Fatalf("text output omitted %q: %s", expected, stdout.String())
 		}

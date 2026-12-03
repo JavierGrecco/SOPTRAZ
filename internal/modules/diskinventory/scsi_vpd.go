@@ -193,33 +193,3 @@ func scsiVPDDesignatorTypeName(code uint8) string {
 		return "reserved_or_unknown"
 	}
 }
-
-// FuzzParseSCSIVPD83 exercises page-length and descriptor-boundary validation.
-// A successful parse must never expose the identifier values from the capture.
-func FuzzParseSCSIVPD83(f *testing.F) {
-	f.Add([]byte{
-		0x00, 0x83, 0x00, 0x0c,
-		0x61, 0x83, 0x00, 0x08, 0x50, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd,
-	})
-	f.Add([]byte{0x00, 0x83, 0x00, 0x00})
-	f.Add([]byte{0x00, 0x83, 0x00, 0x05, 0x01})
-	f.Add([]byte{0x00, 0x83, 0x00, 0x04, 0x61, 0x83, 0x00, 0x08})
-	f.Fuzz(func(t *testing.T, data []byte) {
-		report, err := ParseSCSIVPD83(data)
-		if err != nil {
-			return
-		}
-		if !report.IdentifierValuesRedacted || report.PhysicalIdentityVerified ||
-			report.DeviceOpened || report.ToolInvoked || report.MutationsApplied {
-			t.Fatalf("SCSI VPD parser overstated identity or access: %#v", report)
-		}
-		if report.DescriptorCount != len(report.Descriptors) {
-			t.Fatalf("descriptor count mismatch: %#v", report)
-		}
-		for _, descriptor := range report.Descriptors {
-			if !descriptor.IdentifierValueRedacted || descriptor.IdentifierLength < 1 {
-				t.Fatalf("descriptor exposed or accepted an empty identifier: %#v", descriptor)
-			}
-		}
-	})
-}

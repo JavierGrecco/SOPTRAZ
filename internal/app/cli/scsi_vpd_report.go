@@ -45,6 +45,7 @@ func runSCSIVPDReport(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	report, err := diskinventory.ParseSCSIVPD83(raw)
+	clear(raw)
 	if err != nil {
 		fmt.Fprintf(stderr, "no se pudo analizar la captura VPD SCSI: %v\n", err)
 		return 1
