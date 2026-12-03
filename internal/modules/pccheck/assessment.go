@@ -74,11 +74,11 @@ type DeviceErrorItem struct {
 }
 
 type DeviceErrorSummary struct {
-	Inspected int                `json:"inspected"`
-	Returned  int                `json:"returned"`
-	Limit     int                `json:"limit"`
-	Truncated bool               `json:"truncated"`
-	Issues    []DeviceErrorItem  `json:"issues"`
+	Inspected int               `json:"inspected"`
+	Returned  int               `json:"returned"`
+	Limit     int               `json:"limit"`
+	Truncated bool              `json:"truncated"`
+	Issues    []DeviceErrorItem `json:"issues"`
 }
 
 type Finding struct {
@@ -390,8 +390,8 @@ func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary 
 	if source.CollectionStatus != deviceerrors.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
 			Code: "device_error_inventory_incomplete", Severity: SeverityUnknown, Category: "devices",
-			Title:    "Diagnóstico PnP parcial o no disponible",
-			Evidence: "Estado de captura: " + nonEmpty(source.CollectionStatus, "desconocido"),
+			Title:          "Diagnóstico PnP parcial o no disponible",
+			Evidence:       "Estado de captura: " + nonEmpty(source.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura de errores de dispositivos para este sistema operativo. La ausencia de resultados no demuestra que todos los controladores estén correctos.",
 		})
 	}
@@ -413,8 +413,8 @@ func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary 
 	}
 	report.Findings = append(report.Findings, Finding{
 		Code: "device_problem_codes_reported", Severity: SeverityInfo, Category: "devices",
-		Title:    "Windows informa dispositivos con códigos de problema",
-		Evidence: evidence,
+		Title:          "Windows informa dispositivos con códigos de problema",
+		Evidence:       evidence,
 		Recommendation: "Abrir device-errors-report y revisar cada código junto con el modelo/controlador correspondiente. El código orienta la inspección, pero no identifica por sí solo la causa raíz ni autoriza instalar o modificar drivers.",
 	})
 }

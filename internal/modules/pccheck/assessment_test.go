@@ -337,7 +337,6 @@ func TestAssessUnsupportedThermalCoverageRemainsUnknown(t *testing.T) {
 	}
 }
 
-
 func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
 	system, processes, services := baselineReports()
 	present := false
