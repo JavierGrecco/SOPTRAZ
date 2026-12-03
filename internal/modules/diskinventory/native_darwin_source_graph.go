@@ -38,7 +38,7 @@ type darwinSourceMediaGraphSummary struct {
 	ATAIdentityMalformedCount          int
 	ATAIdentityWWNAvailableCount       int
 	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
-	RootATAIdentityObservation        *darwinATAIdentityObservation `json:"-"`
+	RootATAIdentityObservation         *darwinATAIdentityObservation `json:"-"`
 	Complete                           bool
 }
 
