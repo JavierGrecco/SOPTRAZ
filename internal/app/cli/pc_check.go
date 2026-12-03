@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
@@ -27,8 +28,9 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	var system fieldinventory.Report
 	var processes processinventory.Report
 	var services servicereport.Report
+	var battery batteryreport.Report
 	var wait sync.WaitGroup
-	wait.Add(3)
+	wait.Add(4)
 
 	go func() {
 		defer wait.Done()
@@ -51,8 +53,15 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 		services = servicereport.Collect(ctx, servicereport.NewNativeSource(), servicereport.DefaultLimit)
 	}()
 
+	go func() {
+		defer wait.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), batteryReportTimeout)
+		defer cancel()
+		battery = batteryreport.Collect(ctx, batteryreport.NewNativeSource())
+	}()
+
 	wait.Wait()
-	report := pccheck.Assess(system, processes, services)
+	report := pccheck.Assess(system, processes, services, battery)
 	if jsonOutput {
 		return writeJSON(stdout, report)
 	}
@@ -68,8 +77,9 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 	fmt.Fprintln(w, "EQUIPO")
 	fmt.Fprintf(w, "  Sistema: %s %s (%s)\n", valueOrUnknown(report.Host.Platform), report.Host.PlatformVersion, valueOrUnknown(report.Host.Architecture))
 	fmt.Fprintf(w, "  CPU: %s\n", valueOrUnknown(report.Host.CPUModel))
-	fmt.Fprintf(w, "  Recolección: sistema=%s | procesos=%s | servicios=%s\n",
-		valueOrUnknown(report.Collections.System), valueOrUnknown(report.Collections.Processes), valueOrUnknown(report.Collections.Services))
+	fmt.Fprintf(w, "  Recolección: sistema=%s | procesos=%s | servicios=%s | batería=%s\n",
+		valueOrUnknown(report.Collections.System), valueOrUnknown(report.Collections.Processes),
+		valueOrUnknown(report.Collections.Services), batteryCollectionLabel(report.Collections.Battery))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "RECURSOS")
 	if report.Memory.Available {
@@ -90,6 +100,23 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 	for _, volume := range report.Volumes {
 		fmt.Fprintf(w, "  %s: %s libres de %s (%.1f%% ocupado)\n",
 			volume.MountPoint, formatBytes(volume.FreeBytes), formatBytes(volume.TotalBytes), volume.UsedPercent)
+	}
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "BATERÍA Y ALIMENTACIÓN")
+	if report.Battery == nil {
+		fmt.Fprintln(w, "  Captura de batería: no incluida")
+	} else {
+		fmt.Fprintf(w, "  Fuente: %s | batería detectada: %s\n",
+			batteryPowerSourceLabel(report.Battery.PowerSource), batteryPresenceLabel(report.Battery.BatteryPresent))
+		for _, item := range report.Battery.Batteries {
+			fmt.Fprintf(w, "  %s: %s", item.Name, batteryStateLabel(item.State))
+			if item.ChargePercent != nil {
+				fmt.Fprintf(w, " | carga %.1f%%", *item.ChargePercent)
+			} else {
+				fmt.Fprint(w, " | carga desconocida")
+			}
+			fmt.Fprintln(w)
+		}
 	}
 	fmt.Fprintf(w, "  Procesos: %d detectados, %d inspeccionados, %d mostrados\n",
 		report.Processes.Total, report.Processes.Inspected, report.Processes.Returned)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -31,6 +32,7 @@ type CollectionSummary struct {
 	System    string `json:"system"`
 	Processes string `json:"processes"`
 	Services  string `json:"services"`
+	Battery   string `json:"battery,omitempty"`
 }
 
 type HostSummary struct {
@@ -77,6 +79,7 @@ type Report struct {
 	Volumes            []fieldinventory.VolumeInfo `json:"volumes"`
 	Processes          ProcessSummary              `json:"processes"`
 	Services           ServiceSummary              `json:"services"`
+	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
@@ -88,7 +91,7 @@ type Report struct {
 // Assess applies intentionally conservative, transparent heuristics to
 // independent read-only snapshots. A missing signal is never treated as
 // evidence that a component is healthy.
-func Assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report) Report {
+func Assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, batteryReports ...batteryreport.Report) Report {
 	report := Report{
 		SchemaVersion: SchemaVersion,
 		GeneratedAt:   time.Now().UTC(),
@@ -120,10 +123,16 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		MutationsApplied:   false,
 		ActiveNetworkTests: false,
 		ScopeNote:          "Primera evaluación local y de solo lectura. No requiere Internet, no ejecuta comandos externos, no realiza pruebas DNS/TCP ni modifica archivos, procesos, servicios, discos o configuración. No inicia reparaciones.",
-		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Un resultado sin alertas no certifica que el equipo esté sano. Los datos ausentes, parciales o no soportados permanecen explícitos y nunca se interpretan como estado correcto.",
+		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. Esto no mide salud, ciclos ni autonomía. Un resultado sin alertas no certifica que el equipo esté sano; los datos ausentes, parciales o no soportados permanecen explícitos.",
 	}
 	if len(system.CPU.ModelNames) > 0 {
 		report.Host.CPUModel = system.CPU.ModelNames[0]
+	}
+	if len(batteryReports) > 0 {
+		snapshot := batteryReports[0]
+		report.Battery = &snapshot
+		report.Collections.Battery = snapshot.CollectionStatus
+		addBatteryFindings(&report, snapshot)
 	}
 
 	if system.CollectionStatus != fieldinventory.CollectionOK {
@@ -282,6 +291,60 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
 	}
 	return report
+}
+
+func addBatteryFindings(report *Report, battery batteryreport.Report) {
+	if battery.CollectionStatus != batteryreport.CollectionAvailable {
+		report.Findings = append(report.Findings, Finding{
+			Code: "battery_collection_incomplete", Severity: SeverityUnknown, Category: "battery",
+			Title:          "Captura de batería incompleta o no soportada",
+			Evidence:       "Estado de captura: " + nonEmpty(battery.CollectionStatus, "desconocido"),
+			Recommendation: "Consultar las advertencias del informe de batería. No inferir salud, autonomía ni ciclos a partir de datos ausentes.",
+		})
+	} else if battery.BatteryPresent == nil ||
+		(battery.BatteryPresent != nil && *battery.BatteryPresent && battery.BatteryCount == 0) ||
+		(battery.BatteryPresent != nil && !*battery.BatteryPresent && battery.BatteryCount > 0) {
+		report.Findings = append(report.Findings, Finding{
+			Code: "battery_presence_unknown", Severity: SeverityUnknown, Category: "battery",
+			Title:          "No se pudo confirmar la presencia de batería",
+			Evidence:       "La fuente nativa no entregó un inventario consistente de baterías.",
+			Recommendation: "Revisar el informe especializado y las capacidades expuestas por el firmware/controlador. No interpretar la ausencia como batería sana o inexistente.",
+		})
+	}
+
+	if battery.PowerSource != batteryreport.PowerSourceBattery {
+		return
+	}
+	low := make([]string, 0)
+	lowest := 100.0
+	for _, item := range battery.Batteries {
+		if item.ChargePercent == nil || *item.ChargePercent > 15 {
+			continue
+		}
+		if item.IsCharging != nil && *item.IsCharging {
+			continue
+		}
+		name := nonEmpty(strings.TrimSpace(item.Name), "batería")
+		low = append(low, fmt.Sprintf("%s %.1f%%", name, *item.ChargePercent))
+		if *item.ChargePercent < lowest {
+			lowest = *item.ChargePercent
+		}
+	}
+	if len(low) == 0 {
+		return
+	}
+	severity := SeverityWarning
+	title := "Carga de batería baja durante el uso sin alimentación externa"
+	if lowest <= 5 {
+		severity = SeverityCritical
+		title = "Carga de batería crítica"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code: "battery_charge_low", Severity: severity, Category: "battery",
+		Title:          title,
+		Evidence:       "El sistema está utilizando batería: " + strings.Join(low, ", "),
+		Recommendation: "Conectar alimentación externa o guardar el trabajo cuanto antes. SOPTRAZ no estima autonomía ni modifica límites de carga.",
+	})
 }
 
 func largestProcesses(processes []processinventory.ProcessInfo, limit int) []processinventory.ProcessInfo {

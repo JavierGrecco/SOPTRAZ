@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -127,6 +128,124 @@ func TestAssessIgnoresInvalidPercentages(t *testing.T) {
 	for _, finding := range report.Findings {
 		if finding.Category == "memory" || finding.Category == "storage" {
 			t.Fatalf("invalid percentage produced a resource finding: %#v", finding)
+		}
+	}
+}
+
+func TestAssessWarnsOnlyForLowChargeWhileDrawingFromBattery(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	charging := false
+	percent := 14.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceBattery,
+		BatteryPresent:  &present,
+		BatteryCount:    1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateDischarging,
+			ChargePercent: &percent, IsCharging: &charging,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusAttention || report.Battery == nil || report.Collections.Battery != batteryreport.CollectionAvailable {
+		t.Fatalf("report status/battery/collection = %q/%#v/%q", report.Status, report.Battery, report.Collections.Battery)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" && finding.Severity == SeverityWarning {
+			found = strings.Contains(finding.Evidence, "14.0%")
+		}
+	}
+	if !found {
+		t.Fatalf("missing low-battery finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessMarksVeryLowBatteryCritical(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	percent := 4.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceBattery,
+		BatteryPresent:  &present,
+		BatteryCount:    1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateDischarging, ChargePercent: &percent,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" {
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("severity = %q, want critical", finding.Severity)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing critical battery finding: %#v", report.Findings)
+}
+
+func TestAssessDoesNotWarnForLowChargeWhenConnectedToAC(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	charging := true
+	percent := 4.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:  &present,
+		BatteryCount:    1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateCharging,
+			ChargePercent: &percent, IsCharging: &charging,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" {
+			t.Fatalf("low-charge finding while AC is connected: %#v", finding)
+		}
+	}
+}
+
+func TestAssessKeepsUnsupportedBatterySourceUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionUnsupported,
+		PowerSource:      batteryreport.PowerSourceUnknown,
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusIncomplete || report.Collections.Battery != batteryreport.CollectionUnsupported {
+		t.Fatalf("status/collection = %q/%q", report.Status, report.Collections.Battery)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_collection_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing battery coverage finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessDoesNotTreatDesktopWithoutBatteryAsFailure(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:  &present,
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusNoMajorFindings {
+		t.Fatalf("status = %q, want no major findings", report.Status)
+	}
+	for _, finding := range report.Findings {
+		if finding.Category == "battery" {
+			t.Fatalf("unexpected battery finding on a system without battery: %#v", finding)
 		}
 	}
 }
