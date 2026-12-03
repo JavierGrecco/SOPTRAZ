@@ -34,10 +34,10 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 		InterpretationNote: "No certifica salud.",
 		Battery: &batteryreport.Report{
 			CollectionStatus: batteryreport.CollectionAvailable,
-			PowerSource: batteryreport.PowerSourceAC,
-			BatteryPresent: func() *bool { value := true; return &value }(),
-			BatteryCount: 1,
-			Batteries: []batteryreport.Battery{{Name: "batería 1", State: batteryreport.StateCharging, ChargePercent: func() *float64 { value := 62.0; return &value }()}},
+			PowerSource:      batteryreport.PowerSourceAC,
+			BatteryPresent:   func() *bool { value := true; return &value }(),
+			BatteryCount:     1,
+			Batteries:        []batteryreport.Battery{{Name: "batería 1", State: batteryreport.StateCharging, ChargePercent: func() *float64 { value := 62.0; return &value }()}},
 		},
 	}
 	var output bytes.Buffer

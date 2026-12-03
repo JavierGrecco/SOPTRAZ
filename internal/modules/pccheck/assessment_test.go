@@ -140,8 +140,8 @@ func TestAssessWarnsOnlyForLowChargeWhileDrawingFromBattery(t *testing.T) {
 	battery := batteryreport.Report{
 		CollectionStatus: batteryreport.CollectionAvailable,
 		PowerSource:      batteryreport.PowerSourceBattery,
-		BatteryPresent:  &present,
-		BatteryCount:    1,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
 		Batteries: []batteryreport.Battery{{
 			Name: "batería 1", State: batteryreport.StateDischarging,
 			ChargePercent: &percent, IsCharging: &charging,
@@ -169,8 +169,8 @@ func TestAssessMarksVeryLowBatteryCritical(t *testing.T) {
 	battery := batteryreport.Report{
 		CollectionStatus: batteryreport.CollectionAvailable,
 		PowerSource:      batteryreport.PowerSourceBattery,
-		BatteryPresent:  &present,
-		BatteryCount:    1,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
 		Batteries: []batteryreport.Battery{{
 			Name: "batería 1", State: batteryreport.StateDischarging, ChargePercent: &percent,
 		}},
@@ -195,8 +195,8 @@ func TestAssessDoesNotWarnForLowChargeWhenConnectedToAC(t *testing.T) {
 	battery := batteryreport.Report{
 		CollectionStatus: batteryreport.CollectionAvailable,
 		PowerSource:      batteryreport.PowerSourceAC,
-		BatteryPresent:  &present,
-		BatteryCount:    1,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
 		Batteries: []batteryreport.Battery{{
 			Name: "batería 1", State: batteryreport.StateCharging,
 			ChargePercent: &percent, IsCharging: &charging,
@@ -237,7 +237,7 @@ func TestAssessDoesNotTreatDesktopWithoutBatteryAsFailure(t *testing.T) {
 	battery := batteryreport.Report{
 		CollectionStatus: batteryreport.CollectionAvailable,
 		PowerSource:      batteryreport.PowerSourceAC,
-		BatteryPresent:  &present,
+		BatteryPresent:   &present,
 	}
 	report := Assess(system, processes, services, battery)
 	if report.Status != StatusNoMajorFindings {
