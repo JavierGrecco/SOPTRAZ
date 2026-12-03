@@ -12,7 +12,7 @@ import (
 
 type fixedBatterySource struct {
 	snapshot batteryreport.Snapshot
-	err error
+	err      error
 }
 
 func (source fixedBatterySource) Snapshot(context.Context) (batteryreport.Snapshot, error) {
@@ -24,10 +24,10 @@ func TestBatteryReportCommandRendersReadOnlyJSON(t *testing.T) {
 	charging := true
 	present := true
 	source := fixedBatterySource{snapshot: batteryreport.Snapshot{
-		Source: "fixture",
-		PowerSource: batteryreport.PowerSourceAC,
+		Source:         "fixture",
+		PowerSource:    batteryreport.PowerSourceAC,
 		BatteryPresent: &present,
-		Batteries: []batteryreport.Battery{{Name: "batería 1", State: batteryreport.StateCharging, ChargePercent: &percent, IsCharging: &charging}},
+		Batteries:      []batteryreport.Battery{{Name: "batería 1", State: batteryreport.StateCharging, ChargePercent: &percent, IsCharging: &charging}},
 	}}
 	var stdout, stderr bytes.Buffer
 	if code := runBatteryReportWithSource([]string{"battery-report", "--json"}, &stdout, &stderr, source); code != 0 {

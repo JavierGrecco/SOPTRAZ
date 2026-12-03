@@ -12,52 +12,52 @@ import (
 
 const (
 	SchemaVersion = "1.0.0"
-	MaxBatteries = 16
+	MaxBatteries  = 16
 
-	CollectionAvailable = "available"
-	CollectionPartial = "partial"
-	CollectionUnavailable = "unavailable"
-	CollectionUnsupported = "unsupported"
+	CollectionAvailable        = "available"
+	CollectionPartial          = "partial"
+	CollectionUnavailable      = "unavailable"
+	CollectionUnsupported      = "unsupported"
 	CollectionPermissionDenied = "permission_denied"
-	CollectionTimedOut = "timed_out"
+	CollectionTimedOut         = "timed_out"
 
-	PowerSourceAC = "ac"
+	PowerSourceAC      = "ac"
 	PowerSourceBattery = "battery"
-	PowerSourceUPS = "ups"
+	PowerSourceUPS     = "ups"
 	PowerSourceUnknown = "unknown"
 
-	StateCharging = "charging"
+	StateCharging    = "charging"
 	StateDischarging = "discharging"
-	StateFull = "full"
+	StateFull        = "full"
 	StateNotCharging = "not_charging"
-	StateUnknown = "unknown"
+	StateUnknown     = "unknown"
 )
 
 var (
-	ErrSourceUnavailable = errors.New("battery source unavailable")
-	ErrSourceUnsupported = errors.New("battery source unsupported")
+	ErrSourceUnavailable      = errors.New("battery source unavailable")
+	ErrSourceUnsupported      = errors.New("battery source unsupported")
 	ErrSourcePermissionDenied = errors.New("battery source permission denied")
 )
 
 type Battery struct {
-	Name string `json:"name"`
-	State string `json:"state"`
+	Name          string   `json:"name"`
+	State         string   `json:"state"`
 	ChargePercent *float64 `json:"charge_percent,omitempty"`
-	IsCharging *bool `json:"is_charging,omitempty"`
+	IsCharging    *bool    `json:"is_charging,omitempty"`
 }
 
 type Warning struct {
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	Source string
-	PowerSource string
+	Source         string
+	PowerSource    string
 	BatteryPresent *bool
-	Batteries []Battery
-	Warnings []Warning
+	Batteries      []Battery
+	Warnings       []Warning
 }
 
 type Source interface {
@@ -65,32 +65,32 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	CollectionStatus string `json:"collection_status"`
-	Source string `json:"source,omitempty"`
-	PowerSource string `json:"power_source"`
-	BatteryPresent *bool `json:"battery_present,omitempty"`
-	BatteryCount int `json:"battery_count"`
-	Batteries []Battery `json:"batteries"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	ScopeNote string `json:"scope_note"`
-	InterpretationNote string `json:"interpretation_note"`
+	SchemaVersion      string    `json:"schema_version"`
+	GeneratedAt        time.Time `json:"generated_at"`
+	CollectionStatus   string    `json:"collection_status"`
+	Source             string    `json:"source,omitempty"`
+	PowerSource        string    `json:"power_source"`
+	BatteryPresent     *bool     `json:"battery_present,omitempty"`
+	BatteryCount       int       `json:"battery_count"`
+	Batteries          []Battery `json:"batteries"`
+	Warnings           []Warning `json:"warnings"`
+	MutationsApplied   bool      `json:"mutations_applied"`
+	ScopeNote          string    `json:"scope_note"`
+	InterpretationNote string    `json:"interpretation_note"`
 }
 
 // Collect normalizes a single native snapshot. Missing health/cycle information
 // remains absent; charge level is not a measure of battery health.
 func Collect(ctx context.Context, source Source) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		CollectionStatus: CollectionUnavailable,
-		PowerSource: PowerSourceUnknown,
-		Batteries: []Battery{},
-		Warnings: []Warning{},
-		MutationsApplied: false,
-		ScopeNote: "Captura local de solo lectura. No cambia la alimentación, no inicia pruebas de batería, no modifica límites de carga y no ejecuta comandos externos.",
+		SchemaVersion:      SchemaVersion,
+		GeneratedAt:        time.Now().UTC(),
+		CollectionStatus:   CollectionUnavailable,
+		PowerSource:        PowerSourceUnknown,
+		Batteries:          []Battery{},
+		Warnings:           []Warning{},
+		MutationsApplied:   false,
+		ScopeNote:          "Captura local de solo lectura. No cambia la alimentación, no inicia pruebas de batería, no modifica límites de carga y no ejecuta comandos externos.",
 		InterpretationNote: "El porcentaje representa carga disponible, no salud ni capacidad original. Ciclos, capacidad de diseño, capacidad máxima, autonomía y degradación no se infieren cuando la API no los expone. Un valor ausente o desconocido no indica una batería sana ni defectuosa.",
 	}
 	if ctx == nil {

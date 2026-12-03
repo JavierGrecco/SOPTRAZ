@@ -9,7 +9,7 @@ import (
 
 type staticSource struct {
 	snapshot Snapshot
-	err error
+	err      error
 }
 
 func (source staticSource) Snapshot(context.Context) (Snapshot, error) {
@@ -20,10 +20,10 @@ func TestCollectNormalizesUnknownsAndDoesNotInventHealth(t *testing.T) {
 	present := true
 	percent := 58.5
 	report := Collect(context.Background(), staticSource{snapshot: Snapshot{
-		Source: "native\u202e-source",
-		PowerSource: "unexpected",
+		Source:         "native\u202e-source",
+		PowerSource:    "unexpected",
 		BatteryPresent: &present,
-		Batteries: []Battery{{Name: "battery\n1", State: "mystery", ChargePercent: &percent}},
+		Batteries:      []Battery{{Name: "battery\n1", State: "mystery", ChargePercent: &percent}},
 	}})
 	if report.Source != "native-source" || report.PowerSource != PowerSourceUnknown {
 		t.Fatalf("source/power = %q/%q", report.Source, report.PowerSource)
@@ -44,7 +44,7 @@ func TestCollectRejectsInvalidPercentAndMarksPartial(t *testing.T) {
 	value := 255.0
 	report := Collect(context.Background(), staticSource{snapshot: Snapshot{
 		PowerSource: PowerSourceBattery,
-		Batteries: []Battery{{Name: "battery", State: StateDischarging, ChargePercent: &value}},
+		Batteries:   []Battery{{Name: "battery", State: StateDischarging, ChargePercent: &value}},
 	}})
 	if report.CollectionStatus != CollectionPartial {
 		t.Fatalf("status = %q, want partial", report.CollectionStatus)

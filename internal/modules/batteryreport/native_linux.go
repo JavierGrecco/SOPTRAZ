@@ -41,10 +41,10 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, ErrSourceUnavailable
 	}
 	snapshot := Snapshot{
-		Source: linuxBatterySource,
+		Source:      linuxBatterySource,
 		PowerSource: PowerSourceUnknown,
-		Batteries: []Battery{},
-		Warnings: []Warning{},
+		Batteries:   []Battery{},
+		Warnings:    []Warning{},
 	}
 	present := false
 	typeCollectionIncomplete := false

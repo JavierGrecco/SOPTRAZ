@@ -77,7 +77,6 @@ import "C"
 import (
 	"context"
 	"fmt"
-
 )
 
 const darwinBatterySource = "macos-iopowersources"
@@ -100,11 +99,11 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, ErrSourceUnavailable
 	}
 	snapshot := Snapshot{
-		Source: darwinBatterySource,
-		PowerSource: darwinPowerSource(int(powerSource)),
+		Source:         darwinBatterySource,
+		PowerSource:    darwinPowerSource(int(powerSource)),
 		BatteryPresent: boolPointer(count > 0),
-		Batteries: []Battery{},
-		Warnings: []Warning{},
+		Batteries:      []Battery{},
+		Warnings:       []Warning{},
 	}
 	limit := count
 	if limit > MaxBatteries {
@@ -124,10 +123,10 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			charging = &value
 		}
 		snapshot.Batteries = append(snapshot.Batteries, Battery{
-			Name: fmt.Sprintf("batería %d", index+1),
-			State: darwinBatteryState(charging, snapshot.PowerSource, percent),
+			Name:          fmt.Sprintf("batería %d", index+1),
+			State:         darwinBatteryState(charging, snapshot.PowerSource, percent),
 			ChargePercent: percent,
-			IsCharging: charging,
+			IsCharging:    charging,
 		})
 	}
 	return snapshot, nil

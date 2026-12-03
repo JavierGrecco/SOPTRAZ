@@ -14,11 +14,11 @@ const windowsBatterySource = "windows-get-system-power-status"
 type nativeSource struct{}
 
 type systemPowerStatus struct {
-	ACLineStatus byte
-	BatteryFlag byte
-	BatteryLifePercent byte
-	SystemStatusFlag byte
-	BatteryLifeTime uint32
+	ACLineStatus        byte
+	BatteryFlag         byte
+	BatteryLifePercent  byte
+	SystemStatusFlag    byte
+	BatteryLifeTime     uint32
 	BatteryFullLifeTime uint32
 }
 
@@ -46,10 +46,10 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		power = PowerSourceAC
 	}
 	snapshot := Snapshot{
-		Source: windowsBatterySource,
+		Source:      windowsBatterySource,
 		PowerSource: power,
-		Batteries: []Battery{},
-		Warnings: []Warning{},
+		Batteries:   []Battery{},
+		Warnings:    []Warning{},
 	}
 	if native.BatteryFlag == 255 {
 		snapshot.BatteryPresent = nil
