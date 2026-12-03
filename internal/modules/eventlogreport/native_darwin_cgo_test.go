@@ -50,8 +50,20 @@ func TestDarwinUnifiedLogProviderUsesBoundedStructuredMetadata(t *testing.T) {
 			}
 		case ChannelDiagnosticReports:
 			normalized, ok := normalizeEvent(event)
-			if !ok || normalized.Category != CategoryApplicationCrash || normalized.Severity != "error" {
-				t.Fatalf("unexpected Diagnostic Reports event: raw=%#v normalized=%#v ok=%v", event, normalized, ok)
+			if !ok {
+				t.Fatalf("Diagnostic Reports event could not be normalized: %#v", event)
+			}
+			switch normalized.Category {
+			case CategoryApplicationCrash:
+				if event.Severity != "error" || event.Provider == "kernel" {
+					t.Fatalf("application crash has inconsistent metadata: raw=%#v normalized=%#v", event, normalized)
+				}
+			case CategoryKernelPanic:
+				if event.Severity != "critical" || event.Provider != "kernel" || event.NativeCategory != "kernel_panic" {
+					t.Fatalf("kernel panic has inconsistent or insufficiently redacted metadata: raw=%#v normalized=%#v", event, normalized)
+				}
+			default:
+				t.Fatalf("unexpected Diagnostic Reports category: raw=%#v normalized=%#v", event, normalized)
 			}
 		default:
 			t.Fatalf("unexpected channel in native macOS snapshot: %#v", event)
