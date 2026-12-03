@@ -42,11 +42,11 @@ const (
 // A cancelled job may contain a partial report; its status makes the
 // interruption explicit instead of presenting it as a complete capture.
 type PCCheckJob struct {
-	ID         string            `json:"id"`
-	Status     PCCheckJobStatus  `json:"status"`
-	StartedAt  time.Time         `json:"started_at"`
-	FinishedAt *time.Time        `json:"finished_at,omitempty"`
-	Report     *pccheck.Report   `json:"report,omitempty"`
+	ID         string           `json:"id"`
+	Status     PCCheckJobStatus `json:"status"`
+	StartedAt  time.Time        `json:"started_at"`
+	FinishedAt *time.Time       `json:"finished_at,omitempty"`
+	Report     *pccheck.Report  `json:"report,omitempty"`
 }
 
 // PCCheckService provides start, inspect and cancel operations for the shared
