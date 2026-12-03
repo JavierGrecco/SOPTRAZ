@@ -2,7 +2,6 @@ package darwinsmart
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 )
 
