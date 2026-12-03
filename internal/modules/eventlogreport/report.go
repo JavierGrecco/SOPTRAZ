@@ -11,7 +11,11 @@ import (
 )
 
 const (
-	SchemaVersion              = "1.0.0"
+	ChannelSystem      = "System"
+	ChannelApplication = "Application"
+	ChannelUnifiedLog  = "UnifiedLog"
+
+	SchemaVersion              = "1.1.0"
 	DefaultWindowHours         = 24
 	MinWindowHours             = 1
 	MaxWindowHours             = 168
@@ -45,7 +49,8 @@ var (
 type Event struct {
 	Channel        string     `json:"channel"`
 	Provider       string     `json:"provider"`
-	EventID        uint32     `json:"event_id"`
+	NativeCategory string     `json:"native_category,omitempty"`
+	EventID        uint32     `json:"event_id,omitempty"`
 	Level          uint32     `json:"level"`
 	Severity       string     `json:"severity"`
 	RecordID       uint64     `json:"record_id,omitempty"`
@@ -89,12 +94,14 @@ type Report struct {
 // RawEvent contains only fields extracted from the native event envelope.
 // Rendered messages and raw event payloads are never retained in the report.
 type RawEvent struct {
-	Channel     string
-	Provider    string
-	EventID     uint32
-	Level       uint32
-	RecordID    uint64
-	TimeCreated *time.Time
+	Channel        string
+	Provider       string
+	NativeCategory string
+	EventID        uint32
+	Level          uint32
+	Severity       string
+	RecordID       uint64
+	TimeCreated    *time.Time
 }
 
 type Snapshot struct {
@@ -122,8 +129,8 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 		Events:           []Event{},
 		Warnings:         []Warning{},
 		MutationsApplied: false,
-		PrivacyNotice:    "Se conservan proveedor, canal, identificador, severidad original, fecha y número de registro. No se exportan XML crudos, nombres de equipo, SID, nombres de usuario, rutas, mensajes renderizados ni valores de datos del evento.",
-		ScopeNote:        "Consulta local de solo lectura sobre los canales System y Application, limitada por antigüedad y cantidad. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
+		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. No se exportan XML crudos, mensajes, argumentos, nombres de equipo, SID, nombres de usuario, rutas, procesos ni identificadores de proceso/hilo.",
+		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log o macOS Unified Logging según la plataforma. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. Linux permanece sin adaptador en esta versión. La ausencia de eventos no certifica que el sistema esté sano.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -229,19 +236,87 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 
 func normalizeEvent(raw RawEvent) (Event, bool) {
 	channel := strings.TrimSpace(raw.Channel)
-	if channel != "System" && channel != "Application" {
+	if channel != ChannelSystem && channel != ChannelApplication && channel != ChannelUnifiedLog {
 		return Event{}, false
 	}
 	provider := sanitizeText(raw.Provider, 128)
 	if provider == "" {
 		provider = "Proveedor desconocido"
 	}
-	category, summary, recommendation := classifyEvent(provider, raw.EventID)
+	nativeCategory := sanitizeText(raw.NativeCategory, 128)
+	severity := severityText(raw.Level)
+	if raw.Severity != "" {
+		severity = normalizeSeverity(raw.Severity)
+	}
+	var category, summary, recommendation string
+	if channel == ChannelUnifiedLog {
+		category, summary, recommendation = classifyUnifiedLog(provider, nativeCategory, severity)
+	} else {
+		category, summary, recommendation = classifyEvent(provider, raw.EventID)
+	}
 	return Event{
-		Channel: channel, Provider: provider, EventID: raw.EventID, Level: raw.Level,
-		Severity: severityText(raw.Level), RecordID: raw.RecordID, TimeCreated: cloneTime(raw.TimeCreated),
+		Channel: channel, Provider: provider, NativeCategory: nativeCategory,
+		EventID: raw.EventID, Level: raw.Level, Severity: severity,
+		RecordID: raw.RecordID, TimeCreated: cloneTime(raw.TimeCreated),
 		Category: category, Summary: summary, Recommendation: recommendation,
 	}, true
+}
+
+func normalizeSeverity(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "critical":
+		return "critical"
+	case "error":
+		return "error"
+	case "warning":
+		return "warning"
+	case "information", "info", "notice":
+		return "information"
+	case "verbose", "debug":
+		return "verbose"
+	default:
+		return "unknown"
+	}
+}
+
+// Unified Logging exposes subsystem, category and level rather than a stable
+// numeric Event ID. Classification uses only those structured fields.
+func classifyUnifiedLog(provider, nativeCategory, severity string) (string, string, string) {
+	subsystem := strings.ToLower(provider)
+	category := strings.ToLower(nativeCategory)
+	switch {
+	case containsAny(subsystem, "apfs", "disk", "storage", "nvme", "volume") ||
+		containsAny(category, "apfs", "disk", "storage", "nvme", "volume"):
+		return CategoryStorageIO,
+			"macOS registró un evento de error relacionado con almacenamiento.",
+			"Correlacionar la hora con SMART, el inventario físico y los síntomas del volumen. Preservar los datos antes de reparar el filesystem."
+	case containsAny(subsystem, "iokit", "driver") || containsAny(category, "driver", "device"):
+		return CategoryDeviceDriver,
+			"macOS registró un evento relacionado con un controlador o dispositivo.",
+			"Correlacionar la hora con el modelo del equipo, cambios de periféricos y diagnósticos del fabricante. No sustituir controladores automáticamente."
+	case containsAny(subsystem, "thermal", "smc", "power") || containsAny(category, "hardware", "thermal", "power"):
+		return CategoryHardware,
+			"macOS registró un evento relacionado con hardware, alimentación o térmica.",
+			"Comparar la hora con temperatura, almacenamiento y alimentación. Este registro no demuestra por sí solo una avería física."
+	default:
+		if severity == "critical" {
+			return CategorySystem,
+				"macOS registró un evento Unified Logging de nivel fault.",
+				"Revisar el subsistema y la categoría en Console y correlacionar la hora con reinicios, bloqueos y otros diagnósticos. El mensaje original no se conserva."
+		}
+		return CategorySystem,
+			"macOS registró un evento Unified Logging de nivel error.",
+			"Revisar el subsistema y la categoría en Console y correlacionar la hora con el síntoma observado. El mensaje original no se conserva."
+	}
+}
+
+func containsAny(value string, terms ...string) bool {
+	for _, term := range terms {
+		if strings.Contains(value, term) {
+			return true
+		}
+	}
+	return false
 }
 
 // Classification always considers provider and Event ID together. An ID alone
@@ -318,7 +393,7 @@ func normalizeChannels(source []ChannelStatus) []ChannelStatus {
 	seen := make(map[string]bool)
 	for _, channel := range source {
 		name := strings.TrimSpace(channel.Name)
-		if name != "System" && name != "Application" {
+		if name != ChannelSystem && name != ChannelApplication && name != ChannelUnifiedLog {
 			continue
 		}
 		if seen[name] {

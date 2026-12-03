@@ -44,7 +44,7 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 - Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
 - Inventario completo de sensores térmicos, ventiladores y throttling. La lectura térmica actual es parcial por diseño: macOS informa presión agregada, Linux solo las zonas exportadas por el kernel y Windows permanece no soportado.
 - Salud física de batería, ciclos, capacidad de diseño y degradación. `pc-check` y el comando independiente `battery-report` solo informan fuente y carga actual; no certifican la condición física ni la autonomía.
-- Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
+- Correlación histórica de eventos y logs: Windows consulta System/Application; macOS incorpora una fuente parcial de Unified Logging. Los informes `.ips`, Kernel Panic y una equivalencia completa de BSOD siguen pendientes.
 - Inventario de drivers, firmware, integridad de archivos y componentes del sistema operativo. Los códigos PnP disponibles en Windows no sustituyen ese inventario ni recomiendan instalar controladores automáticamente.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 

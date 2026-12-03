@@ -18,7 +18,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.2.0"
+const SchemaVersion = "1.3.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -210,6 +210,10 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 			eventlogreport.CategoryPlannedShutdown,
 			eventlogreport.CategorySystemUpdate:
 			byCategory[item.Category] = append(byCategory[item.Category], item)
+		case eventlogreport.CategorySystem:
+			if item.Channel == eventlogreport.ChannelUnifiedLog {
+				byCategory[item.Category] = append(byCategory[item.Category], item)
+			}
 		}
 	}
 	categories := make([]string, 0, len(byCategory))
@@ -221,31 +225,52 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 		items := byCategory[category]
 		first := items[0]
 		severity := SeverityInfo
-		switch category {
-		case eventlogreport.CategoryUnexpectedShutdown,
-			eventlogreport.CategoryBugcheck,
-			eventlogreport.CategoryServiceFailure,
-			eventlogreport.CategoryStorageIO,
-			eventlogreport.CategoryHardware,
-			eventlogreport.CategoryApplicationCrash:
-			severity = SeverityWarning
+		for _, item := range items {
+			if item.Severity == "critical" {
+				severity = SeverityCritical
+				break
+			}
+			if item.Severity == "error" || item.Severity == "warning" {
+				severity = SeverityWarning
+			}
+		}
+		if severity == SeverityInfo {
+			switch category {
+			case eventlogreport.CategoryUnexpectedShutdown,
+				eventlogreport.CategoryBugcheck,
+				eventlogreport.CategoryServiceFailure,
+				eventlogreport.CategoryStorageIO,
+				eventlogreport.CategoryHardware,
+				eventlogreport.CategoryApplicationCrash:
+				severity = SeverityWarning
+			}
 		}
 		details := make([]string, 0, min(3, len(items)))
 		for _, item := range items {
 			if len(details) == 3 {
 				break
 			}
-			details = append(details, fmt.Sprintf("%s / ID %d", item.Provider, item.EventID))
+			details = append(details, eventEvidenceLabel(item))
 		}
 		report.Findings = append(report.Findings, Finding{
 			Code:           "event_log_" + category,
 			Severity:       severity,
 			Category:       "events",
 			Title:          first.Summary,
-			Evidence:       fmt.Sprintf("%d evento(s) en los últimos %d h; proveedor/ID: %s", len(items), source.WindowHours, strings.Join(details, "; ")),
+			Evidence:       fmt.Sprintf("%d evento(s) en los últimos %d h; fuentes: %s", len(items), source.WindowHours, strings.Join(details, "; ")),
 			Recommendation: first.Recommendation,
 		})
 	}
+}
+
+func eventEvidenceLabel(item eventlogreport.Event) string {
+	if item.EventID != 0 {
+		return fmt.Sprintf("%s / ID %d", item.Provider, item.EventID)
+	}
+	if item.NativeCategory != "" {
+		return fmt.Sprintf("%s / categoría %s", item.Provider, item.NativeCategory)
+	}
+	return item.Provider
 }
 
 func finalizeAssessment(report *Report) {

@@ -92,7 +92,13 @@ func writeEventLogReportText(w io.Writer, report eventlogreport.Report) {
 		if item.TimeCreated != nil {
 			timestamp = item.TimeCreated.Format(time.RFC3339)
 		}
-		fmt.Fprintf(w, "\n%s | %s | ID %d | %s\n", timestamp, item.Channel, item.EventID, item.Severity)
+		if item.EventID != 0 {
+			fmt.Fprintf(w, "\n%s | %s | ID %d | %s\n", timestamp, item.Channel, item.EventID, item.Severity)
+		} else if item.NativeCategory != "" {
+			fmt.Fprintf(w, "\n%s | %s | %s / %s | %s\n", timestamp, item.Channel, item.Provider, item.NativeCategory, item.Severity)
+		} else {
+			fmt.Fprintf(w, "\n%s | %s | %s | %s\n", timestamp, item.Channel, item.Provider, item.Severity)
+		}
 		fmt.Fprintf(w, "  Proveedor: %s\n  Tipo: %s\n  %s\n  Siguiente paso: %s\n",
 			item.Provider, item.Category, item.Summary, item.Recommendation)
 	}

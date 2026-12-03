@@ -364,7 +364,7 @@ func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
 		InspectedCount: 240, ReturnedCount: len(issues), Limit: 50, Issues: issues,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
-	if report.SchemaVersion != "1.2.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
+	if report.SchemaVersion != "1.3.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
 		t.Fatalf("schema/PNP collection = %q/%q", report.SchemaVersion, report.Collections.DeviceErrors)
 	}
 	if report.DeviceErrors == nil || report.DeviceErrors.Inspected != 240 || report.DeviceErrors.Returned != 7 ||
@@ -471,4 +471,81 @@ func TestAssessWithUnsupportedEventProviderRemainsUnknown(t *testing.T) {
 	if !found {
 		t.Fatalf("missing unsupported event-log finding: %#v", report.Findings)
 	}
+}
+
+
+func TestAssessWithEventLogsPromotesNativeFaultSeverityWithoutInventingID(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours: 24,
+		Events: []eventlogreport.Event{
+			{
+				Channel: eventlogreport.ChannelUnifiedLog,
+				Provider: "com.apple.iokit.storage",
+				NativeCategory: "disk",
+				Severity: "critical",
+				Category: eventlogreport.CategoryStorageIO,
+				Summary: "macOS registró un evento de error relacionado con almacenamiento.",
+				Recommendation: "Preservar los datos antes de reparar el filesystem.",
+			},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_storage_io" {
+			found = true
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("native fault severity = %q, want critical", finding.Severity)
+			}
+			if strings.Contains(finding.Evidence, "ID 0") || !strings.Contains(finding.Evidence, "categoría disk") {
+				t.Fatalf("event evidence invented a numeric ID: %q", finding.Evidence)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing macOS storage event finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithEventLogsIncludesGenericUnifiedLogFaults(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours: 24,
+		Events: []eventlogreport.Event{
+			{
+				Channel: eventlogreport.ChannelUnifiedLog,
+				Provider: "com.example.application",
+				NativeCategory: "general",
+				Severity: "critical",
+				Category: eventlogreport.CategorySystem,
+				Summary: "macOS registró un evento Unified Logging de nivel fault.",
+				Recommendation: "Revisar el subsistema y la categoría en Console.",
+			},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_system" {
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("generic Unified Logging fault severity = %q, want critical", finding.Severity)
+			}
+			return
+		}
+	}
+	t.Fatalf("generic Unified Logging fault was not added to pc-check: %#v", report.Findings)
 }
