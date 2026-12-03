@@ -53,8 +53,8 @@ func TestATAIdentifyCaptureRedactsRawDeviceIdentity(t *testing.T) {
 	copy(capture.Data[54:74], []byte("PRIVATE-ATA-MODEL-001"))
 
 	for name, formatted := range map[string]string{
-		"string": fmt.Sprint(capture),
-		"detail": fmt.Sprintf("%+v", capture),
+		"string":    fmt.Sprint(capture),
+		"detail":    fmt.Sprintf("%+v", capture),
 		"go-syntax": fmt.Sprintf("%#v", capture),
 	} {
 		t.Run(name, func(t *testing.T) {
