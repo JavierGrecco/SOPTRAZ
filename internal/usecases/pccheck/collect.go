@@ -23,7 +23,7 @@ const (
 	servicesTimeout      = 12 * time.Second
 	batteryTimeout       = 5 * time.Second
 	thermalTimeout       = 5 * time.Second
-	deviceErrorsTimeout  = 10 * time.Second
+	deviceErrorsTimeout = 10 * time.Second
 	eventLogsTimeout     = 15 * time.Second
 )
 
