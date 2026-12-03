@@ -143,5 +143,11 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic -fuzztime=10s -parallel=2 ./internal/storage/sqlitetuf
       - name: Fuzz SQLite TUF generation manifest field binding
         run: go test -run=^a^ -fuzz=FuzzGenerationManifestDigestBindsCanonicalFields -fuzztime=5s -parallel=2 ./internal/storage/sqlitetuf
+      - name: Fuzz ATA IDENTIFY identity parser
+        run: go test -run=^a^ -fuzz=FuzzParseATAIdentifyDevice -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Namespace parser and identity scope
+        run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyNamespace -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Controller parser and redaction
+        run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyController -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
       - name: Fuzz bounded process output validation
         run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor

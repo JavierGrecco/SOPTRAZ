@@ -98,6 +98,7 @@ Los parsers puros están en `internal/modules/diskinventory/identify.go` y acept
 - NGUID/EUI-64 son identificadores de namespace NVMe. Dos namespaces distintos podrían pertenecer al mismo controlador/SSD; por eso sus hashes no se comparan como prueba de independencia física.
 - El serial/modelo de Identify Controller genera un fingerprint de correlación de controlador en un dominio separado, no un stable ID físico.
 - Ninguno de estos parsers consulta el hardware ni habilita `PhysicalLeaf`. La captura NVMe namespace-specific desde IOKit está bloqueada hasta demostrar qué estructura devuelve `GetIdentifyData` con el SDK y un dispositivo real.
+- Los parsers ATA, NVMe Namespace y NVMe Controller disponen de fuzz targets independientes que comprueban tamaños, entradas arbitrarias, separación de ámbitos y redacción.
 
 ## macOS: enumeración de Physical Stores implementada; backing físico pendiente
 
