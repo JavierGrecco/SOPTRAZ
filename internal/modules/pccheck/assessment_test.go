@@ -473,20 +473,19 @@ func TestAssessWithUnsupportedEventProviderRemainsUnknown(t *testing.T) {
 	}
 }
 
-
 func TestAssessWithEventLogsPromotesNativeFaultSeverityWithoutInventingID(t *testing.T) {
 	system, processes, services := baselineReports()
 	events := eventlogreport.Report{
 		CollectionStatus: eventlogreport.CollectionOK,
-		WindowHours: 24,
+		WindowHours:      24,
 		Events: []eventlogreport.Event{
 			{
-				Channel: eventlogreport.ChannelUnifiedLog,
-				Provider: "com.apple.iokit.storage",
+				Channel:        eventlogreport.ChannelUnifiedLog,
+				Provider:       "com.apple.iokit.storage",
 				NativeCategory: "disk",
-				Severity: "critical",
-				Category: eventlogreport.CategoryStorageIO,
-				Summary: "macOS registró un evento de error relacionado con almacenamiento.",
+				Severity:       "critical",
+				Category:       eventlogreport.CategoryStorageIO,
+				Summary:        "macOS registró un evento de error relacionado con almacenamiento.",
 				Recommendation: "Preservar los datos antes de reparar el filesystem.",
 			},
 		},
@@ -519,15 +518,15 @@ func TestAssessWithEventLogsIncludesGenericUnifiedLogFaults(t *testing.T) {
 	system, processes, services := baselineReports()
 	events := eventlogreport.Report{
 		CollectionStatus: eventlogreport.CollectionOK,
-		WindowHours: 24,
+		WindowHours:      24,
 		Events: []eventlogreport.Event{
 			{
-				Channel: eventlogreport.ChannelUnifiedLog,
-				Provider: "com.example.application",
+				Channel:        eventlogreport.ChannelUnifiedLog,
+				Provider:       "com.example.application",
 				NativeCategory: "general",
-				Severity: "critical",
-				Category: eventlogreport.CategorySystem,
-				Summary: "macOS registró un evento Unified Logging de nivel fault.",
+				Severity:       "critical",
+				Category:       eventlogreport.CategorySystem,
+				Summary:        "macOS registró un evento Unified Logging de nivel fault.",
 				Recommendation: "Revisar el subsistema y la categoría en Console.",
 			},
 		},

@@ -83,16 +83,15 @@ func TestCollectKeepsUnsupportedCoverageExplicit(t *testing.T) {
 	}
 }
 
-
 func TestNormalizeUnifiedLogUsesStructuredMetadataAndNativeSeverity(t *testing.T) {
 	created := time.Date(2026, 12, 3, 19, 0, 0, 0, time.UTC)
 	event, ok := normalizeEvent(RawEvent{
-		Channel: ChannelUnifiedLog,
-		Provider: "com.apple.iokit.storage",
+		Channel:        ChannelUnifiedLog,
+		Provider:       "com.apple.iokit.storage",
 		NativeCategory: "disk",
-		Level: 4,
-		Severity: "error",
-		TimeCreated: &created,
+		Level:          4,
+		Severity:       "error",
+		TimeCreated:    &created,
 	})
 	if !ok {
 		t.Fatal("Unified Logging event was rejected")
