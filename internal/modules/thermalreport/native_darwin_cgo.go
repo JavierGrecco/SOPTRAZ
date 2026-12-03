@@ -3,7 +3,7 @@
 package thermalreport
 
 /*
-#cgo LDFLAGS: -framework Foundation
+#cgo LDFLAGS: -framework Foundation -lobjc
 #include <Foundation/Foundation.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -28,9 +28,7 @@ static int32_t soptraz_process_thermal_state(void) {
 */
 import "C"
 
-import (
-	"context"
-)
+import "context"
 
 const darwinThermalSource = "macos-foundation-process-info"
 

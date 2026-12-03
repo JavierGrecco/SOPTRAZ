@@ -7,6 +7,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
 func TestPCCheckRejectsUnknownAndRepeatedArguments(t *testing.T) {
@@ -25,13 +26,18 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	report := pccheck.Report{
 		Status:      pccheck.StatusIncomplete,
 		Summary:     "La captura no cubre todas las fuentes.",
-		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported", Battery: "available"},
+		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported", Battery: "available", Thermal: "available"},
 		Findings: []pccheck.Finding{{
 			Severity: pccheck.SeverityUnknown, Title: "Inventario parcial",
 			Evidence: "Servicios no soportados", Recommendation: "No inferir estado.",
 		}},
 		ScopeNote:          "Solo lectura; sin Internet.",
 		InterpretationNote: "No certifica salud.",
+		Thermal: &thermalreport.Report{
+			CollectionStatus: thermalreport.CollectionAvailable,
+			SystemThermalState: thermalreport.StateSerious,
+			Sensors: []thermalreport.Sensor{},
+		},
 		Battery: &batteryreport.Report{
 			CollectionStatus: batteryreport.CollectionAvailable,
 			PowerSource:      batteryreport.PowerSourceAC,
@@ -43,7 +49,7 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	var output bytes.Buffer
 	writePCCheckText(&output, report)
 	text := output.String()
-	for _, expected := range []string{"datos incompletos", "Servicios no soportados", "BATERÍA Y ALIMENTACIÓN", "corriente alterna", "62.0%", "Solo lectura", "No certifica salud", "Cambios aplicados: no"} {
+	for _, expected := range []string{"datos incompletos", "Servicios no soportados", "BATERÍA Y ALIMENTACIÓN", "corriente alterna", "62.0%", "TEMPERATURA Y ESTADO TÉRMICO", "elevado", "Solo lectura", "No certifica salud", "Cambios aplicados: no"} {
 		if !strings.Contains(text, expected) {
 			t.Errorf("pc-check text is missing %q: %s", expected, text)
 		}

@@ -5,7 +5,6 @@ package thermalreport
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -123,4 +122,3 @@ func readThermalValue(path string) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-var _ = fmt.Sprintf

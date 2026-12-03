@@ -141,7 +141,7 @@ func assess(system fieldinventory.Report, processes processinventory.Report, ser
 		MutationsApplied:   false,
 		ActiveNetworkTests: false,
 		ScopeNote:          "Primera evaluación local y de solo lectura. No requiere Internet, no ejecuta comandos externos, no realiza pruebas DNS/TCP ni modifica archivos, procesos, servicios, discos o configuración. No inicia reparaciones.",
-		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. El estado térmico serious/critical de macOS genera una señal operativa, no una temperatura en grados. Los sensores Linux se muestran sin umbrales universales. Esto no mide salud de batería ni autonomía; un resultado sin alertas no certifica que el equipo esté sano."
+		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. El estado térmico serious/critical de macOS genera una señal operativa, no una temperatura en grados. Los sensores Linux se muestran sin umbrales universales. Esto no mide salud de batería ni autonomía; un resultado sin alertas no certifica que el equipo esté sano.",
 	}
 	if len(system.CPU.ModelNames) > 0 {
 		report.Host.CPUModel = system.CPU.ModelNames[0]
