@@ -160,6 +160,6 @@ func captureDarwinATAIdentityObservations(
 	}
 	summary.CaptureComplete =
 		summary.ReadSucceededCount+summary.ReadFailedCount == summary.CandidateCount &&
-		summary.ReadFailedCount == 0 && summary.MalformedCount == 0
+			summary.ReadFailedCount == 0 && summary.MalformedCount == 0
 	return summary, nil
 }
