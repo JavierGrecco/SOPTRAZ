@@ -48,6 +48,13 @@ jobs:
         run: |
           go mod tidy -diff
           go mod verify
+      - name: Verify Linux journal provider without CGO
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go test -count=1 ./internal/modules/eventlogreport
+          go build ./...
       - name: Cross-compile Darwin packages and process-inventory tests (ARM64 and Intel)
         if: runner.os == 'Linux'
         shell: bash

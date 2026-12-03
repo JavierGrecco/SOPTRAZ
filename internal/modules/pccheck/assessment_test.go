@@ -548,3 +548,41 @@ func TestAssessWithEventLogsIncludesGenericUnifiedLogFaults(t *testing.T) {
 	}
 	t.Fatalf("generic Unified Logging fault was not added to pc-check: %#v", report.Findings)
 }
+
+func TestAssessWithJournalEventsAreIncludedWithoutInventingCause(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelJournal,
+			Provider:       "kernel",
+			NativeCategory: "kernel",
+			Severity:       "critical",
+			Category:       eventlogreport.CategorySystem,
+			Summary:        "Linux registró un evento del kernel con severidad critical.",
+			Recommendation: "Correlacionar la hora con otros diagnósticos.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	if report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionPartial {
+		t.Fatalf("partial Linux event coverage was hidden: %#v", report.EventLogs)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_system" {
+			found = finding.Severity == SeverityCritical &&
+				strings.Contains(finding.Evidence, "kernel") &&
+				!strings.Contains(finding.Evidence, "ID 0")
+		}
+	}
+	if !found || report.MutationsApplied {
+		t.Fatalf("journal fault finding was missing or unsafe: %#v", report.Findings)
+	}
+}

@@ -129,3 +129,29 @@ func TestNormalizeRejectsUnrecognizedChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeLinuxJournalUsesOnlyStructuredMetadata(t *testing.T) {
+	created := time.Date(2026, 12, 3, 19, 30, 0, 0, time.UTC)
+	event, ok := normalizeEvent(RawEvent{
+		Channel:        ChannelJournal,
+		Provider:       "kernel",
+		NativeCategory: "kernel",
+		Level:          3,
+		Severity:       "error",
+		TimeCreated:    &created,
+	})
+	if !ok {
+		t.Fatal("Linux journal event was rejected")
+	}
+	if event.Category != CategorySystem || event.Severity != "error" || event.NativeCategory != "kernel" {
+		t.Fatalf("unexpected Linux journal normalization: %#v", event)
+	}
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "event_id") || strings.Contains(string(encoded), "record_id") ||
+		strings.Contains(string(encoded), "MESSAGE") || strings.Contains(string(encoded), "composedMessage") {
+		t.Fatalf("Linux event invented identifiers or exported a message: %s", encoded)
+	}
+}

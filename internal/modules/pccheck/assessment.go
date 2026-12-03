@@ -211,7 +211,7 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 			eventlogreport.CategorySystemUpdate:
 			byCategory[item.Category] = append(byCategory[item.Category], item)
 		case eventlogreport.CategorySystem:
-			if item.Channel == eventlogreport.ChannelUnifiedLog {
+			if item.Channel == eventlogreport.ChannelUnifiedLog || item.Channel == eventlogreport.ChannelJournal {
 				byCategory[item.Category] = append(byCategory[item.Category], item)
 			}
 		}

@@ -14,8 +14,9 @@ const (
 	ChannelSystem      = "System"
 	ChannelApplication = "Application"
 	ChannelUnifiedLog  = "UnifiedLog"
+	ChannelJournal    = "Journal"
 
-	SchemaVersion              = "1.1.0"
+	SchemaVersion              = "1.2.0"
 	DefaultWindowHours         = 24
 	MinWindowHours             = 1
 	MaxWindowHours             = 168
@@ -130,7 +131,7 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 		Warnings:         []Warning{},
 		MutationsApplied: false,
 		PrivacyNotice:    "Se conservan proveedor/subsistema, canal, categoría nativa, identificador numérico cuando existe, severidad y fecha. No se exportan XML crudos, mensajes, argumentos, nombres de equipo, SID, nombres de usuario, rutas, procesos ni identificadores de proceso/hilo.",
-		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log o macOS Unified Logging según la plataforma. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. Linux permanece sin adaptador en esta versión. La ausencia de eventos no certifica que el sistema esté sano.",
+		ScopeNote:        "Consulta local de solo lectura, limitada por antigüedad y cantidad, mediante Windows Event Log, macOS Unified Logging o el journal de systemd en Linux según la plataforma. En Linux solo se consultan registros locales del sistema y kernel accesibles al usuario actual; la cobertura puede ser parcial. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -236,7 +237,7 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 
 func normalizeEvent(raw RawEvent) (Event, bool) {
 	channel := strings.TrimSpace(raw.Channel)
-	if channel != ChannelSystem && channel != ChannelApplication && channel != ChannelUnifiedLog {
+	if channel != ChannelSystem && channel != ChannelApplication && channel != ChannelUnifiedLog && channel != ChannelJournal {
 		return Event{}, false
 	}
 	provider := sanitizeText(raw.Provider, 128)
@@ -249,9 +250,12 @@ func normalizeEvent(raw RawEvent) (Event, bool) {
 		severity = normalizeSeverity(raw.Severity)
 	}
 	var category, summary, recommendation string
-	if channel == ChannelUnifiedLog {
+	switch channel {
+	case ChannelUnifiedLog:
 		category, summary, recommendation = classifyUnifiedLog(provider, nativeCategory, severity)
-	} else {
+	case ChannelJournal:
+		category, summary, recommendation = classifyJournal(provider, nativeCategory, severity)
+	default:
 		category, summary, recommendation = classifyEvent(provider, raw.EventID)
 	}
 	return Event{
@@ -277,6 +281,19 @@ func normalizeSeverity(value string) string {
 	default:
 		return "unknown"
 	}
+}
+
+// classifyJournal uses only structured metadata; journal messages and
+// process identity fields are intentionally not collected.
+func classifyJournal(provider, transport, severity string) (string, string, string) {
+	if strings.EqualFold(strings.TrimSpace(transport), "kernel") {
+		return CategorySystem,
+			"Linux registró un evento del kernel con severidad " + severity + ".",
+			"Correlacionar la hora con errores de almacenamiento, controladores, temperatura y reinicios. El journal conserva evidencia estructurada, no la causa raíz; revisar el registro original local si hace falta más contexto."
+	}
+	return CategorySystem,
+		"Linux registró un evento del journal del sistema con severidad " + severity + ".",
+		"Correlacionar la hora con procesos, servicios y síntomas observados. El proveedor identifica el origen del registro, pero no demuestra una causa raíz."
 }
 
 // Unified Logging exposes subsystem, category and level rather than a stable
@@ -393,7 +410,7 @@ func normalizeChannels(source []ChannelStatus) []ChannelStatus {
 	seen := make(map[string]bool)
 	for _, channel := range source {
 		name := strings.TrimSpace(channel.Name)
-		if name != ChannelSystem && name != ChannelApplication && name != ChannelUnifiedLog {
+		if name != ChannelSystem && name != ChannelApplication && name != ChannelUnifiedLog && name != ChannelJournal {
 			continue
 		}
 		if seen[name] {
