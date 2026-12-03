@@ -42,34 +42,35 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 ## Estado del proyecto
 
-> **Estado general:** desarrollo activo; SOPTRAZ todavía no es un producto listo para producción.
+> **Estado general:** desarrollo activo; no se presenta como producto listo para producción.
 >
-> **Etapas:** M1.4 — consolidar el núcleo de confianza. M1.5 — integrar herramientas offline verificadas y preparar su futura ejecución segura.
+> **Ediciones:** Field (portable, local y offline-first) y Hub (gestión organizacional). Comparten núcleo y contratos.
 
-### Qué está disponible en `main`
+### Disponible actualmente en `main`
 
-- Núcleo local en Go, CLI, contratos versionados, auditoría, checkpoints e intervenciones.
-- Catálogo TUF offline, almacenamiento SQLite de confianza, verificación de metadata y validación de artefactos.
-- Contrato de Field Offline Tool Pack y lock de upstream con versiones, fuentes y hashes fijados; **el contrato y el lock no significan que las herramientas externas estén instaladas o se ejecuten**.
-- Informe técnico local del equipo (`system-report`) y prueba TCP dirigida por el técnico (`network-test`), ambas de solo lectura.
+- Núcleo local en Go, CLI, contratos, auditoría, intervenciones y checkpoints.
+- Catálogo TUF offline, trust store SQLite y validación de artefactos.
+- `system-report`, `network-test` y `device-profile` como utilidades locales de solo lectura.
+- Contrato y lock de Field Tool Pack; todavía no significa que osquery, smartmontools u otros binarios estén instalados o se ejecuten.
 
-### Integración consolidada en revisión: PR #133
+### En revisión: integración Field PR #133
 
-El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne el trabajo anterior de #109, #132 y #133 en una sola rama activa: `feat/field-process-report`. A la última verificación, el PR sigue abierto y en draft; `main` no se modificó. La comparación registra **235 commits delante y 0 detrás** antes de esta sincronización documental.
+El [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133) concentra el trabajo de Field en una sola rama: `feat/field-process-report`. Sigue abierto y en Draft; `main` no se modifica. Los conteos de commits y archivos se consultan en el PR para evitar cifras desactualizadas.
 
-**CI #1243 aprobó 7/7 jobs** sobre el código `ee98d8b9997c9bd8662fd0dbd3367779898ebdfa`: Windows, Ubuntu, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene. La CI valida compilación y pruebas automatizadas, no sustituye pruebas sobre discos, baterías ni otros equipos físicos.
+La rama reúne diagnósticos de sistema, procesos, servicios, batería, térmica, PC, almacenamiento/SMART, SCSI VPD, DNS, red e inventario de discos. El nuevo `device-errors-report` añade lectura de códigos PnP en Windows. Cada sistema declara explícitamente capacidades parciales o no soportadas.
 
-La rama incorpora, entre otras piezas, informes locales de procesos y servicios, DNS, diagnóstico inicial del PC (`pc-check`), informes independientes de batería (`battery-report`) y térmica (`thermal-report`), normalización y captura SMART nativa macOS ATA/NVMe, planes de preservación y primera capa de inventario físico de discos. `pc-check` captura ahora cinco fuentes en paralelo: sistema, procesos, servicios, batería y térmica. En macOS la fuente térmica informa presión general del sistema, no grados; en Linux muestra zonas térmicas del kernel; Windows declara esa fuente no soportada hasta disponer de un proveedor nativo fiable. No se inventan umbrales de temperatura universales. La batería sigue informando carga, no salud, ciclos, degradación ni autonomía. La proyección APFS de macOS sigue sin resolver identidad física verificable; Windows aún no tiene proveedor nativo de inventario físico.
+La CI del commit anterior aprobó 7/7; esta nueva incorporación debe pasar su propia matriz antes de considerarse validada. Las pruebas automatizadas no sustituyen ensayos con discos, baterías, sensores o controladores físicos.
 
-### Qué sigue bloqueado
+### Puertas todavía abiertas
 
-- Probar SMART y batería sobre hardware físico real; el runner macOS no acredita compatibilidad universal con SSD internos ni controladores concretos.
-- Verificar OpenPGP con el archivo fuente oficial de smartmontools realmente adquirido y completar fuentes, licencias, SBOM, builds y Tool Pack offline.
-- Cerrar identidad física, exclusividad de escritura, supervisor y recuperación antes de habilitar rescate ejecutable. GNU ddrescue continúa deshabilitado.
-- Ampliar eventos/logs, sensores térmicos y ventiladores por plataforma, drivers, integridad y proveedor de almacenamiento Windows. La captura térmica actual no equivale a inventario completo de sensores.
-- Construir la interfaz Field Desktop; la CLI no se presenta como una aplicación gráfica terminada.
+- Identidad física y topología APFS/RAID; proveedor de inventario físico Windows y pruebas con medios reales.
+- SMART en hardware físico y compatibilidad por controlador.
+- Verificación de bytes y firma del release real de smartmontools; fuentes, SBOM, avisos y Tool Pack offline completo.
+- Revisión independiente del materializador, supervisor seguro y gates de ejecución.
+- GNU ddrescue sigue deshabilitado: no se abren discos para rescate ni se permite ejecutar o escribir sobre ellos.
+- Interfaz Field Desktop aún no conectada al core.
 
-El detalle de funcionalidades, plataformas, evidencia, límites y próximos gates está centralizado en la [guía de trabajo activo y continuidad](docs/roadmap/active-work.md). Los contratos y límites de cada utilidad se describen en [diagnóstico inicial](docs/product/field-pc-check.md), [batería y alimentación](docs/product/field-battery-report.md), [temperatura y estado térmico](docs/product/field-thermal-report.md), [SMART y almacenamiento](docs/product/field-storage-report.md) y [prevalidación de rescate](docs/product/field-recovery-plan.md).
+La [guía de trabajo activo](docs/roadmap/active-work.md) centraliza continuidad, evidencia y próximos gates. Límites por herramienta: [PC](docs/product/field-pc-check.md), [servicios](docs/product/field-service-report.md), [almacenamiento](docs/product/field-storage-report.md), [errores de dispositivos](docs/product/field-device-errors.md) y [recuperación](docs/product/field-recovery-plan.md).
 
 ## Diagnóstico local del reloj
 
