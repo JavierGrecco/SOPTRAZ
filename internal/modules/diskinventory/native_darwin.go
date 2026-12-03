@@ -319,6 +319,36 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 
 	if source.registry != nil {
 		sourceName, sourceNameOK := darwinBSDNameFromDevicePath(sourcePath)
+		if sourceNameOK {
+			if graphInspector, supportsSourceGraph := source.registry.(darwinSourceMediaGraphInspector); supportsSourceGraph {
+				observation, inspectErr := graphInspector.InspectSourceMediaGraph(ctx, sourceName)
+				if errors.Is(inspectErr, context.Canceled) || errors.Is(inspectErr, context.DeadlineExceeded) {
+					return Snapshot{}, inspectErr
+				}
+				if inspectErr != nil {
+					snapshot.Findings = append(snapshot.Findings, Finding{
+						Code:     "darwin_source_media_graph_unavailable",
+						Severity: "blocker",
+						Message:  "IOKit no pudo capturar el grafo de medios del dispositivo origen.",
+					})
+				} else {
+					message := fmt.Sprintf(
+						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t. No se leyó IDENTIFY ni se verificaron identidad física, exclusividad o independencia de medios.",
+						observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
+						observation.RootCapacityBytes, observation.StorageProjectionComplete,
+						observation.ProjectedNodeCount, observation.ProjectedEdgeCount,
+						observation.ResolvedDriverCount, observation.DriverCount,
+						observation.ATAIdentifyTargetCount, observation.ATAIdentifyTargetDiscoveryComplete,
+						observation.RootATAIdentifyCandidate,
+					)
+					snapshot.Findings = append(snapshot.Findings, Finding{
+						Code:     "darwin_source_media_graph_observed",
+						Severity: "blocker",
+						Message:  message,
+					})
+				}
+			}
+		}
 		mountedNames := make([]string, 0, len(mounts))
 		inputsComplete := sourceNameOK
 		for _, mounted := range mounts {

@@ -315,3 +315,12 @@ La salida inicial macOS permanecerá en `review_required` incluso si se pudo res
 8. Confirmar que errores de API, campos ausentes, ciclos, padres múltiples, contenedor/store desconocido y límites excedidos resulten `blocked`, nunca `review_required`.
 
 **Estado de implementación:** el probe de montajes ya existe, pero no equivale a soporte de inventario físico. Mientras no se resuelvan los Physical Stores/RAID y las identidades de hardware en IOKit, `disk-inventory` permanece `partial/blocked` en macOS y nunca puede devolver `review_required`.
+
+
+### Captura del grafo del dispositivo origen — observación read-only
+
+El provider Darwin ahora captura también el grafo de padres IOKit del BSD media indicado como origen, no solo los Physical Stores APFS del destino. Registra contadores estructurales, valida que la raíz del grafo sea el IOMedia solicitado, observa la propiedad Whole y la capacidad cuando están presentes y proyecta las relaciones de almacenamiento dentro de los límites de nodos y aristas ya definidos.
+
+La detección de candidatos ATA compara el RegistryEntryID de la raíz con cada endpoint elegido. Si el técnico selecciona una partición, el disco completo antecesor puede aparecer como candidato, pero la partición nunca se etiqueta erróneamente como el disco origen. La salida no contiene seriales, WWN, buffers IDENTIFY ni nombres BSD crudos.
+
+**Esto no completa el inventario:** Whole=true sigue siendo una propiedad de IOMedia, no una prueba de hardware físico; el candidato ATA es solo una ruta posible hacia la API, no una lectura. No se invoca ReadATAIdentify, no se genera PhysicalMedia, no se marca SourceWholePhysicalDisk, no se prueba exclusividad o independencia y la evaluación continúa partial/blocked. La siguiente puerta es vincular el RegistryEntryID del endpoint con una lectura nativa revalidada contra el mismo provider para evitar una carrera de sustitución, y solo después evaluar la identidad ATA validada con ensayos físicos.

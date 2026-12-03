@@ -1,0 +1,159 @@
+//go:build darwin
+
+package diskinventory
+
+import (
+	"context"
+	"errors"
+)
+
+type darwinSourceMediaGraphInspector interface {
+	InspectSourceMediaGraph(context.Context, string) (darwinSourceMediaGraphSummary, error)
+}
+
+// darwinSourceMediaGraphSummary describes only the source IOMedia registry
+// graph. Whole=true and an ATA endpoint are observations, not proof that the
+// root is a physical disk or that its identity is stable.
+type darwinSourceMediaGraphSummary struct {
+	NodeCount                          int
+	MediaNodeCount                     int
+	DriverCount                        int
+	ProviderCount                      int
+	ResolvedDriverCount                int
+	ProvidersResolved                  bool
+	GraphComplete                      bool
+	RootMediaPropertiesValid           bool
+	RootWholeMedia                     bool
+	RootCapacityBytes                  uint64
+	StorageProjectionComplete          bool
+	ProjectedNodeCount                 int
+	ProjectedEdgeCount                 int
+	ATAIdentifyTargetCount             int
+	ATAIdentifyTargetDiscoveryComplete bool
+	RootATAIdentifyCandidate           bool
+	Complete                           bool
+}
+
+// InspectSourceMediaGraph captures the bounded parent graph of a source BSD
+// media name. It performs no IDENTIFY/SMART request and never returns identity
+// material. The result is diagnostic evidence only.
+func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
+	ctx context.Context,
+	sourceBSDName string,
+) (summary darwinSourceMediaGraphSummary, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return summary, err
+	}
+	if !validDarwinBSDName(sourceBSDName) {
+		return summary, errors.New("invalid source BSD media name")
+	}
+	api, err := loadDarwinStorageAPI()
+	if err != nil {
+		return summary, err
+	}
+	session := api.sessionCreate(0)
+	if session == 0 {
+		return summary, errors.New("Disk Arbitration could not create a source inspection session")
+	}
+	defer api.cfRelease(session)
+
+	media, err := api.mediaForBSDName(session, sourceBSDName)
+	if err != nil {
+		return summary, err
+	}
+	rootID, idErr := api.registryID(media)
+	if idErr != nil {
+		return summary, errors.Join(idErr, api.releaseObject(media))
+	}
+	graph, graphErr := collectDarwinIOKitClassGraph(ctx, api, media)
+	releaseErr := api.releaseObject(media)
+	if graphErr != nil || releaseErr != nil {
+		return summary, errors.Join(graphErr, releaseErr)
+	}
+	return summarizeDarwinSourceMediaGraph(ctx, graph, rootID, sourceBSDName)
+}
+
+func summarizeDarwinSourceMediaGraph(
+	ctx context.Context,
+	graph darwinIOKitClassGraph,
+	rootRegistryID uint64,
+	sourceBSDName string,
+) (darwinSourceMediaGraphSummary, error) {
+	var summary darwinSourceMediaGraphSummary
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return summary, err
+	}
+	if rootRegistryID == 0 || !validDarwinBSDName(sourceBSDName) ||
+		len(graph.Nodes) == 0 || len(graph.Nodes) > maxDarwinRegistryNodes {
+		return summary, errDarwinTopologyIncomplete
+	}
+
+	summary.NodeCount = len(graph.Nodes)
+	summary.GraphComplete = !graph.CycleDetected
+	var rootFound bool
+	for _, node := range graph.Nodes {
+		if err := ctx.Err(); err != nil {
+			return darwinSourceMediaGraphSummary{}, err
+		}
+		if node.IsMedia {
+			summary.MediaNodeCount++
+		}
+		if node.IsBlockStorageDevice {
+			summary.ProviderCount++
+		}
+		if node.Class == "IOBlockStorageDriver" {
+			summary.DriverCount++
+			if _, providerErr := nearestDarwinIOKitBlockStorageProvider(graph, node.RegistryID); providerErr == nil {
+				summary.ResolvedDriverCount++
+			}
+		}
+		if node.RegistryID != rootRegistryID {
+			continue
+		}
+		if rootFound || !node.IsMedia || node.Class != "IOMedia" {
+			return darwinSourceMediaGraphSummary{}, errDarwinTopologyIncomplete
+		}
+		rootFound = true
+		properties := node.MediaProperties
+		summary.RootMediaPropertiesValid =
+			properties.BSDName.Present && properties.BSDName.Valid &&
+				properties.BSDName.Value == sourceBSDName &&
+				properties.Whole.Present && properties.Whole.Valid &&
+				properties.Size.Present && properties.Size.Valid && properties.Size.Value > 0
+		if summary.RootMediaPropertiesValid {
+			summary.RootWholeMedia = properties.Whole.Value
+			summary.RootCapacityBytes = properties.Size.Value
+		}
+	}
+	summary.GraphComplete = summary.GraphComplete && rootFound
+	summary.ProvidersResolved = summary.DriverCount > 0 && summary.ResolvedDriverCount == summary.DriverCount
+
+	projected, _, edgeCount, projectionErr := projectDarwinIOKitClassGraph(ctx, graph, sourceBSDName)
+	if projectionErr == nil {
+		summary.StorageProjectionComplete = true
+		summary.ProjectedNodeCount = len(projected)
+		summary.ProjectedEdgeCount = edgeCount
+	}
+	targets, targetErr := discoverDarwinATAIdentifyTargets(ctx, graph, sourceBSDName)
+	if targetErr == nil {
+		summary.ATAIdentifyTargetDiscoveryComplete = true
+		summary.ATAIdentifyTargetCount = len(targets)
+		for _, target := range targets {
+			if target.MediaRegistryID == rootRegistryID && target.BSDName == sourceBSDName {
+				summary.RootATAIdentifyCandidate = true
+				break
+			}
+		}
+	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
+		return darwinSourceMediaGraphSummary{}, targetErr
+	}
+	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
+		summary.StorageProjectionComplete && summary.ProvidersResolved
+	return summary, nil
+}
