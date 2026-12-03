@@ -240,7 +240,6 @@ func TestParseNVMeIdentifyControllerRejectsWrongLengthAndInvalidText(t *testing.
 	}
 }
 
-
 // FuzzParseATAIdentifyDevice protects the native-endian 512-byte IDENTIFY
 // parser against truncated, malformed and adversarial device responses.
 func FuzzParseATAIdentifyDevice(f *testing.F) {
