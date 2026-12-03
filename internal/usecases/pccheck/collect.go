@@ -18,13 +18,13 @@ import (
 )
 
 const (
-	systemTimeout        = 15 * time.Second
-	processesTimeout     = 10 * time.Second
-	servicesTimeout      = 12 * time.Second
-	batteryTimeout       = 5 * time.Second
-	thermalTimeout       = 5 * time.Second
+	systemTimeout       = 15 * time.Second
+	processesTimeout    = 10 * time.Second
+	servicesTimeout     = 12 * time.Second
+	batteryTimeout      = 5 * time.Second
+	thermalTimeout      = 5 * time.Second
 	deviceErrorsTimeout = 10 * time.Second
-	eventLogsTimeout     = 15 * time.Second
+	eventLogsTimeout    = 15 * time.Second
 )
 
 // Collectors contains the independent read-only collectors that feed the
