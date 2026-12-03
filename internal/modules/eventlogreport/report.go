@@ -11,10 +11,10 @@ import (
 )
 
 const (
-	ChannelSystem      = "System"
-	ChannelApplication = "Application"
-	ChannelUnifiedLog  = "UnifiedLog"
-	ChannelJournal     = "Journal"
+	ChannelSystem            = "System"
+	ChannelApplication       = "Application"
+	ChannelUnifiedLog        = "UnifiedLog"
+	ChannelJournal           = "Journal"
 	ChannelDiagnosticReports = "DiagnosticReports"
 
 	SchemaVersion              = "1.3.0"

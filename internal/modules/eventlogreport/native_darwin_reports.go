@@ -16,15 +16,15 @@ import (
 )
 
 const (
-	macOSDiagnosticReportsSource = "macos-diagnostic-reports-ips"
-	maxDiagnosticReportEntries = 4096
-	maxDiagnosticReportFiles = 512
+	macOSDiagnosticReportsSource  = "macos-diagnostic-reports-ips"
+	maxDiagnosticReportEntries    = 4096
+	maxDiagnosticReportFiles      = 512
 	maxDiagnosticReportTotalBytes = 32 << 20
 )
 
 type darwinDiagnosticCandidate struct {
 	directory *os.File
-	name string
+	name      string
 }
 
 // collectDarwinDiagnosticReports reads only regular .ips files from the
@@ -32,13 +32,15 @@ type darwinDiagnosticCandidate struct {
 // symlinks, invokes external tools, or requests elevated privileges.
 func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Snapshot {
 	snapshot := Snapshot{
-		Source: macOSDiagnosticReportsSource,
+		Source:           macOSDiagnosticReportsSource,
 		CollectionStatus: CollectionOK,
-		Channels: []ChannelStatus{},
-		Events: []RawEvent{},
-		Warnings: []Warning{},
+		Channels:         []ChannelStatus{},
+		Events:           []RawEvent{},
+		Warnings:         []Warning{},
 	}
-	if ctx == nil { ctx = context.Background() }
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := ctx.Err(); err != nil {
 		snapshot.CollectionStatus = darwinDiagnosticInterruptedStatus(err)
 		return snapshot
@@ -51,7 +53,9 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 
 	directories := make([]*os.File, 0, 2)
 	defer func() {
-		for _, directory := range directories { _ = directory.Close() }
+		for _, directory := range directories {
+			_ = directory.Close()
+		}
 	}()
 	paths := []string{"/Library/Logs/DiagnosticReports"}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
@@ -68,7 +72,9 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 		}
 		fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 		if err != nil {
-			if errors.Is(err, unix.ENOENT) { continue }
+			if errors.Is(err, unix.ENOENT) {
+				continue
+			}
 			if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
 				permissionDenied++
 				appendDiagnosticWarning(&snapshot, "diagnostic_report_directory_denied", "macOS no permitió leer uno de los directorios de informes; no se elevaron privilegios.")
@@ -100,7 +106,9 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 			}
 			candidates = append(candidates, darwinDiagnosticCandidate{directory: directory, name: name})
 		}
-		if entryCount > maxDiagnosticReportEntries { break }
+		if entryCount > maxDiagnosticReportEntries {
+			break
+		}
 	}
 
 	if len(candidates) > maxDiagnosticReportFiles {
@@ -159,7 +167,9 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 			appendDiagnosticWarning(&snapshot, "diagnostic_report_invalid", "Se omitió un archivo .ips con estructura inválida o incompleta.")
 			continue
 		}
-		if !recognized || event.TimeCreated == nil || event.TimeCreated.Before(cutoff) { continue }
+		if !recognized || event.TimeCreated == nil || event.TimeCreated.Before(cutoff) {
+			continue
+		}
 		snapshot.Events = append(snapshot.Events, event)
 		if len(snapshot.Events) > maximum {
 			moreEvents = true
@@ -167,7 +177,9 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 		}
 	}
 	snapshot.InspectedCount = inspected
-	if len(snapshot.Events) > maximum { snapshot.Events = snapshot.Events[:maximum] }
+	if len(snapshot.Events) > maximum {
+		snapshot.Events = snapshot.Events[:maximum]
+	}
 	snapshot.Truncated = snapshot.Truncated || moreEvents
 	if snapshot.Truncated {
 		appendDiagnosticWarning(&snapshot, "diagnostic_report_scan_limited", "La consulta alcanzó un límite de archivos o resultados; puede haber más crash reports dentro de la ventana.")
@@ -179,10 +191,10 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 		snapshot.CollectionStatus = CollectionPermissionDenied
 	}
 	snapshot.Channels = []ChannelStatus{{
-		Name: ChannelDiagnosticReports,
+		Name:             ChannelDiagnosticReports,
 		CollectionStatus: snapshot.CollectionStatus,
-		InspectedCount: snapshot.InspectedCount,
-		Truncated: snapshot.Truncated,
+		InspectedCount:   snapshot.InspectedCount,
+		Truncated:        snapshot.Truncated,
 	}}
 	return snapshot
 }
@@ -203,7 +215,7 @@ func darwinDiagnosticInterruptedStatus(err error) string {
 	return CollectionUnavailable
 }
 
-func mergeDarwinEventSnapshots(primary, secondary Snapshot) Snapshot {
+func mergeDarwinEventSnapshots(primary, secondary Snapshot, maximum int) Snapshot {
 	if primary.Source == "" {
 		primary.Source = secondary.Source
 	} else if secondary.Source != "" {
@@ -212,9 +224,21 @@ func mergeDarwinEventSnapshots(primary, secondary Snapshot) Snapshot {
 	primary.InspectedCount += secondary.InspectedCount
 	primary.Truncated = primary.Truncated || secondary.Truncated
 	primary.Events = append(primary.Events, secondary.Events...)
+	sort.Slice(primary.Events, func(i, j int) bool {
+		left, right := primary.Events[i], primary.Events[j]
+		if left.TimeCreated == nil || right.TimeCreated == nil {
+			return left.TimeCreated != nil && right.TimeCreated == nil
+		}
+		return left.TimeCreated.After(*right.TimeCreated)
+	})
 	primary.Channels = append(primary.Channels, secondary.Channels...)
 	primary.Warnings = append(primary.Warnings, secondary.Warnings...)
-	if primary.CollectionStatus != CollectionOK || secondary.CollectionStatus != CollectionOK {
+	if len(primary.Events) > maximum {
+		primary.Events = primary.Events[:maximum]
+		primary.Truncated = true
+		appendDiagnosticWarning(&primary, "diagnostic_combined_result_limit", "La combinación de Unified Logging y Diagnostic Reports alcanzó el límite global solicitado.")
+	}
+	if primary.CollectionStatus != CollectionOK || secondary.CollectionStatus != CollectionOK || primary.Truncated {
 		primary.CollectionStatus = CollectionPartial
 	}
 	return primary

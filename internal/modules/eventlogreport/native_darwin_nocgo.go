@@ -14,7 +14,7 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 	reports := collectDarwinDiagnosticReports(ctx, hours, maximum)
 	reports.Source = macOSDiagnosticReportsSource
 	reports.Channels = append(reports.Channels, ChannelStatus{
-		Name: ChannelUnifiedLog,
+		Name:             ChannelUnifiedLog,
 		CollectionStatus: CollectionUnsupported,
 	})
 	appendDiagnosticWarning(&reports, "unified_log_unsupported_without_cgo", "Unified Logging requiere el puente nativo de macOS con CGO; Diagnostic Reports .ips permanece disponible sin CGO.")

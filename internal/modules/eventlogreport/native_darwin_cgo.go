@@ -101,7 +101,6 @@ func snapshotDarwinUnifiedLog(ctx context.Context, hours, maximum int) (Snapshot
 	}, nil
 }
 
-
 func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot, error) {
 	if ctx == nil {
 		return Snapshot{}, ErrSourceUnavailable
@@ -122,7 +121,7 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 			status = CollectionTimedOut
 		}
 		reports.Channels = append(reports.Channels, ChannelStatus{
-			Name: ChannelUnifiedLog,
+			Name:             ChannelUnifiedLog,
 			CollectionStatus: status,
 		})
 		appendDiagnosticWarning(&reports, "unified_log_unavailable", "No se pudo leer Unified Logging; se conserva la cobertura disponible de Diagnostic Reports.")
@@ -133,7 +132,7 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 		reports.Source = macOSUnifiedLogSource + "+" + reports.Source
 		return reports, nil
 	}
-	return mergeDarwinEventSnapshots(unified, reports), nil
+	return mergeDarwinEventSnapshots(unified, reports, maximum), nil
 }
 
 func macOSUnifiedLogSeverity(level uint32) string {

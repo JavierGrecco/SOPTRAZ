@@ -155,3 +155,22 @@ func TestNormalizeLinuxJournalUsesOnlyStructuredMetadata(t *testing.T) {
 		t.Fatalf("Linux event invented identifiers or exported a message: %s", encoded)
 	}
 }
+
+// FuzzParseDarwinCrashReportIPS must never panic or retain unbounded output.
+func FuzzParseDarwinCrashReportIPS(f *testing.F) {
+	f.Add([]byte("{\"bug_type\":\"309\",\"platform\":1,\"name\":\"ExampleApp\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"procName\":\"ExampleApp\",\"captureTime\":\"2026-12-03T19:30:00Z\",\"exception\":{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"}}"))
+	f.Add([]byte("{\"bug_type\":\"288\",\"platform\":1}\n{}"))
+	f.Add([]byte("invalid"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		event, recognized, err := parseDarwinCrashReportIPS(data)
+		if err != nil || !recognized {
+			return
+		}
+		if event.Channel != ChannelDiagnosticReports || len(event.Provider) > 128 || len(event.NativeCategory) > 131 {
+			t.Fatalf("parser returned invalid or unbounded event: %#v", event)
+		}
+		if event.EventID != 0 || event.RecordID != 0 || event.TimeCreated == nil {
+			t.Fatalf("parser returned fabricated or incomplete metadata: %#v", event)
+		}
+	})
+}

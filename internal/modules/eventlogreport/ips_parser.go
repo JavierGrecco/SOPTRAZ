@@ -19,21 +19,21 @@ const (
 var errInvalidDiagnosticReport = errors.New("invalid macOS diagnostic report")
 
 type darwinIPSMetadata struct {
-	BugType json.RawMessage `json:"bug_type"`
-	Platform json.Number `json:"platform"`
-	Name string `json:"name"`
-	Timestamp string `json:"timestamp"`
+	BugType   json.RawMessage `json:"bug_type"`
+	Platform  json.Number     `json:"platform"`
+	Name      string          `json:"name"`
+	Timestamp string          `json:"timestamp"`
 }
 
 type darwinIPSException struct {
-	Type string `json:"type"`
+	Type   string `json:"type"`
 	Signal string `json:"signal"`
 }
 
 type darwinIPSBody struct {
-	ProcName string `json:"procName"`
-	CaptureTime string `json:"captureTime"`
-	Exception darwinIPSException `json:"exception"`
+	ProcName    string             `json:"procName"`
+	CaptureTime string             `json:"captureTime"`
+	Exception   darwinIPSException `json:"exception"`
 }
 
 // parseDarwinCrashReportIPS parses the two-object macOS .ips crash format.
@@ -84,11 +84,11 @@ func parseDarwinCrashReportIPS(data []byte) (RawEvent, bool, error) {
 		exceptionParts = append(exceptionParts, value)
 	}
 	return RawEvent{
-		Channel: ChannelDiagnosticReports,
-		Provider: processName,
+		Channel:        ChannelDiagnosticReports,
+		Provider:       processName,
 		NativeCategory: strings.Join(exceptionParts, " / "),
-		Severity: "error",
-		TimeCreated: &created,
+		Severity:       "error",
+		TimeCreated:    &created,
 	}, true, nil
 }
 
@@ -103,33 +103,45 @@ func decodeOneJSON(data []byte, target any) bool {
 }
 
 func jsonScalarString(value json.RawMessage) string {
-	if len(value) == 0 { return "" }
+	if len(value) == 0 {
+		return ""
+	}
 	var text string
-	if err := json.Unmarshal(value, &text); err == nil { return text }
+	if err := json.Unmarshal(value, &text); err == nil {
+		return text
+	}
 	var number json.Number
 	decoder := json.NewDecoder(bytes.NewReader(value))
 	decoder.UseNumber()
-	if err := decoder.Decode(&number); err == nil { return number.String() }
+	if err := decoder.Decode(&number); err == nil {
+		return number.String()
+	}
 	return ""
 }
 
 func parseDarwinCrashTimestamp(value string) (time.Time, bool) {
 	value = strings.TrimSpace(value)
-	if value == "" { return time.Time{}, false }
+	if value == "" {
+		return time.Time{}, false
+	}
 	for _, layout := range []string{
 		time.RFC3339Nano,
 		"2006-01-02 15:04:05.999999999 -0700",
 		"2006-01-02 15:04:05 -0700",
 	} {
 		parsed, err := time.Parse(layout, value)
-		if err == nil { return parsed.UTC().Round(0), true }
+		if err == nil {
+			return parsed.UTC().Round(0), true
+		}
 	}
 	return time.Time{}, false
 }
 
 func safeDiagnosticProcessName(value string) string {
 	value = sanitizeText(value, 128)
-	if value == "" || strings.ContainsAny(value, "/\\") { return "" }
+	if value == "" || strings.ContainsAny(value, "/\\") {
+		return ""
+	}
 	return value
 }
 

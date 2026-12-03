@@ -14,27 +14,41 @@ func validDarwinIPSFixture() []byte {
 
 func TestParseDarwinCrashReportIPSRetainsOnlyAllowlistedMetadata(t *testing.T) {
 	event, recognized, err := parseDarwinCrashReportIPS(validDarwinIPSFixture())
-	if err != nil || !recognized { t.Fatalf("recognized=%v err=%v", recognized, err) }
+	if err != nil || !recognized {
+		t.Fatalf("recognized=%v err=%v", recognized, err)
+	}
 	if event.Channel != ChannelDiagnosticReports || event.Provider != "ExampleApp" || event.NativeCategory != "EXC_BAD_ACCESS / SIGSEGV" || event.Severity != "error" {
 		t.Fatalf("unexpected event: %#v", event)
 	}
 	want := time.Date(2026, 12, 3, 19, 29, 58, 125000000, time.UTC)
-	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) { t.Fatalf("timestamp=%v want=%v", event.TimeCreated, want) }
-	encoded, err := json.Marshal(event)
-	if err != nil { t.Fatal(err) }
-	for _, forbidden := range []string{"private-incident", "incident_id", "procPath", "/Users/alice", "pid", "threads", "private-code", "address"} {
-		if strings.Contains(string(encoded), forbidden) { t.Errorf("private data %q escaped: %s", forbidden, encoded) }
+	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) {
+		t.Fatalf("timestamp=%v want=%v", event.TimeCreated, want)
 	}
-	if event.EventID != 0 || event.RecordID != 0 { t.Fatalf("invented numeric identifier: %#v", event) }
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"private-incident", "incident_id", "procPath", "/Users/alice", "pid", "threads", "private-code", "address"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Errorf("private data %q escaped: %s", forbidden, encoded)
+		}
+	}
+	if event.EventID != 0 || event.RecordID != 0 {
+		t.Fatalf("invented numeric identifier: %#v", event)
+	}
 }
 
 func TestParseDarwinCrashReportIPSUsesHeaderTimestampFallback(t *testing.T) {
 	fixture := []byte("{\"bug_type\":\"309\",\"platform\":1,\"name\":\"ExampleApp\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n" +
 		"{\"procName\":\"ExampleApp\",\"captureTime\":\"not-a-date\",\"exception\":{\"type\":\"EXC_CRASH\"}}")
 	event, recognized, err := parseDarwinCrashReportIPS(fixture)
-	if err != nil || !recognized { t.Fatalf("recognized=%v err=%v", recognized, err) }
+	if err != nil || !recognized {
+		t.Fatalf("recognized=%v err=%v", recognized, err)
+	}
 	want := time.Date(2026, 12, 3, 19, 30, 0, 0, time.UTC)
-	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) { t.Fatalf("timestamp fallback=%v want=%v", event.TimeCreated, want) }
+	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) {
+		t.Fatalf("timestamp fallback=%v want=%v", event.TimeCreated, want)
+	}
 }
 
 func TestParseDarwinCrashReportIPSRejectsOtherTypesAndPlatforms(t *testing.T) {
@@ -45,7 +59,9 @@ func TestParseDarwinCrashReportIPSRejectsOtherTypesAndPlatforms(t *testing.T) {
 	}
 	for index, fixture := range fixtures {
 		_, recognized, err := parseDarwinCrashReportIPS(fixture)
-		if recognized || (index < 2 && err != nil) { t.Errorf("fixture %d recognized=%v err=%v", index, recognized, err) }
+		if recognized || (index < 2 && err != nil) {
+			t.Errorf("fixture %d recognized=%v err=%v", index, recognized, err)
+		}
 	}
 }
 
@@ -57,7 +73,9 @@ func TestParseDarwinCrashReportIPSRejectsMalformedAndOversizedInput(t *testing.T
 		[]byte(strings.Repeat("x", maxDiagnosticReportHeaderBytes+1) + "\n{}"),
 	}
 	for _, fixture := range fixtures {
-		if _, recognized, err := parseDarwinCrashReportIPS(fixture); recognized || err == nil { t.Errorf("invalid fixture recognized=%v err=%v", recognized, err) }
+		if _, recognized, err := parseDarwinCrashReportIPS(fixture); recognized || err == nil {
+			t.Errorf("invalid fixture recognized=%v err=%v", recognized, err)
+		}
 	}
 }
 

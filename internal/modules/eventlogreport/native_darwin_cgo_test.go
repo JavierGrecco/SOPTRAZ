@@ -33,8 +33,8 @@ func TestDarwinUnifiedLogProviderUsesBoundedStructuredMetadata(t *testing.T) {
 	if !channelNames[ChannelUnifiedLog] || !channelNames[ChannelDiagnosticReports] {
 		t.Fatalf("combined channel coverage is incomplete: %#v", snapshot.Channels)
 	}
-	if len(snapshot.Events) > 20 {
-		t.Fatalf("returned %d events, want at most 20 across two sources", len(snapshot.Events))
+	if len(snapshot.Events) > 10 {
+		t.Fatalf("returned %d events, want at most 10 total", len(snapshot.Events))
 	}
 	for _, event := range snapshot.Events {
 		if event.TimeCreated == nil || event.TimeCreated.IsZero() {

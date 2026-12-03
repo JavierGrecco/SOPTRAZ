@@ -19,7 +19,7 @@ En Linux utiliza la API nativa `sd-journal` de `libsystemd.so.0`, cargada en tie
 
 ## Señales que clasifica
 
-La clasificación considera siempre proveedor + identificador, no el ID aislado:
+La clasificación combina los campos nativos disponibles según la plataforma (proveedor + ID en Windows; subsistema/categoría en macOS; proveedor/transporte en Linux). Nunca diagnostica por un identificador aislado:
 
 | Área | Ejemplos de fuente/ID | Interpretación |
 |---|---|---|
