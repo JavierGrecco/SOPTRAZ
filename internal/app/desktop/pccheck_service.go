@@ -64,12 +64,22 @@ type PCCheckService struct {
 	closed       bool
 }
 
-// NewPCCheckService creates a service around the shared PC-check use case.
+// NewPCCheckService creates a service around the shared PC-check use case
+// with a lifetime independent from any UI framework.
 func NewPCCheckService(runner PCCheckRunner) (*PCCheckService, error) {
+	return NewPCCheckServiceWithContext(context.Background(), runner)
+}
+
+// NewPCCheckServiceWithContext ties the service lifetime to its host application.
+// Cancelling parent stops active and future captures; nil uses Background.
+func NewPCCheckServiceWithContext(parent context.Context, runner PCCheckRunner) (*PCCheckService, error) {
 	if runner == nil {
 		return nil, ErrPCCheckRunnerRequired
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
 	return &PCCheckService{
 		runner: runner,
 		ctx:    ctx,

@@ -115,6 +115,33 @@ func TestPCCheckServiceCloseCancelsActiveJobAndRejectsNewWork(t *testing.T) {
 	}
 }
 
+func TestPCCheckServiceInheritsHostApplicationLifetime(t *testing.T) {
+	parent, cancelParent := context.WithCancel(context.Background())
+	entered := make(chan struct{})
+	service, err := NewPCCheckServiceWithContext(parent, pcCheckRunnerFunc(func(ctx context.Context) pccheck.Report {
+		close(entered)
+		<-ctx.Done()
+		return pccheck.Report{}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckServiceWithContext: %v", err)
+	}
+	defer service.Close()
+
+	started, err := service.StartPCCheck()
+	if err != nil {
+		t.Fatalf("StartPCCheck: %v", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("collector did not start")
+	}
+
+	cancelParent()
+	waitForPCCheckStatus(t, service, started.ID, PCCheckJobCancelled)
+}
+
 func TestPCCheckServiceSupportsSafeConcurrentAccess(t *testing.T) {
 	service, err := NewPCCheckService(pcCheckRunnerFunc(func(context.Context) pccheck.Report {
 		return pccheck.Report{}
