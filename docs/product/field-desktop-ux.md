@@ -30,18 +30,18 @@ La interfaz representará una estación técnica moderna: precisa, sobria, legib
 |---|---|---|
 | Fondo de aplicación | `#F3F6FA` | Lienzo y espacios de trabajo |
 | Superficie | `#FFFFFF` | Paneles, tarjetas y tablas |
-| Navegación grafito | `#15243A` | Barra lateral y navegación principal |
-| Navegación secundaria | `#203650` | Secciones y estados de hover |
-| Azul de acción | `#1769AA` | Botón primario, enlaces y foco |
-| Cian de acento | `#16A6C7` | Selección, datos auxiliares y actividad |
+| Navegación grafito | `#14243A` | Barra lateral y navegación principal |
+| Navegación secundaria | `#294B6C` | Secciones y estados de hover |
+| Azul de acción | `#2586E8` | Botón primario, enlaces y foco |
+| Cian de acento | `#22D3C5` | Selección, datos auxiliares y actividad |
 | Texto principal | `#172536` | Títulos y datos |
-| Texto secundario | `#64748B` | Ayuda, metadatos y contexto |
+| Texto secundario | `#53677F` | Ayuda, metadatos y contexto |
 | Borde | `#DFE6EE` | Separación de superficies |
 | Fondo de evidencia | `#F8FAFC` | Logs, resultados y contenido técnico |
 | Correcto | `#17865B` | Captura completa o verificación confirmada |
 | Atención | `#B7791F` | Advertencia o revisión necesaria |
 | Crítico | `#C43D4D` | Condición crítica confirmada por la fuente |
-| Desconocido | `#64748B` | Fuente sin datos, no soportada o no concluyente |
+| Desconocido | `#53677F` | Fuente sin datos, no soportada o no concluyente |
 
 Los colores nunca reemplazan el texto: cada estado tendrá etiqueta, icono y descripción accesible. "Desconocido", "parcial" y "no soportado" no se mostrarán como valores normales ni como ceros. Una interfaz oscura podrá añadirse después de validar contraste, legibilidad de tablas y estados en cada sistema.
 

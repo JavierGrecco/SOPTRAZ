@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240" role="img" aria-labelledby="title">
+  <title id="title">SOPTRAZ — versión monocromática clara</title>
+  <g transform="translate(20 20)">
+    <rect x="0" y="0" width="200" height="200" rx="46" fill="#14243A"/>
+    <path d="M61 17h78l44 44v78l-44 44H61l-44-44V61z" fill="none" stroke="#AFC3D7" stroke-width="4" opacity=".8" stroke-linejoin="round"/>
+    <path d="M138 57H91c-17 0-27 10-27 24 0 13 8 20 24 26l29 11c16 6 25 14 25 29 0 17-12 28-30 28H64" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M100 118h44" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="151" cy="118" r="7" fill="#FFFFFF" stroke="#14243A" stroke-width="3"/>
+    <circle cx="138" cy="57" r="8" fill="#FFFFFF" stroke="#14243A" stroke-width="3"/>
+    <circle cx="64" cy="178" r="8" fill="#FFFFFF" stroke="#14243A" stroke-width="3"/>
+  </g>
+  <text x="260" y="115" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="91" font-weight="800" letter-spacing="7">SOPTRAZ</text>
+  <path d="M266 145h626" stroke="#627B95" stroke-width="3"/>
+  <text x="267" y="183" fill="#C3D1DF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="25" font-weight="650" letter-spacing="4.7">DIAGNÓSTICO  ·  SOPORTE  ·  RECUPERACIÓN</text>
+</svg>
