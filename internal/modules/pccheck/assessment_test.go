@@ -364,7 +364,7 @@ func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
 		InspectedCount: 240, ReturnedCount: len(issues), Limit: 50, Issues: issues,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
-	if report.SchemaVersion != "1.1.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
+	if report.SchemaVersion != "1.2.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
 		t.Fatalf("schema/PNP collection = %q/%q", report.SchemaVersion, report.Collections.DeviceErrors)
 	}
 	if report.DeviceErrors == nil || report.DeviceErrors.Inspected != 240 || report.DeviceErrors.Returned != 7 ||

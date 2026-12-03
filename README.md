@@ -57,9 +57,9 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 El [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133) concentra el trabajo de Field en una sola rama: `feat/field-process-report`. Sigue abierto y en Draft; `main` no se modifica. Los conteos de commits y archivos se consultan en el PR para evitar cifras desactualizadas.
 
-La rama reúne diagnósticos de sistema, procesos, servicios, batería, térmica, PC, almacenamiento/SMART, SCSI VPD, DNS, red e inventario de discos. El nuevo `device-errors-report` añade lectura de códigos PnP en Windows. Cada sistema declara explícitamente capacidades parciales o no soportadas.
+La rama reúne diagnósticos de sistema, procesos, servicios, batería, térmica, PC, almacenamiento/SMART, SCSI VPD, DNS, red e inventario de discos. `device-errors-report` lee códigos PnP en Windows; el nuevo `event-log-report` consulta los canales System/Application y `pc-check` agrega los hallazgos por proveedor e identificador. El adaptador inicial está limitado a Windows; macOS/Linux permanecen `unsupported` hasta incorporar Unified Logging/Diagnostic Reports y journald/kernel, respectivamente. Cada sistema declara explícitamente capacidades parciales o no soportadas.
 
-La CI del commit anterior aprobó 7/7; esta nueva incorporación debe pasar su propia matriz antes de considerarse validada. Las pruebas automatizadas no sustituyen ensayos con discos, baterías, sensores o controladores físicos.
+La CI del commit `f599cd3` detectó una aserción de `pc-check` que todavía esperaba schema `1.1.0`; se actualizó a `1.2.0` en el ajuste siguiente. La nueva cabeza debe completar otra vez la matriz Windows, Ubuntu, macOS Intel/Apple Silicon, Race Detector, fuzzing e higiene antes de considerarse validada. Las pruebas automatizadas no sustituyen ensayos con discos, baterías, sensores o controladores físicos.
 
 ### Puertas todavía abiertas
 
@@ -70,7 +70,7 @@ La CI del commit anterior aprobó 7/7; esta nueva incorporación debe pasar su p
 - GNU ddrescue sigue deshabilitado: no se abren discos para rescate ni se permite ejecutar o escribir sobre ellos.
 - Interfaz Field Desktop aún no conectada al core.
 
-La [guía de trabajo activo](docs/roadmap/active-work.md) centraliza continuidad, evidencia y próximos gates. Límites por herramienta: [PC](docs/product/field-pc-check.md), [servicios](docs/product/field-service-report.md), [almacenamiento](docs/product/field-storage-report.md), [errores de dispositivos](docs/product/field-device-errors.md) y [recuperación](docs/product/field-recovery-plan.md).
+La [guía de trabajo activo](docs/roadmap/active-work.md) centraliza continuidad, evidencia y próximos gates. Límites por herramienta: [PC](docs/product/field-pc-check.md), [servicios](docs/product/field-service-report.md), [almacenamiento](docs/product/field-storage-report.md), [errores de dispositivos](docs/product/field-device-errors.md), [eventos del sistema](docs/product/field-event-log-report.md) y [recuperación](docs/product/field-recovery-plan.md).
 
 ## Diagnóstico local del reloj
 

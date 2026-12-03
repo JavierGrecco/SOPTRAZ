@@ -13,12 +13,12 @@ Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita sab
 - **Sistema y recursos:** sistema operativo, plataforma, CPU, RAM, memoria virtual y volúmenes montados; utiliza el inventario local existente.
 - **Procesos:** nombre, PID y RAM residente para mostrar los mayores consumidores. Los tiempos de CPU siguen siendo acumulados, no porcentajes instantáneos.
 - **Servicios:** detecta servicios cuya fuente nativa informa explícitamente el estado `failed`. Un servicio detenido no se clasifica como error por ese solo hecho.
-- **Dispositivos PnP:** en Windows enumera dispositivos presentes y recoge los códigos de problema que SetupAPI expone mediante `DEVPKEY_Device_ProblemCode`. Muestra una lista resumida con nombre, clase y código; esos códigos orientan la inspección, pero no identifican por sí solos la causa raíz.
-- **Eventos del sistema:** en Windows consulta los canales System y Application de forma acotada, preservando proveedor, ID, nivel y hora. Correlaciona reinicios inesperados, BugCheck, fallos de servicios, PnP, almacenamiento y bloqueos de aplicaciones. macOS y Linux informan `unsupported` hasta incorporar sus adaptadores nativos. En macOS y Linux esta fuente permanece `unsupported` explícitamente.
+- **Dispositivos PnP:** en Windows enumera dispositivos presentes y recoge los códigos de problema que SetupAPI expone mediante `DEVPKEY_Device_ProblemCode`. Muestra una lista resumida con nombre, clase y código; esos códigos orientan la inspección, pero no identifican por sí solos la causa raíz. En macOS y Linux la fuente PnP permanece `unsupported`.
+- **Eventos del sistema:** en Windows consulta los canales System y Application de forma acotada, preservando proveedor, ID, nivel y hora. Correlaciona reinicios inesperados, BugCheck, fallos de servicios, PnP, almacenamiento y bloqueos de aplicaciones. macOS y Linux informan `unsupported` hasta incorporar sus adaptadores nativos.
 - **Batería y alimentación:** informa fuente AC/batería/UPS, presencia, carga actual y estado de carga cuando el adaptador nativo los expone. El snapshot procede del mismo módulo que el comando autónomo `battery-report`; no representa salud física de la batería.
 - **Temperatura y estado térmico:** en macOS consulta presión térmica agregada con `ProcessInfo.thermalState`, sin grados Celsius. En Linux muestra zonas térmicas del kernel y temperaturas en °C. Windows marca esta fuente como no soportada hasta incorporar un proveedor nativo fiable.
 
-La captura de las seis fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+La captura de las siete fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
 
 ## Criterios de lectura
 
@@ -35,7 +35,7 @@ go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 ~~~
 
-El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, los objetos `battery`, `thermal` y `device_errors`, y los hallazgos ordenados por severidad. `collections.battery`, `collections.thermal` y `collections.device_errors` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. Para no inflar el chequeo general, `device_errors.issues` limita la vista a cinco dispositivos; el comando independiente `device-errors-report` permite ampliar el detalle. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
+El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, los objetos `battery`, `thermal`, `device_errors` y `event_logs`, y los hallazgos ordenados por severidad. `collections.battery`, `collections.thermal`, `collections.device_errors` y `collections.event_logs` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. El bloque de eventos conserva hasta cinco registros recientes junto con recuentos por categoría. Para no inflar el chequeo general, `device_errors.issues` limita la vista a cinco dispositivos; el comando independiente `device-errors-report` permite ampliar el detalle. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
 
 No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
 
