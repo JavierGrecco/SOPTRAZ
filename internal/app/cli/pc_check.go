@@ -12,6 +12,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
 func runPCCheck(args []string, stdout, stderr io.Writer) int {
@@ -29,8 +30,9 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	var processes processinventory.Report
 	var services servicereport.Report
 	var battery batteryreport.Report
+	var thermal thermalreport.Report
 	var wait sync.WaitGroup
-	wait.Add(4)
+	wait.Add(5)
 
 	go func() {
 		defer wait.Done()
@@ -60,8 +62,15 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 		battery = batteryreport.Collect(ctx, batteryreport.NewNativeSource())
 	}()
 
+	go func() {
+		defer wait.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), thermalReportTimeout)
+		defer cancel()
+		thermal = thermalreport.Collect(ctx, thermalreport.NewNativeSource())
+	}()
+
 	wait.Wait()
-	report := pccheck.Assess(system, processes, services, battery)
+	report := pccheck.AssessWithTelemetry(system, processes, services, battery, thermal)
 	if jsonOutput {
 		return writeJSON(stdout, report)
 	}
@@ -80,6 +89,7 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 	fmt.Fprintf(w, "  Recolección: sistema=%s | procesos=%s | servicios=%s | batería=%s\n",
 		valueOrUnknown(report.Collections.System), valueOrUnknown(report.Collections.Processes),
 		valueOrUnknown(report.Collections.Services), batteryCollectionLabel(report.Collections.Battery))
+	fmt.Fprintf(w, "  Recolección térmica: %s\n", thermalCollectionLabel(report.Collections.Thermal))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "RECURSOS")
 	if report.Memory.Available {
@@ -116,6 +126,16 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 				fmt.Fprint(w, " | carga desconocida")
 			}
 			fmt.Fprintln(w)
+		}
+	}
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "TEMPERATURA Y ESTADO TÉRMICO")
+	if report.Thermal == nil {
+		fmt.Fprintln(w, "  Captura térmica: no incluida")
+	} else {
+		fmt.Fprintf(w, "  Estado del sistema: %s\n", thermalStateLabel(report.Thermal.SystemThermalState))
+		for _, sensor := range report.Thermal.Sensors {
+			fmt.Fprintf(w, "  %s: %.1f °C\n", sensor.Name, sensor.TemperatureC)
 		}
 	}
 	fmt.Fprintf(w, "  Procesos: %d detectados, %d inspeccionados, %d mostrados\n",

@@ -7,6 +7,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 )
@@ -247,5 +248,90 @@ func TestAssessDoesNotTreatDesktopWithoutBatteryAsFailure(t *testing.T) {
 		if finding.Category == "battery" {
 			t.Fatalf("unexpected battery finding on a system without battery: %#v", finding)
 		}
+	}
+}
+
+func TestAssessThermalPressureSeriousAndCritical(t *testing.T) {
+	for _, tc := range []struct {
+		state string
+		severity string
+		code string
+	}{
+		{state: thermalreport.StateSerious, severity: SeverityWarning, code: "system_thermal_state_serious"},
+		{state: thermalreport.StateCritical, severity: SeverityCritical, code: "system_thermal_state_critical"},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			system, processes, services := baselineReports()
+			battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+			thermal := thermalreport.Report{
+				CollectionStatus: thermalreport.CollectionAvailable,
+				SystemThermalState: tc.state,
+				Sensors: []thermalreport.Sensor{},
+			}
+			report := AssessWithTelemetry(system, processes, services, battery, thermal)
+			if report.Thermal == nil || report.Collections.Thermal != thermalreport.CollectionAvailable {
+				t.Fatalf("thermal snapshot/coverage not preserved: %#v", report)
+			}
+			for _, finding := range report.Findings {
+				if finding.Code == tc.code && finding.Severity == tc.severity {
+					return
+				}
+			}
+			t.Fatalf("missing expected thermal finding %q: %#v", tc.code, report.Findings)
+		})
+	}
+}
+
+func TestAssessThermalNominalDoesNotCreateAlert(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus: thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	for _, finding := range report.Findings {
+		if finding.Category == "thermal" {
+			t.Fatalf("nominal thermal state produced a finding: %#v", finding)
+		}
+	}
+}
+
+func TestAssessThermalSensorsDoNotUseUniversalTemperatureThresholds(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus: thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateUnknown,
+		Sensors: []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 92}},
+		SensorCount: 1,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	for _, finding := range report.Findings {
+		if finding.Category == "thermal" {
+			t.Fatalf("a sensor reading without a device-specific threshold created an alert: %#v", finding)
+		}
+	}
+}
+
+func TestAssessUnsupportedThermalCoverageRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus: thermalreport.CollectionUnsupported,
+		SystemThermalState: thermalreport.StateUnknown,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	if report.Status != StatusIncomplete || report.Collections.Thermal != thermalreport.CollectionUnsupported {
+		t.Fatalf("status/thermal coverage = %q/%q", report.Status, report.Collections.Thermal)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "thermal_collection_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unsupported thermal coverage was not reported: %#v", report.Findings)
 	}
 }

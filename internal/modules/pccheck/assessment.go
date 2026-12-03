@@ -11,6 +11,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 )
@@ -33,6 +34,7 @@ type CollectionSummary struct {
 	Processes string `json:"processes"`
 	Services  string `json:"services"`
 	Battery   string `json:"battery,omitempty"`
+	Thermal   string `json:"thermal,omitempty"`
 }
 
 type HostSummary struct {
@@ -80,6 +82,7 @@ type Report struct {
 	Processes          ProcessSummary              `json:"processes"`
 	Services           ServiceSummary              `json:"services"`
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
+	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
@@ -92,6 +95,21 @@ type Report struct {
 // independent read-only snapshots. A missing signal is never treated as
 // evidence that a component is healthy.
 func Assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, batteryReports ...batteryreport.Report) Report {
+	var battery *batteryreport.Report
+	if len(batteryReports) > 0 {
+		value := batteryReports[0]
+		battery = &value
+	}
+	return assess(system, processes, services, battery, nil)
+}
+
+// AssessWithTelemetry keeps the public three-source assessment compatible while
+// allowing the CLI to attach optional battery and thermal snapshots.
+func AssessWithTelemetry(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, battery batteryreport.Report, thermal thermalreport.Report) Report {
+	return assess(system, processes, services, &battery, &thermal)
+}
+
+func assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, battery *batteryreport.Report, thermal *thermalreport.Report) Report {
 	report := Report{
 		SchemaVersion: SchemaVersion,
 		GeneratedAt:   time.Now().UTC(),
@@ -123,16 +141,20 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		MutationsApplied:   false,
 		ActiveNetworkTests: false,
 		ScopeNote:          "Primera evaluación local y de solo lectura. No requiere Internet, no ejecuta comandos externos, no realiza pruebas DNS/TCP ni modifica archivos, procesos, servicios, discos o configuración. No inicia reparaciones.",
-		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. Esto no mide salud, ciclos ni autonomía. Un resultado sin alertas no certifica que el equipo esté sano; los datos ausentes, parciales o no soportados permanecen explícitos.",
+		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. El estado térmico serious/critical de macOS genera una señal operativa, no una temperatura en grados. Los sensores Linux se muestran sin umbrales universales. Esto no mide salud de batería ni autonomía; un resultado sin alertas no certifica que el equipo esté sano."
 	}
 	if len(system.CPU.ModelNames) > 0 {
 		report.Host.CPUModel = system.CPU.ModelNames[0]
 	}
-	if len(batteryReports) > 0 {
-		snapshot := batteryReports[0]
-		report.Battery = &snapshot
-		report.Collections.Battery = snapshot.CollectionStatus
-		addBatteryFindings(&report, snapshot)
+	if battery != nil {
+		report.Battery = battery
+		report.Collections.Battery = battery.CollectionStatus
+		addBatteryFindings(&report, *battery)
+	}
+	if thermal != nil {
+		report.Thermal = thermal
+		report.Collections.Thermal = thermal.CollectionStatus
+		addThermalFindings(&report, *thermal)
 	}
 
 	if system.CollectionStatus != fieldinventory.CollectionOK {
@@ -291,6 +313,40 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
 	}
 	return report
+}
+
+func addThermalFindings(report *Report, thermal thermalreport.Report) {
+	if thermal.CollectionStatus != thermalreport.CollectionAvailable {
+		report.Findings = append(report.Findings, Finding{
+			Code: "thermal_collection_incomplete", Severity: SeverityUnknown, Category: "thermal",
+			Title:          "Captura térmica incompleta o no soportada",
+			Evidence:       "Estado de captura: " + nonEmpty(thermal.CollectionStatus, "desconocido"),
+			Recommendation: "Consultar el informe térmico especializado y la cobertura del adaptador. No asumir que temperaturas no disponibles son normales.",
+		})
+	}
+	switch thermal.SystemThermalState {
+	case thermalreport.StateFair:
+		report.Findings = append(report.Findings, Finding{
+			Code: "system_thermal_state_fair", Severity: SeverityInfo, Category: "thermal",
+			Title:          "El sistema informa presión térmica ligeramente elevada",
+			Evidence:       "ProcessInfo reportó estado térmico fair.",
+			Recommendation: "Revisar ventilación y carga de trabajo; repetir la captura después de estabilizar el equipo. No interpretar este estado como una temperatura en grados.",
+		})
+	case thermalreport.StateSerious:
+		report.Findings = append(report.Findings, Finding{
+			Code: "system_thermal_state_serious", Severity: SeverityWarning, Category: "thermal",
+			Title:          "El sistema informa presión térmica elevada",
+			Evidence:       "ProcessInfo reportó estado térmico serious.",
+			Recommendation: "Reducir la carga intensiva, comprobar ventilación y permitir que el equipo se enfríe. No ejecutar pruebas de estrés hasta revisar la causa.",
+		})
+	case thermalreport.StateCritical:
+		report.Findings = append(report.Findings, Finding{
+			Code: "system_thermal_state_critical", Severity: SeverityCritical, Category: "thermal",
+			Title:          "El sistema informa presión térmica crítica",
+			Evidence:       "ProcessInfo reportó estado térmico critical.",
+			Recommendation: "Detener cargas intensivas y permitir el enfriamiento del equipo. Revisar ventilación y alimentación antes de continuar; SOPTRAZ no fuerza apagados ni modifica ventiladores.",
+		})
+	}
 }
 
 func addBatteryFindings(report *Report, battery batteryreport.Report) {
