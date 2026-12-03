@@ -77,7 +77,6 @@ func TestATAIdentifyCaptureRedactsRawDeviceIdentity(t *testing.T) {
 	}
 }
 
-
 func TestReadATAIdentifyForProviderRequiresExpectedRegistryID(t *testing.T) {
 	if _, err := ReadATAIdentifyForProvider(context.Background(), "disk4", 0); !errors.Is(err, ErrInvalidProviderRegistryID) {
 		t.Fatalf("zero expected RegistryEntryID returned %v", err)
