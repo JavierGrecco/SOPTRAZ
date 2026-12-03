@@ -1,6 +1,11 @@
 package darwinsmart
 
-import "testing"
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
 
 func TestNormalizeBSDNameAcceptsOnlyWholeDisks(t *testing.T) {
 	for input, want := range map[string]string{
@@ -39,5 +44,33 @@ func TestNativeSMARTBufferSizesAreNVMeAndATA512Bytes(t *testing.T) {
 	if ATADataSize != 512 || NVMeDataSize != 512 || ATAIdentifyDataSize != 512 {
 		t.Fatalf("native buffer sizes = ATA SMART %d / NVMe SMART %d / ATA IDENTIFY %d, want 512 each",
 			ATADataSize, NVMeDataSize, ATAIdentifyDataSize)
+	}
+}
+
+func TestATAIdentifyCaptureRedactsRawDeviceIdentity(t *testing.T) {
+	var capture ATAIdentifyCapture
+	copy(capture.Data[20:40], []byte("PRIVATE-ATA-SERIAL-001"))
+	copy(capture.Data[54:74], []byte("PRIVATE-ATA-MODEL-001"))
+
+	for name, formatted := range map[string]string{
+		"string": fmt.Sprint(capture),
+		"detail": fmt.Sprintf("%+v", capture),
+		"go-syntax": fmt.Sprintf("%#v", capture),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if strings.Contains(formatted, "PRIVATE-ATA") ||
+				!strings.Contains(formatted, "<redacted>") {
+				t.Fatalf("capture formatting exposed raw IDENTIFY bytes: %s", formatted)
+			}
+		})
+	}
+
+	encoded, err := json.Marshal(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "PRIVATE-ATA") ||
+		strings.Contains(string(encoded), "Data") {
+		t.Fatalf("capture JSON exposed raw IDENTIFY bytes: %s", encoded)
 	}
 }

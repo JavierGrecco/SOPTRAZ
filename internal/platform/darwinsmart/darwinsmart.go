@@ -2,6 +2,7 @@ package darwinsmart
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -29,6 +30,14 @@ type NVMeCapture struct {
 // Callers must parse it locally and must not serialize or log the raw buffer.
 type ATAIdentifyCapture struct {
 	Data [ATAIdentifyDataSize]byte `json:"-"`
+}
+
+func (capture ATAIdentifyCapture) String() string {
+	return "ATAIdentifyCapture{Data:<redacted>}"
+}
+
+func (capture ATAIdentifyCapture) GoString() string {
+	return capture.String()
 }
 
 type Capture struct {
