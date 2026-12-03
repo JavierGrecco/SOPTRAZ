@@ -134,8 +134,9 @@ func TestParseDarwinKernelPanicIPSRejectsWrongPlatformAndNonMacOSIdentity(t *tes
 	}
 	for index, fixture := range fixtures {
 		_, recognized, err := parseDarwinCrashReportIPS(fixture)
-		if recognized || err == nil {
-			t.Errorf("fixture %d recognized=%v err=%v; want rejected", index, recognized, err)
+		wantParseError := index >= 3
+		if recognized || (wantParseError && err == nil) || (!wantParseError && err != nil) {
+			t.Errorf("fixture %d recognized=%v err=%v; wantParseError=%v", index, recognized, err, wantParseError)
 		}
 	}
 }
