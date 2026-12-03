@@ -7,9 +7,9 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
 func baselineReports() (fieldinventory.Report, processinventory.Report, servicereport.Report) {
@@ -253,9 +253,9 @@ func TestAssessDoesNotTreatDesktopWithoutBatteryAsFailure(t *testing.T) {
 
 func TestAssessThermalPressureSeriousAndCritical(t *testing.T) {
 	for _, tc := range []struct {
-		state string
+		state    string
 		severity string
-		code string
+		code     string
 	}{
 		{state: thermalreport.StateSerious, severity: SeverityWarning, code: "system_thermal_state_serious"},
 		{state: thermalreport.StateCritical, severity: SeverityCritical, code: "system_thermal_state_critical"},
@@ -264,9 +264,9 @@ func TestAssessThermalPressureSeriousAndCritical(t *testing.T) {
 			system, processes, services := baselineReports()
 			battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
 			thermal := thermalreport.Report{
-				CollectionStatus: thermalreport.CollectionAvailable,
+				CollectionStatus:   thermalreport.CollectionAvailable,
 				SystemThermalState: tc.state,
-				Sensors: []thermalreport.Sensor{},
+				Sensors:            []thermalreport.Sensor{},
 			}
 			report := AssessWithTelemetry(system, processes, services, battery, thermal)
 			if report.Thermal == nil || report.Collections.Thermal != thermalreport.CollectionAvailable {
@@ -286,7 +286,7 @@ func TestAssessThermalNominalDoesNotCreateAlert(t *testing.T) {
 	system, processes, services := baselineReports()
 	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
 	thermal := thermalreport.Report{
-		CollectionStatus: thermalreport.CollectionAvailable,
+		CollectionStatus:   thermalreport.CollectionAvailable,
 		SystemThermalState: thermalreport.StateNominal,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal)
@@ -301,10 +301,10 @@ func TestAssessThermalSensorsDoNotUseUniversalTemperatureThresholds(t *testing.T
 	system, processes, services := baselineReports()
 	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
 	thermal := thermalreport.Report{
-		CollectionStatus: thermalreport.CollectionAvailable,
+		CollectionStatus:   thermalreport.CollectionAvailable,
 		SystemThermalState: thermalreport.StateUnknown,
-		Sensors: []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 92}},
-		SensorCount: 1,
+		Sensors:            []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 92}},
+		SensorCount:        1,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal)
 	for _, finding := range report.Findings {
@@ -318,7 +318,7 @@ func TestAssessUnsupportedThermalCoverageRemainsUnknown(t *testing.T) {
 	system, processes, services := baselineReports()
 	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
 	thermal := thermalreport.Report{
-		CollectionStatus: thermalreport.CollectionUnsupported,
+		CollectionStatus:   thermalreport.CollectionUnsupported,
 		SystemThermalState: thermalreport.StateUnknown,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal)

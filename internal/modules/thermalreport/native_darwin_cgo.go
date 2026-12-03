@@ -49,10 +49,10 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, ErrSourceUnsupported
 	}
 	return Snapshot{
-		Source: darwinThermalSource,
+		Source:             darwinThermalSource,
 		SystemThermalState: state,
-		Sensors: []Sensor{},
-		Warnings: []Warning{},
+		Sensors:            []Sensor{},
+		Warnings:           []Warning{},
 	}, nil
 }
 

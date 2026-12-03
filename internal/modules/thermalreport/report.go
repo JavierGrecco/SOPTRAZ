@@ -13,44 +13,44 @@ import (
 
 const (
 	SchemaVersion = "1.0.0"
-	MaxSensors = 64
+	MaxSensors    = 64
 
-	CollectionAvailable = "available"
-	CollectionPartial = "partial"
-	CollectionUnavailable = "unavailable"
-	CollectionUnsupported = "unsupported"
+	CollectionAvailable        = "available"
+	CollectionPartial          = "partial"
+	CollectionUnavailable      = "unavailable"
+	CollectionUnsupported      = "unsupported"
 	CollectionPermissionDenied = "permission_denied"
-	CollectionTimedOut = "timed_out"
+	CollectionTimedOut         = "timed_out"
 
-	StateUnknown = "unknown"
-	StateNominal = "nominal"
-	StateFair = "fair"
-	StateSerious = "serious"
+	StateUnknown  = "unknown"
+	StateNominal  = "nominal"
+	StateFair     = "fair"
+	StateSerious  = "serious"
 	StateCritical = "critical"
 )
 
 var (
-	ErrSourceUnavailable = errors.New("thermal source unavailable")
-	ErrSourceUnsupported = errors.New("thermal source unsupported")
+	ErrSourceUnavailable      = errors.New("thermal source unavailable")
+	ErrSourceUnsupported      = errors.New("thermal source unsupported")
 	ErrSourcePermissionDenied = errors.New("thermal source permission denied")
 )
 
 type Sensor struct {
-	Name string `json:"name"`
+	Name         string  `json:"name"`
 	TemperatureC float64 `json:"temperature_celsius"`
 }
 
 type Warning struct {
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	Source string
+	Source             string
 	SystemThermalState string
-	Sensors []Sensor
-	Warnings []Warning
+	Sensors            []Sensor
+	Warnings           []Warning
 }
 
 type Source interface {
@@ -58,31 +58,31 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	CollectionStatus string `json:"collection_status"`
-	Source string `json:"source,omitempty"`
-	SystemThermalState string `json:"system_thermal_state"`
-	SensorCount int `json:"sensor_count"`
-	Sensors []Sensor `json:"sensors"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	ScopeNote string `json:"scope_note"`
-	InterpretationNote string `json:"interpretation_note"`
+	SchemaVersion      string    `json:"schema_version"`
+	GeneratedAt        time.Time `json:"generated_at"`
+	CollectionStatus   string    `json:"collection_status"`
+	Source             string    `json:"source,omitempty"`
+	SystemThermalState string    `json:"system_thermal_state"`
+	SensorCount        int       `json:"sensor_count"`
+	Sensors            []Sensor  `json:"sensors"`
+	Warnings           []Warning `json:"warnings"`
+	MutationsApplied   bool      `json:"mutations_applied"`
+	ScopeNote          string    `json:"scope_note"`
+	InterpretationNote string    `json:"interpretation_note"`
 }
 
 // Collect normalizes native thermal observations without inventing temperatures
 // or thermal states that the platform does not expose.
 func Collect(ctx context.Context, source Source) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		CollectionStatus: CollectionUnavailable,
+		SchemaVersion:      SchemaVersion,
+		GeneratedAt:        time.Now().UTC(),
+		CollectionStatus:   CollectionUnavailable,
 		SystemThermalState: StateUnknown,
-		Sensors: []Sensor{},
-		Warnings: []Warning{},
-		MutationsApplied: false,
-		ScopeNote: "Captura local de solo lectura. No cambia perfiles de energía, ventiladores, límites térmicos ni configuración; no inicia pruebas de estrés y no ejecuta comandos externos.",
+		Sensors:            []Sensor{},
+		Warnings:           []Warning{},
+		MutationsApplied:   false,
+		ScopeNote:          "Captura local de solo lectura. No cambia perfiles de energía, ventiladores, límites térmicos ni configuración; no inicia pruebas de estrés y no ejecuta comandos externos.",
 		InterpretationNote: "El estado térmico de macOS es una señal agregada del sistema, no una temperatura en grados. Las temperaturas Linux provienen de las zonas térmicas que expone el kernel; no representan todos los componentes. Los valores ausentes o no soportados permanecen desconocidos y no se interpretan como estado normal.",
 	}
 	if ctx == nil {

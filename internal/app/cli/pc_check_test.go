@@ -34,9 +34,9 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 		ScopeNote:          "Solo lectura; sin Internet.",
 		InterpretationNote: "No certifica salud.",
 		Thermal: &thermalreport.Report{
-			CollectionStatus: thermalreport.CollectionAvailable,
+			CollectionStatus:   thermalreport.CollectionAvailable,
 			SystemThermalState: thermalreport.StateSerious,
-			Sensors: []thermalreport.Sensor{},
+			Sensors:            []thermalreport.Sensor{},
 		},
 		Battery: &batteryreport.Report{
 			CollectionStatus: batteryreport.CollectionAvailable,

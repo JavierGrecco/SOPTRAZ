@@ -42,10 +42,10 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 
 	snapshot := Snapshot{
-		Source: linuxThermalSource,
+		Source:             linuxThermalSource,
 		SystemThermalState: StateUnknown,
-		Sensors: []Sensor{},
-		Warnings: []Warning{},
+		Sensors:            []Sensor{},
+		Warnings:           []Warning{},
 	}
 	zones := make([]os.DirEntry, 0)
 	for _, entry := range entries {
@@ -83,7 +83,7 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			continue
 		}
 		snapshot.Sensors = append(snapshot.Sensors, Sensor{
-			Name: name,
+			Name:         name,
 			TemperatureC: float64(milliCelsius) / 1000,
 		})
 	}
@@ -121,4 +121,3 @@ func readThermalValue(path string) (string, error) {
 	}
 	return strings.TrimSpace(string(data)), nil
 }
-

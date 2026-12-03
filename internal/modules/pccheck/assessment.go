@@ -11,9 +11,9 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
 const SchemaVersion = "1.0.0"

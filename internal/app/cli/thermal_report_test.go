@@ -12,7 +12,7 @@ import (
 
 type fixedThermalSource struct {
 	snapshot thermalreport.Snapshot
-	err error
+	err      error
 }
 
 func (source fixedThermalSource) Snapshot(context.Context) (thermalreport.Snapshot, error) {
@@ -21,9 +21,9 @@ func (source fixedThermalSource) Snapshot(context.Context) (thermalreport.Snapsh
 
 func TestThermalReportCommandRendersJSONWithoutInventingTemperature(t *testing.T) {
 	source := fixedThermalSource{snapshot: thermalreport.Snapshot{
-		Source: "macos-fixture",
+		Source:             "macos-fixture",
 		SystemThermalState: thermalreport.StateSerious,
-		Sensors: []thermalreport.Sensor{},
+		Sensors:            []thermalreport.Sensor{},
 	}}
 	var stdout, stderr bytes.Buffer
 	if code := runThermalReportWithSource([]string{"thermal-report", "--json"}, &stdout, &stderr, source); code != 0 {
@@ -43,9 +43,9 @@ func TestThermalReportCommandRendersJSONWithoutInventingTemperature(t *testing.T
 
 func TestThermalReportCommandRendersLinuxSensorTemperatures(t *testing.T) {
 	source := fixedThermalSource{snapshot: thermalreport.Snapshot{
-		Source: "linux-fixture",
+		Source:             "linux-fixture",
 		SystemThermalState: thermalreport.StateUnknown,
-		Sensors: []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 72.5}},
+		Sensors:            []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 72.5}},
 	}}
 	var stdout, stderr bytes.Buffer
 	if code := runThermalReportWithSource([]string{"thermal-report"}, &stdout, &stderr, source); code != 0 {

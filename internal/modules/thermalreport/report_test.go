@@ -9,7 +9,7 @@ import (
 
 type staticThermalSource struct {
 	snapshot Snapshot
-	err error
+	err      error
 }
 
 func (source staticThermalSource) Snapshot(context.Context) (Snapshot, error) {
@@ -18,9 +18,9 @@ func (source staticThermalSource) Snapshot(context.Context) (Snapshot, error) {
 
 func TestCollectPreservesMacOSThermalPressureWithoutTemperature(t *testing.T) {
 	report := Collect(context.Background(), staticThermalSource{snapshot: Snapshot{
-		Source: darwinThermalSourceTest,
+		Source:             darwinThermalSourceTest,
 		SystemThermalState: StateSerious,
-		Sensors: []Sensor{},
+		Sensors:            []Sensor{},
 	}})
 	if report.CollectionStatus != CollectionAvailable || report.SystemThermalState != StateSerious || report.SensorCount != 0 {
 		t.Fatalf("unexpected report: %#v", report)
@@ -36,7 +36,7 @@ func TestCollectPreservesMacOSThermalPressureWithoutTemperature(t *testing.T) {
 
 func TestCollectSanitizesAndSortsSensorObservations(t *testing.T) {
 	report := Collect(context.Background(), staticThermalSource{snapshot: Snapshot{
-		Source: "linux",
+		Source:             "linux",
 		SystemThermalState: StateUnknown,
 		Sensors: []Sensor{
 			{Name: "gpu", TemperatureC: 61.5},
