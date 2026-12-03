@@ -2,7 +2,10 @@
 
 package eventlogreport
 
-import "testing"
+import (
+	"testing"
+	"unsafe"
+)
 
 func TestParseJournalFieldRequiresExactFieldPrefix(t *testing.T) {
 	value, ok := parseJournalField("PRIORITY", []byte("PRIORITY=3"))
@@ -49,5 +52,51 @@ func TestJournalInspectionBoundIsFinite(t *testing.T) {
 		if got := journalScanLimit(tc.maximum); got > maxJournalScanEntries {
 			t.Errorf("scan limit %d exceeded hard bound", got)
 		}
+	}
+}
+
+func TestReadJournalFieldCopiesNativeBufferBeforeNextLookup(t *testing.T) {
+	raw := []byte("SYSLOG_IDENTIFIER=systemd")
+	api := journalAPI{
+		getData: func(_ uintptr, field string, destination *unsafe.Pointer, length *uintptr) int32 {
+			if field != "SYSLOG_IDENTIFIER" {
+				t.Fatalf("requested field = %q", field)
+			}
+			*destination = unsafe.Pointer(&raw[0])
+			*length = uintptr(len(raw))
+			return 0
+		},
+	}
+	value, status := readJournalField(api, 1, "SYSLOG_IDENTIFIER")
+	if status != 0 || value != "systemd" {
+		t.Fatalf("value/status = %q/%d", value, status)
+	}
+	raw[len(raw)-1] = 'X'
+	if value != "systemd" {
+		t.Fatalf("returned value aliases native memory: %q", value)
+	}
+}
+
+func TestReadJournalFieldRejectsInvalidNativeBuffers(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		data   *byte
+		length uintptr
+	}{
+		{name: "null pointer", data: nil, length: 4},
+		{name: "empty buffer", data: nil, length: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := journalAPI{getData: func(_ uintptr, _ string, destination *unsafe.Pointer, length *uintptr) int32 {
+				if tc.data != nil {
+					*destination = unsafe.Pointer(tc.data)
+				}
+				*length = tc.length
+				return 0
+			}}
+			if _, status := readJournalField(api, 1, "PRIORITY"); status >= 0 {
+				t.Fatalf("invalid buffer status = %d, want negative errno", status)
+			}
+		})
 	}
 }

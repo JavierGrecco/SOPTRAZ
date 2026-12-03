@@ -29,7 +29,7 @@ type journalAPI struct {
 	seekTail        func(uintptr) int32
 	previous        func(uintptr) int32
 	getRealtimeUsec func(uintptr, *uint64) int32
-	getData         func(uintptr, string, *uintptr, *uintptr) int32
+	getData         func(uintptr, string, *unsafe.Pointer, *uintptr) int32
 }
 
 type nativeSource struct{}
@@ -236,18 +236,18 @@ func journalScanLimit(maximum int) int {
 }
 
 func readJournalField(api journalAPI, journal uintptr, field string) (string, int32) {
-	var data uintptr
+	var data unsafe.Pointer
 	var length uintptr
 	status := api.getData(journal, field, &data, &length)
 	if status < 0 {
 		return "", status
 	}
-	if data == 0 || length == 0 || length > uintptr(maxJournalFieldBytes) {
+	if data == nil || length == 0 || length > uintptr(maxJournalFieldBytes) {
 		return "", -int32(syscall.EIO)
 	}
 	// sd_journal_get_data memory is valid only until another journal query.
 	// Convert it to an owned Go string before reading the next field.
-	valueBytes := unsafe.Slice((*byte)(unsafe.Pointer(data)), int(length))
+	valueBytes := unsafe.Slice((*byte)(data), int(length))
 	value, ok := parseJournalField(field, valueBytes)
 	if !ok {
 		return "", -int32(syscall.EIO)
