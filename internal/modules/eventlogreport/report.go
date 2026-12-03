@@ -11,100 +11,100 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	DefaultWindowHours = 24
-	MinWindowHours = 1
-	MaxWindowHours = 168
-	DefaultLimit = 150
-	MinLimit = 1
-	MaxLimit = 500
-	CollectionOK = "ok"
-	CollectionPartial = "partial"
-	CollectionUnavailable = "unavailable"
-	CollectionUnsupported = "unsupported"
+	SchemaVersion              = "1.0.0"
+	DefaultWindowHours         = 24
+	MinWindowHours             = 1
+	MaxWindowHours             = 168
+	DefaultLimit               = 150
+	MinLimit                   = 1
+	MaxLimit                   = 500
+	CollectionOK               = "ok"
+	CollectionPartial          = "partial"
+	CollectionUnavailable      = "unavailable"
+	CollectionUnsupported      = "unsupported"
 	CollectionPermissionDenied = "permission_denied"
-	CollectionTimedOut = "timed_out"
+	CollectionTimedOut         = "timed_out"
 	CategoryUnexpectedShutdown = "unexpected_shutdown"
-	CategoryBugcheck = "bugcheck"
-	CategoryPlannedShutdown = "planned_shutdown"
-	CategoryServiceFailure = "service_failure"
-	CategoryDeviceDriver = "device_driver"
-	CategoryStorageIO = "storage_io"
-	CategoryHardware = "hardware"
-	CategoryApplicationCrash = "application_crash"
-	CategorySystemUpdate = "system_update"
-	CategorySystem = "system"
+	CategoryBugcheck           = "bugcheck"
+	CategoryPlannedShutdown    = "planned_shutdown"
+	CategoryServiceFailure     = "service_failure"
+	CategoryDeviceDriver       = "device_driver"
+	CategoryStorageIO          = "storage_io"
+	CategoryHardware           = "hardware"
+	CategoryApplicationCrash   = "application_crash"
+	CategorySystemUpdate       = "system_update"
+	CategorySystem             = "system"
 )
 
 var (
-	ErrSourceUnsupported = errors.New("event log source unsupported")
-	ErrSourceUnavailable = errors.New("event log source unavailable")
+	ErrSourceUnsupported      = errors.New("event log source unsupported")
+	ErrSourceUnavailable      = errors.New("event log source unavailable")
 	ErrSourcePermissionDenied = errors.New("event log source permission denied")
 )
 
 type Event struct {
-	Channel string `json:"channel"`
-	Provider string `json:"provider"`
-	EventID uint32 `json:"event_id"`
-	Level uint32 `json:"level"`
-	Severity string `json:"severity"`
-	RecordID uint64 `json:"record_id,omitempty"`
-	TimeCreated *time.Time `json:"time_created,omitempty"`
-	Category string `json:"category"`
-	Summary string `json:"summary"`
-	Recommendation string `json:"recommendation"`
+	Channel        string     `json:"channel"`
+	Provider       string     `json:"provider"`
+	EventID        uint32     `json:"event_id"`
+	Level          uint32     `json:"level"`
+	Severity       string     `json:"severity"`
+	RecordID       uint64     `json:"record_id,omitempty"`
+	TimeCreated    *time.Time `json:"time_created,omitempty"`
+	Category       string     `json:"category"`
+	Summary        string     `json:"summary"`
+	Recommendation string     `json:"recommendation"`
 }
 
 type ChannelStatus struct {
-	Name string `json:"name"`
+	Name             string `json:"name"`
 	CollectionStatus string `json:"collection_status"`
-	InspectedCount int `json:"inspected_count"`
-	Truncated bool `json:"truncated"`
+	InspectedCount   int    `json:"inspected_count"`
+	Truncated        bool   `json:"truncated"`
 }
 
 type Warning struct {
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	WindowHours int `json:"window_hours"`
-	CollectionStatus string `json:"collection_status"`
-	Source string `json:"source,omitempty"`
-	InspectedCount int `json:"inspected_count"`
-	ReturnedCount int `json:"returned_count"`
-	Limit int `json:"limit"`
-	Truncated bool `json:"truncated"`
-	Channels []ChannelStatus `json:"channels"`
-	Events []Event `json:"events"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	PrivacyNotice string `json:"privacy_notice"`
-	ScopeNote string `json:"scope_note"`
+	SchemaVersion    string          `json:"schema_version"`
+	GeneratedAt      time.Time       `json:"generated_at"`
+	WindowHours      int             `json:"window_hours"`
+	CollectionStatus string          `json:"collection_status"`
+	Source           string          `json:"source,omitempty"`
+	InspectedCount   int             `json:"inspected_count"`
+	ReturnedCount    int             `json:"returned_count"`
+	Limit            int             `json:"limit"`
+	Truncated        bool            `json:"truncated"`
+	Channels         []ChannelStatus `json:"channels"`
+	Events           []Event         `json:"events"`
+	Warnings         []Warning       `json:"warnings"`
+	MutationsApplied bool            `json:"mutations_applied"`
+	PrivacyNotice    string          `json:"privacy_notice"`
+	ScopeNote        string          `json:"scope_note"`
 }
 
 // RawEvent contains only fields extracted from the native event envelope.
 // Rendered messages and raw event payloads are never retained in the report.
 type RawEvent struct {
-	Channel string
-	Provider string
-	EventID uint32
-	Level uint32
-	RecordID uint64
+	Channel     string
+	Provider    string
+	EventID     uint32
+	Level       uint32
+	RecordID    uint64
 	TimeCreated *time.Time
 }
 
 type Snapshot struct {
-	Source string
+	Source           string
 	CollectionStatus string
-	InspectedCount int
-	Truncated bool
-	Channels []ChannelStatus
-	Events []RawEvent
-	Warnings []Warning
+	InspectedCount   int
+	Truncated        bool
+	Channels         []ChannelStatus
+	Events           []RawEvent
+	Warnings         []Warning
 }
 
 type Source interface {
@@ -113,17 +113,17 @@ type Source interface {
 
 func Collect(ctx context.Context, source Source, windowHours, limit int) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		WindowHours: windowHours,
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC().Round(0),
+		WindowHours:      windowHours,
 		CollectionStatus: CollectionUnavailable,
-		Limit: limit,
-		Channels: []ChannelStatus{},
-		Events: []Event{},
-		Warnings: []Warning{},
+		Limit:            limit,
+		Channels:         []ChannelStatus{},
+		Events:           []Event{},
+		Warnings:         []Warning{},
 		MutationsApplied: false,
-		PrivacyNotice: "Se conservan proveedor, canal, identificador, severidad original, fecha y número de registro. No se exportan XML crudos, nombres de equipo, SID, nombres de usuario, rutas, mensajes renderizados ni valores de datos del evento.",
-		ScopeNote: "Consulta local de solo lectura sobre los canales System y Application, limitada por antigüedad y cantidad. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
+		PrivacyNotice:    "Se conservan proveedor, canal, identificador, severidad original, fecha y número de registro. No se exportan XML crudos, nombres de equipo, SID, nombres de usuario, rutas, mensajes renderizados ni valores de datos del evento.",
+		ScopeNote:        "Consulta local de solo lectura sobre los canales System y Application, limitada por antigüedad y cantidad. No limpia, exporta, habilita ni modifica registros; no ejecuta comandos externos ni abre conexiones de red. La ausencia de eventos no certifica que el sistema esté sano.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -196,12 +196,18 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 	sort.Slice(report.Events, func(i, j int) bool {
 		left, right := report.Events[i], report.Events[j]
 		if left.TimeCreated == nil || right.TimeCreated == nil {
-			if left.TimeCreated == nil && right.TimeCreated != nil { return false }
-			if left.TimeCreated != nil && right.TimeCreated == nil { return true }
+			if left.TimeCreated == nil && right.TimeCreated != nil {
+				return false
+			}
+			if left.TimeCreated != nil && right.TimeCreated == nil {
+				return true
+			}
 		} else if !left.TimeCreated.Equal(*right.TimeCreated) {
 			return left.TimeCreated.After(*right.TimeCreated)
 		}
-		if left.Channel != right.Channel { return left.Channel < right.Channel }
+		if left.Channel != right.Channel {
+			return left.Channel < right.Channel
+		}
 		return left.RecordID > right.RecordID
 	})
 	if len(report.Events) > limit {
@@ -209,17 +215,27 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 		report.Truncated = true
 	}
 	report.ReturnedCount = len(report.Events)
-	if report.InspectedCount < report.ReturnedCount { report.InspectedCount = report.ReturnedCount }
-	if report.Truncated && report.CollectionStatus == CollectionOK { report.CollectionStatus = CollectionPartial }
-	if len(report.Warnings) > 0 && report.CollectionStatus == CollectionOK { report.CollectionStatus = CollectionPartial }
+	if report.InspectedCount < report.ReturnedCount {
+		report.InspectedCount = report.ReturnedCount
+	}
+	if report.Truncated && report.CollectionStatus == CollectionOK {
+		report.CollectionStatus = CollectionPartial
+	}
+	if len(report.Warnings) > 0 && report.CollectionStatus == CollectionOK {
+		report.CollectionStatus = CollectionPartial
+	}
 	return report
 }
 
 func normalizeEvent(raw RawEvent) (Event, bool) {
 	channel := strings.TrimSpace(raw.Channel)
-	if channel != "System" && channel != "Application" { return Event{}, false }
+	if channel != "System" && channel != "Application" {
+		return Event{}, false
+	}
 	provider := sanitizeText(raw.Provider, 128)
-	if provider == "" { provider = "Proveedor desconocido" }
+	if provider == "" {
+		provider = "Proveedor desconocido"
+	}
 	category, summary, recommendation := classifyEvent(provider, raw.EventID)
 	return Event{
 		Channel: channel, Provider: provider, EventID: raw.EventID, Level: raw.Level,
@@ -259,7 +275,12 @@ func classifyEvent(provider string, eventID uint32) (string, string, string) {
 }
 
 func isServiceFailureEvent(id uint32) bool {
-	switch id { case 7000, 7001, 7009, 7011, 7023, 7024, 7031, 7034: return true; default: return false }
+	switch id {
+	case 7000, 7001, 7009, 7011, 7023, 7024, 7031, 7034:
+		return true
+	default:
+		return false
+	}
 }
 
 func isStorageProvider(provider string) bool {
@@ -267,11 +288,29 @@ func isStorageProvider(provider string) bool {
 }
 
 func isStorageEvent(id uint32) bool {
-	switch id { case 7, 11, 15, 51, 55, 129, 153, 157: return true; default: return false }
+	switch id {
+	case 7, 11, 15, 51, 55, 129, 153, 157:
+		return true
+	default:
+		return false
+	}
 }
 
 func severityText(level uint32) string {
-	switch level { case 1: return "critical"; case 2: return "error"; case 3: return "warning"; case 4: return "information"; case 5: return "verbose"; default: return "unknown" }
+	switch level {
+	case 1:
+		return "critical"
+	case 2:
+		return "error"
+	case 3:
+		return "warning"
+	case 4:
+		return "information"
+	case 5:
+		return "verbose"
+	default:
+		return "unknown"
+	}
 }
 
 func normalizeChannels(source []ChannelStatus) []ChannelStatus {
@@ -279,15 +318,21 @@ func normalizeChannels(source []ChannelStatus) []ChannelStatus {
 	seen := make(map[string]bool)
 	for _, channel := range source {
 		name := strings.TrimSpace(channel.Name)
-		if name != "System" && name != "Application" { continue }
-		if seen[name] { continue }
+		if name != "System" && name != "Application" {
+			continue
+		}
+		if seen[name] {
+			continue
+		}
 		seen[name] = true
 		channel.Name = name
 		channel.CollectionStatus = validCollectionStatus(channel.CollectionStatus)
-		if channel.InspectedCount < 0 { channel.InspectedCount = 0 }
+		if channel.InspectedCount < 0 {
+			channel.InspectedCount = 0
+		}
 		result = append(result, channel)
 	}
-	sort.Slice(result, func(i,j int) bool { return result[i].Name < result[j].Name })
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result
 }
 
@@ -303,15 +348,21 @@ func validCollectionStatus(value string) string {
 func sanitizeText(value string, maximum int) string {
 	var builder strings.Builder
 	for _, r := range value {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' { continue }
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			continue
+		}
 		builder.WriteRune(r)
-		if builder.Len() >= maximum { break }
+		if builder.Len() >= maximum {
+			break
+		}
 	}
 	return strings.TrimSpace(builder.String())
 }
 
 func cloneTime(value *time.Time) *time.Time {
-	if value == nil || value.IsZero() { return nil }
+	if value == nil || value.IsZero() {
+		return nil
+	}
 	copy := value.UTC().Round(0)
 	return &copy
 }

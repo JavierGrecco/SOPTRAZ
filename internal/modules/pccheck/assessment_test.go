@@ -418,7 +418,6 @@ func TestAssessUnsupportedPnPSourceRemainsUnknown(t *testing.T) {
 	}
 }
 
-
 func TestAssessWithEventLogsCorrelatesRestartAndServiceIncidents(t *testing.T) {
 	system, processes, services := baselineReports()
 	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable}
@@ -426,9 +425,9 @@ func TestAssessWithEventLogsCorrelatesRestartAndServiceIncidents(t *testing.T) {
 	pnp := deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported}
 	events := eventlogreport.Report{
 		CollectionStatus: eventlogreport.CollectionOK,
-		WindowHours: 24,
-		InspectedCount: 2,
-		ReturnedCount: 2,
+		WindowHours:      24,
+		InspectedCount:   2,
+		ReturnedCount:    2,
 		Events: []eventlogreport.Event{
 			{Channel: "System", Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado", Recommendation: "Correlacionar con eventos próximos."},
 			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Category: eventlogreport.CategoryServiceFailure, Summary: "Fallo de servicio", Recommendation: "Revisar dependencias del servicio."},

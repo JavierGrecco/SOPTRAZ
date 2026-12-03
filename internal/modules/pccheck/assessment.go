@@ -84,13 +84,13 @@ type DeviceErrorSummary struct {
 }
 
 type EventLogSummary struct {
-	CollectionStatus string `json:"collection_status"`
-	WindowHours int `json:"window_hours"`
-	InspectedCount int `json:"inspected_count"`
-	ReturnedCount int `json:"returned_count"`
-	Truncated bool `json:"truncated"`
-	CategoryCounts map[string]int `json:"category_counts"`
-	Recent []eventlogreport.Event `json:"recent"`
+	CollectionStatus string                 `json:"collection_status"`
+	WindowHours      int                    `json:"window_hours"`
+	InspectedCount   int                    `json:"inspected_count"`
+	ReturnedCount    int                    `json:"returned_count"`
+	Truncated        bool                   `json:"truncated"`
+	CategoryCounts   map[string]int         `json:"category_counts"`
+	Recent           []eventlogreport.Event `json:"recent"`
 }
 
 type Finding struct {
@@ -168,12 +168,12 @@ func AssessWithEventLogs(
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, deviceErrors)
 	summary := EventLogSummary{
 		CollectionStatus: eventLogs.CollectionStatus,
-		WindowHours: eventLogs.WindowHours,
-		InspectedCount: eventLogs.InspectedCount,
-		ReturnedCount: eventLogs.ReturnedCount,
-		Truncated: eventLogs.Truncated,
-		CategoryCounts: map[string]int{},
-		Recent: []eventlogreport.Event{},
+		WindowHours:      eventLogs.WindowHours,
+		InspectedCount:   eventLogs.InspectedCount,
+		ReturnedCount:    eventLogs.ReturnedCount,
+		Truncated:        eventLogs.Truncated,
+		CategoryCounts:   map[string]int{},
+		Recent:           []eventlogreport.Event{},
 	}
 	for _, item := range eventLogs.Events {
 		summary.CategoryCounts[item.Category]++
@@ -186,8 +186,8 @@ func AssessWithEventLogs(
 	if eventLogs.CollectionStatus != eventlogreport.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
 			Code: "event_log_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
-			Title: "Diagnóstico de eventos parcial o no soportado",
-			Evidence: "Estado de captura: " + nonEmpty(eventLogs.CollectionStatus, "desconocido"),
+			Title:          "Diagnóstico de eventos parcial o no soportado",
+			Evidence:       "Estado de captura: " + nonEmpty(eventLogs.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura del adaptador de registros de este sistema operativo. La ausencia de eventos no demuestra que el sistema esté sano.",
 		})
 	}
@@ -238,11 +238,11 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 			details = append(details, fmt.Sprintf("%s / ID %d", item.Provider, item.EventID))
 		}
 		report.Findings = append(report.Findings, Finding{
-			Code: "event_log_" + category,
-			Severity: severity,
-			Category: "events",
-			Title: first.Summary,
-			Evidence: fmt.Sprintf("%d evento(s) en los últimos %d h; proveedor/ID: %s", len(items), source.WindowHours, strings.Join(details, "; ")),
+			Code:           "event_log_" + category,
+			Severity:       severity,
+			Category:       "events",
+			Title:          first.Summary,
+			Evidence:       fmt.Sprintf("%d evento(s) en los últimos %d h; proveedor/ID: %s", len(items), source.WindowHours, strings.Join(details, "; ")),
 			Recommendation: first.Recommendation,
 		})
 	}

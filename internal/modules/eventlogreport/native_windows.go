@@ -13,19 +13,19 @@ import (
 )
 
 const (
-	windowsEventSource = "windows-event-log-api"
-	evtQueryChannelPath = 0x00000001
+	windowsEventSource       = "windows-event-log-api"
+	evtQueryChannelPath      = 0x00000001
 	evtQueryReverseDirection = 0x00000200
-	evtRenderEventXML = 1
-	evtBatchSize = 16
+	evtRenderEventXML        = 1
+	evtBatchSize             = 16
 )
 
 var (
-	eventLogDLL = windows.NewLazySystemDLL("wevtapi.dll")
-	evtQueryProc = eventLogDLL.NewProc("EvtQuery")
-	evtNextProc = eventLogDLL.NewProc("EvtNext")
+	eventLogDLL   = windows.NewLazySystemDLL("wevtapi.dll")
+	evtQueryProc  = eventLogDLL.NewProc("EvtQuery")
+	evtNextProc   = eventLogDLL.NewProc("EvtNext")
 	evtRenderProc = eventLogDLL.NewProc("EvtRender")
-	evtCloseProc = eventLogDLL.NewProc("EvtClose")
+	evtCloseProc  = eventLogDLL.NewProc("EvtClose")
 )
 
 type nativeSource struct{}
@@ -51,11 +51,11 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 	}
 
 	snapshot := Snapshot{
-		Source: windowsEventSource,
+		Source:           windowsEventSource,
 		CollectionStatus: CollectionOK,
-		Channels: []ChannelStatus{},
-		Events: []RawEvent{},
-		Warnings: []Warning{},
+		Channels:         []ChannelStatus{},
+		Events:           []RawEvent{},
+		Warnings:         []Warning{},
 	}
 	successfulChannels := 0
 	permissionDenied := 0

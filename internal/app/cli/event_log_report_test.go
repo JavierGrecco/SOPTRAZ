@@ -11,9 +11,9 @@ import (
 
 type fakeEventLogSource struct {
 	snapshot eventlogreport.Snapshot
-	err error
-	hours int
-	limit int
+	err      error
+	hours    int
+	limit    int
 }
 
 func (source *fakeEventLogSource) Snapshot(_ context.Context, hours, limit int) (eventlogreport.Snapshot, error) {
@@ -28,10 +28,16 @@ func TestEventLogReportJSONUsesBoundedReadOnlyContract(t *testing.T) {
 	}}
 	var stdout, stderr bytes.Buffer
 	code := runEventLogReportWithSource([]string{"event-log-report", "--hours", "48", "--limit", "10", "--json"}, &stdout, &stderr, source)
-	if code != 0 { t.Fatalf("event-log-report code = %d, stderr=%q", code, stderr.String()) }
-	if source.hours != 48 || source.limit != 10 { t.Fatalf("provider bounds = %d/%d", source.hours, source.limit) }
+	if code != 0 {
+		t.Fatalf("event-log-report code = %d, stderr=%q", code, stderr.String())
+	}
+	if source.hours != 48 || source.limit != 10 {
+		t.Fatalf("provider bounds = %d/%d", source.hours, source.limit)
+	}
 	var report eventlogreport.Report
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatalf("invalid JSON: %v", err) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
 	if report.CollectionStatus != eventlogreport.CollectionOK || report.ReturnedCount != 1 || report.MutationsApplied {
 		t.Fatalf("unexpected event report: %#v", report)
 	}
