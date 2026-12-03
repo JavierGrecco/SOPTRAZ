@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>⚙️ SOPTRAZ</h1>
+  <img src="assets/brand/logo-horizontal.svg" width="720" alt="SOPTRAZ — Diagnóstico, soporte y recuperación">
   <p><strong>Diagnóstico, soporte y recuperación para técnicos informáticos.</strong></p>
   <p>Un kit de trabajo local y portable para entender qué sucede en un equipo, reunir evidencias y preparar intervenciones seguras.</p>
   <p>
@@ -16,6 +16,7 @@
 ## 🧭 Contenido
 
 - [Qué es SOPTRAZ](#-qué-es-soptraz)
+- [Identidad visual](#-identidad-visual)
 - [Empezar a utilizarlo](#-empezar-a-utilizarlo)
 - [Herramientas del técnico](#-herramientas-del-técnico)
 - [Estado real de las capacidades](#-estado-real-de-las-capacidades)
@@ -42,6 +43,17 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
 SOPTRAZ está en desarrollo activo. La CLI ya permite utilizar las primeras herramientas; la integración ampliada de Field y la interfaz de escritorio continúan en revisión.
+
+## 🎨 Identidad visual
+
+La marca de SOPTRAZ utiliza una **S geométrica construida como pista de circuito**, dentro de un marco técnico. Representa sistema, señal, diagnóstico y conexión. La identidad grafito, azul y cian es propia de una herramienta profesional de soporte: no reutiliza la paleta ni los recursos comerciales de otros proyectos.
+
+- [Guía de marca y paleta](assets/brand/BRAND.md)
+- [Logotipo horizontal SVG](assets/brand/logo-horizontal.svg)
+- [Símbolo para aplicación y pendrive](assets/brand/mark.svg)
+- [Versión clara para fondos oscuros](assets/brand/logo-mono-light.svg)
+
+---
 
 ## 🚀 Empezar a utilizarlo
 
