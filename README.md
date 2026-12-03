@@ -55,11 +55,11 @@ SOPTRAZ separa la **captura nativa del host** del **análisis portable**. Cada s
 
 ### Integración consolidada en revisión: PR #133
 
-El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne el trabajo anterior de #109, #132 y #133 en una sola rama activa: `feat/field-process-report`. A la última verificación, el PR sigue abierto y en draft; `main` no se modificó. La comparación registra **227 commits delante y 0 detrás** antes de esta sincronización documental.
+El [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) reúne el trabajo anterior de #109, #132 y #133 en una sola rama activa: `feat/field-process-report`. A la última verificación, el PR sigue abierto y en draft; `main` no se modificó. La comparación registraba **230 commits delante y 0 detrás** antes de esta sincronización documental.
 
 **CI #1235 aprobó 7/7 jobs** sobre el código `32ef90bfedf901442250d14d3553b7b0e5e63fe2`: Windows, Ubuntu, macOS Apple Silicon, macOS Intel, Race Detector, fuzzing/auditoría e higiene. La CI valida compilación y pruebas automatizadas, no sustituye pruebas sobre discos, baterías ni otros equipos físicos.
 
-La rama incorpora, entre otras piezas, informes locales de procesos y servicios, DNS, diagnóstico inicial del PC (`pc-check`), informe de batería/alimentación (`battery-report`), normalización y captura SMART nativa macOS ATA/NVMe, planes de preservación y primera capa de inventario físico de discos. El informe de batería es independiente de `pc-check`: muestra fuente y carga actual, pero no certifica salud, ciclos ni degradación. La proyección APFS de macOS sigue sin resolver identidad física verificable; Windows aún no tiene proveedor nativo de inventario físico.
+La rama incorpora, entre otras piezas, informes locales de procesos y servicios, DNS, diagnóstico inicial del PC (`pc-check`), informe de batería/alimentación (`battery-report`), normalización y captura SMART nativa macOS ATA/NVMe, planes de preservación y primera capa de inventario físico de discos. `pc-check` ahora captura sistema, procesos, servicios y batería en paralelo; `battery-report` sigue disponible como comando independiente. El diagnóstico alerta por carga de 15% o menos cuando el equipo depende de la batería, y marca 5% o menos como crítico; no estima salud, ciclos, degradación ni autonomía. La proyección APFS de macOS sigue sin resolver identidad física verificable; Windows aún no tiene proveedor nativo de inventario físico.
 
 ### Qué sigue bloqueado
 

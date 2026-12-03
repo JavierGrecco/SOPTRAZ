@@ -13,14 +13,17 @@ Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita sab
 - **Sistema y recursos:** sistema operativo, plataforma, CPU, RAM, memoria virtual y volúmenes montados; utiliza el inventario local existente.
 - **Procesos:** nombre, PID y RAM residente para mostrar los mayores consumidores. Los tiempos de CPU siguen siendo acumulados, no porcentajes instantáneos.
 - **Servicios:** detecta servicios cuya fuente nativa informa explícitamente el estado `failed`. Un servicio detenido no se clasifica como error por ese solo hecho.
+- **Batería y alimentación:** informa fuente AC/batería/UPS, presencia, carga actual y estado de carga cuando el adaptador nativo los expone. El snapshot procede del mismo módulo que el comando autónomo `battery-report`; no representa salud física de la batería.
 
-La captura de las tres fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+La captura de las cuatro fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
 
 ## Criterios de lectura
 
 Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.
 
 Los principales procesos por RAM se muestran como contexto, no como culpables. No se usa el tiempo acumulado de CPU para inferir carga instantánea y no se implementa “limpieza de RAM”.
+
+Para batería, una carga de 15% o menos genera una advertencia únicamente cuando la fuente de alimentación observada es batería; 5% o menos genera una alerta crítica. No se emite esa alerta cuando se observa AC. Estos umbrales son señales operativas para guardar trabajo y conectar alimentación, no una medida de salud, ciclos, degradación o autonomía.
 
 ## Uso
 
@@ -29,7 +32,7 @@ go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 ~~~
 
-El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario y los hallazgos ordenados por severidad. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
+El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, el objeto `battery` con la captura de energía y batería y los hallazgos ordenados por severidad. `collections.battery` permite distinguir una fuente disponible, parcial, no soportada o desconocida. La captura completa también se puede solicitar por separado con `soptraz battery-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
 
 No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
 
@@ -37,12 +40,12 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 
 - Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
 - Temperaturas, ventiladores y throttling térmico.
-- Salud física de batería, ciclos y degradación. El comando separado `battery-report` informa fuente y carga actual, pero no certifica salud ni está integrado todavía en `pc-check`.
+- Salud física de batería, ciclos, capacidad de diseño y degradación. `pc-check` y el comando independiente `battery-report` solo informan fuente y carga actual; no certifican la condición física ni la autonomía.
 - Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
 - Drivers, firmware, integridad de archivos y componentes del sistema operativo.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 
-La captura separada de fuente y carga está implementada en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
+La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
 
 ## Flujo de trabajo previsto
 

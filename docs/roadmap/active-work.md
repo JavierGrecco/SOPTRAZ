@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-02  
-**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; tras esta sincronización, el PR #133 queda con 228 commits delante y 0 detrás. El trabajo de PR #109, #132 y #133 está consolidado en [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133), sobre una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. La CI #1235 aprobó 7/7 jobs sobre el SHA de código `32ef90bfedf901442250d14d3553b7b0e5e63fe2`: Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. El nuevo informe `battery-report` se compiló y probó en esa matriz, pero no se probó con baterías físicas. Tampoco se ejecutó lectura SMART sobre discos físicos. El código nativo macOS de batería utiliza IOKit Power Sources y filtra explícitamente `kIOPSTypeKey = kIOPSInternalBatteryType`; IOKit contempla tanto baterías como UPS. El informe solo expone fuente de energía y carga, no salud, ciclos ni degradación. El código SMART ATA/NVMe, la atribución NVMe a controlador, el límite del formato Apple a byte 191 y los contadores de 128 bits mantienen sus gates documentados: la prueba con SSD físico del MacBook Air sigue pendiente. La verificación OpenPGP de smartmontools continúa probada solo con un fixture GnuPG; falta verificar el archivo oficial adquirido. La identidad física, el resolvedor macOS APFS y el rescate ejecutable siguen bloqueados detrás de sus gates de evidencia y seguridad. `main` permanece intacta y el PR sigue draft.
+**Estado global:** SOPTRAZ sigue en desarrollo. `main` HEAD verificado es `7382d77cd5a14f7510c21fbe1312ae911605d7be`; tras esta sincronización documental, el PR #133 queda con 231 commits delante y 0 detrás. El trabajo anterior de #109, #132 y #133 está consolidado en una única rama de trabajo (`feat/field-process-report`); las únicas ramas remotas son `main` y esa rama. La CI #1238 aprobó 7/7 jobs sobre el SHA de código `013c01631010a6922c51b500bd1c86b933ad94d1`: Windows, Ubuntu, macOS Intel y Apple Silicon, Race Detector, fuzzing/auditoría e higiene. `pc-check` captura ahora sistema, procesos, servicios y batería en paralelo; el estado de batería también está disponible por separado con `battery-report`. Una carga de 15% o menos genera atención cuando el sistema depende de la batería; 5% o menos se marca crítica. Es una alerta operativa de carga, no una evaluación de salud, ciclos, degradación ni autonomía. La implementación usa IOKit Power Sources en macOS y filtra por `kIOPSTypeKey = kIOPSInternalBatteryType`, porque la API también enumera UPS. No se probaron baterías físicas ni lecturas SMART en discos físicos. La prueba con SSD físico del MacBook Air sigue pendiente; la verificación OpenPGP de smartmontools continúa probada solo con un fixture GnuPG y falta verificar el archivo oficial adquirido. La identidad física y el resolvedor APFS macOS siguen bloqueados, igual que el rescate ejecutable, detrás de sus gates de evidencia y seguridad. `main` permanece intacta y el PR sigue draft.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -80,28 +80,27 @@ Especificación: [Informe local de servicios](../product/field-service-report.md
 
 El orden de trabajo se ajusta a la operación real del técnico: **primero comprobar la máquina, incluso completamente offline; después optimizar; por último investigar la red**. En el PR #133 se agrega:
 
-```sh
+~~~sh
 go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
-```
+~~~
 
-- Agrega un evaluador común que combina inventario local del sistema, procesos y servicios; las tres capturas se ejecutan en paralelo con timeouts acotados.
-- Prioriza señales verificables: RAM con disponibilidad muy baja, volúmenes sin espacio y servicios que la API nativa informa explícitamente como `failed`. También muestra los procesos con mayor RAM como contexto, no como culpables.
-- No interpreta un servicio detenido como falla, no usa CPU acumulada como porcentaje instantáneo y no promete que un resultado sin alertas certifique que el equipo esté sano.
-- Fuente no disponible, parcial o no soportada (por ejemplo, inventario general de servicios en macOS) queda marcada como desconocida/incompleta.
-- No requiere Internet, no prueba DNS/TCP, no realiza cambios ni repara automáticamente. SMART, temperatura, batería, eventos, drivers e integridad del SO siguen pendientes de fuentes reales y pruebas por plataforma.
+- Combina cuatro capturas nativas y locales — sistema/recursos, procesos, servicios y batería/alimentación — ejecutadas en paralelo con límites y timeouts acotados.
+- Prioriza señales verificables: RAM con disponibilidad muy baja, volúmenes sin espacio y servicios que su API informa explícitamente como `failed`. Los procesos con mayor RAM se muestran como contexto, no como culpables.
+- Integra el snapshot de `battery-report` en el campo `battery` del JSON y expone `collections.battery` para que la cobertura sea visible. El comando autónomo `battery-report [--json]` sigue disponible.
+- La alerta de batería se limita a carga operativa: 15% o menos cuando el sistema está usando batería; 5% o menos es crítico. No genera esa alerta cuando la alimentación observada es AC. No mide salud, ciclos, degradación ni autonomía.
+- No interpreta un servicio detenido como falla, no usa CPU acumulada como porcentaje instantáneo y no promete que un resultado sin alertas certifique que el equipo esté sano. Fuentes ausentes, parciales o no soportadas quedan como desconocidas/incompletas.
+- No requiere Internet, no prueba DNS/TCP, no realiza cambios ni repara automáticamente. SMART, temperatura, salud/ciclos de batería, eventos, drivers e integridad del SO siguen pendientes de fuentes reales y pruebas por plataforma.
 
-Especificación: [Diagnóstico inicial de salud del PC](../product/field-pc-check.md). El comando depende de la rama que contiene `process-report` y `service-report`; permanece fuera de `main` y requiere CI multiplataforma sobre el SHA exacto.
-
-**Secuencia siguiente:** (1) robustecer el baseline local con eventos/logs, almacenamiento SMART y salud térmica/batería; (2) generar planes de reparación con precondiciones, riesgo, backup y verificación posterior, sin habilitar ejecución todavía; (3) cerrar supervisor, rollback y gates antes de aplicar cambios; (4) recién entonces pasar a DNS, gateway, rutas y conectividad.
-
+CI #1238 aprobó 7/7 jobs sobre el SHA de código `013c01631010a6922c51b500bd1c86b933ad94d1`. Esa validación no reemplaza las pruebas con portátiles, baterías y equipos físicos reales.
 
 ### 1.2.5. Informe local de batería y alimentación — en revisión en PR #133
 
-El comando `soptraz battery-report [--json]` agrega una utilidad autónoma de solo lectura para portátiles y equipos con UPS. Consulta IOKit Power Sources en macOS, `GetSystemPowerStatus` en Windows y `/sys/class/power_supply` en Linux. Informa fuente AC/batería/UPS, presencia de batería, porcentaje de carga y estado cuando la API lo expone. La captura tiene un timeout de cinco segundos y un límite de 16 baterías; no ejecuta shell ni necesita Internet.
+El comando `soptraz battery-report [--json]` ofrece una captura independiente y de solo lectura para portátiles y equipos con UPS. Consulta IOKit Power Sources en macOS, `GetSystemPowerStatus` en Windows y `/sys/class/power_supply` en Linux. Informa fuente AC/batería/UPS, presencia de batería, porcentaje de carga y estado cuando la API lo expone. Tiene timeout de cinco segundos y límite de 16 baterías; no ejecuta shell ni necesita Internet.
 
-**No confunde carga con salud:** no estima ciclos, capacidad original, degradación ni autonomía; no entra en APIs privadas de Apple ni publica seriales/identificadores. Una ausencia o campo desconocido no se interpreta como batería sana. La implementación y su contrato están en [Informe local de batería](../product/field-battery-report.md). CI #1235 aprobó 7/7 jobs sobre el SHA de código 32ef90bf; la captura no se probó sobre baterías físicas y sigue requiriendo validación en portátiles reales de cada plataforma.
+El mismo snapshot se integra en `pc-check` como cuarta fuente en paralelo; la salida JSON incluye `battery` y `collections.battery`. La alerta se activa con carga de 15% o menos solo cuando el host está tomando energía de batería; con 5% o menos es crítica. Si la alimentación es AC no se genera la alerta de carga baja.
 
+**No confunde carga con salud:** no estima ciclos, capacidad original, degradación ni autonomía; no entra en APIs privadas de Apple ni publica seriales/identificadores. Una ausencia o campo desconocido no se interpreta como batería sana. La implementación y su contrato están en [Informe local de batería](../product/field-battery-report.md). CI #1235 validó el comando autónomo y CI #1238 validó su integración en `pc-check`, ambas con 7/7 jobs; ninguna sustituye pruebas físicas con baterías reales en cada plataforma.
 
 ### 1.2.6. Catálogo integral de herramientas del técnico — investigación y priorización
 
