@@ -37,7 +37,9 @@ type darwinIPSBody struct {
 }
 
 type darwinIPSKernelPanicBody struct {
-	PanicString string `json:"macOSPanicString"`
+	AppleSiliconPanicString string `json:"panicString"`
+	IntelPanicString        string `json:"macOSPanicString"`
+	Date                    string `json:"date"`
 }
 
 // parseDarwinCrashReportIPS parses allowlisted two-object macOS .ips formats.
@@ -66,10 +68,20 @@ func parseDarwinCrashReportIPS(data []byte) (RawEvent, bool, error) {
 			return RawEvent{}, false, nil
 		}
 		var body darwinIPSKernelPanicBody
-		if !decodeOneJSON(bodyData, &body) || !strings.HasPrefix(strings.TrimSpace(body.PanicString), "panic(") {
+		if !decodeOneJSON(bodyData, &body) {
+			return RawEvent{}, false, errInvalidDiagnosticReport
+		}
+		panicText := body.AppleSiliconPanicString
+		if strings.TrimSpace(panicText) == "" {
+			panicText = body.IntelPanicString
+		}
+		if strings.TrimSpace(panicText) == "" {
 			return RawEvent{}, false, errInvalidDiagnosticReport
 		}
 		created, ok := parseDarwinCrashTimestamp(metadata.Timestamp)
+		if !ok {
+			created, ok = parseDarwinCrashTimestamp(body.Date)
+		}
 		if !ok {
 			return RawEvent{}, false, errInvalidDiagnosticReport
 		}

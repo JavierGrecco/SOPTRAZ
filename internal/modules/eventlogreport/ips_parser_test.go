@@ -151,6 +151,7 @@ func TestNormalizeDiagnosticReportClassifiesKernelPanicSeparately(t *testing.T) 
 
 func FuzzParseDarwinKernelPanicIPS(f *testing.F) {
 	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{\"macOSPanicString\":\"panic(cpu 0): watchdog timeout\"}"))
+	f.Add([]byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 26\"}\n{\"date\":\"2026-12-03 19:30:00 +0000\",\"panicString\":\"SOCD report detected: (iBoot panic)\"}"))
 	f.Add([]byte("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-03T19:30:00Z\"}\n{}"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		event, recognized, err := parseDarwinCrashReportIPS(data)
@@ -162,5 +163,40 @@ func FuzzParseDarwinKernelPanicIPS(f *testing.F) {
 			event.EventID != 0 || event.RecordID != 0 {
 			t.Fatalf("kernel panic parser returned unsafe or incomplete metadata: %#v", event)
 		}
+		encoded, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{"panic(", "SOCD report", "Backtrace", "ffffff"} {
+			if strings.Contains(string(encoded), forbidden) {
+				t.Fatalf("kernel panic parser leaked raw payload %q: %s", forbidden, encoded)
+			}
+		}
 	})
+}
+
+func TestParseDarwinAppleSiliconKernelPanicIPSUsesBodyDateAndRedactsPanic(t *testing.T) {
+	fixture := []byte("{\"bug_type\":\"210\",\"os_version\":\"macOS 15.5 (24F74)\"}\n" +
+		"{\"build\":\"macOS 15.5 (24F74)\",\"product\":\"Mac16,1\",\"kernel\":\"Darwin Kernel Version 24.5.0: RELEASE_ARM64_T8132\",\"date\":\"2025-06-17 13:50:49.02 +0530\",\"panicString\":\"SOCD report detected: (iBoot panic)\",\"SOCDContainers\":[{\"SOCDPanicString\":\"private SoC diagnostic payload\"}]}")
+	event, recognized, err := parseDarwinCrashReportIPS(fixture)
+	if err != nil || !recognized {
+		t.Fatalf("recognized=%v err=%v", recognized, err)
+	}
+	if event.Channel != ChannelDiagnosticReports || event.Provider != "kernel" ||
+		event.NativeCategory != "kernel_panic" || event.Severity != "critical" {
+		t.Fatalf("unexpected Apple Silicon panic event: %#v", event)
+	}
+	want := time.Date(2025, 6, 17, 8, 20, 49, 20_000_000, time.UTC)
+	if event.TimeCreated == nil || !event.TimeCreated.Equal(want) {
+		t.Fatalf("timestamp=%v want=%v", event.TimeCreated, want)
+	}
+	encoded, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"SOCD report", "private SoC", "Mac16,1", "RELEASE_ARM64", "SOCDContainers"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Errorf("Apple Silicon panic payload %q escaped: %s", forbidden, encoded)
+		}
+	}
 }
