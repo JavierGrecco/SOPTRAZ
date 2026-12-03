@@ -14,35 +14,35 @@ import (
 
 const (
 	deviceErrorSource = "windows-setupapi-pnp"
-	digcfPresent = 0x00000002
-	digcfAllClasses = 0x00000004
-	spdrpDeviceDesc = 0x00000000
-	spdrpClass = 0x00000007
+	digcfPresent      = 0x00000002
+	digcfAllClasses   = 0x00000004
+	spdrpDeviceDesc   = 0x00000000
+	spdrpClass        = 0x00000007
 	spdrpFriendlyName = 0x0000000c
-	regSZ = 1
-	devpropTypeInt32 = 0x00000006
+	regSZ             = 1
+	devpropTypeInt32  = 0x00000006
 )
 
 type deviceInfoData struct {
-	CbSize uint32
+	CbSize    uint32
 	ClassGUID windows.GUID
-	DevInst uint32
-	Reserved uintptr
+	DevInst   uint32
+	Reserved  uintptr
 }
 
 type devpropKey struct {
 	FmtID windows.GUID
-	Pid uint32
+	Pid   uint32
 }
 
 var (
-	setupAPIDLL = windows.NewLazySystemDLL("setupapi.dll")
-	setupDiGetClassDevs = setupAPIDLL.NewProc("SetupDiGetClassDevsW")
-	setupDiEnumDeviceInfo = setupAPIDLL.NewProc("SetupDiEnumDeviceInfo")
-	setupDiDestroyDeviceInfoList = setupAPIDLL.NewProc("SetupDiDestroyDeviceInfoList")
-	setupDiGetDeviceProperty = setupAPIDLL.NewProc("SetupDiGetDevicePropertyW")
+	setupAPIDLL                      = windows.NewLazySystemDLL("setupapi.dll")
+	setupDiGetClassDevs              = setupAPIDLL.NewProc("SetupDiGetClassDevsW")
+	setupDiEnumDeviceInfo            = setupAPIDLL.NewProc("SetupDiEnumDeviceInfo")
+	setupDiDestroyDeviceInfoList     = setupAPIDLL.NewProc("SetupDiDestroyDeviceInfoList")
+	setupDiGetDeviceProperty         = setupAPIDLL.NewProc("SetupDiGetDevicePropertyW")
 	setupDiGetDeviceRegistryProperty = setupAPIDLL.NewProc("SetupDiGetDeviceRegistryPropertyW")
-	deviceProblemCodeKey = devpropKey{
+	deviceProblemCodeKey             = devpropKey{
 		FmtID: windows.GUID{
 			Data1: 0xa45c254e, Data2: 0xdf1c, Data3: 0x4efd,
 			Data4: [8]byte{0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0},

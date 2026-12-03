@@ -11,62 +11,62 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	DefaultLimit = 50
-	MinLimit = 1
-	MaxLimit = 100
-	MaxDevicesToInspect = 4096
-	CollectionOK = "ok"
-	CollectionPartial = "partial"
-	CollectionUnsupported = "unsupported"
-	CollectionUnavailable = "unavailable"
+	SchemaVersion              = "1.0.0"
+	DefaultLimit               = 50
+	MinLimit                   = 1
+	MaxLimit                   = 100
+	MaxDevicesToInspect        = 4096
+	CollectionOK               = "ok"
+	CollectionPartial          = "partial"
+	CollectionUnsupported      = "unsupported"
+	CollectionUnavailable      = "unavailable"
 	CollectionPermissionDenied = "permission_denied"
-	CollectionTimedOut = "timed_out"
+	CollectionTimedOut         = "timed_out"
 )
 
 var (
-	ErrSourceUnsupported = errors.New("device error source unsupported")
-	ErrSourceUnavailable = errors.New("device error source unavailable")
+	ErrSourceUnsupported      = errors.New("device error source unsupported")
+	ErrSourceUnavailable      = errors.New("device error source unavailable")
 	ErrSourcePermissionDenied = errors.New("device error source permission denied")
 )
 
 type DeviceIssue struct {
-	Name string `json:"name"`
-	Class string `json:"class,omitempty"`
+	Name        string `json:"name"`
+	Class       string `json:"class,omitempty"`
 	ProblemCode uint32 `json:"problem_code"`
 	ProblemName string `json:"problem_name"`
 	Explanation string `json:"explanation"`
 }
 
 type Warning struct {
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	Source string
+	Source           string
 	CollectionStatus string
-	InspectedCount int
-	Truncated bool
-	Issues []DeviceIssue
-	Warnings []Warning
+	InspectedCount   int
+	Truncated        bool
+	Issues           []DeviceIssue
+	Warnings         []Warning
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	CollectionStatus string `json:"collection_status"`
-	Source string `json:"source,omitempty"`
-	InspectedCount int `json:"inspected_count"`
-	ReturnedCount int `json:"returned_count"`
-	Limit int `json:"limit"`
-	Truncated bool `json:"truncated"`
-	Issues []DeviceIssue `json:"issues"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	PrivacyNotice string `json:"privacy_notice"`
-	ScopeNote string `json:"scope_note"`
+	SchemaVersion    string        `json:"schema_version"`
+	GeneratedAt      time.Time     `json:"generated_at"`
+	CollectionStatus string        `json:"collection_status"`
+	Source           string        `json:"source,omitempty"`
+	InspectedCount   int           `json:"inspected_count"`
+	ReturnedCount    int           `json:"returned_count"`
+	Limit            int           `json:"limit"`
+	Truncated        bool          `json:"truncated"`
+	Issues           []DeviceIssue `json:"issues"`
+	Warnings         []Warning     `json:"warnings"`
+	MutationsApplied bool          `json:"mutations_applied"`
+	PrivacyNotice    string        `json:"privacy_notice"`
+	ScopeNote        string        `json:"scope_note"`
 }
 
 type Source interface {
@@ -74,15 +74,15 @@ type Source interface {
 }
 
 type problemDetail struct {
-	Name string
+	Name        string
 	Explanation string
 }
 
 func describeProblem(code uint32) problemDetail {
 	details := map[uint32]problemDetail{
-		1: {"CM_PROB_NOT_CONFIGURED", "Windows indica que el dispositivo no está configurado correctamente."},
-		3: {"CM_PROB_OUT_OF_MEMORY", "Windows informa que el dispositivo no dispone de memoria o recursos suficientes."},
-		9: {"CM_PROB_INVALID_DATA", "Windows detectó datos de configuración no válidos para el dispositivo."},
+		1:  {"CM_PROB_NOT_CONFIGURED", "Windows indica que el dispositivo no está configurado correctamente."},
+		3:  {"CM_PROB_OUT_OF_MEMORY", "Windows informa que el dispositivo no dispone de memoria o recursos suficientes."},
+		9:  {"CM_PROB_INVALID_DATA", "Windows detectó datos de configuración no válidos para el dispositivo."},
 		10: {"CM_PROB_FAILED_START", "El dispositivo no pudo iniciarse. El código no identifica por sí solo qué controlador o dependencia falló."},
 		12: {"CM_PROB_NORMAL_CONFLICT", "Windows informa un conflicto o falta de recursos para iniciar el dispositivo."},
 		14: {"CM_PROB_NEED_RESTART", "Se requiere reiniciar el equipo para completar la configuración del dispositivo."},
@@ -134,7 +134,7 @@ func Collect(ctx context.Context, source Source, limit int) Report {
 		CollectionStatus: CollectionUnavailable, Limit: limit,
 		Issues: []DeviceIssue{}, Warnings: []Warning{}, MutationsApplied: false,
 		PrivacyNotice: "Se muestran solo nombre visible, clase y código. Se excluyen identificadores de instancia, hardware IDs, números de serie, rutas de controladores y datos de usuario.",
-		ScopeNote: "Diagnóstico local de solo lectura de dispositivos Plug and Play presentes. Los códigos reflejan el estado informado por Windows; no determinan por sí solos la causa raíz ni autorizan instalar o modificar controladores.",
+		ScopeNote:     "Diagnóstico local de solo lectura de dispositivos Plug and Play presentes. Los códigos reflejan el estado informado por Windows; no determinan por sí solos la causa raíz ni autorizan instalar o modificar controladores.",
 	}
 	if ctx == nil {
 		ctx = context.Background()

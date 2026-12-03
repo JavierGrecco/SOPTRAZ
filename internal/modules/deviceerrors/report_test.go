@@ -7,7 +7,7 @@ import (
 
 type testSource struct {
 	snapshot Snapshot
-	err error
+	err      error
 }
 
 func (source testSource) Snapshot(context.Context, int) (Snapshot, error) {
@@ -45,14 +45,20 @@ func TestCollectUnsupportedProviderIsExplicit(t *testing.T) {
 }
 
 func TestCollectMapsPermissionAndTimeout(t *testing.T) {
-	for _, testCase := range []struct { name string; err error; want string }{
+	for _, testCase := range []struct {
+		name string
+		err  error
+		want string
+	}{
 		{"permission", ErrSourcePermissionDenied, CollectionPermissionDenied},
 		{"timeout", context.DeadlineExceeded, CollectionTimedOut},
 		{"unavailable", ErrSourceUnavailable, CollectionUnavailable},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			report := Collect(context.Background(), testSource{err: testCase.err}, DefaultLimit)
-			if report.CollectionStatus != testCase.want { t.Fatalf("status=%q want %q", report.CollectionStatus, testCase.want) }
+			if report.CollectionStatus != testCase.want {
+				t.Fatalf("status=%q want %q", report.CollectionStatus, testCase.want)
+			}
 		})
 	}
 }
@@ -60,7 +66,7 @@ func TestCollectMapsPermissionAndTimeout(t *testing.T) {
 func TestCollectRejectsInvalidAdapterRecordsAndUnknownStatus(t *testing.T) {
 	report := Collect(context.Background(), testSource{snapshot: Snapshot{
 		CollectionStatus: "unknown-state",
-		Issues: []DeviceIssue{{Name: "bad"}, {ProblemCode: 10}},
+		Issues:           []DeviceIssue{{Name: "bad"}, {ProblemCode: 10}},
 	}}, DefaultLimit)
 	if report.CollectionStatus != CollectionPartial || len(report.Issues) != 0 || len(report.Warnings) != 3 {
 		t.Fatalf("invalid provider result was not downgraded: %+v", report)
