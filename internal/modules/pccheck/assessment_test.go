@@ -586,3 +586,44 @@ func TestAssessWithJournalEventsAreIncludedWithoutInventingCause(t *testing.T) {
 		t.Fatalf("journal fault finding was missing or unsafe: %#v", report.Findings)
 	}
 }
+
+func TestAssessWithDiagnosticReportCreatesApplicationCrashFinding(t *testing.T) {
+	system, processes, services := baselineReports()
+	eventLogs := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelDiagnosticReports,
+			Provider:       "ExampleApp",
+			NativeCategory: "EXC_BAD_ACCESS / SIGSEGV",
+			Severity:       "error",
+			Category:       eventlogreport.CategoryApplicationCrash,
+			Summary:        "macOS registró un cierre anormal del proceso ExampleApp. Excepción: EXC_BAD_ACCESS / SIGSEGV.",
+			Recommendation: "Revisar la versión de la aplicación y correlacionar la fecha con Unified Logging.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		eventLogs,
+	)
+	if report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionPartial {
+		t.Fatalf("partial Diagnostic Reports coverage was hidden: %#v", report.EventLogs)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_application_crash" {
+			if finding.Severity != SeverityWarning ||
+				!strings.Contains(finding.Evidence, "ExampleApp") ||
+				!strings.Contains(finding.Recommendation, "correlacionar") {
+				t.Fatalf("unexpected application crash finding: %#v", finding)
+			}
+			if report.MutationsApplied {
+				t.Fatal("read-only crash report must not apply mutations")
+			}
+			return
+		}
+	}
+	t.Fatalf("Diagnostic Reports application crash was not included in pc-check: %#v", report.Findings)
+}

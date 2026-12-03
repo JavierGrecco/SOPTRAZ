@@ -173,9 +173,15 @@ func collectDarwinDiagnosticReports(ctx context.Context, hours, maximum int) Sna
 		snapshot.Events = append(snapshot.Events, event)
 		if len(snapshot.Events) > maximum {
 			moreEvents = true
-			break
 		}
 	}
+	sort.Slice(snapshot.Events, func(i, j int) bool {
+		left, right := snapshot.Events[i], snapshot.Events[j]
+		if left.TimeCreated == nil || right.TimeCreated == nil {
+			return left.TimeCreated != nil && right.TimeCreated == nil
+		}
+		return left.TimeCreated.After(*right.TimeCreated)
+	})
 	snapshot.InspectedCount = inspected
 	if len(snapshot.Events) > maximum {
 		snapshot.Events = snapshot.Events[:maximum]
