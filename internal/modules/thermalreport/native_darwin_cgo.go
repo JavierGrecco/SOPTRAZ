@@ -4,25 +4,34 @@ package thermalreport
 
 /*
 #cgo LDFLAGS: -framework Foundation -lobjc
-#include <Foundation/Foundation.h>
-#include <objc/message.h>
-#include <objc/runtime.h>
 #include <stdint.h>
+
+// The cgo preamble is compiled as C, not Objective-C. Keep only the stable
+// Objective-C runtime ABI declarations needed to call the public Foundation
+// NSProcessInfo.thermalState selector.
+typedef struct objc_object *id;
+typedef struct objc_class *Class;
+typedef struct objc_selector *SEL;
+typedef signed char BOOL;
+
+extern Class objc_getClass(const char *name);
+extern SEL sel_registerName(const char *name);
+extern id objc_msgSend(id self, SEL op, ...);
 
 static int32_t soptraz_process_thermal_state(void) {
 	Class process_info_class = objc_getClass("NSProcessInfo");
-	if (process_info_class == Nil) return -1;
+	if (process_info_class == (Class)0) return -1;
 
 	id (*send_id)(id, SEL) = (id (*)(id, SEL))objc_msgSend;
 	id process_info = send_id((id)process_info_class, sel_registerName("processInfo"));
-	if (process_info == nil) return -1;
+	if (process_info == (id)0) return -1;
 
 	SEL responds_selector = sel_registerName("respondsToSelector:");
 	SEL thermal_selector = sel_registerName("thermalState");
 	BOOL (*send_bool)(id, SEL, SEL) = (BOOL (*)(id, SEL, SEL))objc_msgSend;
 	if (!send_bool(process_info, responds_selector, thermal_selector)) return -1;
 
-	NSInteger (*send_integer)(id, SEL) = (NSInteger (*)(id, SEL))objc_msgSend;
+	long (*send_integer)(id, SEL) = (long (*)(id, SEL))objc_msgSend;
 	return (int32_t)send_integer(process_info, thermal_selector);
 }
 */
