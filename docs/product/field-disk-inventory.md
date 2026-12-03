@@ -90,6 +90,15 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 La implementación y los tests fixture-backed son parte del PR #133. CI #1112 aprobó 7/7 grupos sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El esquema formal, el validador CLI y `read_only_known` forman parte de esa cabeza. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
 
 
+## Ámbitos de identidad ATA/NVMe
+
+Los parsers puros están en `internal/modules/diskinventory/identify.go` y aceptan únicamente buffers completos: ATA IDENTIFY DEVICE de 512 bytes y estructuras Identify NVMe de 4 KiB.
+
+- Un WWN ATA validado por word 87 puede ser candidato de identidad del dispositivo.
+- NGUID/EUI-64 son identificadores de namespace NVMe. Dos namespaces distintos podrían pertenecer al mismo controlador/SSD; por eso sus hashes no se comparan como prueba de independencia física.
+- El serial/modelo de Identify Controller genera un fingerprint de correlación de controlador en un dominio separado, no un stable ID físico.
+- Ninguno de estos parsers consulta el hardware ni habilita `PhysicalLeaf`. La captura NVMe namespace-specific desde IOKit está bloqueada hasta demostrar qué estructura devuelve `GetIdentifyData` con el SDK y un dispositivo real.
+
 ## macOS: enumeración de Physical Stores implementada; backing físico pendiente
 
 La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). Además de `getfsstat` y la comprobación de ascendencia IOKit, el provider runtime recorre el volumen APFS de destino hasta `AppleAPFSContainerScheme`, enumera todos los Physical Stores y, ahora, inspecciona cada Store con un recorrido de grafo read-only. Captura BSD Name/Content como CFString, Whole como CFBoolean y Size como CFNumber en nodos IOMedia; lee Device/Protocol Characteristics y GUID candidato solo en IOBSD providers, y comprueba que cada driver tenga un provider único más cercano. El reporte añade contadores/flags sin valores crudos, pero sigue `partial/blocked`: no integra aún el grafo con `resolveDarwinRegistryGraph`, no completa los medios físicos y no autoriza recuperación. CI #1169 aprobó 7/7 sobre SHA `5601e36f828252e8ba577876da54940ab751f516`, anterior a esta integración runtime; la cabeza actual necesita CI exacta.
