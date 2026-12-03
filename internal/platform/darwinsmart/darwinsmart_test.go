@@ -1,7 +1,9 @@
 package darwinsmart
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -72,5 +74,28 @@ func TestATAIdentifyCaptureRedactsRawDeviceIdentity(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE-ATA") ||
 		strings.Contains(string(encoded), "Data") {
 		t.Fatalf("capture JSON exposed raw IDENTIFY bytes: %s", encoded)
+	}
+}
+
+
+func TestReadATAIdentifyForProviderRequiresExpectedRegistryID(t *testing.T) {
+	if _, err := ReadATAIdentifyForProvider(context.Background(), "disk4", 0); !errors.Is(err, ErrInvalidProviderRegistryID) {
+		t.Fatalf("zero expected RegistryEntryID returned %v", err)
+	}
+}
+
+func TestReadATAIdentifyForProviderValidatesBSDNameBeforeIOKit(t *testing.T) {
+	for _, device := range []string{"disk4s2", "rdisk4", "/dev/rdisk4"} {
+		if _, err := ReadATAIdentifyForProvider(context.Background(), device, 42); !errors.Is(err, ErrInvalidDevice) {
+			t.Errorf("invalid device %q returned %v", device, err)
+		}
+	}
+}
+
+func TestReadATAIdentifyForProviderHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ReadATAIdentifyForProvider(ctx, "disk4", 42); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request returned %v", err)
 	}
 }

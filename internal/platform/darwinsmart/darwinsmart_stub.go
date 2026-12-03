@@ -37,6 +37,30 @@ func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, er
 	return ATAIdentifyCapture{}, ErrUnsupported
 }
 
+// ReadATAIdentifyForProvider requires the same nonzero RegistryEntryID as
+// the native implementation, even when the current build cannot access IOKit.
+func ReadATAIdentifyForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+) (ATAIdentifyCapture, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return ATAIdentifyCapture{}, err
+		}
+	}
+	if _, err := normalizeBSDName(device); err != nil {
+		return ATAIdentifyCapture{}, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return ATAIdentifyCapture{}, ErrInvalidProviderRegistryID
+	}
+	if runtime.GOOS == "darwin" {
+		return ATAIdentifyCapture{}, ErrCGODisabled
+	}
+	return ATAIdentifyCapture{}, ErrUnsupported
+}
+
 func ReadATA(ctx context.Context, device string) (Capture, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

@@ -36,7 +36,8 @@ enum {
 	SOPTRAZ_SMART_PERMISSION_DENIED = 4,
 	SOPTRAZ_SMART_INTERFACE_UNAVAILABLE = 5,
 	SOPTRAZ_SMART_READ_FAILED = 6,
-	SOPTRAZ_SMART_MALFORMED_RESPONSE = 7
+	SOPTRAZ_SMART_MALFORMED_RESPONSE = 7,
+	SOPTRAZ_SMART_PROVIDER_CHANGED = 8
 };
 
 
@@ -242,7 +243,11 @@ static int soptraz_read_ata_smart(
 	return SOPTRAZ_SMART_OK;
 }
 
-static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
+static int soptraz_read_ata_identify_for_provider(
+	const char *bsd_name,
+	uint64_t expected_provider_registry_id,
+	uint8_t *data_out
+) {
 	io_service_t current = MACH_PORT_NULL;
 	io_service_t provider = MACH_PORT_NULL;
 	IOCFPlugInInterface **plugin = NULL;
@@ -268,7 +273,26 @@ static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
 	}
 
 	for (unsigned int depth = 0; depth < 64 && current != MACH_PORT_NULL; ++depth) {
-		if (soptraz_is_ata_smart_candidate(current)) {
+		if (expected_provider_registry_id != 0) {
+			uint64_t current_registry_id = 0;
+			kern_return_t id_result =
+				IORegistryEntryGetRegistryEntryID(current, &current_registry_id);
+			if (id_result != KERN_SUCCESS || current_registry_id == 0) {
+				IOObjectRelease(current);
+				current = MACH_PORT_NULL;
+				return SOPTRAZ_SMART_PROVIDER_CHANGED;
+			}
+			if (current_registry_id == expected_provider_registry_id) {
+				if (soptraz_is_ata_smart_candidate(current)) {
+					provider = current;
+					current = MACH_PORT_NULL;
+				} else {
+					IOObjectRelease(current);
+					current = MACH_PORT_NULL;
+				}
+				break;
+			}
+		} else if (soptraz_is_ata_smart_candidate(current)) {
 			provider = current;
 			current = MACH_PORT_NULL;
 			break;
@@ -287,7 +311,9 @@ static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
 		IOObjectRelease(current);
 	}
 	if (provider == MACH_PORT_NULL) {
-		return SOPTRAZ_SMART_PROVIDER_UNSUPPORTED;
+		return expected_provider_registry_id != 0
+			? SOPTRAZ_SMART_PROVIDER_CHANGED
+			: SOPTRAZ_SMART_PROVIDER_UNSUPPORTED;
 	}
 
 	result = IOCreatePlugInInterfaceForService(
@@ -344,6 +370,10 @@ static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
 		return SOPTRAZ_SMART_MALFORMED_RESPONSE;
 	}
 	return SOPTRAZ_SMART_OK;
+}
+
+static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
+	return soptraz_read_ata_identify_for_provider(bsd_name, 0, data_out);
 }
 
 static int soptraz_is_nvme_smart_candidate(io_service_t service) {
@@ -505,6 +535,30 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 }
 
 func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
+	return readATAIdentify(ctx, device, 0)
+}
+
+// ReadATAIdentifyForProvider reads ATA IDENTIFY only from the exact IOKit
+// provider previously selected by a caller. It re-resolves the BSD name,
+// checks the expected RegistryEntryID during the same parent walk, and keeps
+// that service reference pinned through GetATAIdentifyData. It never falls
+// back to a different SMART-capable provider.
+func ReadATAIdentifyForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+) (ATAIdentifyCapture, error) {
+	if expectedProviderRegistryID == 0 {
+		return ATAIdentifyCapture{}, ErrInvalidProviderRegistryID
+	}
+	return readATAIdentify(ctx, device, expectedProviderRegistryID)
+}
+
+func readATAIdentify(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+) (ATAIdentifyCapture, error) {
 	var capture ATAIdentifyCapture
 	if ctx == nil {
 		ctx = context.Background()
@@ -519,10 +573,19 @@ func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, er
 	cName := C.CString(bsdName)
 	defer C.free(unsafe.Pointer(cName))
 
-	result := C.soptraz_read_ata_identify(
-		cName,
-		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
-	)
+	var result C.int
+	if expectedProviderRegistryID == 0 {
+		result = C.soptraz_read_ata_identify(
+			cName,
+			(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+		)
+	} else {
+		result = C.soptraz_read_ata_identify_for_provider(
+			cName,
+			C.uint64_t(expectedProviderRegistryID),
+			(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+		)
+	}
 	runtime.KeepAlive(cName)
 	runtime.KeepAlive(&capture)
 	if err := ctx.Err(); err != nil {
@@ -545,6 +608,8 @@ func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, er
 		return ATAIdentifyCapture{}, ErrReadFailed
 	case C.SOPTRAZ_SMART_MALFORMED_RESPONSE:
 		return ATAIdentifyCapture{}, errors.New("IOKit devolvió una respuesta ATA IDENTIFY cuyo tamaño no es 512 bytes")
+	case C.SOPTRAZ_SMART_PROVIDER_CHANGED:
+		return ATAIdentifyCapture{}, ErrProviderChanged
 	default:
 		return ATAIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante la lectura ATA IDENTIFY")
 	}
