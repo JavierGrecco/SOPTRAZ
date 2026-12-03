@@ -78,6 +78,8 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				if battery.State != StateUnknown {
 					charging := battery.State == StateCharging
 					battery.IsCharging = &charging
+				} else {
+					snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "battery_state_unknown", Count: 1, Message: "Una batería devolvió un estado que no se pudo normalizar."})
 				}
 			} else {
 				snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "battery_state_unavailable", Count: 1, Message: "Una batería no expuso su estado actual."})
@@ -95,9 +97,13 @@ func (source linuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "external_power_state_unavailable", Count: 1, Message: "No se pudo consultar el estado de una entrada de alimentación externa."})
 				continue
 			}
-			externalSeen = true
 			if online == "1" {
+				externalSeen = true
 				externalOnline = true
+			} else if online == "0" {
+				externalSeen = true
+			} else {
+				snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "external_power_state_invalid", Count: 1, Message: "Una fuente externa devolvió un estado online no reconocido."})
 			}
 		case "UPS":
 			online, onlineErr := readPowerValue(filepath.Join(directory, "online"))

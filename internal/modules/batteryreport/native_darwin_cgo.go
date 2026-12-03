@@ -68,14 +68,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 )
 
 const darwinBatterySource = "macos-iopowersources"
 
 type nativeSource struct{}
 
-func NewNativeSource() batteryreport.Source { return nativeSource{} }
+func NewNativeSource() Source { return nativeSource{} }
 
 func (nativeSource) Snapshot(ctx context.Context) (batteryreport.Snapshot, error) {
 	if ctx == nil {

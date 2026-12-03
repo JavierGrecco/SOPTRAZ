@@ -51,7 +51,7 @@ func TestBatteryReportCommandRendersReadOnlyJSON(t *testing.T) {
 func TestBatteryReportRejectsUnknownAndRepeatedOptions(t *testing.T) {
 	for _, args := range [][]string{{"battery-report", "--verbose"}, {"battery-report", "--json", "--json"}} {
 		var stdout, stderr bytes.Buffer
-		if code := runBatteryReportWithSource(args, &stdout, &stderr, fixedBatterySource{},); code != 2 {
+		if code := runBatteryReportWithSource(args, &stdout, &stderr, fixedBatterySource{}); code != 2 {
 			t.Fatalf("args %v code = %d, want 2; stderr=%q", args, code, stderr.String())
 		}
 	}
