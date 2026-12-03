@@ -38,7 +38,11 @@ static int soptraz_battery_snapshot(SOPTRAZBatterySnapshot *items, int maximum, 
 		CFDictionaryRef description = IOPSGetPowerSourceDescription(info, source);
 		if (description == NULL) continue;
 
-		// IOPS also exposes UPS devices. Do not present those as internal batteries.
+		// IOPS exposes both batteries and UPS devices. Only include the
+		// explicit internal-battery type in this battery-specific report.
+		CFTypeRef type = CFDictionaryGetValue(description, CFSTR(kIOPSTypeKey));
+		if (type == NULL || CFGetTypeID(type) != CFStringGetTypeID() ||
+			CFStringCompare((CFStringRef)type, CFSTR(kIOPSInternalBatteryType), 0) != kCFCompareEqualTo) continue;
 		CFTypeRef ups_id = CFDictionaryGetValue(description, CFSTR(kIOPSPowerSourceIDKey));
 		if (ups_id != NULL) continue;
 		CFTypeRef is_present = CFDictionaryGetValue(description, CFSTR(kIOPSIsPresentKey));

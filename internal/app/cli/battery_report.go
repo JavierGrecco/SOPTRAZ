@@ -42,7 +42,7 @@ func runBatteryReportWithSource(args []string, stdout, stderr io.Writer, source 
 func writeBatteryReportText(w io.Writer, report batteryreport.Report) {
 	fmt.Fprintln(w, "INFORME DE BATERÍA Y ALIMENTACIÓN")
 	fmt.Fprintf(w, "Estado de recolección: %s\n", batteryCollectionLabel(report.CollectionStatus))
-	fmt.Fprintf(w, "Fuente de alimentación: %s\n", powerSourceLabel(report.PowerSource))
+	fmt.Fprintf(w, "Fuente de alimentación: %s\n", batteryPowerSourceLabel(report.PowerSource))
 	fmt.Fprintf(w, "Batería detectada: %s\n", batteryPresenceLabel(report.BatteryPresent))
 	fmt.Fprintf(w, "Baterías observadas: %d\n", report.BatteryCount)
 	for _, battery := range report.Batteries {
@@ -89,7 +89,7 @@ func batteryCollectionLabel(value string) string {
 	}
 }
 
-func powerSourceLabel(value string) string {
+func batteryPowerSourceLabel(value string) string {
 	switch value {
 	case batteryreport.PowerSourceAC:
 		return "corriente alterna"
