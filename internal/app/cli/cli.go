@@ -59,6 +59,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runProcessReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
+	case "battery-report":
+		return runBatteryReport(args, stdout, stderr)
 	case "pc-check":
 		return runPCCheck(args, stdout, stderr)
 	case "storage-report":
@@ -266,6 +268,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
+	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
 	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
