@@ -30,7 +30,7 @@ func sourceGraphProviderNode(id uint64) darwinIOKitClassNode {
 		StorageCharacteristics: darwinIOKitStorageCharacteristics{
 			Protocol: darwinIOKitProtocolCharacteristics{
 				Present: true, IsDictionary: true,
-				PhysicalInterconnect: darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
+				PhysicalInterconnect:         darwinIOKitStringField{Present: true, Valid: true, Value: "SATA"},
 				PhysicalInterconnectLocation: darwinIOKitStringField{Present: true, Valid: true, Value: "Internal"},
 			},
 		},
@@ -43,8 +43,8 @@ func sourceGraphMedia(id uint64, name string, whole bool, size uint64, parents .
 		MediaProperties: darwinIOKitMediaProperties{
 			BSDName: darwinIOKitStringField{Present: true, Valid: true, Value: name},
 			Content: darwinIOKitStringField{Present: true, Valid: true, Value: "GUID_partition_scheme"},
-			Whole: darwinIOKitBooleanField{Present: true, Valid: true, Value: whole},
-			Size: darwinIOKitNumberField{Present: true, Valid: true, Value: size},
+			Whole:   darwinIOKitBooleanField{Present: true, Valid: true, Value: whole},
+			Size:    darwinIOKitNumberField{Present: true, Valid: true, Value: size},
 		},
 	}
 }
@@ -130,7 +130,7 @@ func TestDarwinSourceReportsSourceGraphCaptureFailure(t *testing.T) {
 	io := validDarwinInventoryIO()
 	registry := &fakeDarwinSourceMediaGraphInspector{
 		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
-		inspectErr: errors.New("simulated registry failure"),
+		inspectErr:                  errors.New("simulated registry failure"),
 	}
 	snapshot, err := (darwinSource{io: io, registry: registry}).Inspect(
 		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
@@ -148,7 +148,7 @@ func TestDarwinSourcePropagatesSourceGraphCancellation(t *testing.T) {
 	io := validDarwinInventoryIO()
 	registry := &fakeDarwinSourceMediaGraphInspector{
 		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
-		inspectErr: context.Canceled,
+		inspectErr:                  context.Canceled,
 	}
 	_, err := (darwinSource{io: io, registry: registry}).Inspect(
 		context.Background(), "/dev/disk4", "/Volumes/Recovery/case-01",
