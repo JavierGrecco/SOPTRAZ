@@ -69,16 +69,11 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 			break
 		}
 		events, truncated, warnings, err := queryWindowsEventChannel(ctx, channel, hours, maximum)
-		status := CollectionOK
+		status := windowsEventChannelCollectionStatus(err, len(warnings))
 		if err != nil {
-			status = CollectionPartial
 			snapshot.CollectionStatus = CollectionPartial
 			if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 				permissionDenied++
-				status = CollectionPermissionDenied
-			}
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-				status = CollectionTimedOut
 			}
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
 				Code: "event_channel_query_incomplete", Count: 1,
@@ -86,6 +81,9 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 			})
 		} else {
 			successfulChannels++
+		}
+		if status != CollectionOK {
+			snapshot.CollectionStatus = CollectionPartial
 		}
 		snapshot.Channels = append(snapshot.Channels, ChannelStatus{
 			Name: channel, CollectionStatus: status, InspectedCount: len(events), Truncated: truncated,
@@ -109,6 +107,23 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 		return Snapshot{}, ErrSourceUnavailable
 	}
 	return snapshot, nil
+}
+
+// windowsEventChannelCollectionStatus keeps channel-level status aligned with
+// skipped records, query failures, permission failures and cancellation.
+func windowsEventChannelCollectionStatus(err error, warningCount int) string {
+	switch {
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED):
+		return CollectionPermissionDenied
+	case errors.Is(err, context.DeadlineExceeded):
+		return CollectionTimedOut
+	case errors.Is(err, context.Canceled):
+		return CollectionUnavailable
+	case err != nil || warningCount > 0:
+		return CollectionPartial
+	default:
+		return CollectionOK
+	}
 }
 
 func queryWindowsEventChannel(
