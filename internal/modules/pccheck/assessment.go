@@ -10,13 +10,16 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.0.0"
+const SchemaVersion = "1.1.0"
+
+const deviceErrorDisplayLimit = 5
 
 const (
 	StatusAttention       = "attention"
@@ -30,11 +33,12 @@ const (
 )
 
 type CollectionSummary struct {
-	System    string `json:"system"`
-	Processes string `json:"processes"`
-	Services  string `json:"services"`
-	Battery   string `json:"battery,omitempty"`
-	Thermal   string `json:"thermal,omitempty"`
+	System       string `json:"system"`
+	Processes    string `json:"processes"`
+	Services     string `json:"services"`
+	DeviceErrors string `json:"device_errors,omitempty"`
+	Battery      string `json:"battery,omitempty"`
+	Thermal      string `json:"thermal,omitempty"`
 }
 
 type HostSummary struct {
@@ -62,6 +66,21 @@ type ServiceSummary struct {
 	Truncated bool `json:"truncated"`
 }
 
+type DeviceErrorItem struct {
+	Name        string `json:"name"`
+	Class       string `json:"class,omitempty"`
+	ProblemCode uint32 `json:"problem_code"`
+	ProblemName string `json:"problem_name"`
+}
+
+type DeviceErrorSummary struct {
+	Inspected int                `json:"inspected"`
+	Returned  int                `json:"returned"`
+	Limit     int                `json:"limit"`
+	Truncated bool               `json:"truncated"`
+	Issues    []DeviceErrorItem  `json:"issues"`
+}
+
 type Finding struct {
 	Code           string `json:"code"`
 	Severity       string `json:"severity"`
@@ -81,6 +100,7 @@ type Report struct {
 	Volumes            []fieldinventory.VolumeInfo `json:"volumes"`
 	Processes          ProcessSummary              `json:"processes"`
 	Services           ServiceSummary              `json:"services"`
+	DeviceErrors       *DeviceErrorSummary         `json:"device_errors,omitempty"`
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
@@ -100,16 +120,35 @@ func Assess(system fieldinventory.Report, processes processinventory.Report, ser
 		value := batteryReports[0]
 		battery = &value
 	}
-	return assess(system, processes, services, battery, nil)
+	return assess(system, processes, services, battery, nil, nil)
 }
 
-// AssessWithTelemetry keeps the public three-source assessment compatible while
-// allowing the CLI to attach optional battery and thermal snapshots.
-func AssessWithTelemetry(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, battery batteryreport.Report, thermal thermalreport.Report) Report {
-	return assess(system, processes, services, &battery, &thermal)
+// AssessWithTelemetry keeps the public assessment compatible while allowing
+// optional battery, thermal and Windows Plug and Play snapshots.
+func AssessWithTelemetry(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	battery batteryreport.Report,
+	thermal thermalreport.Report,
+	deviceErrorReports ...deviceerrors.Report,
+) Report {
+	var deviceErrorReport *deviceerrors.Report
+	if len(deviceErrorReports) > 0 {
+		value := deviceErrorReports[0]
+		deviceErrorReport = &value
+	}
+	return assess(system, processes, services, &battery, &thermal, deviceErrorReport)
 }
 
-func assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, battery *batteryreport.Report, thermal *thermalreport.Report) Report {
+func assess(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	battery *batteryreport.Report,
+	thermal *thermalreport.Report,
+	deviceErrorReport *deviceerrors.Report,
+) Report {
 	report := Report{
 		SchemaVersion: SchemaVersion,
 		GeneratedAt:   time.Now().UTC(),
@@ -155,6 +194,12 @@ func assess(system fieldinventory.Report, processes processinventory.Report, ser
 		report.Thermal = thermal
 		report.Collections.Thermal = thermal.CollectionStatus
 		addThermalFindings(&report, *thermal)
+	}
+	if deviceErrorReport != nil {
+		summary := summarizeDeviceErrors(*deviceErrorReport)
+		report.DeviceErrors = &summary
+		report.Collections.DeviceErrors = deviceErrorReport.CollectionStatus
+		addDeviceErrorFindings(&report, *deviceErrorReport, summary)
 	}
 
 	if system.CollectionStatus != fieldinventory.CollectionOK {
@@ -313,6 +358,65 @@ func assess(system fieldinventory.Report, processes processinventory.Report, ser
 		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
 	}
 	return report
+}
+
+func summarizeDeviceErrors(source deviceerrors.Report) DeviceErrorSummary {
+	summary := DeviceErrorSummary{
+		Inspected: source.InspectedCount,
+		Returned:  source.ReturnedCount,
+		Limit:     source.Limit,
+		Truncated: source.Truncated,
+		Issues:    []DeviceErrorItem{},
+	}
+	if summary.Returned < len(source.Issues) {
+		summary.Returned = len(source.Issues)
+	}
+	for index, issue := range source.Issues {
+		if index >= deviceErrorDisplayLimit {
+			summary.Truncated = true
+			break
+		}
+		summary.Issues = append(summary.Issues, DeviceErrorItem{
+			Name: issue.Name, Class: issue.Class, ProblemCode: issue.ProblemCode, ProblemName: issue.ProblemName,
+		})
+	}
+	if summary.Returned > len(summary.Issues) {
+		summary.Truncated = true
+	}
+	return summary
+}
+
+func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary DeviceErrorSummary) {
+	if source.CollectionStatus != deviceerrors.CollectionOK {
+		report.Findings = append(report.Findings, Finding{
+			Code: "device_error_inventory_incomplete", Severity: SeverityUnknown, Category: "devices",
+			Title:    "Diagnóstico PnP parcial o no disponible",
+			Evidence: "Estado de captura: " + nonEmpty(source.CollectionStatus, "desconocido"),
+			Recommendation: "Consultar la cobertura de errores de dispositivos para este sistema operativo. La ausencia de resultados no demuestra que todos los controladores estén correctos.",
+		})
+	}
+	if summary.Returned == 0 {
+		return
+	}
+	display := make([]string, 0, len(summary.Issues))
+	for _, issue := range summary.Issues {
+		name := nonEmpty(strings.TrimSpace(issue.Name), "dispositivo sin nombre")
+		problem := nonEmpty(strings.TrimSpace(issue.ProblemName), "código no catalogado")
+		display = append(display, fmt.Sprintf("%s (%s, código %d)", name, problem, issue.ProblemCode))
+	}
+	if len(display) == 0 {
+		return
+	}
+	evidence := fmt.Sprintf("%d dispositivo(s) con código de problema: %s", summary.Returned, strings.Join(display, "; "))
+	if summary.Truncated {
+		evidence += "; lista resumida"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code: "device_problem_codes_reported", Severity: SeverityInfo, Category: "devices",
+		Title:    "Windows informa dispositivos con códigos de problema",
+		Evidence: evidence,
+		Recommendation: "Abrir device-errors-report y revisar cada código junto con el modelo/controlador correspondiente. El código orienta la inspección, pero no identifica por sí solo la causa raíz ni autoriza instalar o modificar drivers.",
+	})
 }
 
 func addThermalFindings(report *Report, thermal thermalreport.Report) {

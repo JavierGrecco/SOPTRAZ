@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -333,5 +334,86 @@ func TestAssessUnsupportedThermalCoverageRemainsUnknown(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("unsupported thermal coverage was not reported: %#v", report.Findings)
+	}
+}
+
+
+func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+	}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	issues := make([]deviceerrors.DeviceIssue, 7)
+	for index := range issues {
+		issues[index] = deviceerrors.DeviceIssue{
+			Name:        "Dispositivo de prueba",
+			Class:       "System",
+			ProblemCode: 10,
+			ProblemName: "CM_PROB_FAILED_START",
+		}
+	}
+	pnp := deviceerrors.Report{
+		SchemaVersion: "1.0.0", CollectionStatus: deviceerrors.CollectionOK,
+		InspectedCount: 240, ReturnedCount: len(issues), Limit: 50, Issues: issues,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
+	if report.SchemaVersion != "1.1.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
+		t.Fatalf("schema/PNP collection = %q/%q", report.SchemaVersion, report.Collections.DeviceErrors)
+	}
+	if report.DeviceErrors == nil || report.DeviceErrors.Inspected != 240 || report.DeviceErrors.Returned != 7 ||
+		len(report.DeviceErrors.Issues) != deviceErrorDisplayLimit || !report.DeviceErrors.Truncated {
+		t.Fatalf("unexpected PNP summary: %#v", report.DeviceErrors)
+	}
+	if report.Status != StatusNoMajorFindings {
+		t.Fatalf("informational PnP evidence must not claim a root cause or trigger an automatic high-severity status: %q", report.Status)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "device_problem_codes_reported" {
+			found = finding.Severity == SeverityInfo &&
+				strings.Contains(finding.Evidence, "CM_PROB_FAILED_START") &&
+				strings.Contains(finding.Recommendation, "no identifica por sí solo la causa raíz")
+		}
+	}
+	if !found || report.MutationsApplied {
+		t.Fatalf("PnP context missing or mutation enabled: %#v", report.Findings)
+	}
+}
+
+func TestAssessUnsupportedPnPSourceRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+	}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	pnp := deviceerrors.Report{
+		CollectionStatus: deviceerrors.CollectionUnsupported,
+		Issues:           []deviceerrors.DeviceIssue{},
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
+	if report.Status != StatusIncomplete || report.Collections.DeviceErrors != deviceerrors.CollectionUnsupported {
+		t.Fatalf("PnP unsupported status was hidden: status=%q collection=%q", report.Status, report.Collections.DeviceErrors)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "device_error_inventory_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing explicit unsupported PnP coverage finding: %#v", report.Findings)
 	}
 }

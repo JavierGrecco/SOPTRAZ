@@ -6,17 +6,18 @@
 
 ## Objetivo
 
-Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita saber si el propio equipo tiene recursos agotados, procesos que merecen revisión o servicios reportados como fallidos. `pc-check` reúne señales ya capturadas por Field y las ordena en un único informe. No reemplaza los informes especializados ni afirma que el PC esté sano.
+Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita saber si el propio equipo tiene recursos agotados, procesos que merecen revisión, servicios fallidos o dispositivos Plug and Play con códigos de problema. `pc-check` reúne señales locales de Field y las ordena en un único informe. No reemplaza los informes especializados ni afirma que el PC esté sano.
 
 ## Qué analiza
 
 - **Sistema y recursos:** sistema operativo, plataforma, CPU, RAM, memoria virtual y volúmenes montados; utiliza el inventario local existente.
 - **Procesos:** nombre, PID y RAM residente para mostrar los mayores consumidores. Los tiempos de CPU siguen siendo acumulados, no porcentajes instantáneos.
 - **Servicios:** detecta servicios cuya fuente nativa informa explícitamente el estado `failed`. Un servicio detenido no se clasifica como error por ese solo hecho.
+- **Dispositivos PnP:** en Windows enumera dispositivos presentes y recoge los códigos de problema que SetupAPI expone mediante `DEVPKEY_Device_ProblemCode`. Muestra una lista resumida con nombre, clase y código; esos códigos orientan la inspección, pero no identifican por sí solos la causa raíz. En macOS y Linux esta fuente permanece `unsupported` explícitamente.
 - **Batería y alimentación:** informa fuente AC/batería/UPS, presencia, carga actual y estado de carga cuando el adaptador nativo los expone. El snapshot procede del mismo módulo que el comando autónomo `battery-report`; no representa salud física de la batería.
 - **Temperatura y estado térmico:** en macOS consulta presión térmica agregada con `ProcessInfo.thermalState`, sin grados Celsius. En Linux muestra zonas térmicas del kernel y temperaturas en °C. Windows marca esta fuente como no soportada hasta incorporar un proveedor nativo fiable.
 
-La captura de las cinco fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+La captura de las seis fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
 
 ## Criterios de lectura
 
@@ -33,7 +34,7 @@ go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 ~~~
 
-El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, el objeto `battery`, el objeto `thermal` y los hallazgos ordenados por severidad. `collections.battery` y `collections.thermal` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
+El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, los objetos `battery`, `thermal` y `device_errors`, y los hallazgos ordenados por severidad. `collections.battery`, `collections.thermal` y `collections.device_errors` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. Para no inflar el chequeo general, `device_errors.issues` limita la vista a cinco dispositivos; el comando independiente `device-errors-report` permite ampliar el detalle. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
 
 No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
 
@@ -43,10 +44,10 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 - Inventario completo de sensores térmicos, ventiladores y throttling. La lectura térmica actual es parcial por diseño: macOS informa presión agregada, Linux solo las zonas exportadas por el kernel y Windows permanece no soportado.
 - Salud física de batería, ciclos, capacidad de diseño y degradación. `pc-check` y el comando independiente `battery-report` solo informan fuente y carga actual; no certifican la condición física ni la autonomía.
 - Eventos y logs del sistema, Kernel-Panic/BSOD y errores recientes.
-- Drivers, firmware, integridad de archivos y componentes del sistema operativo.
+- Inventario de drivers, firmware, integridad de archivos y componentes del sistema operativo. Los códigos PnP disponibles en Windows no sustituyen ese inventario ni recomiendan instalar controladores automáticamente.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 
-La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El estado térmico está integrado en `pc-check` y disponible en `thermal-report`, con cobertura parcial y explícita por sistema operativo. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
+La captura PnP está integrada en `pc-check` en Windows y disponible con mayor detalle en `device-errors-report`; macOS/Linux mantienen `unsupported` sin simular datos. La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El estado térmico está integrado en `pc-check` y disponible en `thermal-report`, con cobertura parcial y explícita por sistema operativo. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
 
 ## Flujo de trabajo previsto
 

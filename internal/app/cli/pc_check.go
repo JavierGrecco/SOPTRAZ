@@ -8,12 +8,15 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
+
+const deviceErrorsPCCheckTimeout = 10 * time.Second
 
 func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	jsonOutput := false
@@ -31,8 +34,9 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	var services servicereport.Report
 	var battery batteryreport.Report
 	var thermal thermalreport.Report
+	var pnp deviceerrors.Report
 	var wait sync.WaitGroup
-	wait.Add(5)
+	wait.Add(6)
 
 	go func() {
 		defer wait.Done()
@@ -69,8 +73,15 @@ func runPCCheck(args []string, stdout, stderr io.Writer) int {
 		thermal = thermalreport.Collect(ctx, thermalreport.NewNativeSource())
 	}()
 
+	go func() {
+		defer wait.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), deviceErrorsPCCheckTimeout)
+		defer cancel()
+		pnp = deviceerrors.Collect(ctx, deviceerrors.NewNativeSource(), deviceerrors.DefaultLimit)
+	}()
+
 	wait.Wait()
-	report := pccheck.AssessWithTelemetry(system, processes, services, battery, thermal)
+	report := pccheck.AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
 	if jsonOutput {
 		return writeJSON(stdout, report)
 	}
@@ -90,6 +101,7 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 		valueOrUnknown(report.Collections.System), valueOrUnknown(report.Collections.Processes),
 		valueOrUnknown(report.Collections.Services), batteryCollectionLabel(report.Collections.Battery))
 	fmt.Fprintf(w, "  Recolección térmica: %s\n", thermalCollectionLabel(report.Collections.Thermal))
+	fmt.Fprintf(w, "  Recolección PnP: %s\n", deviceErrorsCollectionLabel(report.Collections.DeviceErrors))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "RECURSOS")
 	if report.Memory.Available {
@@ -143,6 +155,24 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 	fmt.Fprintf(w, "  Servicios: %d inspeccionados, %d mostrados\n",
 		report.Services.Inspected, report.Services.Returned)
 	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "DISPOSITIVOS PNP")
+	if report.DeviceErrors == nil {
+		fmt.Fprintln(w, "  Captura PnP: no incluida")
+	} else {
+		fmt.Fprintf(w, "  %d dispositivos inspeccionados; %d con códigos de problema", report.DeviceErrors.Inspected, report.DeviceErrors.Returned)
+		if report.DeviceErrors.Truncated {
+			fmt.Fprint(w, " (lista resumida)")
+		}
+		fmt.Fprintln(w)
+		for _, issue := range report.DeviceErrors.Issues {
+			fmt.Fprintf(w, "  %s [%s]: %s (código %d)\n",
+				issue.Name, valueOrUnknown(issue.Class), issue.ProblemName, issue.ProblemCode)
+		}
+		if report.DeviceErrors.Returned == 0 && report.Collections.DeviceErrors == deviceerrors.CollectionOK {
+			fmt.Fprintln(w, "  No se recibieron códigos de problema para los dispositivos visibles consultados.")
+		}
+	}
+	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "HALLAZGOS")
 	if len(report.Findings) == 0 {
 		fmt.Fprintln(w, "  No se detectaron señales prioritarias con los datos disponibles.")
@@ -165,6 +195,23 @@ func pcCheckStatusLabel(value string) string {
 		return "datos incompletos"
 	default:
 		return "sin alertas prioritarias detectadas"
+	}
+}
+
+func deviceErrorsCollectionLabel(value string) string {
+	switch value {
+	case deviceerrors.CollectionOK:
+		return "completa"
+	case deviceerrors.CollectionPartial:
+		return "parcial"
+	case deviceerrors.CollectionUnsupported:
+		return "no soportada en este sistema"
+	case deviceerrors.CollectionPermissionDenied:
+		return "permisos insuficientes"
+	case deviceerrors.CollectionTimedOut:
+		return "tiempo agotado"
+	default:
+		return "no disponible"
 	}
 }
 

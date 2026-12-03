@@ -26,7 +26,11 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	report := pccheck.Report{
 		Status:      pccheck.StatusIncomplete,
 		Summary:     "La captura no cubre todas las fuentes.",
-		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported", Battery: "available", Thermal: "available"},
+		Collections: pccheck.CollectionSummary{System: "ok", Processes: "partial", Services: "unsupported", Battery: "available", Thermal: "available", DeviceErrors: "ok"},
+		DeviceErrors: &pccheck.DeviceErrorSummary{
+			Inspected: 200, Returned: 1, Limit: 50,
+			Issues: []pccheck.DeviceErrorItem{{Name: "Controlador de audio", Class: "Media", ProblemCode: 10, ProblemName: "CM_PROB_FAILED_START"}},
+		},
 		Findings: []pccheck.Finding{{
 			Severity: pccheck.SeverityUnknown, Title: "Inventario parcial",
 			Evidence: "Servicios no soportados", Recommendation: "No inferir estado.",
@@ -49,7 +53,8 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	var output bytes.Buffer
 	writePCCheckText(&output, report)
 	text := output.String()
-	for _, expected := range []string{"datos incompletos", "Servicios no soportados", "BATERÍA Y ALIMENTACIÓN", "corriente alterna", "62.0%", "TEMPERATURA Y ESTADO TÉRMICO", "elevado", "Solo lectura", "No certifica salud", "Cambios aplicados: no"} {
+	for _, expected := range []string{"datos incompletos", "Servicios no soportados", "BATERÍA Y ALIMENTACIÓN", "corriente alterna", "62.0%", "TEMPERATURA Y ESTADO TÉRMICO", "elevado", "Recolección PnP: completa",
+		"DISPOSITIVOS PNP", "Controlador de audio", "CM_PROB_FAILED_START", "200 dispositivos inspeccionados", "Solo lectura", "No certifica salud", "Cambios aplicados: no"} {
 		if !strings.Contains(text, expected) {
 			t.Errorf("pc-check text is missing %q: %s", expected, text)
 		}
