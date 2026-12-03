@@ -265,11 +265,15 @@ static int soptraz_read_ata_identify_for_provider(
 	CFMutableDictionaryRef matching =
 		IOBSDNameMatching(kIOMainPortDefault, 0, bsd_name);
 	if (matching == NULL) {
-		return SOPTRAZ_SMART_DEVICE_NOT_FOUND;
+		return expected_provider_registry_id != 0
+			? SOPTRAZ_SMART_PROVIDER_CHANGED
+			: SOPTRAZ_SMART_DEVICE_NOT_FOUND;
 	}
 	current = IOServiceGetMatchingService(kIOMainPortDefault, matching);
 	if (current == MACH_PORT_NULL) {
-		return SOPTRAZ_SMART_DEVICE_NOT_FOUND;
+		return expected_provider_registry_id != 0
+			? SOPTRAZ_SMART_PROVIDER_CHANGED
+			: SOPTRAZ_SMART_DEVICE_NOT_FOUND;
 	}
 
 	for (unsigned int depth = 0; depth < 64 && current != MACH_PORT_NULL; ++depth) {
