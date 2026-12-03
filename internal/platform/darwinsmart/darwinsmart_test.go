@@ -99,7 +99,6 @@ func TestReadATAIdentifyForProviderHonorsCancellation(t *testing.T) {
 	}
 }
 
-
 func TestReadATAIdentifyForProviderChecksCancellationBeforeProviderID(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
