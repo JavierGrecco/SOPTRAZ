@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	pccheckusecase "github.com/JavierGrecco/SOPTRAZ/internal/usecases/pccheck"
 )
-
 
 func runPCCheck(args []string, stdout, stderr io.Writer) int {
 	return runPCCheckWithContext(context.Background(), args, stdout, stderr)
@@ -20,7 +20,7 @@ func runPCCheckWithContext(ctx context.Context, args []string, stdout, stderr io
 	jsonOutput := false
 	for _, argument := range args[1:] {
 		if argument != "--json" || jsonOutput {
-			fmt.Fprintf(stderr, "opción no válida para pc-check: %s\\n", argument)
+			fmt.Fprintf(stderr, "opción no válida para pc-check: %s\n", argument)
 			fmt.Fprintln(stderr, "uso: soptraz pc-check [--json]")
 			return 2
 		}
