@@ -60,3 +60,10 @@ La captura PnP está integrada en `pc-check` en Windows y disponible con mayor d
 6. Recién después, pasar a DNS, adaptadores, gateway, rutas y pruebas activas de red.
 
 No hay reparación automática habilitada por esta utilidad.
+
+
+## Reutilización del caso de uso
+
+La orquestación de las siete fuentes vive en `internal/usecases/pccheck`, no en la interfaz de consola. El comando `pc-check` se limita a validar argumentos y presentar el informe canónico. La misma API `UseCase.Collect(ctx)` queda disponible para un futuro cliente de escritorio, que podrá cancelar la captura al cerrar o abandonar la vista sin duplicar heurísticas ni adaptadores.
+
+Cada fuente conserva su timeout propio y recibe un contexto derivado del llamador. Los módulos de recolección y `internal/modules/pccheck` siguen siendo responsables de sus contratos y del análisis; el caso de uso solo coordina esas piezas. Esta extracción no habilita la interfaz de escritorio, no agrega reparaciones ni cambia el alcance de solo lectura.

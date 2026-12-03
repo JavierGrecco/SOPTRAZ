@@ -4,94 +4,33 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sync"
-	"time"
-
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
+	pccheckusecase "github.com/JavierGrecco/SOPTRAZ/internal/usecases/pccheck"
 )
 
-const deviceErrorsPCCheckTimeout = 10 * time.Second
-const eventLogPCCheckTimeout = 15 * time.Second
 
 func runPCCheck(args []string, stdout, stderr io.Writer) int {
+	return runPCCheckWithContext(context.Background(), args, stdout, stderr)
+}
+
+// runPCCheckWithContext keeps command parsing and presentation in the CLI while
+// allowing callers with a lifecycle (for example, a desktop view) to cancel
+// the shared diagnostic use case.
+func runPCCheckWithContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	jsonOutput := false
 	for _, argument := range args[1:] {
 		if argument != "--json" || jsonOutput {
-			fmt.Fprintf(stderr, "opción no válida para pc-check: %s\n", argument)
+			fmt.Fprintf(stderr, "opción no válida para pc-check: %s\\n", argument)
 			fmt.Fprintln(stderr, "uso: soptraz pc-check [--json]")
 			return 2
 		}
 		jsonOutput = true
 	}
 
-	var system fieldinventory.Report
-	var processes processinventory.Report
-	var services servicereport.Report
-	var battery batteryreport.Report
-	var thermal thermalreport.Report
-	var pnp deviceerrors.Report
-	var eventLogs eventlogreport.Report
-	var wait sync.WaitGroup
-	wait.Add(7)
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		system = fieldinventory.Collect(ctx, false)
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), processReportTimeout)
-		defer cancel()
-		processes = processinventory.Collect(ctx, processinventory.NewNativeSource(), processinventory.DefaultLimit)
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), serviceReportTimeout)
-		defer cancel()
-		services = servicereport.Collect(ctx, servicereport.NewNativeSource(), servicereport.DefaultLimit)
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), batteryReportTimeout)
-		defer cancel()
-		battery = batteryreport.Collect(ctx, batteryreport.NewNativeSource())
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), thermalReportTimeout)
-		defer cancel()
-		thermal = thermalreport.Collect(ctx, thermalreport.NewNativeSource())
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), deviceErrorsPCCheckTimeout)
-		defer cancel()
-		pnp = deviceerrors.Collect(ctx, deviceerrors.NewNativeSource(), deviceerrors.DefaultLimit)
-	}()
-
-	go func() {
-		defer wait.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), eventLogPCCheckTimeout)
-		defer cancel()
-		eventLogs = eventlogreport.Collect(ctx, eventlogreport.NewNativeSource(), eventlogreport.DefaultWindowHours, eventlogreport.DefaultLimit)
-	}()
-
-	wait.Wait()
-	report := pccheck.AssessWithEventLogs(system, processes, services, battery, thermal, pnp, eventLogs)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	report := pccheckusecase.New().Collect(ctx)
 	if jsonOutput {
 		return writeJSON(stdout, report)
 	}
