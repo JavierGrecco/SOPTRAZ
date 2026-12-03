@@ -13,11 +13,13 @@ import (
 )
 
 const (
-	windowsEventSource       = "windows-event-log-api"
-	evtQueryChannelPath      = 0x00000001
-	evtQueryReverseDirection = 0x00000200
-	evtRenderEventXML        = 1
-	evtBatchSize             = 16
+	windowsEventSource         = "windows-event-log-api"
+	evtQueryChannelPath        = 0x00000001
+	evtQueryReverseDirection   = 0x00000200
+	evtRenderEventXML          = 1
+	evtBatchSize               = 16
+	minWindowsEventScanEntries = 512
+	maxWindowsEventScanEntries = 20000
 )
 
 var (
@@ -62,23 +64,27 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 	for _, channel := range []string{"System", "Application"} {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = CollectionPartial
-			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "event_collection_interrupted", Count: 1,
-				Message: "La lectura de registros se interrumpió; el resultado es parcial.",
-			})
+			snapshot.Warnings = appendWindowsEventWarning(
+				snapshot.Warnings,
+				"event_collection_interrupted",
+				"La lectura de registros se interrumpió; el resultado es parcial.",
+				1,
+			)
 			break
 		}
-		events, truncated, warnings, err := queryWindowsEventChannel(ctx, channel, hours, maximum)
+		events, inspected, truncated, warnings, err := queryWindowsEventChannel(ctx, channel, hours, maximum)
 		status := windowsEventChannelCollectionStatus(err, len(warnings))
 		if err != nil {
 			snapshot.CollectionStatus = CollectionPartial
 			if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 				permissionDenied++
 			}
-			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "event_channel_query_incomplete", Count: 1,
-				Message: "No se pudo completar la consulta de uno de los canales de eventos.",
-			})
+			snapshot.Warnings = appendWindowsEventWarning(
+				snapshot.Warnings,
+				"event_channel_query_incomplete",
+				"No se pudo completar la consulta de uno de los canales de eventos.",
+				1,
+			)
 		} else {
 			successfulChannels++
 		}
@@ -86,12 +92,16 @@ func (nativeSource) Snapshot(ctx context.Context, hours, maximum int) (Snapshot,
 			snapshot.CollectionStatus = CollectionPartial
 		}
 		snapshot.Channels = append(snapshot.Channels, ChannelStatus{
-			Name: channel, CollectionStatus: status, InspectedCount: len(events), Truncated: truncated,
+			Name: channel, CollectionStatus: status, InspectedCount: inspected, Truncated: truncated,
 		})
 		snapshot.Events = append(snapshot.Events, events...)
-		snapshot.InspectedCount += len(events)
+		snapshot.InspectedCount += inspected
 		snapshot.Truncated = snapshot.Truncated || truncated
-		snapshot.Warnings = append(snapshot.Warnings, warnings...)
+		for _, warning := range warnings {
+			snapshot.Warnings = appendWindowsEventWarning(
+				snapshot.Warnings, warning.Code, warning.Message, warning.Count,
+			)
+		}
 		if truncated {
 			snapshot.CollectionStatus = CollectionPartial
 		}
@@ -126,15 +136,43 @@ func windowsEventChannelCollectionStatus(err error, warningCount int) string {
 	}
 }
 
+// appendWindowsEventWarning bounds warning memory by the number of distinct
+// warning codes, not by the number of malformed native records.
+func appendWindowsEventWarning(warnings []Warning, code, message string, count int) []Warning {
+	if count <= 0 {
+		return warnings
+	}
+	for index := range warnings {
+		if warnings[index].Code == code {
+			warnings[index].Count += count
+			return warnings
+		}
+	}
+	return append(warnings, Warning{Code: code, Count: count, Message: message})
+}
+
+// windowsEventScanLimit caps native records inspected per channel separately
+// from the maximum number of valid events returned.
+func windowsEventScanLimit(maximum int) int {
+	limit := maximum * 64
+	if limit < minWindowsEventScanEntries {
+		limit = minWindowsEventScanEntries
+	}
+	if limit > maxWindowsEventScanEntries {
+		limit = maxWindowsEventScanEntries
+	}
+	return limit
+}
+
 func queryWindowsEventChannel(
 	ctx context.Context,
 	channel string,
 	hours int,
 	maximum int,
-) ([]RawEvent, bool, []Warning, error) {
+) ([]RawEvent, int, bool, []Warning, error) {
 	path, err := windows.UTF16PtrFromString(channel)
 	if err != nil {
-		return nil, false, nil, ErrSourceUnavailable
+		return nil, 0, false, nil, ErrSourceUnavailable
 	}
 	windowMilliseconds := hours * 60 * 60 * 1000
 	eventFilter := "(Level=1 or Level=2 or Level=3)"
@@ -148,7 +186,7 @@ func queryWindowsEventChannel(
 	)
 	query, err := windows.UTF16PtrFromString(queryText)
 	if err != nil {
-		return nil, false, nil, ErrSourceUnavailable
+		return nil, 0, false, nil, ErrSourceUnavailable
 	}
 
 	handle, _, callErr := evtQueryProc.Call(
@@ -161,19 +199,22 @@ func queryWindowsEventChannel(
 	runtime.KeepAlive(query)
 	if handle == 0 {
 		if errors.Is(callErr, windows.ERROR_ACCESS_DENIED) {
-			return nil, false, nil, windows.ERROR_ACCESS_DENIED
+			return nil, 0, false, nil, windows.ERROR_ACCESS_DENIED
 		}
-		return nil, false, nil, ErrSourceUnavailable
+		return nil, 0, false, nil, ErrSourceUnavailable
 	}
 	defer func() { _, _, _ = evtCloseProc.Call(handle) }()
 
 	events := make([]RawEvent, 0, min(maximum, 64))
 	warnings := []Warning{}
-	for len(events) < maximum {
+	inspected := 0
+	scanLimit := windowsEventScanLimit(maximum)
+
+	for inspected < scanLimit {
 		if err := ctx.Err(); err != nil {
-			return events, false, warnings, err
+			return events, inspected, false, warnings, err
 		}
-		batchCapacity := min(evtBatchSize, maximum-len(events))
+		batchCapacity := min(evtBatchSize, scanLimit-inspected)
 		handles := make([]uintptr, batchCapacity)
 		var returned uint32
 		ok, _, nextErr := evtNextProc.Call(
@@ -187,47 +228,66 @@ func queryWindowsEventChannel(
 		runtime.KeepAlive(handles)
 		if ok == 0 {
 			if errors.Is(nextErr, windows.ERROR_NO_MORE_ITEMS) {
-				return events, false, warnings, nil
+				return events, inspected, false, warnings, nil
 			}
-			return events, false, warnings, nextErr
+			return events, inspected, false, warnings, nextErr
 		}
 		if returned > uint32(len(handles)) {
-			return events, true, append(warnings, Warning{
-				Code: "event_batch_invalid", Count: 1,
-				Message: "Windows devolvió un lote de eventos con tamaño no válido.",
-			}), ErrSourceUnavailable
+			for _, eventHandle := range handles {
+				if eventHandle != 0 {
+					_, _, _ = evtCloseProc.Call(eventHandle)
+				}
+			}
+			warnings = appendWindowsEventWarning(
+				warnings, "event_batch_invalid",
+				"Windows devolvió un lote de eventos con tamaño no válido.", 1,
+			)
+			return events, inspected, true, warnings, ErrSourceUnavailable
 		}
-		for _, eventHandle := range handles[:returned] {
+		if returned == 0 {
+			return events, inspected, false, warnings, nil
+		}
+
+		for index, eventHandle := range handles[:returned] {
+			inspected++
 			rawXML, renderErr := renderWindowsEventXML(eventHandle)
 			_, _, _ = evtCloseProc.Call(eventHandle)
 			if renderErr != nil {
-				warnings = append(warnings, Warning{
-					Code: "event_render_failed", Count: 1,
-					Message: "Se omitió un evento que Windows no pudo representar en formato XML.",
-				})
+				warnings = appendWindowsEventWarning(
+					warnings, "event_render_failed",
+					"Se omitió un evento que Windows no pudo representar en formato XML.", 1,
+				)
 				continue
 			}
 			raw, parseErr := parseEventXML(rawXML)
 			if parseErr != nil {
-				warnings = append(warnings, Warning{
-					Code: "event_parse_failed", Count: 1,
-					Message: "Se omitió un registro con estructura o campos fuera del contrato esperado.",
-				})
+				warnings = appendWindowsEventWarning(
+					warnings, "event_parse_failed",
+					"Se omitió un registro con estructura o campos fuera del contrato esperado.", 1,
+				)
 				continue
 			}
-			events = append(events, raw)
 			if len(events) >= maximum {
-				break
+				for _, pendingHandle := range handles[index+1 : returned] {
+					if pendingHandle != 0 {
+						_, _, _ = evtCloseProc.Call(pendingHandle)
+					}
+				}
+				warnings = appendWindowsEventWarning(
+					warnings, "event_channel_limit",
+					"Se alcanzó el límite de eventos válidos del canal; puede haber más eventos en el período.", 1,
+				)
+				return events, inspected, true, warnings, nil
 			}
-		}
-		if returned == 0 {
-			return events, false, warnings, nil
+			events = append(events, raw)
 		}
 	}
-	return events, true, append(warnings, Warning{
-		Code: "event_channel_limit", Count: 1,
-		Message: "Se alcanzó el límite de lectura del canal; puede haber más eventos en el período.",
-	}), nil
+
+	warnings = appendWindowsEventWarning(
+		warnings, "event_channel_scan_limit",
+		"Se alcanzó el límite de inspección del canal; puede haber más eventos en el período.", 1,
+	)
+	return events, inspected, true, warnings, nil
 }
 
 func renderWindowsEventXML(eventHandle uintptr) (string, error) {

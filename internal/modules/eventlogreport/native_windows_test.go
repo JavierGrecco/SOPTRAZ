@@ -32,3 +32,41 @@ func TestWindowsEventChannelCollectionStatusReflectsIncompleteReads(t *testing.T
 		})
 	}
 }
+
+func TestWindowsEventScanLimitIsFinite(t *testing.T) {
+	cases := []struct {
+		maximum int
+		want    int
+	}{
+		{maximum: 1, want: minWindowsEventScanEntries},
+		{maximum: 150, want: 9600},
+		{maximum: 500, want: maxWindowsEventScanEntries},
+	}
+	for _, test := range cases {
+		if got := windowsEventScanLimit(test.maximum); got != test.want {
+			t.Errorf("scan limit for %d returned %d, want %d", test.maximum, got, test.want)
+		}
+		if got := windowsEventScanLimit(test.maximum); got > maxWindowsEventScanEntries {
+			t.Errorf("scan limit %d exceeded hard bound", got)
+		}
+	}
+}
+
+func TestAppendWindowsEventWarningAggregatesRepeatedFailures(t *testing.T) {
+	warnings := appendWindowsEventWarning(nil, "event_render_failed", "No se pudo representar el evento.", 1)
+	warnings = appendWindowsEventWarning(warnings, "event_render_failed", "No se pudo representar el evento.", 3)
+	warnings = appendWindowsEventWarning(warnings, "event_parse_failed", "No se pudo analizar el evento.", 2)
+
+	if len(warnings) != 2 {
+		t.Fatalf("warning entries = %d, want 2", len(warnings))
+	}
+	if warnings[0].Code != "event_render_failed" || warnings[0].Count != 4 {
+		t.Fatalf("aggregated render warning = %#v, want count 4", warnings[0])
+	}
+	if warnings[1].Code != "event_parse_failed" || warnings[1].Count != 2 {
+		t.Fatalf("parse warning = %#v, want count 2", warnings[1])
+	}
+	if got := appendWindowsEventWarning(warnings, "ignored", "ignored", 0); len(got) != 2 {
+		t.Fatalf("zero-count warning changed entries: %#v", got)
+	}
+}
