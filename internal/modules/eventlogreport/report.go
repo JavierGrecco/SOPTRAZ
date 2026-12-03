@@ -14,7 +14,7 @@ const (
 	ChannelSystem      = "System"
 	ChannelApplication = "Application"
 	ChannelUnifiedLog  = "UnifiedLog"
-	ChannelJournal    = "Journal"
+	ChannelJournal     = "Journal"
 
 	SchemaVersion              = "1.2.0"
 	DefaultWindowHours         = 24
