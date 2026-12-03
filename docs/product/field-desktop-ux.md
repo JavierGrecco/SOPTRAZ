@@ -1,102 +1,126 @@
 # Experiencia de escritorio de SOPTRAZ Field
 
-**Estado:** dirección de producto y contrato de UX inicial; no implica que la aplicación de escritorio esté implementada.
+**Estado:** dirección de producto y contrato de experiencia inicial. No implica que la aplicación de escritorio esté implementada.
 
 ## Objetivo
 
-Field debe sentirse como una herramienta de trabajo diario del técnico, no como una terminal envuelta en una ventana. La interfaz prioriza el diagnóstico local, la lectura de evidencias y la selección guiada de utilidades. Conserva la CLI portable para pendrive y para entornos donde no exista un runtime gráfico compatible.
+Field debe sentirse como una estación de trabajo para diagnóstico técnico, no como una terminal envuelta en una ventana ni como un tablero genérico lleno de gráficos. La interfaz debe ayudar a decidir qué revisar, mostrar evidencias y dejar claro qué puede y qué no puede hacer cada módulo.
 
-La referencia visual y de flujo es la aplicación de escritorio de [Generador de Catálogos De La Buena](https://github.com/JavierGrecco/Generador-de-Catalogo-De-La-Buena/tree/feature/desktop-app-macos-windows): jerarquía sencilla, fondo claro y descansado, verde profundo para identidad, secciones ordenadas, acciones primarias explícitas, resultados visibles y operaciones pesadas ejecutadas sin bloquear la ventana. Se toman esos principios de experiencia, no su identidad comercial, recursos gráficos ni su implementación Tkinter.
+La aplicación de escritorio de [Generador de Catálogos De La Buena](https://github.com/JavierGrecco/Generador-de-Catalogo-De-La-Buena/tree/feature/desktop-app-macos-windows) sirve como referencia de experiencia: jerarquía clara, pasos visibles, controles sencillos, resultados entendibles y operaciones largas ejecutadas sin congelar la ventana. SOPTRAZ adopta esos principios de usabilidad, pero tendrá una identidad visual propia, más técnica y adecuada a diagnóstico, almacenamiento, dispositivos y recuperación. No hereda colores, marca, iconos ni recursos comerciales de la referencia.
+
+La CLI portable debe continuar funcionando aunque no exista interfaz gráfica, WebView o runtime de escritorio compatible.
 
 ## Decisión tecnológica
 
-- **Host:** Wails v3, aplicación Go nativa que presenta una UI web dentro del WebView del sistema.
-- **Interfaz:** React + TypeScript + Vite, como ya establece la estrategia tecnológica del repositorio.
-- **Núcleo:** Go y los módulos existentes. La interfaz consume servicios tipados; no vuelve a implementar diagnósticos ni umbrales.
-- **Comunicación:** bindings de Wails en memoria; no abrir un servidor HTTP o un puerto localhost para hablar con la propia aplicación.
-- **Distribución:** binarios de escritorio separados por SO/arquitectura, con el modo CLI disponible como alternativa portable.
+- **Host:** Wails v3.
+- **Interfaz:** React + TypeScript + Vite.
+- **Núcleo:** Go y los módulos de diagnóstico existentes.
+- **Comunicación:** bindings tipados de Wails en memoria; no abrir un servidor HTTP o un puerto localhost para comunicar la propia aplicación.
+- **Distribución:** binarios de escritorio separados por sistema operativo y arquitectura, conservando la CLI como alternativa portable.
 
-Wails expone métodos de servicios Go al frontend mediante bindings generados y llamadas asíncronas. Los assets del frontend se incorporan al ejecutable de producción. Se deberá fijar una versión exacta del framework y de Node/Vite en los manifiestos antes de activar los builds de release.
+La UI presenta datos y coordina interacciones; no vuelve a implementar reglas, umbrales, parsers o diagnósticos. CLI y Desktop deben consumir los mismos casos de uso del núcleo Go. Las versiones exactas del framework y las herramientas de frontend deberán fijarse en manifiestos antes de activar builds de distribución.
 
-Fuentes técnicas:
-- [Instalación y requisitos de Wails v3](https://v3.wails.io/quick-start/installation/)
-- [Primera aplicación, servicios y bindings](https://v3.wails.io/quick-start/first-app/)
-- [Anuncio de Wails v3.1.0 y estado experimental de builds sin CGO](https://wails.io/blog/wails-v3-1-released/)
+La matriz nativa debe validar Windows con WebView2, macOS con WebKit y Linux con GTK/WebKitGTK en la distribución elegida. La GUI no será requisito para ejecutar Field. Las builds experimentales sin CGO de Wails no se adoptarán como atajo para incompatibilidades de macOS o Linux.
 
-La matriz de plataforma deberá validar Windows con WebView2, macOS con WebKit y Linux con GTK/WebKitGTK de la distribución destino. La GUI no debe convertirse en requisito para ejecutar SOPTRAZ Field: cuando falte el runtime gráfico o la distribución Linux no cumpla los requisitos, la CLI continuará disponible. Los builds experimentales sin CGO de Wails no se adoptarán como workaround de macOS; primero se validan las builds estándar y sus toolchains en los runners nativos.
+## Identidad visual de SOPTRAZ
 
-## Lenguaje visual
+La interfaz representará una estación técnica moderna: precisa, sobria, legible y con alta densidad útil sin saturación. Se propone un tema claro por defecto, superficies limpias y una navegación azul grafito. El azul eléctrico identifica la acción principal; el cian se reserva para selección o información secundaria. Los colores de severidad se mantienen consistentes en todas las pantallas.
 
-La primera versión utilizará una identidad propia de SOPTRAZ basada en la referencia:
-
-| Token | Valor inicial | Uso |
+| Token | Valor inicial | Función |
 |---|---|---|
-| Fondo | `#F4F6F3` | Lienzo general |
-| Superficie | `#FFFFFF` | Paneles y tarjetas |
-| Verde principal | `#1E4A2E` | Marca, navegación activa y acción primaria |
-| Texto | `#202820` | Títulos y contenido |
-| Texto secundario | `#667066` | Metadatos y ayuda |
-| Borde | `#DDE5DC` | Separación discreta |
-| Área de resultado | `#FBFCFA` | Evidencia e informes |
+| Fondo de aplicación | `#F3F6FA` | Lienzo y espacios de trabajo |
+| Superficie | `#FFFFFF` | Paneles, tarjetas y tablas |
+| Navegación grafito | `#15243A` | Barra lateral y navegación principal |
+| Navegación secundaria | `#203650` | Secciones y estados de hover |
+| Azul de acción | `#1769AA` | Botón primario, enlaces y foco |
+| Cian de acento | `#16A6C7` | Selección, datos auxiliares y actividad |
+| Texto principal | `#172536` | Títulos y datos |
+| Texto secundario | `#64748B` | Ayuda, metadatos y contexto |
+| Borde | `#DFE6EE` | Separación de superficies |
+| Fondo de evidencia | `#F8FAFC` | Logs, resultados y contenido técnico |
+| Correcto | `#17865B` | Captura completa o verificación confirmada |
+| Atención | `#B7791F` | Advertencia o revisión necesaria |
+| Crítico | `#C43D4D` | Condición crítica confirmada por la fuente |
+| Desconocido | `#64748B` | Fuente sin datos, no soportada o no concluyente |
 
-Los estados críticos, advertencias, información y datos desconocidos tendrán etiquetas además de color; el estado de captura nunca se inferirá a partir del valor por defecto de un campo. El tema oscuro podrá añadirse después de validar contraste, estados y escalado en los tres sistemas.
+Los colores nunca reemplazan el texto: cada estado tendrá etiqueta, icono y descripción accesible. "Desconocido", "parcial" y "no soportado" no se mostrarán como valores normales ni como ceros. Una interfaz oscura podrá añadirse después de validar contraste, legibilidad de tablas y estados en cada sistema.
 
-Tipografía: pila nativa del sistema con fallback sans-serif. No distribuir fuentes externas sin revisar y documentar sus licencias. Iconos simples y consistentes; evitar ilustraciones decorativas que reduzcan densidad útil para el técnico.
+### Tipografía e iconografía
+
+- Utilizar la pila tipográfica nativa del sistema con fallback sans-serif.
+- Mantener números, unidades, fechas y códigos técnicos alineados y fáciles de comparar.
+- Usar iconografía lineal consistente, con etiquetas visibles para acciones importantes.
+- Evitar fuentes, iconos o recursos externos sin revisar sus licencias.
+- Reservar animaciones para indicar transiciones o progreso; respetar movimiento reducido del sistema.
 
 ## Estructura principal
 
-La ventana de inicio debe orientar la tarea y no presentar un panel lleno de gráficos sin contexto.
+La pantalla inicial debe responder tres preguntas: qué equipo estoy revisando, qué se encontró y qué puedo revisar a continuación.
 
-1. **Barra lateral:** Resumen, Equipo, Almacenamiento, Dispositivos, Eventos, Procesos y servicios, Red e Informes. Las áreas no soportadas en el host se muestran como no disponibles, no como si tuvieran datos.
-2. **Cabecera de equipo:** sistema operativo, versión, arquitectura y estado de captura local. No mostrar identidad sensible del equipo por defecto.
-3. **Acción principal:** “Ejecutar diagnóstico local”. Invoca el mismo caso de uso que `soptraz pc-check`; no ejecuta comandos shell ni crea una segunda implementación.
-4. **Resumen de estado:** “requiere revisión”, “captura incompleta” o “sin señales prioritarias en esta captura”. Nunca declarar que el equipo está sano.
-5. **Tarjetas de recursos:** RAM, volúmenes, batería/alimentación y estado térmico, cada una con su disponibilidad y procedencia.
-6. **Hallazgos:** severidad, evidencia, fecha/fuente cuando exista y siguiente comprobación sugerida. La UI no diagnostica una causa raíz que el módulo no haya confirmado.
-7. **Actividad reciente:** última captura, informes y sesiones locales, sin subir datos ni incluir secretos.
+1. **Barra lateral grafito:** Resumen, Equipo, Almacenamiento, Dispositivos, Eventos, Procesos y servicios, Red e Informes. Una capacidad no disponible en el host permanece identificada como no soportada o pendiente.
+2. **Cabecera del equipo:** plataforma, versión, arquitectura y estado de la última captura. La identidad sensible del host no aparece por defecto.
+3. **Acción primaria:** "Ejecutar diagnóstico local". Invoca el mismo caso de uso que `soptraz pc-check`; no ejecuta una lista de comandos shell desde la interfaz.
+4. **Resumen general:** "Requiere revisión", "Captura incompleta" o "Sin señales prioritarias en esta captura". Nunca afirmar que un equipo está sano.
+5. **Panel de recursos:** RAM, volúmenes, batería/alimentación y estado térmico, siempre con unidad, hora, fuente y cobertura.
+6. **Hallazgos:** severidad, evidencia disponible, fuente, fecha y siguiente comprobación sugerida. Una señal no se presenta como causa raíz si el módulo no la confirmó.
+7. **Actividad e informes:** capturas recientes, archivos generados y sesiones locales, con controles para abrir o exportar cada resultado.
 
-En ventanas de menor tamaño, la navegación pasa a un menú compacto y las tarjetas se apilan. La ventana de escritorio debe respetar escalado DPI, navegación por teclado, foco visible, lectores de pantalla y preferencia de movimiento reducido.
+En ventanas pequeñas, la navegación se compacta y las tarjetas se apilan. El diseño debe conservar teclado, foco visible, lectores de pantalla, escalado DPI y adaptación a pantallas HiDPI.
 
 ## Comportamiento operativo
 
-- Los diagnósticos se ejecutan en el backend con timeouts y límites propios. La UI permanece receptiva y expone progreso, cancelación cuando el caso de uso la soporte, errores y estado final.
-- Mientras una operación depende de una selección o archivo, se deshabilitan solo los controles que podrían invalidarla; el estado y el motivo quedan visibles.
-- Una captura parcial conserva los datos válidos y muestra exactamente qué fuente falló, fue limitada o no está soportada.
-- Los informes especializados abren el detalle completo; el resumen general no reemplaza SMART, Event Log, inventario o reportes de dispositivos.
-- Las acciones de escritura/reparación no se habilitan en esta etapa. Cuando existan, la UI presentará precondiciones, riesgo, impacto, respaldo, reversibilidad y verificación, y pedirá aprobación explícita antes de ejecutar.
-- La UI solicitará IDs de acción y parámetros tipados. Nunca enviará líneas de shell, scripts PowerShell o comandos generados por IA.
-- Los datos permanecerán locales salvo una sincronización explícita Field → Hub que se implemente con el contrato de privacidad y auditoría.
+- Las tareas se ejecutan en Go con timeouts y límites propios. La interfaz permanece receptiva y muestra progreso, cancelación cuando el caso de uso la soporte, advertencias y resultado final.
+- Se deshabilitan solo los controles que podrían invalidar los datos de una tarea en curso; el motivo queda visible.
+- Las capturas parciales conservan datos válidos y explican qué fuente falló, fue limitada o no está soportada.
+- Las pantallas especializadas abren el informe completo; el resumen no sustituye los detalles SMART, inventario físico, Event Log o códigos PnP.
+- No se habilitan operaciones de escritura o reparación en esta primera etapa. Las futuras acciones exigirán precondiciones, riesgo, impacto, respaldo, reversibilidad, verificación y aprobación explícita.
+- La interfaz solicita IDs de acción y parámetros tipados. Nunca envía comandos libres, scripts PowerShell o instrucciones ejecutables generadas por IA.
+- Los datos permanecen locales salvo una sincronización explícita Field → Hub, con contrato de privacidad y auditoría.
+
+## Relación con el diagnóstico existente
+
+La primera pantalla reutilizará el contrato `pccheck.Report`, con la misma evaluación conservadora que consume la CLI. Los bloques de resumen representarán:
+
+- Host y recursos básicos.
+- Memoria y volúmenes.
+- Procesos y servicios.
+- Batería y térmica.
+- Errores de dispositivos PnP.
+- Eventos del sistema.
+- Hallazgos ordenados por severidad y estado de cobertura.
+
+El informe debe preservar los estados parciales y las notas interpretativas. No añadirá un score visual universal de "salud del PC" ni comparará equipos con hardware distinto sin una base justificada.
 
 ## Secuencia de implementación
 
-### Etapa 1 — Shell de escritorio y resumen local
+### Etapa 1 — Núcleo compartido y shell de escritorio
 
-- Crear un entrypoint separado `cmd/soptraz-desktop`; no reemplazar `cmd/soptraz`.
-- Añadir `frontend/` React + TypeScript + Vite y un host Wails aislado.
-- Extraer el caso de uso de `pc-check` a un paquete compartido para que CLI y escritorio consuman el mismo flujo.
-- Exponer un servicio Go de lectura con resumen del host y ejecución del diagnóstico inicial.
-- Incorporar la navegación visual, estados de captura, resultados y accesibilidad descritos arriba.
-- Mantener el build CLI y sus comandos sin dependencias del WebView.
+- Extraer la recolección de `pc-check` a un caso de uso reutilizable por CLI y Desktop.
+- Crear un entrypoint independiente `cmd/soptraz-desktop`; no reemplazar `cmd/soptraz`.
+- Añadir `frontend/` con React, TypeScript y Vite, y un host Wails separado.
+- Exponer un servicio Go de lectura para metadatos del host y diagnóstico inicial.
+- Construir navegación, estados de captura, panel de hallazgos, accesibilidad y manejo de errores.
+- Mantener los builds y comandos CLI sin dependencias del WebView.
 
-### Etapa 2 — Herramientas de uso diario
+### Etapa 2 — Herramientas diarias
 
-Conectar pantallas especializadas reutilizando los casos de uso existentes: almacenamiento/SMART, inventario físico, errores de dispositivos, eventos del sistema, batería, temperatura, procesos y servicios. Cada vista conservará la cobertura declarada por su adaptador y los límites del contrato.
+Conectar pantallas reutilizando los módulos existentes: almacenamiento e identificación física, SMART, errores de dispositivos, eventos, batería, térmica, procesos, servicios y conectividad. Cada pantalla reflejará la matriz real de cobertura por sistema operativo.
 
 ### Etapa 3 — Sesiones y procedimientos
 
-Integrar sesiones de intervención, informes exportables, checklist, planes de diagnóstico y aprobaciones. Las operaciones mutantes seguirán bloqueadas hasta que el supervisor seguro, la verificación de artefactos, la auditoría y la reversión estén cerrados.
+Integrar sesiones, informes exportables, checklist, planes de diagnóstico y aprobaciones. Las operaciones mutantes seguirán bloqueadas hasta cerrar supervisor seguro, autenticidad de artefactos, auditoría y reversión.
 
 ### Etapa 4 — Distribución y piloto
 
-Validar builds nativos y experiencia real en Windows, macOS Intel/Apple Silicon y Linux seleccionado; comprobar arranque, DPI, rutas de datos, WebView, cierre inesperado, registro técnico y funcionamiento offline. La CLI se conserva como plan de continuidad.
+Validar builds nativos y uso real en Windows, macOS Intel/Apple Silicon y distribuciones Linux seleccionadas. Comprobar arranque, DPI, rutas de datos, WebView, cierre inesperado, registro técnico y operación offline.
 
 ## Criterios de aceptación de la primera versión
 
-- Un técnico puede iniciar `pc-check` desde la ventana sin abrir una terminal.
-- La ventana no se congela mientras se recolectan las fuentes.
-- Cada métrica distingue valor, unidad y estado de disponibilidad; desconocido no aparece como cero.
-- El estado general coincide con el contrato `pccheck.Report`.
-- La aplicación no hace mutaciones ni pruebas de red activas al ejecutar el diagnóstico inicial.
-- Los informes y errores quedan en rutas locales claramente identificadas.
-- La CLI sigue compilando y funcionando independientemente de Wails.
-- CI prueba el frontend y los paquetes/backend desktop sin retirar la matriz existente del núcleo Go.
+- El técnico inicia el diagnóstico desde una ventana, sin abrir una terminal.
+- La ventana no se congela durante la recolección.
+- Cada dato presenta unidad, fuente y estado de disponibilidad; desconocido no se convierte en cero.
+- El resumen coincide con `pccheck.Report` y con la CLI.
+- El diagnóstico inicial no realiza mutaciones ni pruebas de red activas.
+- Los informes y errores quedan en rutas locales identificables.
+- La CLI se compila y funciona sin Wails ni dependencias del frontend.
+- CI valida frontend, host desktop y núcleo Go en sus matrices correspondientes.
