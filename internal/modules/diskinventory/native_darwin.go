@@ -372,7 +372,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						snapshot.Findings = append(snapshot.Findings, Finding{
 							Code:     "darwin_source_destination_ata_wwn_match",
 							Severity: "blocker",
-						Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino APFS; el destino puede compartir el mismo disco físico y no debe utilizarse para el rescate.",
+							Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino APFS; el destino puede compartir el mismo disco físico y no debe utilizarse para el rescate.",
 						})
 					}
 				}

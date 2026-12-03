@@ -164,7 +164,6 @@ func captureDarwinATAIdentityObservations(
 	return summary, nil
 }
 
-
 // darwinATAIdentityOverlap detects only a positive match between a verified
 // device-scoped ATA WWN fingerprint on the whole-disk source root and any
 // observed destination APFS backing medium. A non-match is not evidence of

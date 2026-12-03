@@ -712,7 +712,6 @@ func TestDarwinNativeIOKitMountedVolumeAncestrySmoke(t *testing.T) {
 	t.Logf("read-only IOKit ancestry scan completed for %s; this does not prove exclusivity or physical-disk identity", selectedName)
 }
 
-
 func TestDarwinATAIdentityOverlapDetectsOnlyPositiveDeviceWWNMatches(t *testing.T) {
 	fingerprint := "sha256:" + strings.Repeat("a", 64)
 	source := &darwinATAIdentityObservation{
@@ -782,7 +781,7 @@ func TestDarwinSourceBlocksPositiveATAWWNMatchWithAPFSDestination(t *testing.T) 
 			},
 			summaries: map[string]darwinAPFSStoreGraphSummary{
 				"disk5s2": {
-					ATAIdentityObservations: []darwinATAIdentityObservation{destinationObservation},
+					ATAIdentityObservations:      []darwinATAIdentityObservation{destinationObservation},
 					ATAIdentityWWNAvailableCount: 1,
 				},
 			},
@@ -790,7 +789,7 @@ func TestDarwinSourceBlocksPositiveATAWWNMatchWithAPFSDestination(t *testing.T) 
 		},
 		sourceSummary: darwinSourceMediaGraphSummary{
 			GraphComplete: true, RootMediaPropertiesValid: true, RootWholeMedia: true,
-			RootATAIdentityObservation: &sourceObservation,
+			RootATAIdentityObservation:   &sourceObservation,
 			ATAIdentityWWNAvailableCount: 1,
 		},
 	}
