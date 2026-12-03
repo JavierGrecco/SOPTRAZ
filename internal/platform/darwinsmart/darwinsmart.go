@@ -6,8 +6,9 @@ import (
 )
 
 const (
-	ATADataSize  = 512
-	NVMeDataSize = 512
+	ATADataSize         = 512
+	ATAIdentifyDataSize = 512
+	NVMeDataSize        = 512
 )
 
 var (
@@ -22,6 +23,12 @@ var (
 
 type NVMeCapture struct {
 	Data [NVMeDataSize]byte
+}
+
+// ATAIdentifyCapture contains the exact 512-byte IDENTIFY DEVICE response.
+// Callers must parse it locally and must not serialize or log the raw buffer.
+type ATAIdentifyCapture struct {
+	Data [ATAIdentifyDataSize]byte `json:"-"`
 }
 
 type Capture struct {

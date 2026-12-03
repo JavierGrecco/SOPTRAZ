@@ -35,7 +35,8 @@ enum {
 	SOPTRAZ_SMART_PROVIDER_UNSUPPORTED = 3,
 	SOPTRAZ_SMART_PERMISSION_DENIED = 4,
 	SOPTRAZ_SMART_INTERFACE_UNAVAILABLE = 5,
-	SOPTRAZ_SMART_READ_FAILED = 6
+	SOPTRAZ_SMART_READ_FAILED = 6,
+	SOPTRAZ_SMART_MALFORMED_RESPONSE = 7
 };
 
 
@@ -240,6 +241,111 @@ static int soptraz_read_ata_smart(
 	IOObjectRelease(provider);
 	return SOPTRAZ_SMART_OK;
 }
+
+static int soptraz_read_ata_identify(const char *bsd_name, uint8_t *data_out) {
+	io_service_t current = MACH_PORT_NULL;
+	io_service_t provider = MACH_PORT_NULL;
+	IOCFPlugInInterface **plugin = NULL;
+	IOATASMARTInterface **smart = NULL;
+	SInt32 score = 0;
+	HRESULT query_result;
+	IOReturn result;
+	UInt32 output_size = 0;
+
+	if (!soptraz_valid_bsd_name(bsd_name) || data_out == NULL) {
+		return SOPTRAZ_SMART_INVALID_NAME;
+	}
+	memset(data_out, 0, 512);
+
+	CFMutableDictionaryRef matching =
+		IOBSDNameMatching(kIOMainPortDefault, 0, bsd_name);
+	if (matching == NULL) {
+		return SOPTRAZ_SMART_DEVICE_NOT_FOUND;
+	}
+	current = IOServiceGetMatchingService(kIOMainPortDefault, matching);
+	if (current == MACH_PORT_NULL) {
+		return SOPTRAZ_SMART_DEVICE_NOT_FOUND;
+	}
+
+	for (unsigned int depth = 0; depth < 64 && current != MACH_PORT_NULL; ++depth) {
+		if (soptraz_is_ata_smart_candidate(current)) {
+			provider = current;
+			current = MACH_PORT_NULL;
+			break;
+		}
+		io_service_t parent = MACH_PORT_NULL;
+		IOReturn parent_result =
+			IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent);
+		IOObjectRelease(current);
+		current = MACH_PORT_NULL;
+		if (parent_result != kIOReturnSuccess || parent == MACH_PORT_NULL) {
+			break;
+		}
+		current = parent;
+	}
+	if (current != MACH_PORT_NULL) {
+		IOObjectRelease(current);
+	}
+	if (provider == MACH_PORT_NULL) {
+		return SOPTRAZ_SMART_PROVIDER_UNSUPPORTED;
+	}
+
+	result = IOCreatePlugInInterfaceForService(
+		provider,
+		kIOATASMARTUserClientTypeID,
+		kIOCFPlugInInterfaceID,
+		&plugin,
+		&score);
+	if (result != kIOReturnSuccess || plugin == NULL) {
+		if (plugin != NULL) {
+			IODestroyPlugInInterface(plugin);
+		}
+		IOObjectRelease(provider);
+		return result == kIOReturnNotPrivileged
+			? SOPTRAZ_SMART_PERMISSION_DENIED
+			: SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+	if ((*plugin)->QueryInterface == NULL) {
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+
+	query_result = (*plugin)->QueryInterface(
+		plugin,
+		CFUUIDGetUUIDBytes(kIOATASMARTInterfaceID),
+		(LPVOID *)&smart);
+	if (query_result != 0 || smart == NULL || *smart == NULL) {
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+	if ((*smart)->GetATAIdentifyData == NULL || (*smart)->Release == NULL) {
+		if ((*smart)->Release != NULL) {
+			(*smart)->Release(smart);
+		}
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+
+	result = (*smart)->GetATAIdentifyData(smart, data_out, 512, &output_size);
+	(*smart)->Release(smart);
+	IODestroyPlugInInterface(plugin);
+	IOObjectRelease(provider);
+
+	if (result != kIOReturnSuccess) {
+		return result == kIOReturnNotPrivileged
+			? SOPTRAZ_SMART_PERMISSION_DENIED
+			: SOPTRAZ_SMART_READ_FAILED;
+	}
+	if (output_size != 512) {
+		memset(data_out, 0, 512);
+		return SOPTRAZ_SMART_MALFORMED_RESPONSE;
+	}
+	return SOPTRAZ_SMART_OK;
+}
+
 static int soptraz_is_nvme_smart_candidate(io_service_t service) {
 	CFTypeRef capable = IORegistryEntryCreateCFProperty(
 		service, CFSTR(kIOPropertyNVMeSMARTCapableKey), kCFAllocatorDefault, 0);
@@ -395,6 +501,53 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 		return NVMeCapture{}, ErrReadFailed
 	default:
 		return NVMeCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante la lectura NVMe SMART")
+	}
+}
+
+
+func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
+	var capture ATAIdentifyCapture
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return capture, err
+	}
+	bsdName, err := normalizeBSDName(device)
+	if err != nil {
+		return capture, err
+	}
+	cName := C.CString(bsdName)
+	defer C.free(unsafe.Pointer(cName))
+
+	result := C.soptraz_read_ata_identify(
+		cName,
+		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+	)
+	runtime.KeepAlive(cName)
+	runtime.KeepAlive(&capture)
+	if err := ctx.Err(); err != nil {
+		return ATAIdentifyCapture{}, err
+	}
+	switch result {
+	case C.SOPTRAZ_SMART_OK:
+		return capture, nil
+	case C.SOPTRAZ_SMART_INVALID_NAME:
+		return ATAIdentifyCapture{}, ErrInvalidDevice
+	case C.SOPTRAZ_SMART_DEVICE_NOT_FOUND:
+		return ATAIdentifyCapture{}, ErrDeviceNotFound
+	case C.SOPTRAZ_SMART_PROVIDER_UNSUPPORTED:
+		return ATAIdentifyCapture{}, ErrProviderUnsupported
+	case C.SOPTRAZ_SMART_PERMISSION_DENIED:
+		return ATAIdentifyCapture{}, ErrPermissionDenied
+	case C.SOPTRAZ_SMART_INTERFACE_UNAVAILABLE:
+		return ATAIdentifyCapture{}, errors.New("la interfaz ATA IDENTIFY de macOS no está disponible para este provider")
+	case C.SOPTRAZ_SMART_READ_FAILED:
+		return ATAIdentifyCapture{}, ErrReadFailed
+	case C.SOPTRAZ_SMART_MALFORMED_RESPONSE:
+		return ATAIdentifyCapture{}, errors.New("IOKit devolvió una respuesta ATA IDENTIFY cuyo tamaño no es 512 bytes")
+	default:
+		return ATAIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante la lectura ATA IDENTIFY")
 	}
 }
 

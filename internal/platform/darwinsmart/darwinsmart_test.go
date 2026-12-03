@@ -15,6 +15,14 @@ func TestNormalizeBSDNameAcceptsOnlyWholeDisks(t *testing.T) {
 	}
 }
 
+func TestReadATAIdentifyRejectsPartitionsAndAliases(t *testing.T) {
+	for _, input := range []string{"disk0s1", "rdisk0", "/dev/rdisk0"} {
+		if _, err := normalizeBSDName(input); err == nil {
+			t.Errorf("ATA IDENTIFY input %q unexpectedly accepted", input)
+		}
+	}
+}
+
 func TestNormalizeBSDNameRejectsPartitionsAndAliases(t *testing.T) {
 	for _, input := range []string{
 		"", "disk", "disk0s1", "disk1s2", "/dev/disk0s1",
@@ -28,7 +36,8 @@ func TestNormalizeBSDNameRejectsPartitionsAndAliases(t *testing.T) {
 }
 
 func TestNativeSMARTBufferSizesAreNVMeAndATA512Bytes(t *testing.T) {
-	if ATADataSize != 512 || NVMeDataSize != 512 {
-		t.Fatalf("native SMART buffer sizes = ATA %d / NVMe %d, want 512 each", ATADataSize, NVMeDataSize)
+	if ATADataSize != 512 || NVMeDataSize != 512 || ATAIdentifyDataSize != 512 {
+		t.Fatalf("native buffer sizes = ATA SMART %d / NVMe SMART %d / ATA IDENTIFY %d, want 512 each",
+			ATADataSize, NVMeDataSize, ATAIdentifyDataSize)
 	}
 }

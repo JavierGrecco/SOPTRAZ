@@ -22,6 +22,21 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 	return NVMeCapture{}, ErrUnsupported
 }
 
+func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return ATAIdentifyCapture{}, err
+		}
+	}
+	if _, err := normalizeBSDName(device); err != nil {
+		return ATAIdentifyCapture{}, err
+	}
+	if runtime.GOOS == "darwin" {
+		return ATAIdentifyCapture{}, ErrCGODisabled
+	}
+	return ATAIdentifyCapture{}, ErrUnsupported
+}
+
 func ReadATA(ctx context.Context, device string) (Capture, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

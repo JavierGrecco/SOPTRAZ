@@ -15,6 +15,7 @@ _Static_assert(sizeof(ATASMARTDataThresholds) == 512,
 
 typedef IOReturn (*soptraz_smart_read_data_fn)(void *, ATASMARTData *);
 typedef IOReturn (*soptraz_smart_read_thresholds_fn)(void *, ATASMARTDataThresholds *);
+typedef IOReturn (*soptraz_ata_identify_fn)(void *, void *, UInt32, UInt32 *);
 
 _Static_assert(
     __builtin_types_compatible_p(
@@ -26,6 +27,12 @@ _Static_assert(
         __typeof__(((IOATASMARTInterface *)0)->SMARTReadDataThresholds),
         soptraz_smart_read_thresholds_fn),
     "SMARTReadDataThresholds signature differs from the SDK declaration");
+
+_Static_assert(
+    __builtin_types_compatible_p(
+        __typeof__(((IOATASMARTInterface *)0)->GetATAIdentifyData),
+        soptraz_ata_identify_fn),
+    "GetATAIdentifyData signature differs from the SDK declaration");
 
 _Static_assert(
     offsetof(IOATASMARTInterface, SMARTReadData) <
@@ -57,6 +64,8 @@ int main(void) {
            offsetof(IOATASMARTInterface, SMARTReadData));
     printf("smart_read_thresholds_offset: %zu\n",
            offsetof(IOATASMARTInterface, SMARTReadDataThresholds));
+    printf("ata_identify_offset: %zu\n",
+           offsetof(IOATASMARTInterface, GetATAIdentifyData));
     printf("smart_write_log_offset: %zu\n",
            offsetof(IOATASMARTInterface, SMARTWriteLogAtAddress));
     printf("ata_smart_data_size: %zu\n", sizeof(ATASMARTData));
