@@ -25,27 +25,27 @@ const (
 	windowsStorageDeviceProperty   uint32 = 0
 	windowsStorageDeviceIDProperty uint32 = 2
 
-	windowsStorageBusUnknown uint32 = 0
-	windowsStorageBusSCSI    uint32 = 1
-	windowsStorageBusATAPI   uint32 = 2
-	windowsStorageBusATA     uint32 = 3
-	windowsStorageBusFibre   uint32 = 6
-	windowsStorageBusUSB     uint32 = 7
-	windowsStorageBusRAID    uint32 = 8
-	windowsStorageBusiSCSI   uint32 = 9
-	windowsStorageBusSAS     uint32 = 10
-	windowsStorageBusSATA    uint32 = 11
-	windowsStorageBusVirtual uint32 = 14
+	windowsStorageBusUnknown     uint32 = 0
+	windowsStorageBusSCSI        uint32 = 1
+	windowsStorageBusATAPI       uint32 = 2
+	windowsStorageBusATA         uint32 = 3
+	windowsStorageBusFibre       uint32 = 6
+	windowsStorageBusUSB         uint32 = 7
+	windowsStorageBusRAID        uint32 = 8
+	windowsStorageBusiSCSI       uint32 = 9
+	windowsStorageBusSAS         uint32 = 10
+	windowsStorageBusSATA        uint32 = 11
+	windowsStorageBusVirtual     uint32 = 14
 	windowsStorageBusFileVirtual uint32 = 15
-	windowsStorageBusSpaces  uint32 = 16
-	windowsStorageBusNVMe    uint32 = 17
+	windowsStorageBusSpaces      uint32 = 16
+	windowsStorageBusNVMe        uint32 = 17
 
 	windowsStorageCodeSetBinary uint32 = 1
 	windowsStorageCodeSetASCII  uint32 = 2
 	windowsStorageCodeSetUTF8   uint32 = 3
 
-	windowsStorageIDTypeEUI64        uint32 = 2
-	windowsStorageIDTypeSCSIName     uint32 = 8
+	windowsStorageIDTypeEUI64         uint32 = 2
+	windowsStorageIDTypeSCSIName      uint32 = 8
 	windowsStorageIDAssociationDevice uint32 = 0
 
 	windowsVolumeHeaderSize = 8
@@ -60,9 +60,9 @@ const (
 type windowsSource struct{}
 
 type windowsDiskExtent struct {
-	DiskNumber    uint32
+	DiskNumber     uint32
 	StartingOffset uint64
-	ExtentLength  uint64
+	ExtentLength   uint64
 }
 
 type windowsStorageDescriptor struct {
