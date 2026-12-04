@@ -4,7 +4,6 @@ package diskinventory
 
 import (
 	"encoding/binary"
-	"math"
 	"testing"
 )
 
@@ -93,7 +92,7 @@ func TestParseWindowsVolumeDiskExtentsRejectsMalformedAndTruncatedData(t *testin
 		{name: "array truncated", data: validOne[:len(validOne)-1]},
 		{name: "negative starting offset", data: func() []byte {
 			value := append([]byte(nil), validOne...)
-			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], uint64(int64(-1)))
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], ^uint64(0))
 			return value
 		}()},
 		{name: "zero length", data: func() []byte {
@@ -137,15 +136,15 @@ func putWindowsExtent(data []byte, index int, disk uint32, start, length uint64)
 }
 
 func TestParseWindowsStorageDeviceDescriptorBoundsOffsets(t *testing.T) {
-	data := make([]byte, 52)
+	data := make([]byte, 58)
 	binary.LittleEndian.PutUint32(data[0:4], 36)
 	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
 	binary.LittleEndian.PutUint32(data[12:16], 36)
 	binary.LittleEndian.PutUint32(data[16:20], 41)
-	binary.LittleEndian.PutUint32(data[24:28], 46)
+	binary.LittleEndian.PutUint32(data[24:28], 51)
 	binary.LittleEndian.PutUint32(data[28:32], windowsStorageBusNVMe)
-	binary.LittleEndian.PutUint32(data[32:36], 16)
-	copy(data[36:], []byte("Acme\\x00DiskModel\\x00SN-123\\x00"))
+	binary.LittleEndian.PutUint32(data[32:36], 22)
+	copy(data[36:], []byte("Acme\x00DiskModel\x00SN-123\x00"))
 
 	descriptor, err := parseWindowsStorageDeviceDescriptor(data)
 	if err != nil {
@@ -163,7 +162,7 @@ func TestParseWindowsStorageDeviceDescriptorRejectsBadOffsetsAndLengths(t *testi
 	binary.LittleEndian.PutUint32(valid[4:8], uint32(len(valid)))
 	binary.LittleEndian.PutUint32(valid[12:16], 36)
 	binary.LittleEndian.PutUint32(valid[32:36], 12)
-	copy(valid[36:], []byte("Vendor\\x00Other\\x00"))
+	copy(valid[36:], []byte("Vendor\x00Other\x00"))
 	cases := []struct {
 		name string
 		edit func([]byte)

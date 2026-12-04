@@ -530,9 +530,11 @@ func windowsDeviceIOControl(handle windows.Handle, code uint32, input, output []
 }
 
 func queryWindowsStorageProperty(handle windows.Handle, propertyID uint32) ([]byte, error) {
-	query := make([]byte, 8)
+	query := make([]byte, 12)
 	binary.LittleEndian.PutUint32(query[0:4], propertyID)
 	binary.LittleEndian.PutUint32(query[4:8], 0) // PropertyStandardQuery.
+	// AdditionalParameters[1] makes sizeof(STORAGE_PROPERTY_QUERY) 12 bytes
+	// after the C ABI applies four-byte structure alignment.
 	output := make([]byte, windowsMaxStorageBytes)
 	returned, err := windowsDeviceIOControl(handle, windowsIOCTLStorageQueryProperty, query, output)
 	if err != nil {
