@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI ya permite utilizar las primeras herramientas; la integración ampliada de Field y la interfaz de escritorio continúan en revisión.
+SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio, la integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
 
 ## 🎨 Identidad visual
 
@@ -73,25 +73,40 @@ cd SOPTRAZ
 ### Primeros comandos disponibles en `main`
 
 ```bash
-# Ver los comandos disponibles
+# Ver comandos, versión y plataforma
 go run ./cmd/soptraz help
-
-# Versión y datos del host
 go run ./cmd/soptraz version
 go run ./cmd/soptraz host-info
 
-# Informe local de sistema
+# Diagnóstico local inicial (no requiere Internet)
+go run ./cmd/soptraz pc-check
+go run ./cmd/soptraz pc-check --json
+
+# Informes especializados
 go run ./cmd/soptraz system-report
-go run ./cmd/soptraz system-report --json
+go run ./cmd/soptraz process-report
+go run ./cmd/soptraz service-report
+go run ./cmd/soptraz battery-report
+go run ./cmd/soptraz thermal-report
+go run ./cmd/soptraz device-errors-report
+go run ./cmd/soptraz event-log-report
 
-# Perfil del dispositivo
+# Almacenamiento y preservación (solo análisis/prevalidación)
+go run ./cmd/soptraz storage-report --input captura-smartctl.json
+go run ./cmd/soptraz recovery-plan --input plan-rescate.json
+
+# Perfil y diagnóstico horario
 go run ./cmd/soptraz device-profile
-
-# Estado del servicio horario del sistema
 go run ./cmd/soptraz time-status
 
-# Una prueba TCP dirigida a un destino elegido por el técnico
+# Pruebas de red explícitas
+go run ./cmd/soptraz dns-test --name example.com
 go run ./cmd/soptraz network-test --target 192.168.1.1:443
+```
+
+El inventario físico requiere seleccionar explícitamente el origen y una carpeta de destino. Este ejemplo corresponde al adaptador Linux:
+```bash
+go run ./cmd/soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001
 ```
 
 La prueba de red es explícita y acotada: consulta un destino indicado por el técnico y realiza un intento TCP; no es un escáner de puertos ni modifica la configuración de red.
@@ -102,7 +117,7 @@ Para validar un documento contra los contratos disponibles:
 go run ./cmd/soptraz validate <tipo-de-contrato> <archivo.json>
 ```
 
-> **Importante:** estos comandos describen las capacidades integradas en `main`. Las herramientas adicionales listadas más abajo están en revisión en el PR #133 y todavía no forman parte de la rama principal.
+> **Importante:** los comandos anteriores forman parte de `main`. La salida y cobertura dependen del sistema operativo, permisos, versión y hardware. Un resultado `partial`, `unsupported`, `unknown` o `blocked` se conserva como tal: nunca significa que el componente esté sano o que una intervención esté autorizada.
 
 ---
 
@@ -125,44 +140,49 @@ La disponibilidad exacta depende del sistema operativo, su versión, la arquitec
 
 ## 📦 Estado real de las capacidades
 
-Esta tabla distingue lo que un técnico puede usar hoy en `main` de lo que está construido o en revisión en el PR de integración.
+Las siguientes utilidades ya están integradas en `main`. La disponibilidad de cada fuente sigue dependiendo del sistema operativo y del hardware.
 
 ### Disponible en `main`
 
-| Herramienta | Uso actual | Alcance |
+| Herramienta | Uso del técnico | Alcance y límites |
 |---|---|---|
-| `system-report` | Informe técnico del equipo | Sistema, CPU, RAM, memoria virtual, volúmenes e interfaces; las IP se omiten por defecto |
-| `device-profile` | Perfil del dispositivo | Contexto del host mediante los datos que expone la plataforma |
-| `network-test` | Prueba TCP dirigida | Un destino explícito; sin escaneo ni cambios de red |
-| `time-status` | Estado horario del sistema | Servicio y sincronización informada; no es tiempo criptográficamente confiable |
-| `validate` | Validación de contratos | Comprueba documentos JSON frente a esquemas y reglas semánticas |
-| **Base de confianza** | Catálogo y persistencia TUF/SQLite | Fundamentos de integridad y confianza; no habilitan por sí solos la ejecución de herramientas |
+| `pc-check` | Primera evaluación local del equipo | Combina sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. No requiere Internet ni realiza cambios; las fuentes no soportadas quedan visibles. |
+| `system-report` / `device-profile` | Conocer el equipo y sus datos disponibles | Sistema, arquitectura, CPU, RAM, volúmenes y datos permitidos por cada adaptador. Omite identificadores sensibles por defecto. |
+| `process-report` | Revisar procesos y consumo de recursos | Inventario acotado y de solo lectura. No lee argumentos, entorno, rutas ejecutables ni permite terminar procesos. |
+| `service-report` | Revisar servicios del sistema | Windows SCM y Linux systemd/D-Bus; macOS declara la fuente como no soportada. No inicia, detiene ni reconfigura servicios. |
+| `battery-report` / `thermal-report` | Revisar alimentación y señales térmicas | Usa APIs nativas disponibles. No inventa salud/ciclos/autonomía de batería ni temperaturas que el sistema no exponga. |
+| `device-errors-report` | Investigar errores de dispositivos | Códigos PnP de Windows. Un código orienta la investigación; no demuestra causa raíz ni instala controladores. |
+| `event-log-report` | Revisar fallos y eventos del sistema | Windows Event Log, macOS Unified Logging/Diagnostic Reports e informes Linux systemd journal. Cobertura parcial; no interpreta todos los formatos históricos. |
+| `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
+| `disk-inventory` | Comprobar topología de origen y destino | Linux: inventario read-only dentro de una allowlist conservadora. macOS: captura parcial y bloqueada hasta resolver toda la topología física. Windows: todavía no soportado. |
+| `recovery-plan` | Revisar un plan de preservación/rescate | Comprueba datos declarados, rutas, colisiones y precondiciones. No consulta discos, mide espacio real, abre dispositivos ni ejecuta GNU ddrescue. |
+| `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
+| `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
 
-### En revisión — [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133)
+### Cobertura de almacenamiento por plataforma
 
-| Herramienta | Avance en la rama | Límite que debe conservarse visible |
+| Plataforma | Inventario físico | Estado |
 |---|---|---|
-| `pc-check` | Evaluación inicial con sistema, procesos, servicios, batería, térmica, PnP y eventos | Las fuentes parciales o no soportadas se informan como tales; no certifica que el PC esté sano |
-| `process-report` | Inventario local de procesos y uso de recursos | No lee líneas de comandos, variables de entorno ni rutas ejecutables |
-| `service-report` | Estado de servicios | No inicia, detiene ni reconfigura servicios |
-| `battery-report` / `thermal-report` | Lecturas nativas disponibles | No inventa salud de batería, autonomía ni temperaturas no expuestas |
-| `device-errors-report` | Códigos de problema PnP en Windows | Un código orienta la investigación; no identifica por sí solo la causa ni instala drivers |
-| `event-log-report` | Windows Event Log, macOS Unified Logging e informes `.ips`, y journal de systemd en Linux | Cobertura nativa parcial y limitada; no interpreta todos los formatos históricos |
-| Inventario de discos / SMART | Adaptadores, parsers y normalización en evolución | No equivale a inventario físico completo ni a ejecutar smartmontools sobre cada dispositivo |
-| SCSI VPD / NVMe / ATA | Lectura y validación de estructuras de identificación | Requiere confirmar compatibilidad por controlador, hardware y plataforma |
+| Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
+| macOS | Montajes, ascendencia IOKit y enumeración APFS Physical Stores | Parcial y `blocked`: falta resolver todos los medios físicos de respaldo y sus identidades |
+| Windows | Diseño basado en Volume GUID paths, disk extents y propiedades de almacenamiento | `unsupported` hasta implementar y validar el adaptador nativo |
 
-La rama de integración concentra estas capacidades en `feat/field-process-report`. El PR permanece en Draft mientras se completan validación multiplataforma, pruebas con hardware real y revisión de los límites de seguridad.
+La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
+
+### Field Desktop
+
+El servicio de aplicación y su adaptador Wails están integrados y validados en Windows, Linux, macOS Apple Silicon e Intel. Todavía no existe un entrypoint Wails, frontend React/TypeScript, aplicación gráfica empaquetable ni instaladores firmados. La CLI portable no depende de ese módulo.
 
 ### Todavía no habilitado
 
-- Reparación automática o ejecución libre de comandos.
-- Instalación automática de controladores o uso de actualizadores genéricos de drivers.
-- Rescate de discos mediante GNU ddrescue; sigue deshabilitado.
-- Ejecución de osquery, smartmontools u otros binarios externos desde SOPTRAZ.
-- GUI de escritorio lista para uso diario y sincronización operativa Field → Hub.
+- Reparación automática, shell libre o ejecución de comandos arbitrarios.
+- Lanzamiento de binarios de terceros mediante un runner de SOPTRAZ.
+- Tool Packs ejecutables de osquery, smartmontools u otras herramientas externas. Los locks de origen/versiones no significan que esos binarios estén materializados o autorizados para ejecutarse.
+- Rescate con GNU ddrescue, escritura sobre discos o modificación del origen.
+- Instalación automática de controladores o uso de actualizadores genéricos.
+- Interfaz gráfica completa y sincronización operativa Field → Hub.
 
-Los locks de upstream fijan fuentes y hashes de proyectos seleccionados, pero no significan que sus binarios estén instalados, verificados criptográficamente en todos los pasos o habilitados para ejecutarse.
-
+La materialización privada de artefactos y el supervisor conservan gates separados. Integrar sus fundamentos no elimina la necesidad de revisión de seguridad independiente, pruebas físicas y una autorización de ejecución futura.
 ---
 
 ## 🔐 Cómo trabaja y qué protege
