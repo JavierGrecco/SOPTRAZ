@@ -598,7 +598,7 @@ func parseWindowsVolumeDiskExtents(data []byte) ([]windowsDiskExtent, error) {
 		return nil, errors.New("volume disk extents array truncated")
 	}
 	extents := make([]windowsDiskExtent, 0, count)
-	seen := make(map[uint32]struct{}, count)
+	seen := make(map[string]struct{}, count)
 	for index := uint32(0); index < count; index++ {
 		offset := windowsVolumeHeaderSize + int(index)*windowsDiskExtentSize
 		diskNumber := binary.LittleEndian.Uint32(data[offset : offset+4])
@@ -611,25 +611,15 @@ func parseWindowsVolumeDiskExtents(data []byte) ([]windowsDiskExtent, error) {
 		// Multiple ranges may point to the same disk. Retain every range for
 		// bounds checking, but reject an identical disk/offset/length tuple.
 		key := fmt.Sprintf("%d:%d:%d", diskNumber, start, length)
-		if _, duplicate := seen[hashWindowsExtentKey(key)]; duplicate {
+		if _, duplicate := seen[key]; duplicate {
 			return nil, errors.New("duplicate volume disk extent")
 		}
-		seen[hashWindowsExtentKey(key)] = struct{}{}
+		seen[key] = struct{}{}
 		extents = append(extents, windowsDiskExtent{
 			DiskNumber: diskNumber, StartingOffset: uint64(start), ExtentLength: uint64(length),
 		})
 	}
 	return extents, nil
-}
-
-// A short deterministic key avoids storing full formatted tuples in the set.
-func hashWindowsExtentKey(value string) uint32 {
-	var hash uint32 = 2166136261
-	for index := 0; index < len(value); index++ {
-		hash ^= uint32(value[index])
-		hash *= 16777619
-	}
-	return hash
 }
 
 func queryWindowsDiskLength(handle windows.Handle) (uint64, error) {
