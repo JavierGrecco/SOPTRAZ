@@ -77,7 +77,8 @@ type Snapshot struct {
 }
 
 // Source must use native, read-only operating-system interfaces. It must not
-// open block devices or invoke external commands.
+// read device sectors, write to block devices, or invoke external commands.
+// A platform may open shared query-only handles for metadata IOCTLs.
 type Source interface {
 	Inspect(context.Context, string, string) (Snapshot, error)
 }
@@ -118,7 +119,7 @@ func Collect(ctx context.Context, source Source, sourcePath, destinationPath str
 		ToolInvoked:      false,
 		MutationsApplied: false,
 		PrivacyNotice:    "Los identificadores WWN/serial/EUI/NGUID se pseudonimizan con SHA-256 determinista. No se publican sus valores originales; la huella sigue siendo correlacionable entre informes y debe tratarse como dato sensible.",
-		ScopeNote:        "Inventario local de solo lectura. Linux resuelve relaciones sysfs/mountinfo; macOS usa getfsstat(MNT_NOWAIT) y recorre antecesores IOKit de fuentes BSD montadas para detectar coincidencias positivas con el origen. Es una comprobación parcial: no resuelve todo el backing físico APFS/RAID, otros namespaces ni escritores. No abre discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. Una búsqueda negativa no demuestra exclusividad.",
+		ScopeNote:        "Inventario local de solo lectura. Linux resuelve relaciones sysfs/mountinfo; macOS usa getfsstat(MNT_NOWAIT) y recorre antecesores IOKit de fuentes BSD montadas; Windows enumera Volume GUID, extents y descriptores mediante IOCTL con handles compartidos de consulta sin escritura. Windows no lee sectores y deja desconocido el estado de escritura del destino y la ausencia de handles/escritores. La captura macOS sigue sin resolver todo el backing físico APFS/RAID. No lee datos de sectores, no escribe discos, no desmonta volúmenes, no reserva espacio y no ejecuta GNU ddrescue. Una búsqueda negativa no demuestra exclusividad.",
 	}
 	if ctx == nil {
 		ctx = context.Background()

@@ -180,14 +180,14 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 		if isDestination {
 			destinationFound = true
 			destinationMountsKnown = true
-			filesystem, readOnly, infoErr := inspectWindowsVolumeInfo(destinationRoot)
+			filesystem, _, infoErr := inspectWindowsVolumeInfo(destinationRoot)
 			if infoErr != nil {
 				markWindowsInventoryPartial(&snapshot, "windows_destination_filesystem_unavailable",
-					"No se pudo leer de forma fiable el sistema de archivos ni la marca de solo lectura del destino.")
+					"No se pudo leer de forma fiable el sistema de archivos del destino.")
 			} else {
 				snapshot.Destination.Filesystem = filesystem
-				snapshot.Destination.ReadOnly = readOnly
-				snapshot.Destination.ReadOnlyKnown = true
+				// GetVolumeInformation reports filesystem capabilities, not the
+				// current mount/write state. Keep ReadOnlyKnown false.
 			}
 		}
 
@@ -826,9 +826,12 @@ func windowsIdentityFingerprint(handle windows.Handle, descriptor windowsStorage
 
 func windowsPhysicalBusSupported(busType uint32, identitySource string) bool {
 	switch busType {
-	case windowsStorageBusATA, windowsStorageBusUSB, windowsStorageBusSAS,
-		windowsStorageBusSATA, windowsStorageBusNVMe:
+	case windowsStorageBusATA, windowsStorageBusSAS, windowsStorageBusSATA, windowsStorageBusNVMe:
 		return identitySource != "unknown"
+	case windowsStorageBusUSB:
+		// A USB bridge may expose its own serial or VPD identifier rather than
+		// the attached disk's identity. Do not claim physical-media identity.
+		return false
 	case windowsStorageBusSCSI:
 		// Generic SCSI can represent a LUN. Require a device-associated
 		// VPD identifier; a descriptor serial alone is not sufficient.
@@ -903,5 +906,8 @@ func inspectWindowsVolumeInfo(root string) (filesystem string, readOnly bool, er
 	if filesystem == "" {
 		return "", false, errors.New("filesystem name missing")
 	}
-	return filesystem, flags&windows.FILE_READ_ONLY_VOLUME != 0, nil
+	// FILE_READ_ONLY_VOLUME is a filesystem capability flag, not evidence
+	// that this volume is mounted read-only.
+	_ = flags
+	return filesystem, false, nil
 }
