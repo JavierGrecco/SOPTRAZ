@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/windows"
 )
@@ -86,7 +87,10 @@ type windowsPhysicalObservation struct {
 func NewNativeSource() Source { return windowsSource{} }
 
 func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
-	if ctx == nil || !filepath.IsAbs(sourcePath) || !filepath.IsAbs(destinationPath) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !filepath.IsAbs(sourcePath) || !filepath.IsAbs(destinationPath) {
 		return Snapshot{}, ErrInvalidInput
 	}
 	if err := ctx.Err(); err != nil {
@@ -731,6 +735,9 @@ func parseWindowsStorageIdentifiers(data []byte) ([]windowsStorageIdentity, erro
 			case identifierType == windowsStorageIDTypeSCSIName &&
 				(codeSet == windowsStorageCodeSetASCII || codeSet == windowsStorageCodeSetUTF8):
 				text := string(value)
+				if codeSet == windowsStorageCodeSetUTF8 && !utf8.Valid(value) {
+					return nil, errors.New("SCSI name identifier is not valid UTF-8")
+				}
 				if codeSet == windowsStorageCodeSetASCII {
 					for _, character := range value {
 						if character < 0x20 || character > 0x7e {

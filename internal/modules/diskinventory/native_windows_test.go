@@ -102,7 +102,7 @@ func TestParseWindowsVolumeDiskExtentsRejectsMalformedAndTruncatedData(t *testin
 		}()},
 		{name: "signed overflow", data: func() []byte {
 			value := append([]byte(nil), validOne...)
-			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], uint64(math.MaxInt64-1))
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], uint64(^uint64(0)>>1)-1)
 			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+16:], 8)
 			return value
 		}()},
