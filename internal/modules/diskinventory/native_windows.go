@@ -66,10 +66,10 @@ type windowsDiskExtent struct {
 }
 
 type windowsStorageDescriptor struct {
-	Vendor   string
-	Product  string
-	Serial   string
-	BusType  uint32
+	Vendor  string
+	Product string
+	Serial  string
+	BusType uint32
 }
 
 type windowsStorageIdentity struct {
@@ -119,7 +119,7 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 		SourceWholePhysicalDisk: false,
 		DestinationLocalBlockFS: false,
 		SourceUseCheckComplete:  false,
-		Findings: []Finding{},
+		Findings:                []Finding{},
 	}
 
 	cache := make(map[uint32]windowsPhysicalObservation)
@@ -150,7 +150,7 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 	}
 	if !enumerationComplete {
 		markWindowsInventoryPartial(&snapshot, "windows_volume_enumeration_incomplete",
-		"La enumeración de volúmenes alcanzó su límite o terminó con un error; el conjunto de volúmenes puede estar incompleto.")
+			"La enumeración de volúmenes alcanzó su límite o terminó con un error; el conjunto de volúmenes puede estar incompleto.")
 	}
 
 	destinationFound := false
@@ -692,9 +692,9 @@ func parseWindowsStorageDeviceDescriptor(data []byte) (windowsStorageDescriptor,
 		return windowsStorageDescriptor{}, err
 	}
 	return windowsStorageDescriptor{
-		Vendor: vendor,
+		Vendor:  vendor,
 		Product: product,
-		Serial: serial,
+		Serial:  serial,
 		BusType: binary.LittleEndian.Uint32(data[28:32]),
 	}, nil
 }
@@ -874,9 +874,9 @@ func inspectWindowsPhysicalDisk(number uint32) (windowsPhysicalObservation, erro
 			IdentitySource:   identitySource,
 			CapacityBytes:    capacity,
 		},
-		BusType: descriptor.BusType,
+		BusType:      descriptor.BusType,
 		BusSupported: busSupported,
-		IdentityOK: identityOK,
+		IdentityOK:   identityOK,
 	}, nil
 }
 
