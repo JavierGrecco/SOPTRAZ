@@ -124,7 +124,7 @@ La primera integración empaquetará únicamente `ddrescue` y `ddrescuelog`, sin
 
 ## Inventario físico nativo
 
-La siguiente capa en revisión en PR #133 agrega un comando separado para inspeccionar origen y destino antes de preparar la imagen:
+La capa de inventario integrada en `main` por PR #133 agrega un comando separado para inspeccionar origen y destino antes de preparar la imagen:
 
 ```sh
 soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001
