@@ -1,7 +1,7 @@
 # Informe SMART de almacenamiento
 
 **Comando:** `soptraz storage-report --input captura-smartctl.json [--format smartctl-json] [--json]`, `soptraz storage-report --input captura-nvme-health.bin --format nvme-health-log [--json]` o, en macOS, `soptraz storage-report --device disk0 [--json]`.
-**Estado:** parser offline y colectores ATA/NVMe nativos read-only en revisión dentro del PR #133 (draft). CI #1227 y #1229 aprobaron 7/7 jobs; no está en `main`, no ejecuta smartmontools y todavía no se probó con discos físicos.
+**Estado:** parser offline y colectores ATA/NVMe nativos read-only integrados en `main` por PR #133. No ejecuta smartmontools ni self-tests; las pruebas automatizadas no sustituyen validación con discos y controladores físicos.
 **Alcance:** analiza capturas JSON smartctl y volcados binarios NVMe LID `0x02`; en macOS puede leer ATA SMART o el bloque NVMe SMART/Health del controlador de un disco completo elegido explícitamente mediante IOKit. La captura NVMe no se atribuye a un namespace. No realiza pruebas ni escrituras de almacenamiento.
 
 ## Uso actual

@@ -1,7 +1,7 @@
 # Informe local térmico
 
 **Comando:** `soptraz thermal-report [--json]`  
-**Estado:** implementación en revisión dentro del PR #133; no está aún en `main`.  
+**Estado:** integrada en `main` por PR #133. macOS expone estado térmico agregado y Linux zonas de temperatura; Windows permanece `unsupported`.  
 **Diseño:** captura local, offline y de solo lectura.
 
 ## Qué informa

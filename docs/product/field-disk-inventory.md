@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** primera implementación Linux dentro del PR #133. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux tiene inventario físico read-only. macOS cuenta ahora con un provider parcial: `getfsstat(MNT_NOWAIT)` observa montajes y Disk Arbitration/IOKit detecta relaciones positivas de ascendencia entre el disco origen y fuentes BSD montadas. El reporte macOS continúa `collection_status=partial` y `assessment=blocked` hasta resolver todo el backing físico APFS/RAID y las identidades de origen/destino. CI #1132 aprobó 7/7 sobre SHA `525116629b8b37e4bde2bcfb6c98a3873e596fa8`, con prueba nativa en Apple Silicon e Intel. Windows sigue `unsupported`. Las pruebas físicas con discos reales siguen pendientes. No habilita recuperación ni ejecuta herramientas externas.
+**Estado:** integrado en `main` por PR #133: provider Linux read-only; provider macOS parcial y bloqueado; Windows `unsupported`. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux tiene inventario físico read-only. macOS cuenta ahora con un provider parcial: `getfsstat(MNT_NOWAIT)` observa montajes y Disk Arbitration/IOKit detecta relaciones positivas de ascendencia entre el disco origen y fuentes BSD montadas. El reporte macOS continúa `collection_status=partial` y `assessment=blocked` hasta resolver todo el backing físico APFS/RAID y las identidades de origen/destino. CI #1132 aprobó 7/7 sobre SHA `525116629b8b37e4bde2bcfb6c98a3873e596fa8`, con prueba nativa en Apple Silicon e Intel. Windows sigue `unsupported`. Las pruebas físicas con discos reales siguen pendientes. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -82,12 +82,12 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 
 | Plataforma | Estado |
 |---|---|
-| Linux | Primera implementación read-only en el PR #133; CI #1115 aprobada 7/7; faltan pruebas en hardware real |
+| Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
 | macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de todos los BSD names de Physical Stores APFS; backing RAID/medios físicos e identidades aún bloqueados. CI #1141 7/7 |
 | Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed son parte del PR #133. CI #1112 aprobó 7/7 grupos sobre `db3f38c6e6dd426640019744e161778b4f25cfe1`: Windows, Ubuntu, macOS ARM64, macOS Intel, Race Detector, fuzzing/auditoría e higiene. El esquema formal, el validador CLI y `read_only_known` forman parte de esa cabeza. **Esa aprobación no sustituye ensayos con discos físicos reales**, desconexión/reconexión, USB bridges, NVMe/SATA y configuraciones de almacenamiento compuestas. El cambio sigue fuera de `main` y no habilita ejecución.
+La implementación y los tests fixture-backed están integrados en `main` mediante PR #133 (squash `12209f30ba1535d9c0ae6a9e81e58749db826f83`). Las CI previas validaron la matriz automatizada, el esquema, el validador CLI y `read_only_known`. **La CI no sustituye ensayos con discos físicos reales**, desconexión/reconexión, puentes USB, NVMe/SATA y configuraciones compuestas. El inventario no abre dispositivos y no habilita ejecución.
 
 
 ## Ámbitos de identidad ATA/NVMe
