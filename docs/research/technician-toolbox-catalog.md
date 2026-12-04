@@ -55,7 +55,7 @@ Los elementos se clasifican como **P0** (base necesaria), **P1** (siguiente paqu
 
 | Herramienta | Uso | Límites / precauciones | Decisión |
 |---|---|---|---|
-| **smartmontools / smartctl** | SMART ATA/SATA, SAS y parte de los dispositivos NVMe; atributos, errores, self-test log y salud reportada | Puentes USB, RAID, controladores y firmware pueden ocultar campos o requerir passthrough; un resultado parcial no equivale a fallo | **Prioridad máxima.** Ya está fijado smartmontools 7.5 en el lock y el normalizador de capturas JSON ATA/NVMe está en PR #133. Ese PR incorpora un verificador OpenPGP aislado, con pruebas de firma real sobre fixture generado por GnuPG; todavía falta ejecutar la verificación con los bytes oficiales adquiridos. Siguen pendientes fuente correspondiente, SBOM/dependencias auditadas, builds por plataforma, Tool Pack y runner. Comenzar con consultas de solo lectura usando JSON |
+| **smartmontools / smartctl** | SMART ATA/SATA, SAS y parte de los dispositivos NVMe; atributos, errores, self-test log y salud reportada | Puentes USB, RAID, controladores y firmware pueden ocultar campos o requerir passthrough; un resultado parcial no equivale a fallo | **Prioridad máxima.** El lock fija smartmontools 7.5 y el normalizador offline de capturas JSON ATA/NVMe, junto con el verificador OpenPGP aislado, ya están integrados en `main` por PR #133. Las pruebas GnuPG usan fixtures: todavía falta verificar los bytes y la firma oficiales adquiridos. Siguen pendientes fuente correspondiente, SBOM/dependencias auditadas, builds por plataforma, Tool Pack y runner. Comenzar con consultas de solo lectura usando JSON |
 | **nvme-cli** | Identificación NVMe, SMART/health log, error log, firmware slots y operaciones NVMe | Principalmente Linux; algunas acciones escriben o cambian firmware; controladores pueden no exponer el dispositivo | P1, como complemento opcional para Linux y entornos Live; no duplicar smartctl si ambos leen lo mismo |
 | **CrystalDiskInfo** | Vista gráfica SMART en Windows | Proyecto Windows; revisar licencia, redistribución, portable, firma y automatización antes de empaquetar | Alternativa visual, no motor primario; smartctl conserva el parser común |
 | APIs nativas de volúmenes | Espacio libre, montaje, filesystem y errores de volumen | No prueban la salud física del medio | Mantener en Field Core |
@@ -291,7 +291,7 @@ Los paquetes deben poder prepararse en una máquina con Internet, verificarse y 
 ## 9. Siguientes tareas accionables
 
 1. Cerrar el paquete osquery: obtener los assets reales, fijar query packs read-only, parsers para eventos y tablas por plataforma, licencias/NOTICE/SBOM y test offline tras reinicio.
-2. Ejecutar el verificador OpenPGP ya implementado en PR #133 sobre la fuente/firma/clave oficiales adquiridas; luego completar fuentes/licencias/SBOM, builds por plataforma y el adaptador JSON de smartctl con estados desconocidos y compatibilidad de bridges/RAID/NVMe.
+2. Ejecutar el verificador OpenPGP integrado en `main` sobre la fuente/firma/clave oficiales adquiridas; luego completar fuentes/licencias/SBOM, builds por plataforma y la distribución offline del Tool Pack, sin habilitar todavía un runner.
 3. Crear un manifiesto Recovery Media con Ventoy, SystemRescue, Rescuezilla, Clonezilla y Memtest86+; no mezclar ISOs con Field Core ni publicar nightly/test builds como estables.
 4. Añadir el flujo ddrescue/imagen: bloquear destino igual al origen, exigir destino separado y mapfile, registrar capacidad y verificar el resultado antes de cualquier reparación.
 5. Añadir query pack Windows (WinRE/DISM/SFC/CHKDSK/driver-store), macOS (Apple Diagnostics/Unified Logs) y Linux (journald/kernel/fsck/fwupd), diferenciando lectura y escritura.
@@ -342,7 +342,7 @@ Consulta realizada el 2026-12-01. Antes de fijar cada versión en un lock, volve
 
 Este relevamiento **no significa** que todos estos binarios estén incorporados. Al corte:
 - Core Field ya tiene informe local del sistema y prueba TCP en main.
-- La rama consolidada PR #133 añade proceso/servicios/DNS y el nuevo pc-check; la CI #1066 del head c89bf047b2a12238c6444c5238de8b3ff8694f93 pasó 7/7, pero el PR sigue draft y sujeto a gates de seguridad.
+- El PR #133 integró en `main` proceso/servicios/DNS y `pc-check`; su CI pre-merge validó Windows/macOS/Linux, fuzzing y Race Detector. La aplicación Desktop visual, los Tool Packs ejecutables y las intervenciones continúan como etapas separadas.
 - osquery y smartmontools están en el lock como candidatos; no hay aún un Diagnostics Pack o Recovery Media importable/ejecutable.
 - Memtest86+, ddrescue, SystemRescue, Rescuezilla, Clonezilla, Ventoy, TestDisk/PhotoRec, scrcpy y herramientas móviles están en investigación; no deben anunciarse como disponibles en SOPTRAZ hasta cerrar su integración verificable.
 

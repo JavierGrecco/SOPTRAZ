@@ -1,6 +1,6 @@
 # Contrato del servicio de diagnóstico de Field Desktop
 
-**Estado:** servicio de aplicación independiente del framework, en revisión dentro del PR #133. No significa que la GUI o el host Wails estén disponibles.
+**Estado:** servicio de aplicación y adaptador Wails integrados en `main` por PR #133. CI validó `go vet` y `go test` en Windows, Ubuntu, macOS Apple Silicon e Intel; Ubuntu también ejecutó Race Detector. La GUI y el host Wails siguen pendientes.
 
 ## Responsabilidad
 

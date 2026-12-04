@@ -1,6 +1,6 @@
 # ADR-0022: Materialización privada de artefactos verificados por TUF
 
-- Estado: Propuesta en revisión mediante [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109); no integrada en `main`.
+- Estado: propuesta con implementación parcial integrada en `main` mediante PR #133. La integración no cierra la revisión independiente de seguridad ni habilita ejecución de procesos; las puertas pendientes por plataforma siguen siendo obligatorias.
 - Fecha: 2026-11-29
 - Relacionada: ADR-0015 (catálogo TUF), ADR-0019 (verificador offline), ADR-0020 (tiempo confiable), M1.5.
 - Alcance: crear una raíz privada nueva, descargar metadata/targets autenticados y publicar bytes exactos del target bajo esa raíz. No incluye instalación de paquetes ni ejecución de procesos.
