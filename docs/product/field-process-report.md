@@ -1,7 +1,7 @@
 # Informe local de procesos
 
 **Comando:** `soptraz process-report`  
-**Estado:** utilidad de diagnóstico de solo lectura en revisión.  
+**Estado:** integrada en `main` por PR #133; inventario de procesos acotado y de solo lectura.  
 **Fuente:** APIs nativas del sistema operativo: `libproc` en macOS y `gopsutil` en Linux/Windows.
 
 ## Uso

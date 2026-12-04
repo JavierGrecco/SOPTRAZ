@@ -1,7 +1,7 @@
 # Informe offline de SCSI VPD 0x83
 
 **Comando:** `soptraz scsi-vpd-report --input captura-vpd83.bin [--json]`  
-**Estado:** parser offline de solo lectura en revisión dentro del PR #133. No consulta dispositivos SCSI y no requiere acceso privilegiado.
+**Estado:** parser offline de solo lectura integrado en `main` por PR #133. Analiza una captura proporcionada; no consulta dispositivos SCSI ni requiere acceso privilegiado.
 
 ## Uso
 

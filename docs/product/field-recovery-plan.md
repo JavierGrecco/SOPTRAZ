@@ -1,6 +1,6 @@
 # Prevalidación del rescate de discos
 
-**Estado:** primera capa de validación documental en el PR #133. No es un motor de rescate ni habilita ejecución.
+**Estado:** primera capa de validación documental integrada en `main` por PR #133. No es un motor de rescate ni habilita ejecución.
 
 ## Comando
 
