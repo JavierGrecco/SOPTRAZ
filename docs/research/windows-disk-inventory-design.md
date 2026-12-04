@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para Windows
 
-**Estado:** investigación y contrato de implementación; el adaptador Windows aún no está implementado. Hasta superar CI nativa y pruebas con unidades reales, el comando disk-inventory debe informar unsupported en Windows.
+**Estado:** investigación y contrato con primera implementación nativa en revisión en PR #138. Hasta superar CI nativa, pruebas con unidades reales y resolver el estado de uso/escritura, Windows debe informar `partial/blocked`; no se permite `review_required` ni ejecución de rescate.
 
 ## Decisión
 
@@ -88,4 +88,4 @@ La primera versión será read-only:
 7. Origen/destino en discos físicos diferentes y en particiones diferentes del mismo disco: el segundo caso debe bloquear.
 8. Contrastar el árbol con Disk Management/Storage Spaces en el laboratorio. No usar PowerShell ni WMI en runtime.
 
-**Estado actual:** primer provider nativo en revisión mediante PR #138. Enumera volúmenes GUID, puntos de montaje y extents, y consulta capacidad/descriptores por IOCTL. Usa handles compartidos para metadatos; no lee sectores ni escribe. USB/RAID/SAN/virtuales quedan bloqueados; `SourceUseCheckComplete=false` y el estado de escritura del destino permanece desconocido. La captura se mantiene `partial/blocked`. La CI Windows debe validar compilación/tests; faltan pruebas con unidades físicas reales.
+**Estado actual:** primer provider nativo en revisión mediante PR #138. Enumera volúmenes GUID, puntos de montaje y extents, y consulta capacidad/descriptores por IOCTL. Usa handles compartidos para metadatos; no lee sectores ni escribe. USB/RAID/SAN/virtuales quedan bloqueados; `SourceUseCheckComplete=false` y el estado de escritura del destino permanece desconocido. La captura se mantiene `partial/blocked`. CI #1338 aprobó 7/7 sobre el commit previo `32232ac`, antes del ajuste final de política USB/estado write-protected; ese último SHA aún necesita CI exacta. Faltan pruebas con unidades físicas reales.

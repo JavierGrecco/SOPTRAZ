@@ -165,7 +165,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 |---|---|---|
 | Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
 | macOS | Montajes, ascendencia IOKit y enumeración APFS Physical Stores | Parcial y `blocked`: falta resolver todos los medios físicos de respaldo y sus identidades |
-| Windows | Diseño basado en Volume GUID paths, disk extents y propiedades de almacenamiento | `unsupported` hasta implementar y validar el adaptador nativo |
+| Windows | Provider inicial en revisión en PR #138: Volume GUID, todos los disk extents e identidad por IOCTL | `partial/blocked`; estado de escritura y uso desconocido; USB/RAID/SAN/virtuales bloqueados |
 
 La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
 
