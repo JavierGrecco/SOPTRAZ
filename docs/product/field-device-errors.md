@@ -1,7 +1,7 @@
 # Informe local de errores de dispositivos
 
 **Comando:** `soptraz device-errors-report [--limit 1..100] [--json]`  
-**Estado:** implementación inicial en revisión en PR #133; todavía fuera de `main`.  
+**Estado:** integrada en `main` por PR #133. La consulta nativa de códigos PnP está disponible en Windows; otros sistemas conservan estado no soportado.  
 **Modo:** solo lectura.
 
 ## Qué consulta

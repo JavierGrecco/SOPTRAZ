@@ -2,7 +2,7 @@
 
 Comando: soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]  
 Integración: pc-check incorpora el resumen de eventos del sistema.  
-Estado: implementación inicial en revisión dentro del PR #133; no está aún en main.  
+Estado: integrada en `main` por PR #133. Los adaptadores son read-only y la cobertura varía por sistema; no se interpretan todos los formatos históricos.  
 Modo: exclusivamente de lectura.
 
 ## Qué consulta por plataforma
