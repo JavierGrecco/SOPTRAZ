@@ -1,0 +1,325 @@
+//go:build windows
+
+package diskinventory
+
+import (
+	"encoding/binary"
+	"math"
+	"testing"
+)
+
+func TestParseWindowsPhysicalDrivePathRequiresCanonicalSelector(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want uint32
+		ok   bool
+	}{
+		{path: "\\\\.\\PhysicalDrive0", want: 0, ok: true},
+		{path: "\\\\.\\physicaldrive17", want: 17, ok: true},
+		{path: "\\\\.\\PhysicalDrive4095", want: 4095, ok: true},
+		{path: "\\\\.\\PhysicalDrive", ok: false},
+		{path: "\\\\.\\PhysicalDrive-1", ok: false},
+		{path: "\\\\.\\PhysicalDrive4096", ok: false},
+		{path: "\\\\.\\PhysicalDrive1\\partition", ok: false},
+		{path: "C:\\", ok: false},
+		{path: "\\\\server\\share", ok: false},
+	} {
+		got, ok := parseWindowsPhysicalDrivePath(tc.path)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("parseWindowsPhysicalDrivePath(%q) = (%d, %v), want (%d, %v)", tc.path, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestValidWindowsVolumeGUIDPathIsStrict(t *testing.T) {
+	for _, value := range []string{
+		"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\",
+		"\\\\?\\volume{01234567-89AB-CDEF-0123-456789ABCDEF}\\",
+	} {
+		if !validWindowsVolumeGUIDPath(value) {
+			t.Errorf("valid GUID volume path rejected: %q", value)
+		}
+	}
+	for _, value := range []string{
+		"\\\\?\\Volume{}\\",
+		"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}",
+		"\\\\?\\Volume{0123456789ab-cdef-0123-456789abcdef}\\",
+		"C:\\",
+		"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdeg}\\",
+	} {
+		if validWindowsVolumeGUIDPath(value) {
+			t.Errorf("invalid GUID volume path accepted: %q", value)
+		}
+	}
+}
+
+func TestParseWindowsVolumeDiskExtentsRetainsAllDisks(t *testing.T) {
+	data := make([]byte, windowsVolumeHeaderSize+2*windowsDiskExtentSize)
+	binary.LittleEndian.PutUint32(data[0:4], 2)
+	putWindowsExtent(data, 0, 3, 4096, 1<<20)
+	putWindowsExtent(data, 1, 7, 2<<20, 4<<20)
+
+	extents, err := parseWindowsVolumeDiskExtents(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(extents) != 2 {
+		t.Fatalf("extent count = %d, want 2", len(extents))
+	}
+	if extents[0] != (windowsDiskExtent{DiskNumber: 3, StartingOffset: 4096, ExtentLength: 1 << 20}) {
+		t.Fatalf("first extent = %#v", extents[0])
+	}
+	if extents[1] != (windowsDiskExtent{DiskNumber: 7, StartingOffset: 2 << 20, ExtentLength: 4 << 20}) {
+		t.Fatalf("second extent = %#v", extents[1])
+	}
+}
+
+func TestParseWindowsVolumeDiskExtentsRejectsMalformedAndTruncatedData(t *testing.T) {
+	validOne := make([]byte, windowsVolumeHeaderSize+windowsDiskExtentSize)
+	binary.LittleEndian.PutUint32(validOne[0:4], 1)
+	putWindowsExtent(validOne, 0, 2, 0, 4096)
+
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{name: "header truncated", data: validOne[:7]},
+		{name: "zero extents", data: make([]byte, windowsVolumeHeaderSize)},
+		{name: "too many extents", data: func() []byte {
+			value := make([]byte, windowsVolumeHeaderSize)
+			binary.LittleEndian.PutUint32(value, windowsMaxDiskExtents+1)
+			return value
+		}()},
+		{name: "array truncated", data: validOne[:len(validOne)-1]},
+		{name: "negative starting offset", data: func() []byte {
+			value := append([]byte(nil), validOne...)
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], uint64(int64(-1)))
+			return value
+		}()},
+		{name: "zero length", data: func() []byte {
+			value := append([]byte(nil), validOne...)
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+16:], 0)
+			return value
+		}()},
+		{name: "signed overflow", data: func() []byte {
+			value := append([]byte(nil), validOne...)
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+8:], uint64(math.MaxInt64-1))
+			binary.LittleEndian.PutUint64(value[windowsVolumeHeaderSize+16:], 8)
+			return value
+		}()},
+		{name: "disk number outside limit", data: func() []byte {
+			value := append([]byte(nil), validOne...)
+			binary.LittleEndian.PutUint32(value[windowsVolumeHeaderSize:], 4096)
+			return value
+		}()},
+		{name: "duplicate extent", data: func() []byte {
+			value := make([]byte, windowsVolumeHeaderSize+2*windowsDiskExtentSize)
+			binary.LittleEndian.PutUint32(value, 2)
+			putWindowsExtent(value, 0, 2, 0, 4096)
+			putWindowsExtent(value, 1, 2, 0, 4096)
+			return value
+		}()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := parseWindowsVolumeDiskExtents(tc.data); err == nil {
+				t.Fatal("malformed extent data was accepted")
+			}
+		})
+	}
+}
+
+func putWindowsExtent(data []byte, index int, disk uint32, start, length uint64) {
+	offset := windowsVolumeHeaderSize + index*windowsDiskExtentSize
+	binary.LittleEndian.PutUint32(data[offset:offset+4], disk)
+	binary.LittleEndian.PutUint64(data[offset+8:offset+16], start)
+	binary.LittleEndian.PutUint64(data[offset+16:offset+24], length)
+}
+
+func TestParseWindowsStorageDeviceDescriptorBoundsOffsets(t *testing.T) {
+	data := make([]byte, 52)
+	binary.LittleEndian.PutUint32(data[0:4], 36)
+	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
+	binary.LittleEndian.PutUint32(data[12:16], 36)
+	binary.LittleEndian.PutUint32(data[16:20], 41)
+	binary.LittleEndian.PutUint32(data[24:28], 46)
+	binary.LittleEndian.PutUint32(data[28:32], windowsStorageBusNVMe)
+	binary.LittleEndian.PutUint32(data[32:36], 16)
+	copy(data[36:], []byte("Acme\\x00DiskModel\\x00SN-123\\x00"))
+
+	descriptor, err := parseWindowsStorageDeviceDescriptor(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if descriptor.Vendor != "Acme" || descriptor.Product != "DiskModel" ||
+		descriptor.Serial != "SN-123" || descriptor.BusType != windowsStorageBusNVMe {
+		t.Fatalf("descriptor = %#v", descriptor)
+	}
+}
+
+func TestParseWindowsStorageDeviceDescriptorRejectsBadOffsetsAndLengths(t *testing.T) {
+	valid := make([]byte, 48)
+	binary.LittleEndian.PutUint32(valid[0:4], 36)
+	binary.LittleEndian.PutUint32(valid[4:8], uint32(len(valid)))
+	binary.LittleEndian.PutUint32(valid[12:16], 36)
+	binary.LittleEndian.PutUint32(valid[32:36], 12)
+	copy(valid[36:], []byte("Vendor\\x00Other\\x00"))
+	cases := []struct {
+		name string
+		edit func([]byte)
+	}{
+		{name: "short header", edit: func(v []byte) { binary.LittleEndian.PutUint32(v[4:8], 35) }},
+		{name: "size exceeds returned bytes", edit: func(v []byte) { binary.LittleEndian.PutUint32(v[4:8], 100) }},
+		{name: "version exceeds size", edit: func(v []byte) { binary.LittleEndian.PutUint32(v[0:4], 49) }},
+		{name: "string offset outside descriptor", edit: func(v []byte) { binary.LittleEndian.PutUint32(v[12:16], 48) }},
+		{name: "raw length outside descriptor", edit: func(v []byte) { binary.LittleEndian.PutUint32(v[32:36], 100) }},
+		{name: "unterminated string", edit: func(v []byte) {
+			for index := 36; index < len(v); index++ {
+				v[index] = 'A'
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data := append([]byte(nil), valid...)
+			tc.edit(data)
+			if _, err := parseWindowsStorageDeviceDescriptor(data); err == nil {
+				t.Fatal("malformed storage device descriptor was accepted")
+			}
+		})
+	}
+}
+
+func TestParseWindowsStorageIdentifiersPrefersDeviceAssociatedEUI64(t *testing.T) {
+	data := make([]byte, 12+16+8+16+7)
+	binary.LittleEndian.PutUint32(data[0:4], 12)
+	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
+	binary.LittleEndian.PutUint32(data[8:12], 2)
+
+	offset := 12
+	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetBinary)
+	binary.LittleEndian.PutUint32(data[offset+4:offset+8], windowsStorageIDTypeEUI64)
+	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 8)
+	binary.LittleEndian.PutUint16(data[offset+10:offset+12], 24)
+	binary.LittleEndian.PutUint32(data[offset+12:offset+16], windowsStorageIDAssociationDevice)
+	copy(data[offset+16:], []byte{0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77})
+
+	offset += 24
+	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetASCII)
+	binary.LittleEndian.PutUint32(data[offset+4:offset+8], windowsStorageIDTypeSCSIName)
+	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 7)
+	binary.LittleEndian.PutUint32(data[offset+12:offset+16], windowsStorageIDAssociationDevice)
+	copy(data[offset+16:], []byte("naa.123"))
+
+	identities, err := parseWindowsStorageIdentifiers(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, ok, err := chooseWindowsStorageIdentity(identities)
+	if err != nil || !ok {
+		t.Fatalf("choose identity = %#v, %v, %v", identity, ok, err)
+	}
+	if identity.Kind != "eui" || identity.Value != "eui64:0011223344556677" {
+		t.Fatalf("selected identity = %#v", identity)
+	}
+}
+
+func TestParseWindowsStorageIdentifiersRejectsPortIDsAndVendorSpecificTypes(t *testing.T) {
+	data := make([]byte, 12+16+8+16+7)
+	binary.LittleEndian.PutUint32(data[0:4], 12)
+	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
+	binary.LittleEndian.PutUint32(data[8:12], 2)
+
+	offset := 12
+	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetBinary)
+	binary.LittleEndian.PutUint32(data[offset+4:offset+8], windowsStorageIDTypeEUI64)
+	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 8)
+	binary.LittleEndian.PutUint16(data[offset+10:offset+12], 24)
+	binary.LittleEndian.PutUint32(data[offset+12:offset+16], 1) // Port association.
+	copy(data[offset+16:], []byte{0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77})
+
+	offset += 24
+	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetASCII)
+	binary.LittleEndian.PutUint32(data[offset+4:offset+8], 0) // Vendor-specific.
+	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 7)
+	binary.LittleEndian.PutUint32(data[offset+12:offset+16], windowsStorageIDAssociationDevice)
+	copy(data[offset+16:], []byte("serial1"))
+
+	identities, err := parseWindowsStorageIdentifiers(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(identities) != 0 {
+		t.Fatalf("unsupported identifiers were retained: %#v", identities)
+	}
+	if _, ok, err := chooseWindowsStorageIdentity(identities); err != nil || ok {
+		t.Fatalf("unsupported identifiers selected: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestParseWindowsStorageIdentifiersRejectsCorruptOffsetsAndConflictingIdentity(t *testing.T) {
+	corrupt := make([]byte, 12+16+8)
+	binary.LittleEndian.PutUint32(corrupt[0:4], 12)
+	binary.LittleEndian.PutUint32(corrupt[4:8], uint32(len(corrupt)))
+	binary.LittleEndian.PutUint32(corrupt[8:12], 1)
+	binary.LittleEndian.PutUint32(corrupt[12:16], windowsStorageCodeSetBinary)
+	binary.LittleEndian.PutUint32(corrupt[16:20], windowsStorageIDTypeEUI64)
+	binary.LittleEndian.PutUint16(corrupt[20:22], 8)
+	binary.LittleEndian.PutUint16(corrupt[22:24], 99)
+	binary.LittleEndian.PutUint32(corrupt[24:28], windowsStorageIDAssociationDevice)
+	if _, err := parseWindowsStorageIdentifiers(corrupt); err == nil {
+		t.Fatal("invalid NextOffset accepted")
+	}
+
+	identities := []windowsStorageIdentity{
+		{Kind: "eui", Value: "eui64:0011223344556677"},
+		{Kind: "eui", Value: "eui64:8899aabbccddeeff"},
+	}
+	if _, _, err := chooseWindowsStorageIdentity(identities); err == nil {
+		t.Fatal("conflicting device identifiers accepted")
+	}
+}
+
+func TestParseWindowsMultiStringRequiresDoubleNullTermination(t *testing.T) {
+	data := []uint16{'C', ':', '\\', 0, 'D', ':', '\\', 0, 0}
+	values, err := parseWindowsMultiString(data, len(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 2 || values[0] != "C:\\" || values[1] != "D:\\" {
+		t.Fatalf("multi-string values = %#v", values)
+	}
+	for _, bad := range []struct {
+		data []uint16
+		used int
+	}{
+		{data: []uint16{'C', ':', '\\', 0}, used: 4},
+		{data: data, used: len(data) + 1},
+		{data: []uint16{0, 'x', 0}, used: 3},
+	} {
+		if _, err := parseWindowsMultiString(bad.data, bad.used); err == nil {
+			t.Errorf("malformed MULTI_SZ accepted: %#v", bad)
+		}
+	}
+}
+
+func TestWindowsBusPolicyRejectsVirtualAndAmbiguousBuses(t *testing.T) {
+	for _, bus := range []uint32{
+		windowsStorageBusUnknown, windowsStorageBusFibre, windowsStorageBusRAID,
+		windowsStorageBusiSCSI, windowsStorageBusVirtual, windowsStorageBusFileVirtual,
+		windowsStorageBusSpaces, 99,
+	} {
+		if windowsPhysicalBusSupported(bus, "vpd83") {
+			t.Errorf("unsupported bus type %d was accepted", bus)
+		}
+	}
+	if !windowsPhysicalBusSupported(windowsStorageBusNVMe, "serial") {
+		t.Fatal("NVMe device with validated serial was rejected")
+	}
+	if windowsPhysicalBusSupported(windowsStorageBusSCSI, "serial") {
+		t.Fatal("generic SCSI bus without VPD identity was accepted")
+	}
+	if !windowsPhysicalBusSupported(windowsStorageBusSCSI, "vpd83") {
+		t.Fatal("generic SCSI device with device-scoped VPD identity was rejected")
+	}
+}
