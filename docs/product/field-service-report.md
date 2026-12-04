@@ -1,7 +1,7 @@
 # Informe local de servicios
 
 **Comando:** `soptraz service-report`  
-**Estado:** implementación inicial en revisión; todavía fuera de `main`.  
+**Estado:** integrada en `main` por PR #133. Consulta servicios por API nativa donde está soportada; macOS permanece explícitamente `unsupported`.  
 **Modo:** exclusivamente de lectura.
 
 ## Uso

@@ -1,6 +1,6 @@
 # Prevalidación del rescate de discos
 
-**Estado:** primera capa de validación documental en el PR #133. No es un motor de rescate ni habilita ejecución.
+**Estado:** primera capa de validación documental integrada en `main` por PR #133. No es un motor de rescate ni habilita ejecución.
 
 ## Comando
 
@@ -124,7 +124,7 @@ La primera integración empaquetará únicamente `ddrescue` y `ddrescuelog`, sin
 
 ## Inventario físico nativo
 
-La siguiente capa en revisión en PR #133 agrega un comando separado para inspeccionar origen y destino antes de preparar la imagen:
+La capa de inventario integrada en `main` por PR #133 agrega un comando separado para inspeccionar origen y destino antes de preparar la imagen:
 
 ```sh
 soptraz disk-inventory --source /dev/sda --destination /mnt/rescates/caso-001

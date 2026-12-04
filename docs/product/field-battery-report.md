@@ -1,7 +1,7 @@
 # Informe local de batería y alimentación
 
 **Comando:** `soptraz battery-report [--json]`  
-**Estado:** implementación en revisión dentro del PR #133; todavía no está en `main`.  
+**Estado:** integrada en `main` por PR #133. Captura nativa read-only en macOS, Windows y Linux según la API disponible; la carga informada no equivale a salud, ciclos ni autonomía.  
 **Diseño:** captura local, offline y de solo lectura.
 
 ## Qué informa

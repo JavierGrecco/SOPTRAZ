@@ -1,7 +1,7 @@
 # Prueba DNS de Field
 
 **Comando:** `soptraz dns-test`  
-**Estado:** implementación en revisión en PR #133.  
+**Estado:** integrada en `main` por PR #133. Ejecuta consultas DNS explícitas al resolver configurado; no modifica DNS ni garantiza un único paquete de red.  
 **Modo:** prueba activa, solo lectura de configuración.
 
 ## Uso

@@ -1,7 +1,7 @@
 # Diagnóstico inicial de salud del PC
 
 **Comando:** `soptraz pc-check [--json]`  
-**Estado:** implementación en revisión dentro del PR #133; no está aún en `main`.  
+**Estado:** integrada en `main` por PR #133. Primera evaluación local de siete fuentes; los resultados parciales/no soportados no certifican el estado general del equipo.  
 **Diseño:** primera pasada local, offline y de solo lectura.
 
 ## Objetivo
