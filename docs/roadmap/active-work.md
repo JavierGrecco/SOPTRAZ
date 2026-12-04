@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
 **Actualizado:** 2026-12-03  
-**Estado global (2026-12-03):** SOPTRAZ continúa en desarrollo activo. `main` permanece intacta en `7382d77cd5a14f7510c21fbe1312ae911605d7be`; la única rama de integración es `feat/field-process-report`. El PR #133 está abierto y en Draft, con cabeza `5fada04d8f2c0cc7da4e6896b1eca860a21d44ed`: 322 commits por delante de `main`, 0 por detrás y 232 archivos modificados. La CI principal #1329 aprobó 7/7 sobre esa cabeza (Windows, Ubuntu, macOS Apple Silicon e Intel, Race Detector, fuzzing e higiene). La matriz Desktop #3 aprobó 4/4 plataformas: Windows, Ubuntu, macOS Apple Silicon y macOS Intel; ejecutó `go vet` y `go test` en las cuatro, más Race Detector en Ubuntu. El PR incluye diagnóstico `pc-check` de siete fuentes, informes especializados y adaptadores de eventos por plataforma; no implica que todas las fuentes tengan cobertura completa ni que se hayan probado con hardware físico. La marca SVG y el README renovado también están en esta rama, todavía no en `main`. Permanecen bloqueadas la ejecución de herramientas externas, las reparaciones automáticas y GNU ddrescue. Antes de integrar el conjunto siguen pendientes la revisión independiente del materializador, procedencia/licencias/SBOM de Tool Packs, inventario físico completo (APFS Physical Stores, RAID, identidad estable y adaptador Windows) y pruebas de laboratorio con discos/controladores reales. La corrección del módulo Desktop se documenta en [revisión de fallos de CI](../quality/ci-failure-review.md).
+**Estado global:** PR #133 se integró en `main` mediante squash `12209f30ba1535d9c0ae6a9e81e58749db826f83`. Branch hygiene #107 eliminó la rama de integración; el inventario remoto quedó con una sola rama: `main`. Antes de la fusión, CI #1331 aprobó 7/7 y Desktop CI #5 aprobó 4/4 sobre `432286cd4eb35897cf7f357d0d7f2be0f200c7eb`. Los workflows post-merge #1332 y Desktop #6 validan el SHA consolidado de `main`. Se incorporaron `pc-check` de siete fuentes, informes especializados, adaptadores de eventos Windows/macOS/Linux, almacenamiento Linux read-only y macOS parcial, servicio de aplicación Desktop, identidad visual SVG y README. La integración no implica cobertura completa ni pruebas físicas. La ejecución de herramientas externas, reparaciones automáticas y GNU ddrescue siguen bloqueadas. El siguiente frente es Issue #136: completar inventario físico por plataforma y gates de preservación, sin abrir discos ni habilitar rescate. La revisión independiente del materializador y la auditoría de procedencia/licencias/SBOM siguen pendientes; véase [revisión de fallos de CI](../quality/ci-failure-review.md).
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -36,19 +36,22 @@ La prioridad funcional de Field queda ordenada así: **primero diagnosticar la P
 
 ### 1.2. Utilidades diarias ya disponibles en Field
 
-Estas funciones están realmente integradas en `main`, no son fixtures ni referencias de catálogo:
+Estas funciones están integradas en `main`; el estado operativo se declara por fuente y plataforma:
 
-- **Informe técnico:** `go run ./cmd/soptraz system-report` o `--json`. Reúne sistema operativo/arquitectura, CPU, núcleos, RAM, memoria virtual, volúmenes persistentes y adaptadores de red. Es de solo lectura; omite IP por defecto y no recolecta hostname, ID de host ni MAC. Incluye advertencias cuando una fuente no está disponible.
-- **Prueba de conectividad:** `go run ./cmd/soptraz network-test --target 192.168.1.1:443`. Distingue DNS de TCP; una IP literal no necesita DNS. Ejecuta un único intento TCP contra un único destino indicado por el técnico, con límite de 500 ms a 10 s. No escanea, no reintenta ni cambia la configuración.
-- **Lock upstream:** `toolpacks/field-v0.1/upstream-lock.json` fija osquery 5.24.1 y smartmontools 7.5, assets por plataforma, orígenes y hashes. Es control de procedencia/versiones, no materializa ni ejecuta los binarios.
+- **Diagnóstico inicial:** `pc-check [--json]` coordina siete fuentes locales: sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. No requiere Internet ni realiza cambios; cada fuente conserva su estado parcial/no soportado.
+- **Informes especializados:** `system-report`, `process-report`, `service-report`, `battery-report`, `thermal-report`, `device-errors-report` y `event-log-report`. Todos son de solo lectura y usan adaptadores específicos por plataforma.
+- **Almacenamiento:** `storage-report` analiza capturas SMART JSON y volcado NVMe Health Log; macOS añade lecturas IOKit acotadas. `scsi-vpd-report` analiza capturas binarias VPD 0x83. Ninguno ejecuta smartmontools ni self-tests.
+- **Inventario/preservación:** `disk-inventory` está implementado en Linux y permanece parcial/bloqueado en macOS; Windows aún no tiene provider. `recovery-plan` valida declaraciones y precondiciones sin abrir dispositivos ni ejecutar ddrescue.
+- **Red y sistema:** `dns-test` realiza una consulta explícita al resolver del sistema; `network-test` realiza un único intento TCP al destino indicado; `device-profile`, `time-status` y `validate` completan el conjunto.
+- **Lock upstream:** `toolpacks/field-v0.1/upstream-lock.json` fija osquery 5.24.1 y smartmontools 7.5, assets por plataforma, orígenes y hashes. Es un control de procedencia/versiones; no demuestra que los binarios estén instalados o autorizados.
 
-PR #125, #126 y #127 aprobaron su matriz de Windows/macOS/Linux, Race Detector, fuzzing y controles de ramas antes de integrarse. Sus informes y límites están en [diagnóstico local](../product/field-system-report.md), [conectividad TCP](../product/field-network-test.md) y [lock del Tool Pack](../../toolpacks/field-v0.1/README.md).
+La documentación de uso y límites está en los [informes Field](../product/field-pc-check.md) y el [catálogo de herramientas](../research/technician-toolbox-catalog.md).
 
-**Aún no hay un Offline Tool Pack instalable.** Osquery, smartctl, iperf2 y System Informer no se deben presentar como herramientas externas ya instaladas. Falta materializar los bytes, validar su integridad y firma/procedencia según corresponda, adjuntar dependencias/licencias/fuentes/SBOM y probar importación por USB y uso tras reinicio sin Internet.
+**Aún no hay un Offline Tool Pack ejecutable.** Faltan adquisición/verificación de bytes oficiales, fuentes/licencias/SBOM, builds, importación portable y las puertas del runner.
 
-### 1.2.1. Inventario local de procesos dentro de la rama consolidada
+### 1.2.1. Inventario local de procesos — integrado en main
 
-El PR [#133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) conserva `soptraz process-report [--limit 1..100] [--json]` junto con materialización TUF y verificación OpenPGP smartmontools. Sigue en draft y fuera de `main` hasta completar la CI exacta Windows/macOS/Linux, Race Detector, fuzzing e higiene.
+PR #133 integró `soptraz process-report [--limit 1..100] [--json]` en `main`. La captura es local, acotada y de solo lectura; no lee argumentos, entorno ni rutas ejecutables.
 
 - Lee PID, nombre, estado, memoria residente/virtual, número de hilos y tiempos acumulados de CPU usuario/sistema. En macOS utiliza directamente `libproc` (`proc_listpids`, `proc_pidinfo` y `mach_timebase_info`) para evitar el camino de gopsutil que puede ejecutar `ps`; Linux y Windows conservan el adaptador de gopsutil sobre APIs nativas.
 - Limita la inspección a 1.024 procesos, la concurrencia a ocho y la salida a 100 entradas (25 por defecto). Ordena por RSS descendente y luego PID; declara truncamiento o recolección parcial.
@@ -56,13 +59,13 @@ El PR [#133 — integración Field consolidada](https://github.com/JavierGrecco/
 - No inicia, detiene, suspende, reanuda, termina ni cambia prioridades; no ejecuta comandos externos ni abre red.
 - El porcentaje instantáneo de CPU no se calcula: solo se informan segundos acumulados desde el inicio del proceso.
 
-La especificación está en [informe local de procesos](../product/field-process-report.md). La implementación distingue fuentes por plataforma: `libproc` directo en macOS y gopsutil en Linux/Windows. El commit `7a50bba2d634562c8b703a2066d196e4a5363e0c` fue la primera compactación de esta utilidad; la cabeza consolidada posterior `546b0e58fd8bd5f4b23d811adeb7d45c592b3bac` pasó CI #1117 con 7/7 grupos. La función continúa fuera de `main` hasta integrar el PR #133, que permanece en draft por las gates de seguridad del conjunto.
+La especificación está en [informe local de procesos](../product/field-process-report.md). La implementación distingue fuentes por plataforma: `libproc` directo en macOS y gopsutil en Linux/Windows. La matriz automatizada del PR #133 validó el código integrado; faltan pruebas operativas con equipos/procesos representativos y controles de exportación para informes futuros.
 
 
 
-### 1.2.2. Inventario local de servicios del sistema — en implementación
+### 1.2.2. Inventario local de servicios del sistema — integrado en main
 
-El PR #133 incorpora `soptraz service-report [--limit 1..500] [--json]` como siguiente utilidad diaria read-only. Comparte un DTO versionado y un normalizador, pero obtiene los datos con APIs nativas:
+`main` incorpora `soptraz service-report [--limit 1..500] [--json]` como utilidad read-only diaria. Comparte un DTO versionado y un normalizador, pero obtiene los datos con APIs nativas:
 
 - **Windows:** Service Control Manager mediante `EnumServicesStatusEx`, solo con `SC_MANAGER_ENUMERATE_SERVICE`, servicios Win32, estado, tipo, descripción y PID. Por contrato de Windows, los servicios sin permiso individual `SERVICE_QUERY_STATUS` pueden omitirse silenciosamente; por eso el informe declara `partial` siempre y no interpreta ausencias como inexistencia. No consulta startup type, ruta, cuenta ni configuración.
 - **Linux:** D-Bus local a systemd (`ListUnits` + `ListUnitFiles`); no ejecuta `systemctl`. Las unidades instaladas pero no cargadas quedan en `unknown`, no se adivina `stopped`.
@@ -70,15 +73,15 @@ El PR #133 incorpora `soptraz service-report [--limit 1..500] [--json]` como sig
 - **Contrato/seguridad:** orden estable, límite de 4.096 registros inspeccionados, salida 1–500, timeout CLI 12 s, campos desconocidos explícitos, nombres sanitizados, no incluye rutas/argumentos/cuentas y `mutations_applied=false`.
 - **Calidad:** tests comunes de normalización, estados, truncamiento, permisos, cancelación y sanitización; test Windows SCM nativo, test Linux D-Bus opcional y test de `unsupported` en macOS. CI #1117 aprobó los siete grupos para la cabeza consolidada; el resultado valida los contratos y fixtures, no agrega soporte runtime general a macOS.
 
-Especificación: [Informe local de servicios](../product/field-service-report.md). Issue de seguimiento: [#134](https://github.com/JavierGrecco/SOPTRAZ/issues/134). Todavía no está en `main`.
+Especificación: [Informe local de servicios](../product/field-service-report.md). Windows usa SCM; Linux usa systemd/D-Bus; macOS declara `unsupported`. No inicia ni detiene servicios.
 
-### 1.2.3. Prueba DNS específica — en revisión en PR #133
+### 1.2.3. Prueba DNS específica — integrada en main
 
-`go run ./cmd/soptraz dns-test --name example.com [--json]` consulta el resolver configurado del sistema operativo y devuelve direcciones IPv4/IPv6, duración y errores normalizados. El timeout está limitado a 500 ms–10 s, la salida a ocho direcciones y no se exponen errores nativos ni se modifica DNS. Es una consulta activa explícita: el sistema puede efectuar varias consultas A/AAAA, usar dominios de búsqueda y reintentar internamente; SOPTRAZ no promete un único paquete DNS. No está todavía en `main`. Especificación: [Prueba DNS de Field](../product/field-dns-test.md).
+`go run ./cmd/soptraz dns-test --name example.com [--json]` consulta el resolver configurado del sistema operativo y devuelve direcciones IPv4/IPv6, duración y errores normalizados. El timeout está limitado a 500 ms–10 s, la salida a ocho direcciones y no se exponen errores nativos ni se modifica DNS. Es una consulta activa explícita: el sistema puede efectuar varias consultas A/AAAA, usar dominios de búsqueda y reintentar internamente; SOPTRAZ no promete un único paquete DNS. Especificación: [Prueba DNS de Field](../product/field-dns-test.md).
 
-### 1.2.4. Diagnóstico inicial de salud del PC — en revisión en PR #133
+### 1.2.4. Diagnóstico inicial de salud del PC — integrado en main
 
-El orden de trabajo se ajusta a la operación real del técnico: **primero comprobar la máquina, incluso completamente offline; después optimizar; por último investigar la red**. En el PR #133 se agrega:
+El orden de trabajo se ajusta a la operación real del técnico: **primero comprobar la máquina, incluso completamente offline; después optimizar; por último investigar la red**. `main` incorpora:
 
 ~~~sh
 go run ./cmd/soptraz pc-check
@@ -97,7 +100,7 @@ go run ./cmd/soptraz pc-check --json
 
 CI #1329 aprobó 7/7 jobs sobre el SHA `5fada04d8f2c0cc7da4e6896b1eca860a21d44ed`. La validación automatizada no reemplaza pruebas con portátiles, sensores, discos y controladores físicos reales.
 
-### 1.2.5. Informe local de batería y alimentación — en revisión en PR #133
+### 1.2.5. Informe local de batería y alimentación — integrado en main
 
 El comando `soptraz battery-report [--json]` ofrece una captura independiente y de solo lectura para portátiles y equipos con UPS. Consulta IOKit Power Sources en macOS, `GetSystemPowerStatus` en Windows y `/sys/class/power_supply` en Linux. Informa fuente AC/batería/UPS, presencia de batería, porcentaje de carga y estado cuando la API lo expone. Tiene timeout de cinco segundos y límite de 16 baterías; no ejecuta shell ni necesita Internet.
 
@@ -106,7 +109,7 @@ El mismo snapshot se integra en `pc-check` como cuarta fuente en paralelo; la sa
 **No confunde carga con salud:** no estima ciclos, capacidad original, degradación ni autonomía; no entra en APIs privadas de Apple ni publica seriales/identificadores. Una ausencia o campo desconocido no se interpreta como batería sana. La implementación y su contrato están en [Informe local de batería](../product/field-battery-report.md). CI #1235 validó el comando autónomo y CI #1238 validó su integración en `pc-check`, ambas con 7/7 jobs; ninguna sustituye pruebas físicas con baterías reales en cada plataforma.
 
 
-### 1.2.6. Informe local térmico — en revisión en PR #133
+### 1.2.6. Informe local térmico — integrado en main
 
 El comando `soptraz thermal-report [--json]` ofrece una captura local, offline y de solo lectura, también incluida como quinta fuente de `pc-check`.
 
@@ -134,7 +137,7 @@ La guía [Catálogo integral de herramientas para el técnico](../research/techn
 
 La guía es investigación y roadmap, no un inventario de binarios ya integrados. osquery y smartmontools están fijados en el lock, pero falta su paquete ejecutable verificable. Recovery Media y Mobile Pack tampoco están disponibles aún. La siguiente entrega será cerrar osquery y smartmontools y preparar el manifiesto de medios de rescate, con pruebas offline reales.
 
-### 1.2.8. Prevalidación de rescate de discos — en revisión en PR #133
+### 1.2.8. Prevalidación de rescate de discos — integrada en main
 
 La primera capa de integración no ejecuta GNU ddrescue: valida un plan de caso declarado por el técnico y devuelve `blocked` o `review_required`. En el estado actual, un resultado `review_required` significa que no se encontraron contradicciones en los datos aportados; **no significa que el disco y el destino hayan sido identificados por hardware ni que el rescate esté autorizado**.
 
@@ -152,9 +155,9 @@ La CI #1084 detectó archivos no formateados con `gofmt` en la primera versión 
 - **Hardening de reserva de espacio:** la prevalidación calcula ahora `capacidad_origen + max(1 GiB, 1 %)`; bloquea si el cálculo desborda o si el espacio libre declarado no alcanza. Es un margen preliminar: aún no mide el filesystem ni vigila el crecimiento del mapfile durante una captura.
 - **Investigación upstream y APIs nativas:** la guía de recuperación incorpora la matriz Linux/sysfs, macOS/Disk Arbitration + IOKit y Windows IOCTLs, más la selección preliminar de GNU ddrescue 1.30. El tarball oficial anuncia SHA-256 y fingerprint, pero el archivo no pudo descargarse/verificarse en esta sesión; aún no se incorpora al lock ni al Tool Pack.
 
-### 1.2.9. Inventario físico de almacenamiento — Linux implementado, CI #1112 7/7
+### 1.2.9. Inventario físico de almacenamiento — Linux disponible, macOS parcial, Windows pendiente
 
-El PR #133 agrega `soptraz disk-inventory --source <dispositivo> --destination <directorio> [--json]`. En Linux el adaptador nativo es read-only: usa `stat(2)`, `/sys/dev/block`, la jerarquía de `/sys/devices`, `slaves`/ `holders`, `/proc/self/mountinfo` y `/proc/swaps`. Asocia el origen a un disco completo, resuelve los medios de un volumen de destino a través de capas device-mapper/LVM/RAID, compara huellas físicas pseudonimizadas y bloquea si el destino comparte un disco con el origen. Son SHA-256 deterministas, no cifrado ni anonimización: permiten correlación entre informes y deben tratarse como metadatos sensibles.
+`main` incorpora `soptraz disk-inventory --source <dispositivo> --destination <directorio> [--json]`. En Linux el adaptador nativo es read-only: usa `stat(2)`, `/sys/dev/block`, la jerarquía de `/sys/devices`, `slaves`/ `holders`, `/proc/self/mountinfo` y `/proc/swaps`. Asocia el origen a un disco completo, resuelve los medios de un volumen de destino a través de capas device-mapper/LVM/RAID, compara huellas físicas pseudonimizadas y bloquea si el destino comparte un disco con el origen. Son SHA-256 deterministas, no cifrado ni anonimización: permiten correlación entre informes y deben tratarse como metadatos sensibles.
 
 - La primera allowlist de filesystem de destino es `ext2`, `vfat`, `exfat` y `ntfs3`. ext3/ext4, XFS, F2FS, Btrfs, ZFS, overlay, FUSE y red quedan bloqueados por configuraciones posibles con journal/log/real-time externos, múltiples dispositivos o topología no modelada.
 - No usa `lsblk`, `udevadm`, shell ni comandos externos. No abre block devices, no desmonta, no desactiva swap, no mide espacio libre y no prueba exclusividad.
@@ -259,7 +262,7 @@ El lock upstream, el informe técnico, la prueba de conectividad y adquisición 
 
 ### Rama estable
 
-**Estado vigente 2026-12-03:** `main` HEAD `7382d77cd5a14f7510c21fbe1312ae911605d7be`. En la rama estable están disponibles `system-report`, `device-profile`, `network-test`, `time-status` y `validate`, además de los contratos/locks de distribución en modo build-only. El PR #133 conserva la integración Field ampliada en una sola rama; su comparación actual es 322 commits ahead, 0 behind y 232 archivos. No existe runner de procesos ni ejecución de herramientas de terceros. La validación de la cabeza del PR no habilita por sí sola el materializador ni las intervenciones.
+**Estado vigente 2026-12-03:** `main` HEAD `12209f30ba1535d9c0ae6a9e81e58749db826f83`, squash de PR #133. Las utilidades Field y la marca visual están integradas en la rama estable. El inventario remoto tiene únicamente `main`; Branch hygiene #107 aprobó y retiró la rama consolidada. Los workflows post-merge #1332 y Desktop #6 validan el SHA exacto de `main`. No existe runner para lanzar procesos ni ejecución de binarios de terceros. La materialización privada no equivale a permiso de ejecución; la recuperación física y las reparaciones siguen bloqueadas.
 
 - **main (corte 2026-11-30):** HEAD `208365e0e53f1b4a1af15e21eb4a0a7faa94131d`. PR #117 integró únicamente README y roadmap; PR #119 añadió una corrección exclusiva de tests para publicar atómicamente el marcador `ready` y evitar una carrera observada en macOS. CI #817 aprobó 6/6, Branch hygiene #87 aprobó 14/14 y el CI post-merge #818 aprobó 6/6 sobre este HEAD. La base funcional previa sigue siendo `65d114a`: no se integró código del PR #109. Go-tuf v2.6.0 está integrado en PR #113; la lógica productiva más reciente de M1.5 en `main` sigue siendo PR #98 (`94832dc`). PR #109 continúa en draft. No hay runner ni ejecución de procesos.
 - PR #49 integró el snapshot SQLite consistente para lectura offline; por sí solo no autentica firmas ni habilita verificación offline.
@@ -279,11 +282,10 @@ El lock upstream, el informe técnico, la prueba de conectividad y adquisición 
 
 | Línea | Estado comprobado | Próxima acción |
 |---|---|---|
-| [PR #133 — integración Field consolidada](https://github.com/JavierGrecco/SOPTRAZ/pull/133) | Rama única `feat/field-process-report`, cabeza `5fada04d8f2c0cc7da4e6896b1eca860a21d44ed`, 322 commits ahead, 0 behind, 232 archivos. CI #1329 aprobó 7/7; Desktop CI #3 aprobó 4/4 plataformas (Windows, Ubuntu, macOS Apple Silicon e Intel), con `go vet` y `go test`; Ubuntu también ejecutó Race Detector. Incluye `pc-check` de siete fuentes, adaptadores de eventos Windows/macOS/Linux, informes de almacenamiento, marca SVG y README renovado. | Mantener Draft hasta completar también Desktop CI en macOS Intel y cerrar las gates de seguridad del materializador, pruebas físicas, inventario completo y procedencia/licencias/SBOM de Tool Packs. El adaptador Desktop no es aún una GUI ejecutable. No shell libre, ejecución externa, ddrescue ni reparaciones automáticas. |
-| PR #115 — archivo de historia de ramas | **Integrado** en `main` como `e601a2ff073b0733b965ccebe6a30141bc872617`. Preservó las puntas históricas como padres Git adicionales sin importar archivos. CI #801 aprobó 6/6. Branch hygiene #84 aprobó 14/14, eliminó `docs/offline-verifier-status`, `fix/tuf-crash-stage-recovery` y `maintenance/archive-historical-branch-ancestry` (`deleted=3, skipped=2`). | Hito cerrado. Las dos puntas siguen alcanzables como ancestros Git; quedan únicamente `main` y la rama abierta #109. |
-| **main** | HEAD `7382d77cd5a14f7510c21fbe1312ae911605d7be`. Informe técnico, prueba TCP, diagnóstico horario, lock y adquisición build-only disponibles. | Es la única base estable. Integrar la rama consolidada solo después de CI exacta y revisión/gates; no habilitar ejecución externa antes de cerrar M1.4/M1.5. |
+| [Issue #136 — inventario físico y recuperación segura](https://github.com/JavierGrecco/SOPTRAZ/issues/136) | `disk-inventory`, parsers SMART/VPD y plan documental de preservación integrados en `main`. Linux ofrece topología read-only; macOS sigue parcial/bloqueado; Windows permanece unsupported. | Completar primero un adaptador nativo Windows con extents de todos los discos e identidad física fuerte; terminar backing APFS/RAID/identidad en macOS. Mantener bloqueos ante ambigüedad y no abrir discos. |
+| **main** | HEAD `12209f30ba1535d9c0ae6a9e81e58749db826f83`. PR #133 integrado; herramientas Field, logo SVG y README centralizados. Una sola rama remota. | Única base estable. Continuar con una rama corta como máximo; no habilitar runner, escrituras, ddrescue ni reparaciones antes de revisión independiente y ensayos físicos. |
 
-Inventario operativo vigente: exactamente dos ramas remotas: `main` y `feat/field-process-report`. No hay ramas adicionales ni PR de trabajo paralelos. Mantener PR #133 como único carril de integración; no abrir ramas nuevas para subtrabajos. El README nuevo, la identidad visual y las capacidades Field ampliadas pertenecen todavía al PR, no a `main`.
+Inventario operativo vigente: exactamente una rama remota: `main`. PR #133 quedó integrado mediante squash `12209f3`; Branch hygiene #107 eliminó `feat/field-process-report` tras verificar que el SHA exacto pertenecía al PR fusionado. La siguiente etapa puede usar una única rama de trabajo; al integrarla, la higiene automática la retirará cuando sea seguro hacerlo.
 
 **Advertencia sobre PR #31:** el PR se cerró como supersedido después de comparar sus 51 archivos con `main`. El código de diagnósticos, trust store/locks, tiempo, Roughtime, persistencia y root capture está superado por versiones integradas. Las investigaciones técnicas exclusivas y la evidencia histórica de CI se reescribieron contra el estado vigente y quedaron integradas en PR #102. PR #115 preservó la punta `90028e81...` como ancestro sin importar el árbol; Branch hygiene #84 eliminó el nombre `fix/tuf-crash-stage-recovery`. No recuperar código ni cherry-pickear commits antiguos.
 
