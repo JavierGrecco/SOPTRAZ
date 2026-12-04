@@ -306,7 +306,7 @@ func TestWindowsBusPolicyRejectsVirtualAndAmbiguousBuses(t *testing.T) {
 	for _, bus := range []uint32{
 		windowsStorageBusUnknown, windowsStorageBusFibre, windowsStorageBusRAID,
 		windowsStorageBusiSCSI, windowsStorageBusVirtual, windowsStorageBusFileVirtual,
-		windowsStorageBusSpaces, 99,
+		windowsStorageBusSpaces, windowsStorageBusUSB, 99,
 	} {
 		if windowsPhysicalBusSupported(bus, "vpd83") {
 			t.Errorf("unsupported bus type %d was accepted", bus)
@@ -314,6 +314,10 @@ func TestWindowsBusPolicyRejectsVirtualAndAmbiguousBuses(t *testing.T) {
 	}
 	if !windowsPhysicalBusSupported(windowsStorageBusNVMe, "serial") {
 		t.Fatal("NVMe device with validated serial was rejected")
+	}
+	if windowsPhysicalBusSupported(windowsStorageBusUSB, "vpd83") ||
+		windowsPhysicalBusSupported(windowsStorageBusUSB, "serial") {
+		t.Fatal("USB bridge identity was accepted as physical-media identity")
 	}
 	if windowsPhysicalBusSupported(windowsStorageBusSCSI, "serial") {
 		t.Fatal("generic SCSI bus without VPD identity was accepted")

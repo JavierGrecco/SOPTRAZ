@@ -88,4 +88,4 @@ La primera versión será read-only:
 7. Origen/destino en discos físicos diferentes y en particiones diferentes del mismo disco: el segundo caso debe bloquear.
 8. Contrastar el árbol con Disk Management/Storage Spaces en el laboratorio. No usar PowerShell ni WMI en runtime.
 
-**Estado actual:** no hay proveedor Windows implementado. El adaptador debe seguir como unsupported hasta pasar estas pruebas en hardware real y CI Windows.
+**Estado actual:** primer provider nativo en revisión mediante PR #138. Enumera volúmenes GUID, puntos de montaje y extents, y consulta capacidad/descriptores por IOCTL. Usa handles compartidos para metadatos; no lee sectores ni escribe. USB/RAID/SAN/virtuales quedan bloqueados; `SourceUseCheckComplete=false` y el estado de escritura del destino permanece desconocido. La captura se mantiene `partial/blocked`. La CI Windows debe validar compilación/tests; faltan pruebas con unidades físicas reales.
