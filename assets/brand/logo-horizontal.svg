@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240" role="img" aria-labelledby="title desc">
+  <title id="title">SOPTRAZ</title>
+  <desc id="desc">Logotipo SOPTRAZ con un símbolo S de circuito azul y cian y el descriptor Diagnóstico · Soporte · Recuperación.</desc>
+  <defs>
+    <linearGradient id="signal" x1="56" y1="42" x2="205" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#2586E8"/>
+      <stop offset="1" stop-color="#22D3C5"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="42" y1="26" x2="220" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B7FA6"/>
+      <stop offset="1" stop-color="#294B6C"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.56  0 0 0 0 0.88  0 0 0 .26 0"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g transform="translate(20 20)">
+    <rect x="0" y="0" width="200" height="200" rx="46" fill="#14243A"/>
+    <path d="M61 17h78l44 44v78l-44 44H61l-44-44V61z" fill="none" stroke="url(#frame)" stroke-width="4" opacity=".78" stroke-linejoin="round"/>
+    <path d="M138 57H91c-17 0-27 10-27 24 0 13 8 20 24 26l29 11c16 6 25 14 25 29 0 17-12 28-30 28H64" fill="none" stroke="url(#signal)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" filter="url(#softGlow)"/>
+    <path d="M100 118h44" fill="none" stroke="#8BDDF5" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="151" cy="118" r="7" fill="#22D3C5" stroke="#14243A" stroke-width="3"/>
+    <circle cx="138" cy="57" r="8" fill="#38BDF8" stroke="#14243A" stroke-width="3"/>
+    <circle cx="64" cy="178" r="8" fill="#22D3C5" stroke="#14243A" stroke-width="3"/>
+  </g>
+  <text x="260" y="115" fill="#14243A" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="91" font-weight="800" letter-spacing="7">SOPTRAZ</text>
+  <path d="M266 145h626" stroke="#D7E2ED" stroke-width="3"/>
+  <text x="267" y="183" fill="#53677F" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="25" font-weight="650" letter-spacing="4.7">DIAGNÓSTICO  ·  SOPORTE  ·  RECUPERACIÓN</text>
+</svg>

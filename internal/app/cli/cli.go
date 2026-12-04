@@ -53,8 +53,32 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "device-profile":
 		return runDeviceProfile(args, stdout, stderr)
+	case "device-errors-report":
+		return runDeviceErrorsReport(args, stdout, stderr)
+	case "event-log-report":
+		return runEventLogReport(args, stdout, stderr)
 	case "system-report":
 		return runSystemReport(args, stdout, stderr)
+	case "process-report":
+		return runProcessReport(args, stdout, stderr)
+	case "service-report":
+		return runServiceReport(args, stdout, stderr)
+	case "battery-report":
+		return runBatteryReport(args, stdout, stderr)
+	case "thermal-report":
+		return runThermalReport(args, stdout, stderr)
+	case "pc-check":
+		return runPCCheck(args, stdout, stderr)
+	case "storage-report":
+		return runStorageReport(args, stdout, stderr)
+	case "scsi-vpd-report":
+		return runSCSIVPDReport(args, stdout, stderr)
+	case "recovery-plan":
+		return runRecoveryPlan(args, stdout, stderr)
+	case "disk-inventory":
+		return runDiskInventory(args, stdout, stderr)
+	case "dns-test":
+		return runDNSTest(args, stdout, stderr)
 	case "network-test":
 		return runNetworkTest(args, stdout, stderr)
 	case "time-status":
@@ -66,14 +90,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		directory, err := diagnostics.DefaultDirectory()
 		if err != nil {
-			fmt.Fprintf(stderr, "no se pudo resolver la carpeta de diagnósticos: %v\\n", err)
+			fmt.Fprintf(stderr, "no se pudo resolver la carpeta de diagnósticos: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "Carpeta de informes técnicos: %s\\n", directory)
+		fmt.Fprintf(stdout, "Carpeta de informes técnicos: %s\n", directory)
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -249,11 +273,23 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz version [--json]")
 	fmt.Fprintln(w, "  soptraz host-info [--json]")
 	fmt.Fprintln(w, "  soptraz device-profile [--json]")
+	fmt.Fprintln(w, "  soptraz device-errors-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
+	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
+	fmt.Fprintln(w, "  soptraz battery-report [--json]")
+	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
+	fmt.Fprintln(w, "  soptraz pc-check [--json]")
+	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
+	fmt.Fprintln(w, "  soptraz scsi-vpd-report --input captura-vpd83.bin [--json]")
+	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
+	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
+	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
-	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack> <archivo.json>")
+	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. network-test realiza una única conexión TCP al destino que indica expresamente el técnico.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

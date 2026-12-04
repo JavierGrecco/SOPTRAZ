@@ -1,0 +1,69 @@
+# Diagnóstico inicial de salud del PC
+
+**Comando:** `soptraz pc-check [--json]`  
+**Estado:** implementación en revisión dentro del PR #133; no está aún en `main`.  
+**Diseño:** primera pasada local, offline y de solo lectura.
+
+## Objetivo
+
+Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita saber si el propio equipo tiene recursos agotados, procesos que merecen revisión, servicios fallidos o dispositivos Plug and Play con códigos de problema. `pc-check` reúne señales locales de Field y las ordena en un único informe. No reemplaza los informes especializados ni afirma que el PC esté sano.
+
+## Qué analiza
+
+- **Sistema y recursos:** sistema operativo, plataforma, CPU, RAM, memoria virtual y volúmenes montados; utiliza el inventario local existente.
+- **Procesos:** nombre, PID y RAM residente para mostrar los mayores consumidores. Los tiempos de CPU siguen siendo acumulados, no porcentajes instantáneos.
+- **Servicios:** detecta servicios cuya fuente nativa informa explícitamente el estado `failed`. Un servicio detenido no se clasifica como error por ese solo hecho.
+- **Dispositivos PnP:** en Windows enumera dispositivos presentes y recoge los códigos de problema que SetupAPI expone mediante `DEVPKEY_Device_ProblemCode`. Muestra una lista resumida con nombre, clase y código; esos códigos orientan la inspección, pero no identifican por sí solos la causa raíz. En macOS y Linux la fuente PnP permanece `unsupported`.
+- **Eventos del sistema:** en Windows consulta los canales System y Application de forma acotada, preservando proveedor, ID, nivel y hora. Correlaciona reinicios inesperados, BugCheck, fallos de servicios, PnP, almacenamiento y bloqueos de aplicaciones. macOS y Linux informan `unsupported` hasta incorporar sus adaptadores nativos.
+- **Batería y alimentación:** informa fuente AC/batería/UPS, presencia, carga actual y estado de carga cuando el adaptador nativo los expone. El snapshot procede del mismo módulo que el comando autónomo `battery-report`; no representa salud física de la batería.
+- **Temperatura y estado térmico:** en macOS consulta presión térmica agregada con `ProcessInfo.thermalState`, sin grados Celsius. En Linux muestra zonas térmicas del kernel y temperaturas en °C. Windows marca esta fuente como no soportada hasta incorporar un proveedor nativo fiable.
+
+La captura de las siete fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+
+## Criterios de lectura
+
+Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.
+
+Los principales procesos por RAM se muestran como contexto, no como culpables. No se usa el tiempo acumulado de CPU para inferir carga instantánea y no se implementa “limpieza de RAM”.
+
+Para batería, una carga de 15% o menos genera una advertencia únicamente cuando la fuente de alimentación observada es batería; 5% o menos genera una alerta crítica. No se emite esa alerta cuando se observa AC. Estos umbrales son señales operativas para guardar trabajo y conectar alimentación, no una medida de salud, ciclos, degradación o autonomía.
+
+## Uso
+
+~~~sh
+go run ./cmd/soptraz pc-check
+go run ./cmd/soptraz pc-check --json
+~~~
+
+El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, los objetos `battery`, `thermal`, `device_errors` y `event_logs`, y los hallazgos ordenados por severidad. `collections.battery`, `collections.thermal`, `collections.device_errors` y `collections.event_logs` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. El bloque de eventos conserva hasta cinco registros recientes junto con recuentos por categoría. Para no inflar el chequeo general, `device_errors.issues` limita la vista a cinco dispositivos; el comando independiente `device-errors-report` permite ampliar el detalle. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
+
+No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gateway/rutas y no cambia configuración de red. Tampoco ejecuta shell, herramientas externas ni acciones de reparación. `mutations_applied` y `active_network_tests` permanecen en `false`.
+
+## Qué todavía no cubre
+
+- Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
+- Inventario completo de sensores térmicos, ventiladores y throttling. La lectura térmica actual es parcial por diseño: macOS informa presión agregada, Linux solo las zonas exportadas por el kernel y Windows permanece no soportado.
+- Salud física de batería, ciclos, capacidad de diseño y degradación. `pc-check` y el comando independiente `battery-report` solo informan fuente y carga actual; no certifican la condición física ni la autonomía.
+- Correlación histórica de eventos y logs: Windows consulta System/Application; macOS incorpora una fuente parcial de Unified Logging. Los informes `.ips`, Kernel Panic y una equivalencia completa de BSOD siguen pendientes.
+- Inventario de drivers, firmware, integridad de archivos y componentes del sistema operativo. Los códigos PnP disponibles en Windows no sustituyen ese inventario ni recomiendan instalar controladores automáticamente.
+- Medición temporal de CPU, I/O, latencia y presión de memoria.
+
+La captura PnP está integrada en `pc-check` en Windows y disponible con mayor detalle en `device-errors-report`; macOS/Linux mantienen `unsupported` sin simular datos. La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El estado térmico está integrado en `pc-check` y disponible en `thermal-report`, con cobertura parcial y explícita por sistema operativo. El resto de estas capacidades se incorporará en módulos separados con adaptadores nativos o proyectos upstream fijados y verificables. El normalizador SMART en revisión acepta archivos `smartctl -j -x`; el Tool Pack smartmontools y su verificación de firma aún no están cerrados, así que `pc-check` no declara esa fuente como disponible.
+
+## Flujo de trabajo previsto
+
+1. Capturar baseline local, conservar las evidencias y marcar incertidumbres.
+2. Analizar eventos, almacenamiento/SMART, sensores térmicos, batería, procesos, servicios y drivers.
+3. Generar un plan de comprobaciones y reparaciones con precondiciones, riesgo, impacto, respaldo y verificación posterior.
+4. Solicitar aprobación antes de cada cambio; ejecutar solamente cuando el supervisor seguro, rollback y soporte de plataforma estén cerrados.
+5. Verificar el resultado y comparar contra el baseline inicial.
+6. Recién después, pasar a DNS, adaptadores, gateway, rutas y pruebas activas de red.
+
+No hay reparación automática habilitada por esta utilidad.
+
+
+## Reutilización del caso de uso
+
+La orquestación de las siete fuentes vive en `internal/usecases/pccheck`, no en la interfaz de consola. El comando `pc-check` se limita a validar argumentos y presentar el informe canónico. La misma API `UseCase.Collect(ctx)` queda disponible para un futuro cliente de escritorio, que podrá cancelar la captura al cerrar o abandonar la vista sin duplicar heurísticas ni adaptadores.
+
+Cada fuente conserva su timeout propio y recibe un contexto derivado del llamador. Los módulos de recolección y `internal/modules/pccheck` siguen siendo responsables de sus contratos y del análisis; el caso de uso solo coordina esas piezas. Esta extracción no habilita la interfaz de escritorio, no agrega reparaciones ni cambia el alcance de solo lectura.

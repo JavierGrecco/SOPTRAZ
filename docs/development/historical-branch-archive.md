@@ -23,7 +23,7 @@ Reducir referencias de ramas obsoletas sin perder los commits que contienen. El 
 - El árbol de producto no recibe el código ni la documentación antigua de esas ramas.
 - No cambia el código TUF, el materializador, el supervisor ni la política de ejecución.
 - PR #109 sigue siendo la única rama activa de desarrollo de producto y permanece en draft.
-- Después del merge, el workflow `Branch hygiene` debe confirmar que las dos puntas históricas ya tienen cero commits exclusivos y eliminar sus refs. También debe retirar la rama temporal de PR #115 al verificar el SHA exacto fusionado.
+- **Limpieza comprobada:** Branch hygiene #84 (run `46353885856`) aprobó 14/14 pruebas y dejó `deleted=3, skipped=2`. Eliminó `docs/offline-verifier-status` y `fix/tuf-crash-stage-recovery` porque sus puntas ya no tenían commits exclusivos respecto de `main`; eliminó `maintenance/archive-historical-branch-ancestry` al comprobar el SHA exacto de PR #115. Conservó `main` y `feat/private-artifact-materializer`.
 
 ## Resultado estable esperado
 

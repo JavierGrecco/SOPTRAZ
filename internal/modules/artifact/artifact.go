@@ -5,10 +5,13 @@
 package artifact
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/url"
 	"os"
@@ -29,13 +32,17 @@ const ArtifactDescriptorSchemaVersion = "1.0.0"
 const DefaultMaxArtifactBytes int64 = 512 << 20
 
 var (
-	ErrInvalidDescriptor       = errors.New("descriptor de artefacto inválido")
-	ErrUnsupportedPlatform     = errors.New("plataforma o arquitectura no compatible")
-	ErrArtifactPath            = errors.New("ruta de artefacto no permitida")
-	ErrArtifactIntegrity       = errors.New("integridad del artefacto no válida")
-	ErrArtifactIdentityChanged = errors.New("el archivo instalado fue sustituido después de verificarse")
-	ErrArtifactNotResolved     = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
-	ErrResolverClosed          = errors.New("el resolver de artefactos está cerrado")
+	ErrInvalidDescriptor               = errors.New("descriptor de artefacto inválido")
+	ErrUnsupportedPlatform             = errors.New("plataforma o arquitectura no compatible")
+	ErrArtifactPath                    = errors.New("ruta de artefacto no permitida")
+	ErrArtifactIntegrity               = errors.New("integridad del artefacto no válida")
+	ErrArtifactIdentityChanged         = errors.New("el archivo instalado fue sustituido después de verificarse")
+	ErrArtifactNotResolved             = errors.New("el resultado local no es íntegro o no fue emitido por este resolver")
+	ErrResolverClosed                  = errors.New("el resolver de artefactos está cerrado")
+	ErrArtifactAlreadyInstalled        = errors.New("ya existe un artefacto en la ruta administrada; no se sobrescribe")
+	ErrArtifactMaterializerUnavailable = errors.New("la materialización segura de artefactos no está disponible en esta plataforma o filesystem")
+	ErrManagedRootAlreadyExists        = errors.New("la raíz privada de artefactos ya existe; no se adopta una raíz preexistente")
+	ErrManagedRootInvalid              = errors.New("la raíz privada de artefactos no cumple la política de protección")
 )
 
 var artifactIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
@@ -117,10 +124,14 @@ func ValidateRelativePath(relativePath string) error {
 	if pathpkg.Clean(relativePath) != relativePath {
 		return fmt.Errorf("%w: la ruta contiene segmentos ambiguos", ErrArtifactPath)
 	}
-	for _, part := range strings.Split(relativePath, "/") {
+	parts := strings.Split(relativePath, "/")
+	for _, part := range parts {
 		if part == "" || part == "." || part == ".." || !portablePathComponent(part) {
 			return fmt.Errorf("%w: la ruta contiene un segmento no permitido o no portable", ErrArtifactPath)
 		}
+	}
+	if parts[0] == ".soptraz-internal" {
+		return fmt.Errorf("%w: la ruta usa un directorio interno reservado", ErrArtifactPath)
 	}
 	return nil
 }
@@ -176,6 +187,14 @@ type ResolvedArtifact struct {
 	resolver   *Resolver
 }
 
+// ContentHash is an additional digest authenticated by the artifact catalog.
+// SHA-256 is always checked against Descriptor; this type carries the complete
+// TUF hash set (including SHA-512) through resolve and revalidation operations.
+type ContentHash struct {
+	Algorithm string
+	Digest    []byte
+}
+
 // Resolver verifies artifacts under one application-managed directory.
 // It does not trust PATH, search other locations or fall back to another build.
 type Resolver struct {
@@ -185,9 +204,11 @@ type Resolver struct {
 	maxBytes    int64
 	diagnostics DiagnosticRecorder
 
-	mu       sync.RWMutex
-	closed   bool
-	closeErr error
+	mu                 sync.RWMutex
+	closed             bool
+	closeErr           error
+	materializeEnabled bool
+	materializeMu      sync.Mutex
 }
 
 // DiagnosticRecorder receives security-relevant resolver incidents. Implementations
@@ -245,6 +266,24 @@ func newResolverWithDiagnostics(root string, platform Platform, maxBytes int64, 
 	}, nil
 }
 
+// MaterializerAvailable reports whether this resolver was opened through
+// the private-root creation/reopen path. Check this before consuming a
+// one-shot trusted-time batch; ordinary read-only resolvers cannot install.
+func (resolver *Resolver) MaterializerAvailable() error {
+	if resolver == nil {
+		return ErrArtifactMaterializerUnavailable
+	}
+	resolver.mu.RLock()
+	defer resolver.mu.RUnlock()
+	if resolver.closed || resolver.root == nil {
+		return ErrResolverClosed
+	}
+	if !resolver.materializeEnabled {
+		return ErrArtifactMaterializerUnavailable
+	}
+	return nil
+}
+
 // Close releases the confined directory handle. It waits for in-flight
 // resolutions, prevents new ones from starting, and is safe to call repeatedly.
 func (resolver *Resolver) Close() error {
@@ -264,6 +303,46 @@ func (resolver *Resolver) Close() error {
 }
 
 func (resolver *Resolver) recordIncident(descriptor Descriptor, code, message string) {
+	resolver.recordArtifactIncident("resolve", descriptor, code, message)
+}
+
+// recordMaterializationFailure records only failures that indicate an integrity,
+// identity or protected-storage problem. Expected cancellation, duplicate installs,
+// and caller validation errors remain quiet. Messages are fixed and never include
+// filesystem paths, repository URLs, or raw external errors.
+func (resolver *Resolver) recordMaterializationFailure(descriptor Descriptor, err error) {
+	if err == nil {
+		return
+	}
+	switch {
+	case errors.Is(err, ErrArtifactIntegrity):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.integrity_mismatch",
+			"Los bytes recibidos no coinciden con el descriptor autenticado.",
+		)
+	case errors.Is(err, ErrArtifactIdentityChanged), errors.Is(err, ErrArtifactPath):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.identity_rejected",
+			"No se pudo confirmar la identidad o la ruta privada del artefacto.",
+		)
+	case errors.Is(err, ErrManagedRootInvalid):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.root_rejected",
+			"La raíz privada dejó de cumplir la política de protección.",
+		)
+	case errors.Is(err, ErrArtifactMaterializerUnavailable):
+		resolver.recordArtifactIncident(
+			"materialize", descriptor,
+			"artifact.materialize.storage_unavailable",
+			"No se pudo completar o confirmar la escritura privada del artefacto.",
+		)
+	}
+}
+
+func (resolver *Resolver) recordArtifactIncident(operation string, descriptor Descriptor, code, message string) {
 	if resolver == nil || resolver.diagnostics == nil {
 		return
 	}
@@ -272,7 +351,7 @@ func (resolver *Resolver) recordIncident(descriptor Descriptor, code, message st
 	_ = resolver.diagnostics.Record(diagnostics.Event{
 		Severity:  diagnostics.SeverityCritical,
 		Component: "artifact",
-		Operation: "resolve",
+		Operation: operation,
 		Code:      code,
 		Message:   message,
 		Cause:     "artefacto=" + descriptor.ID,
@@ -282,11 +361,28 @@ func (resolver *Resolver) recordIncident(descriptor Descriptor, code, message st
 // Resolve accepts only an exact platform match and verifies the bytes on disk.
 // No PATH lookup, download, extraction or process execution is performed.
 func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, error) {
+	return resolver.ResolveWithHashes(descriptor, nil)
+}
+
+// ResolveWithHashes performs the ordinary Artifact v1 checks and additionally
+// validates every digest supplied by the authenticated catalog while reading
+// the same opened file handle.
+func (resolver *Resolver) ResolveWithHashes(descriptor Descriptor, hashes []ContentHash) (ResolvedArtifact, error) {
 	if resolver == nil {
 		return ResolvedArtifact{}, fmt.Errorf("resolver de artefactos no inicializado")
 	}
 	resolver.mu.RLock()
 	defer resolver.mu.RUnlock()
+	return resolver.resolveLockedWithHashes(descriptor, hashes)
+}
+
+// resolveLocked performs the same confined lookup while the caller holds
+// resolver.mu.RLock. Materialize uses it before releasing the root handle.
+func (resolver *Resolver) resolveLocked(descriptor Descriptor) (ResolvedArtifact, error) {
+	return resolver.resolveLockedWithHashes(descriptor, nil)
+}
+
+func (resolver *Resolver) resolveLockedWithHashes(descriptor Descriptor, hashes []ContentHash) (ResolvedArtifact, error) {
 	if resolver.closed || resolver.root == nil {
 		return ResolvedArtifact{}, ErrResolverClosed
 	}
@@ -295,6 +391,34 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 	}
 	if descriptor.OS != resolver.platform.OS || descriptor.Architecture != resolver.platform.Architecture {
 		return ResolvedArtifact{}, fmt.Errorf("%w: requerido %s/%s; actual %s/%s", ErrUnsupportedPlatform, descriptor.OS, descriptor.Architecture, resolver.platform.OS, resolver.platform.Architecture)
+	}
+
+	expectedHashes := make([]ContentHash, len(hashes))
+	additionalHashers := make([]hash.Hash, len(hashes))
+	seenAlgorithms := make(map[string]struct{}, len(hashes))
+	for index, expected := range hashes {
+		if _, exists := seenAlgorithms[expected.Algorithm]; exists {
+			return ResolvedArtifact{}, fmt.Errorf("%w: hash adicional duplicado %q", ErrInvalidDescriptor, expected.Algorithm)
+		}
+		seenAlgorithms[expected.Algorithm] = struct{}{}
+		expectedHashes[index] = ContentHash{
+			Algorithm: expected.Algorithm,
+			Digest:    append([]byte(nil), expected.Digest...),
+		}
+		switch expected.Algorithm {
+		case "sha256":
+			if len(expected.Digest) != sha256.Size {
+				return ResolvedArtifact{}, fmt.Errorf("%w: digest SHA-256 adicional inválido", ErrInvalidDescriptor)
+			}
+			additionalHashers[index] = sha256.New()
+		case "sha512":
+			if len(expected.Digest) != sha512.Size {
+				return ResolvedArtifact{}, fmt.Errorf("%w: digest SHA-512 inválido", ErrInvalidDescriptor)
+			}
+			additionalHashers[index] = sha512.New()
+		default:
+			return ResolvedArtifact{}, fmt.Errorf("%w: algoritmo hash adicional no soportado %q", ErrInvalidDescriptor, expected.Algorithm)
+		}
 	}
 
 	parts := strings.Split(descriptor.RelativePath, "/")
@@ -341,11 +465,16 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 		return ResolvedArtifact{}, ErrArtifactIntegrity
 	}
 
-	hasher := sha256.New()
-	bytesRead, err := io.Copy(hasher, io.LimitReader(file, resolver.maxBytes+1))
+	sha256Hasher := sha256.New()
+	writers := make([]io.Writer, 0, len(additionalHashers)+1)
+	writers = append(writers, sha256Hasher)
+	for _, hasher := range additionalHashers {
+		writers = append(writers, hasher)
+	}
+	bytesRead, err := io.Copy(io.MultiWriter(writers...), io.LimitReader(file, resolver.maxBytes+1))
 	if err != nil {
 		resolver.recordIncident(descriptor, "artifact.read_failed", "No se pudo leer el archivo para verificar su integridad.")
-		return ResolvedArtifact{}, fmt.Errorf("calcular SHA-256 del artefacto: %w", err)
+		return ResolvedArtifact{}, fmt.Errorf("calcular hashes del artefacto: %w", err)
 	}
 	if bytesRead > resolver.maxBytes {
 		return ResolvedArtifact{}, fmt.Errorf("%w: el archivo excede el límite de lectura", ErrInvalidDescriptor)
@@ -354,9 +483,15 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 		resolver.recordIncident(descriptor, "artifact.integrity_mismatch", "La cantidad de bytes leídos no coincide con el descriptor confiable.")
 		return ResolvedArtifact{}, ErrArtifactIntegrity
 	}
-	if hex.EncodeToString(hasher.Sum(nil)) != descriptor.SHA256 {
+	if hex.EncodeToString(sha256Hasher.Sum(nil)) != descriptor.SHA256 {
 		resolver.recordIncident(descriptor, "artifact.integrity_mismatch", "El SHA-256 del archivo instalado no coincide con el descriptor confiable.")
 		return ResolvedArtifact{}, ErrArtifactIntegrity
+	}
+	for index, expected := range expectedHashes {
+		if !hmac.Equal(additionalHashers[index].Sum(nil), expected.Digest) {
+			resolver.recordIncident(descriptor, "artifact.integrity_mismatch", "Un hash adicional del catálogo no coincide con los bytes locales.")
+			return ResolvedArtifact{}, ErrArtifactIntegrity
+		}
 	}
 
 	finalOpenedInfo, err := file.Stat()
@@ -391,6 +526,12 @@ func (resolver *Resolver) Resolve(descriptor Descriptor) (ResolvedArtifact, erro
 // callers must still protect the managed directory against untrusted writes
 // and minimize the gap between Revalidate and process creation.
 func (resolver *Resolver) Revalidate(previous ResolvedArtifact) (ResolvedArtifact, error) {
+	return resolver.RevalidateWithHashes(previous, nil)
+}
+
+// RevalidateWithHashes reopens the same filesystem object and verifies both
+// Artifact v1 SHA-256 and the complete authenticated catalog hash set.
+func (resolver *Resolver) RevalidateWithHashes(previous ResolvedArtifact, hashes []ContentHash) (ResolvedArtifact, error) {
 	if resolver == nil {
 		return ResolvedArtifact{}, fmt.Errorf("resolver de artefactos no inicializado")
 	}
@@ -399,7 +540,9 @@ func (resolver *Resolver) Revalidate(previous ResolvedArtifact) (ResolvedArtifac
 		return ResolvedArtifact{}, ErrArtifactNotResolved
 	}
 
-	current, err := resolver.Resolve(previous.descriptor)
+	resolver.mu.RLock()
+	defer resolver.mu.RUnlock()
+	current, err := resolver.resolveLockedWithHashes(previous.descriptor, hashes)
 	if err != nil {
 		return ResolvedArtifact{}, err
 	}

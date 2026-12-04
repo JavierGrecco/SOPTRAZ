@@ -1,0 +1,666 @@
+package pccheck
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
+)
+
+func baselineReports() (fieldinventory.Report, processinventory.Report, servicereport.Report) {
+	system := fieldinventory.Report{
+		CollectionStatus: fieldinventory.CollectionOK,
+		Host:             fieldinventory.HostInfo{OS: "darwin", Architecture: "arm64"},
+		CPU:              fieldinventory.CPUInfo{ModelNames: []string{"Apple M-series"}},
+		Memory: fieldinventory.MemoryInfo{
+			Available: true, TotalBytes: 16 * 1024 * 1024 * 1024,
+			AvailableBytes: 4 * 1024 * 1024 * 1024, UsedBytes: 12 * 1024 * 1024 * 1024,
+			UsedPercent: 75,
+		},
+		Volumes: []fieldinventory.VolumeInfo{{MountPoint: "/", TotalBytes: 500, FreeBytes: 200, UsedPercent: 60}},
+	}
+	processes := processinventory.Report{CollectionStatus: processinventory.CollectionOK, Processes: []processinventory.ProcessInfo{}}
+	services := servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{}}
+	return system, processes, services
+}
+
+func TestAssessReportsNoMajorSignalsWithoutClaimingHealthy(t *testing.T) {
+	system, processes, services := baselineReports()
+	report := Assess(system, processes, services)
+	if report.Status != StatusNoMajorFindings {
+		t.Fatalf("status = %q, want %q", report.Status, StatusNoMajorFindings)
+	}
+	if strings.Contains(strings.ToLower(report.Summary), "sano") || !strings.Contains(strings.ToLower(report.Summary), "no se detectaron señales") {
+		t.Fatalf("summary overstates health or is unexpected: %q", report.Summary)
+	}
+	if report.Memory.TotalBytes != system.Memory.TotalBytes || len(report.Volumes) != len(system.Volumes) {
+		t.Fatalf("resource baseline not preserved: memory=%d volumes=%d", report.Memory.TotalBytes, len(report.Volumes))
+	}
+	if report.Processes.Total != processes.TotalProcesses || report.Services.Inspected != services.InspectedCount {
+		t.Fatalf("inventory counts not preserved: processes=%#v services=%#v", report.Processes, report.Services)
+	}
+	if report.MutationsApplied || report.ActiveNetworkTests {
+		t.Fatalf("mutations=%v active_network_tests=%v, both must be false", report.MutationsApplied, report.ActiveNetworkTests)
+	}
+	if len(report.Findings) != 0 {
+		t.Fatalf("findings = %#v, want empty", report.Findings)
+	}
+}
+
+func TestAssessFlagsExhaustedVolumeAndCriticalMemory(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 99
+	system.Memory.AvailableBytes = 0
+	system.Volumes = append(system.Volumes, fieldinventory.VolumeInfo{MountPoint: "/data", TotalBytes: 100, FreeBytes: 0, UsedPercent: 100})
+	report := Assess(system, processes, services)
+	if report.Status != StatusAttention {
+		t.Fatalf("status = %q, want attention", report.Status)
+	}
+	codes := map[string]bool{}
+	for _, finding := range report.Findings {
+		codes[finding.Code] = true
+		if finding.Severity == SeverityCritical && finding.Recommendation == "" {
+			t.Errorf("critical finding %q has no safe recommendation", finding.Code)
+		}
+	}
+	for _, code := range []string{"memory_availability_critical", "storage_volume_full"} {
+		if !codes[code] {
+			t.Errorf("missing finding %q: %#v", code, report.Findings)
+		}
+	}
+}
+
+func TestAssessKeepsMissingSourcesUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	services.CollectionStatus = servicereport.CollectionUnsupported
+	processes.CollectionStatus = processinventory.CollectionPartial
+	system.CollectionStatus = fieldinventory.CollectionPartial
+	report := Assess(system, processes, services)
+	if report.Status != StatusIncomplete {
+		t.Fatalf("status = %q, want incomplete", report.Status)
+	}
+	unknown := 0
+	for _, finding := range report.Findings {
+		if finding.Severity == SeverityUnknown {
+			unknown++
+		}
+	}
+	if unknown != 3 {
+		t.Fatalf("unknown findings = %d, want 3: %#v", unknown, report.Findings)
+	}
+}
+
+func TestAssessReportsFailedServicesAndLargestProcesses(t *testing.T) {
+	system, processes, services := baselineReports()
+	rssLarge, rssSmall := uint64(1024), uint64(512)
+	processes.Processes = []processinventory.ProcessInfo{
+		{PID: 9, Name: "small", RSSBytes: &rssSmall},
+		{PID: 7, Name: "large", RSSBytes: &rssLarge},
+	}
+	services.Services = []servicereport.ServiceInfo{
+		{Name: "failed-unit", State: "failed"},
+		{Name: "stopped-unit", State: "stopped"},
+	}
+	report := Assess(system, processes, services)
+	foundService, foundProcess := false, false
+	for _, finding := range report.Findings {
+		switch finding.Code {
+		case "service_reported_failed":
+			foundService = strings.Contains(finding.Evidence, "failed-unit")
+		case "largest_processes_observed":
+			foundProcess = strings.Index(finding.Evidence, "large") < strings.Index(finding.Evidence, "small")
+		}
+	}
+	if !foundService || !foundProcess {
+		t.Fatalf("service=%v process=%v findings=%#v", foundService, foundProcess, report.Findings)
+	}
+}
+
+func TestAssessIgnoresInvalidPercentages(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = math.NaN()
+	system.Volumes[0].UsedPercent = math.Inf(1)
+	report := Assess(system, processes, services)
+	for _, finding := range report.Findings {
+		if finding.Category == "memory" || finding.Category == "storage" {
+			t.Fatalf("invalid percentage produced a resource finding: %#v", finding)
+		}
+	}
+}
+
+func TestAssessWarnsOnlyForLowChargeWhileDrawingFromBattery(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	charging := false
+	percent := 14.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceBattery,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateDischarging,
+			ChargePercent: &percent, IsCharging: &charging,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusAttention || report.Battery == nil || report.Collections.Battery != batteryreport.CollectionAvailable {
+		t.Fatalf("report status/battery/collection = %q/%#v/%q", report.Status, report.Battery, report.Collections.Battery)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" && finding.Severity == SeverityWarning {
+			found = strings.Contains(finding.Evidence, "14.0%")
+		}
+	}
+	if !found {
+		t.Fatalf("missing low-battery finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessMarksVeryLowBatteryCritical(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	percent := 4.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceBattery,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateDischarging, ChargePercent: &percent,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" {
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("severity = %q, want critical", finding.Severity)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing critical battery finding: %#v", report.Findings)
+}
+
+func TestAssessDoesNotWarnForLowChargeWhenConnectedToAC(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := true
+	charging := true
+	percent := 4.0
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+		BatteryCount:     1,
+		Batteries: []batteryreport.Battery{{
+			Name: "batería 1", State: batteryreport.StateCharging,
+			ChargePercent: &percent, IsCharging: &charging,
+		}},
+	}
+	report := Assess(system, processes, services, battery)
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_charge_low" {
+			t.Fatalf("low-charge finding while AC is connected: %#v", finding)
+		}
+	}
+}
+
+func TestAssessKeepsUnsupportedBatterySourceUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionUnsupported,
+		PowerSource:      batteryreport.PowerSourceUnknown,
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusIncomplete || report.Collections.Battery != batteryreport.CollectionUnsupported {
+		t.Fatalf("status/collection = %q/%q", report.Status, report.Collections.Battery)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "battery_collection_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing battery coverage finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessDoesNotTreatDesktopWithoutBatteryAsFailure(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+	}
+	report := Assess(system, processes, services, battery)
+	if report.Status != StatusNoMajorFindings {
+		t.Fatalf("status = %q, want no major findings", report.Status)
+	}
+	for _, finding := range report.Findings {
+		if finding.Category == "battery" {
+			t.Fatalf("unexpected battery finding on a system without battery: %#v", finding)
+		}
+	}
+}
+
+func TestAssessThermalPressureSeriousAndCritical(t *testing.T) {
+	for _, tc := range []struct {
+		state    string
+		severity string
+		code     string
+	}{
+		{state: thermalreport.StateSerious, severity: SeverityWarning, code: "system_thermal_state_serious"},
+		{state: thermalreport.StateCritical, severity: SeverityCritical, code: "system_thermal_state_critical"},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			system, processes, services := baselineReports()
+			battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+			thermal := thermalreport.Report{
+				CollectionStatus:   thermalreport.CollectionAvailable,
+				SystemThermalState: tc.state,
+				Sensors:            []thermalreport.Sensor{},
+			}
+			report := AssessWithTelemetry(system, processes, services, battery, thermal)
+			if report.Thermal == nil || report.Collections.Thermal != thermalreport.CollectionAvailable {
+				t.Fatalf("thermal snapshot/coverage not preserved: %#v", report)
+			}
+			for _, finding := range report.Findings {
+				if finding.Code == tc.code && finding.Severity == tc.severity {
+					return
+				}
+			}
+			t.Fatalf("missing expected thermal finding %q: %#v", tc.code, report.Findings)
+		})
+	}
+}
+
+func TestAssessThermalNominalDoesNotCreateAlert(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	for _, finding := range report.Findings {
+		if finding.Category == "thermal" {
+			t.Fatalf("nominal thermal state produced a finding: %#v", finding)
+		}
+	}
+}
+
+func TestAssessThermalSensorsDoNotUseUniversalTemperatureThresholds(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateUnknown,
+		Sensors:            []thermalreport.Sensor{{Name: "x86_pkg_temp", TemperatureC: 92}},
+		SensorCount:        1,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	for _, finding := range report.Findings {
+		if finding.Category == "thermal" {
+			t.Fatalf("a sensor reading without a device-specific threshold created an alert: %#v", finding)
+		}
+	}
+}
+
+func TestAssessUnsupportedThermalCoverageRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionUnsupported,
+		SystemThermalState: thermalreport.StateUnknown,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal)
+	if report.Status != StatusIncomplete || report.Collections.Thermal != thermalreport.CollectionUnsupported {
+		t.Fatalf("status/thermal coverage = %q/%q", report.Status, report.Collections.Thermal)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "thermal_collection_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unsupported thermal coverage was not reported: %#v", report.Findings)
+	}
+}
+
+func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+	}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	issues := make([]deviceerrors.DeviceIssue, 7)
+	for index := range issues {
+		issues[index] = deviceerrors.DeviceIssue{
+			Name:        "Dispositivo de prueba",
+			Class:       "System",
+			ProblemCode: 10,
+			ProblemName: "CM_PROB_FAILED_START",
+		}
+	}
+	pnp := deviceerrors.Report{
+		SchemaVersion: "1.0.0", CollectionStatus: deviceerrors.CollectionOK,
+		InspectedCount: 240, ReturnedCount: len(issues), Limit: 50, Issues: issues,
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
+	if report.SchemaVersion != "1.4.0" || report.Collections.DeviceErrors != deviceerrors.CollectionOK {
+		t.Fatalf("schema/PNP collection = %q/%q", report.SchemaVersion, report.Collections.DeviceErrors)
+	}
+	if report.DeviceErrors == nil || report.DeviceErrors.Inspected != 240 || report.DeviceErrors.Returned != 7 ||
+		len(report.DeviceErrors.Issues) != deviceErrorDisplayLimit || !report.DeviceErrors.Truncated {
+		t.Fatalf("unexpected PNP summary: %#v", report.DeviceErrors)
+	}
+	if report.Status != StatusNoMajorFindings {
+		t.Fatalf("informational PnP evidence must not claim a root cause or trigger an automatic high-severity status: %q", report.Status)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "device_problem_codes_reported" {
+			found = finding.Severity == SeverityInfo &&
+				strings.Contains(finding.Evidence, "CM_PROB_FAILED_START") &&
+				strings.Contains(finding.Recommendation, "no identifica por sí solo la causa raíz")
+		}
+	}
+	if !found || report.MutationsApplied {
+		t.Fatalf("PnP context missing or mutation enabled: %#v", report.Findings)
+	}
+}
+
+func TestAssessUnsupportedPnPSourceRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	present := false
+	battery := batteryreport.Report{
+		CollectionStatus: batteryreport.CollectionAvailable,
+		PowerSource:      batteryreport.PowerSourceAC,
+		BatteryPresent:   &present,
+	}
+	thermal := thermalreport.Report{
+		CollectionStatus:   thermalreport.CollectionAvailable,
+		SystemThermalState: thermalreport.StateNominal,
+	}
+	pnp := deviceerrors.Report{
+		CollectionStatus: deviceerrors.CollectionUnsupported,
+		Issues:           []deviceerrors.DeviceIssue{},
+	}
+	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
+	if report.Status != StatusIncomplete || report.Collections.DeviceErrors != deviceerrors.CollectionUnsupported {
+		t.Fatalf("PnP unsupported status was hidden: status=%q collection=%q", report.Status, report.Collections.DeviceErrors)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "device_error_inventory_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing explicit unsupported PnP coverage finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithEventLogsCorrelatesRestartAndServiceIncidents(t *testing.T) {
+	system, processes, services := baselineReports()
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable}
+	thermal := thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported}
+	pnp := deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported}
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours:      24,
+		InspectedCount:   2,
+		ReturnedCount:    2,
+		Events: []eventlogreport.Event{
+			{Channel: "System", Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado", Recommendation: "Correlacionar con eventos próximos."},
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Category: eventlogreport.CategoryServiceFailure, Summary: "Fallo de servicio", Recommendation: "Revisar dependencias del servicio."},
+		},
+	}
+	report := AssessWithEventLogs(system, processes, services, battery, thermal, pnp, events)
+	if report.Status != StatusAttention || report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionOK {
+		t.Fatalf("event diagnosis not integrated: %#v", report)
+	}
+	if report.EventLogs.CategoryCounts[eventlogreport.CategoryUnexpectedShutdown] != 1 {
+		t.Fatalf("unexpected-shutdown count missing: %#v", report.EventLogs.CategoryCounts)
+	}
+	foundRestart, foundService := false, false
+	for _, finding := range report.Findings {
+		foundRestart = foundRestart || finding.Code == "event_log_unexpected_shutdown"
+		foundService = foundService || finding.Code == "event_log_service_failure"
+	}
+	if !foundRestart || !foundService {
+		t.Fatalf("event findings missing: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithUnsupportedEventProviderRemainsUnknown(t *testing.T) {
+	system, processes, services := baselineReports()
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported},
+	)
+	if report.Collections.EventLogs != eventlogreport.CollectionUnsupported {
+		t.Fatalf("event coverage was hidden: %#v", report.Collections)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_inventory_incomplete" && finding.Severity == SeverityUnknown {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing unsupported event-log finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithEventLogsPromotesNativeFaultSeverityWithoutInventingID(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{
+			{
+				Channel:        eventlogreport.ChannelUnifiedLog,
+				Provider:       "com.apple.iokit.storage",
+				NativeCategory: "disk",
+				Severity:       "critical",
+				Category:       eventlogreport.CategoryStorageIO,
+				Summary:        "macOS registró un evento de error relacionado con almacenamiento.",
+				Recommendation: "Preservar los datos antes de reparar el filesystem.",
+			},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_storage_io" {
+			found = true
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("native fault severity = %q, want critical", finding.Severity)
+			}
+			if strings.Contains(finding.Evidence, "ID 0") || !strings.Contains(finding.Evidence, "categoría disk") {
+				t.Fatalf("event evidence invented a numeric ID: %q", finding.Evidence)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing macOS storage event finding: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithEventLogsIncludesGenericUnifiedLogFaults(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{
+			{
+				Channel:        eventlogreport.ChannelUnifiedLog,
+				Provider:       "com.example.application",
+				NativeCategory: "general",
+				Severity:       "critical",
+				Category:       eventlogreport.CategorySystem,
+				Summary:        "macOS registró un evento Unified Logging de nivel fault.",
+				Recommendation: "Revisar el subsistema y la categoría en Console.",
+			},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_system" {
+			if finding.Severity != SeverityCritical {
+				t.Fatalf("generic Unified Logging fault severity = %q, want critical", finding.Severity)
+			}
+			return
+		}
+	}
+	t.Fatalf("generic Unified Logging fault was not added to pc-check: %#v", report.Findings)
+}
+
+func TestAssessWithJournalEventsAreIncludedWithoutInventingCause(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelJournal,
+			Provider:       "kernel",
+			NativeCategory: "kernel",
+			Severity:       "critical",
+			Category:       eventlogreport.CategorySystem,
+			Summary:        "Linux registró un evento del kernel con severidad critical.",
+			Recommendation: "Correlacionar la hora con otros diagnósticos.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	if report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionPartial {
+		t.Fatalf("partial Linux event coverage was hidden: %#v", report.EventLogs)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_system" {
+			found = finding.Severity == SeverityCritical &&
+				strings.Contains(finding.Evidence, "kernel") &&
+				!strings.Contains(finding.Evidence, "ID 0")
+		}
+	}
+	if !found || report.MutationsApplied {
+		t.Fatalf("journal fault finding was missing or unsafe: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithDiagnosticReportCreatesApplicationCrashFinding(t *testing.T) {
+	system, processes, services := baselineReports()
+	eventLogs := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelDiagnosticReports,
+			Provider:       "ExampleApp",
+			NativeCategory: "EXC_BAD_ACCESS / SIGSEGV",
+			Severity:       "error",
+			Category:       eventlogreport.CategoryApplicationCrash,
+			Summary:        "macOS registró un cierre anormal del proceso ExampleApp. Excepción: EXC_BAD_ACCESS / SIGSEGV.",
+			Recommendation: "Revisar la versión de la aplicación y correlacionar la fecha con Unified Logging.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		eventLogs,
+	)
+	if report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionPartial {
+		t.Fatalf("partial Diagnostic Reports coverage was hidden: %#v", report.EventLogs)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_application_crash" {
+			if finding.Severity != SeverityWarning ||
+				!strings.Contains(finding.Evidence, "ExampleApp") ||
+				!strings.Contains(finding.Recommendation, "correlacionar") {
+				t.Fatalf("unexpected application crash finding: %#v", finding)
+			}
+			if report.MutationsApplied {
+				t.Fatal("read-only crash report must not apply mutations")
+			}
+			return
+		}
+	}
+	t.Fatalf("Diagnostic Reports application crash was not included in pc-check: %#v", report.Findings)
+}
+
+func TestAssessWithEventLogsFlagsMacOSKernelPanicAsCriticalWithoutCauseInference(t *testing.T) {
+	system, processes, services := baselineReports()
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{{
+			Channel:        eventlogreport.ChannelDiagnosticReports,
+			Provider:       "kernel",
+			NativeCategory: "kernel_panic",
+			Severity:       "critical",
+			Category:       eventlogreport.CategoryKernelPanic,
+			Summary:        "macOS registró un pánico del kernel.",
+			Recommendation: "Preservar los datos y correlacionar la fecha con reinicios y otros diagnósticos.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	if report.Status != StatusAttention || report.EventLogs == nil ||
+		report.EventLogs.CategoryCounts[eventlogreport.CategoryKernelPanic] != 1 {
+		t.Fatalf("kernel panic was not included in the PC assessment: %#v", report)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_kernel_panic" {
+			if finding.Severity != SeverityCritical || !strings.Contains(finding.Title, "pánico del kernel") {
+				t.Fatalf("kernel panic finding lost critical severity: %#v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing kernel panic finding: %#v", report.Findings)
+}

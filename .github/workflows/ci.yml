@@ -14,7 +14,7 @@ env:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   go:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -48,6 +48,24 @@ jobs:
         run: |
           go mod tidy -diff
           go mod verify
+      - name: Verify Linux journal provider without CGO
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go test -count=1 ./internal/modules/eventlogreport
+          go build ./...
+      - name: Cross-compile Darwin packages and process-inventory tests (ARM64 and Intel)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./...
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/processinventory-darwin-arm64.test" ./internal/modules/processinventory
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/eventlogreport-darwin-arm64.test" ./internal/modules/eventlogreport
+          GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build ./...
+          GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/processinventory-darwin-amd64.test" ./internal/modules/processinventory
+          GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/eventlogreport-darwin-amd64.test" ./internal/modules/eventlogreport
       - name: Verify formatting
         shell: bash
         run: |
@@ -64,6 +82,12 @@ jobs:
       - name: Verbose Darwin ACL descriptor probe
         if: runner.os == 'macOS'
         run: go test -v -count=1 ./internal/platform/darwinaclprobe
+      - name: Inspect APFS provider class graph (read-only)
+        if: runner.os == 'macOS'
+        run: go test -v -count=1 -run TestDarwinNativeAPFSProviderClassGraphSmoke ./internal/modules/diskinventory
+      - name: Verify ATA/NVMe SMART ABI against the installed macOS SDK (no hardware access)
+        if: runner.os == 'macOS'
+        run: bash scripts/dev/check-macos-smart-abi.sh
       - name: Test
         run: go test -count=1 ./...
 
@@ -95,12 +119,16 @@ jobs:
           persist-credentials: false
       - name: Test guarded branch cleanup decisions
         run: node --test scripts/maintenance/prune-branches.test.mjs
+      - name: Test guarded retries for macOS runner acquisition failures
+        run: node --test scripts/maintenance/retry-unstarted-macos.test.mjs
       - name: Validate pinned Field upstream lock
         run: node scripts/toolpacks/validate-upstream-lock.mjs
       - name: Test Field upstream lock validation
         run: node --test scripts/toolpacks/validate-upstream-lock.test.mjs
       - name: Test Field upstream acquisition pipeline
         run: node --test scripts/toolpacks/acquire-upstream-lock.test.mjs
+      - name: Test isolated smartmontools OpenPGP verification
+        run: node --test scripts/toolpacks/verify-smartmontools-source.test.mjs
 
   fuzz:
     name: Offline verifier, audit and process output fuzzing
@@ -124,5 +152,17 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzNormalizeGenerationRolesIsCanonicalAndDeterministic -fuzztime=10s -parallel=2 ./internal/storage/sqlitetuf
       - name: Fuzz SQLite TUF generation manifest field binding
         run: go test -run=^a^ -fuzz=FuzzGenerationManifestDigestBindsCanonicalFields -fuzztime=5s -parallel=2 ./internal/storage/sqlitetuf
+      - name: Fuzz ATA IDENTIFY identity parser
+        run: go test -run=^a^ -fuzz=FuzzParseATAIdentifyDevice -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Namespace parser and identity scope
+        run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyNamespace -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Controller parser and redaction
+        run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyController -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz SCSI VPD 0x83 descriptor parser and association scope
+        run: go test -run=^a^ -fuzz=FuzzParseSCSIVPD83 -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz macOS IPS crash report parser
+        run: go test -run=^a^ -fuzz=FuzzParseDarwinCrashReportIPS -fuzztime=5s -parallel=2 ./internal/modules/eventlogreport
+      - name: Fuzz macOS IPS kernel panic parser
+        run: go test -run=^a^ -fuzz=FuzzParseDarwinKernelPanicIPS -fuzztime=5s -parallel=2 ./internal/modules/eventlogreport
       - name: Fuzz bounded process output validation
         run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor

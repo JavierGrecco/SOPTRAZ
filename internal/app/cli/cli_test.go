@@ -13,6 +13,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	moduleprofile "github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceprofile"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/networkprobe"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	platformprofile "github.com/JavierGrecco/SOPTRAZ/internal/platform/deviceprofile"
 )
 
@@ -47,7 +48,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "device-errors-report") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "battery-report") || !strings.Contains(stdout.String(), "thermal-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") || !strings.Contains(stdout.String(), "disk-inventory-report") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -61,8 +62,9 @@ func TestDiagnosticsPathCommandPrintsLocalReportFolder(t *testing.T) {
 	if code := Run([]string{"diagnostics-path"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("Run(diagnostics-path) code = %d; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), want) {
-		t.Fatalf("diagnostics path output = %q, want %q", stdout.String(), want)
+	wantOutput := "Carpeta de informes técnicos: " + want + "\n"
+	if stdout.String() != wantOutput {
+		t.Fatalf("diagnostics path output = %q, want exactly %q", stdout.String(), wantOutput)
 	}
 	if strings.TrimSpace(stderr.String()) != "" {
 		t.Fatalf("diagnostics path wrote unexpected stderr: %q", stderr.String())
@@ -153,6 +155,23 @@ func TestValidateAcceptsToolPackManifestExample(t *testing.T) {
 		t.Fatalf("Run() code = %d; stderr=%q", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "Contrato tool-pack válido") {
+		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
+func TestValidateAcceptsDiskInventoryReportExample(t *testing.T) {
+	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "disk-inventory-report.example.json")
+	raw, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatalf("read disk inventory report example: %v", err)
+	}
+	path := writeTempJSON(t, string(raw))
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"validate", "disk-inventory-report", path}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run(validate disk-inventory-report) code = %d; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Contrato disk-inventory-report válido") {
 		t.Fatalf("unexpected output: %q", stdout.String())
 	}
 }
@@ -472,5 +491,152 @@ func TestNetworkTestReturnsFailureWhenConnectionCannotBeEstablished(t *testing.T
 	}
 	if !strings.Contains(stdout.String(), "dns_name_not_found") {
 		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}
+
+func TestProcessReportJSONIsBoundedAndReadOnly(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"process-report", "--limit", "5", "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run(process-report --json) code = %d; stderr=%q", code, stderr.String())
+	}
+	var decoded struct {
+		SchemaVersion    string           `json:"schema_version"`
+		CollectionStatus string           `json:"collection_status"`
+		TotalProcesses   int              `json:"total_processes"`
+		InspectedCount   int              `json:"inspected_count"`
+		ReturnedCount    int              `json:"returned_count"`
+		Limit            int              `json:"limit"`
+		MutationsApplied bool             `json:"mutations_applied"`
+		Processes        []map[string]any `json:"processes"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid process report JSON: %v", err)
+	}
+	if decoded.SchemaVersion != "1.0.0" || decoded.Limit != 5 {
+		t.Fatalf("unexpected process report metadata: %#v", decoded)
+	}
+	if decoded.ReturnedCount > decoded.Limit || decoded.InspectedCount > 1024 ||
+		decoded.TotalProcesses < decoded.InspectedCount {
+		t.Fatalf("process report exceeded declared bounds: %#v", decoded)
+	}
+	if decoded.MutationsApplied {
+		t.Fatal("process report must never apply mutations")
+	}
+	for _, forbidden := range []string{"command_line", "cmdline", "environment", "username", "executable_path", "open_files", "connections"} {
+		if strings.Contains(stdout.String(), `"`+forbidden+`"`) {
+			t.Errorf("process report exposed forbidden field %q", forbidden)
+		}
+	}
+	for _, process := range decoded.Processes {
+		if _, ok := process["pid"]; !ok {
+			t.Errorf("process record has no PID: %#v", process)
+		}
+		if _, ok := process["name"]; !ok {
+			t.Errorf("process record has no name: %#v", process)
+		}
+	}
+}
+
+func TestProcessReportRejectsInvalidArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"process-report", "--unknown"},
+		{"process-report", "--limit"},
+		{"process-report", "--limit", "0"},
+		{"process-report", "--limit", "101"},
+		{"process-report", "--limit", "not-a-number"},
+		{"process-report", "--limit", "5", "--limit", "6"},
+		{"process-report", "--json", "--json"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code = %d, want 2; stderr=%q", args, code, stderr.String())
+		}
+	}
+}
+
+type fakeServiceReportSource struct {
+	snapshot servicereport.Snapshot
+	err      error
+	called   bool
+	maximum  int
+}
+
+func (source *fakeServiceReportSource) Snapshot(_ context.Context, maximum int) (servicereport.Snapshot, error) {
+	source.called = true
+	source.maximum = maximum
+	return source.snapshot, source.err
+}
+
+func TestServiceReportJSONUsesPortableReadOnlyContract(t *testing.T) {
+	pid := uint32(4242)
+	source := &fakeServiceReportSource{snapshot: servicereport.Snapshot{
+		Source:           "test-service-provider",
+		CollectionStatus: servicereport.CollectionOK,
+		InspectedCount:   2,
+		Services: []servicereport.ServiceInfo{
+			{Name: "alpha.service", DisplayName: "Alpha", State: "running", ProcessID: &pid},
+			{Name: "beta.service", State: "stopped"},
+		},
+	}}
+	var stdout, stderr bytes.Buffer
+	code := runServiceReportWithSource(
+		[]string{"service-report", "--limit", "2", "--json"},
+		&stdout, &stderr, source,
+	)
+	if code != 0 {
+		t.Fatalf("service-report code = %d, stderr=%q", code, stderr.String())
+	}
+	if !source.called || source.maximum != servicereport.MaxServicesToInspect {
+		t.Fatal("service collector was not called with the bounded source limit")
+	}
+	var decoded servicereport.Report
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid service report JSON: %v", err)
+	}
+	if decoded.SchemaVersion != servicereport.SchemaVersion ||
+		decoded.CollectionStatus != servicereport.CollectionOK ||
+		decoded.Source != "test-service-provider" ||
+		decoded.Limit != 2 ||
+		decoded.ReturnedCount != 2 {
+		t.Fatalf("unexpected service report: %#v", decoded)
+	}
+	if decoded.MutationsApplied {
+		t.Fatal("service report must never apply mutations")
+	}
+	if decoded.Services[0].Name != "alpha.service" || decoded.Services[0].State != "running" {
+		t.Fatalf("first service not normalized: %#v", decoded.Services[0])
+	}
+	if decoded.Services[0].ProcessID == nil || *decoded.Services[0].ProcessID != pid {
+		t.Fatal("service process ID not preserved")
+	}
+}
+
+func TestServiceReportTextExplainsUnsupportedPlatform(t *testing.T) {
+	source := &fakeServiceReportSource{err: servicereport.ErrSourceUnsupported}
+	var stdout, stderr bytes.Buffer
+	if code := runServiceReportWithSource([]string{"service-report"}, &stdout, &stderr, source); code != 0 {
+		t.Fatalf("unsupported platform should still produce a diagnostic report, code=%d stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"INFORME DE SERVICIOS", "no soportada en este sistema", "solo lectura"} {
+		if !strings.Contains(strings.ToLower(stdout.String()), strings.ToLower(expected)) {
+			t.Errorf("service report does not explain %q: %q", expected, stdout.String())
+		}
+	}
+}
+
+func TestServiceReportRejectsInvalidArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"service-report", "--unknown"},
+		{"service-report", "--limit"},
+		{"service-report", "--limit", "0"},
+		{"service-report", "--limit", "501"},
+		{"service-report", "--limit", "not-a-number"},
+		{"service-report", "--limit", "5", "--limit", "6"},
+		{"service-report", "--json", "--json"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code = %d, want 2; stderr=%q", args, code, stderr.String())
+		}
 	}
 }

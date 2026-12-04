@@ -1,6 +1,6 @@
 # Field Offline Tool Pack v0.1 — referencias upstream fijadas
 
-**Estado:** upstream lock y validador estático integrados en main; pipeline de adquisición disponible solo para estaciones de build. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
+**Estado:** upstream lock, validador estático y adquisición build-only están integrados en `main`. El verificador criptográfico OpenPGP está incorporado en revisión dentro del PR #133. Este directorio todavía no contiene binarios, dependencias descargadas ni paquetes ejecutables.
 
 ## Qué fija este lock
 
@@ -36,7 +36,7 @@ Se fija el fuente `smartmontools-7.5.tar.gz`, licencia GPL-2.0-or-later, archivo
 
 `0C95 77FD 2C4C FCB4 B9A5 9964 0A30 812E FF3A EFF5`
 
-La adquisición guarda el fuente, la firma y el documento de clave pública desde sus URLs fijadas, comprobando SHA-256 para los tres. La siguiente etapa debe importar esa clave en un keyring aislado, comprobar que la huella primaria coincide exactamente y validar la firma del archivo fuente. El hash por sí solo no reemplaza la firma del publicador.
+La adquisición guarda el fuente, la firma y el documento de clave pública desde sus URLs fijadas, comprobando SHA-256 para los tres. El PR #133 añade `verify-smartmontools-source.mjs`: importa solo la clave fijada en un `GNUPGHOME` temporal, exige que la huella primaria coincida exactamente y valida una única firma detached y sus fingerprints, clase y expiración. No usa keyservers, dirmngr ni el keyring del usuario. **El flujo del verificador ya está implementado, pero todavía falta ejecutarlo sobre los tres bytes oficiales adquiridos realmente.** El hash por sí solo no reemplaza la firma del publicador.
 
 El paquete de SOPTRAZ incluirá **solo `smartctl`**. Se excluyen `smartd` y `update-smart-drivedb`; no se configurarán servicios, consultas online, auto-updates ni self-tests. Para cumplir GPL, cada paquete debe incluir el código fuente correspondiente, avisos y los parches/scripts de build que se distribuyan.
 
@@ -51,12 +51,37 @@ node scripts/toolpacks/validate-upstream-lock.mjs
 node --test scripts/toolpacks/validate-upstream-lock.test.mjs
 ```
 
-La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, referencias de firma y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes, y tampoco comprueba criptográficamente firmas OpenPGP**.
+La validación es local y no accede a la red. Comprueba estructura, pins, orígenes, hashes declarados, plataformas, referencias de firma y exclusiones. **No descarga ni demuestra que los bytes correspondan a esos hashes, ni comprueba criptográficamente firmas OpenPGP.** Para verificar los archivos adquiridos debe utilizarse el verificador separado descrito más abajo.
+
+## Verificar la firma OpenPGP de smartmontools
+
+Después de adquirir los tres assets con el lock, ejecutar el verificador del PR #133 desde la raíz del repositorio:
+
+En macOS/Linux:
+
+```sh
+gpg_path="$(command -v gpg)"
+node scripts/toolpacks/verify-smartmontools-source.mjs \
+  --gpg "$gpg_path" \
+  --input-dir .field-toolpack-artifacts/soptraz.smartmontools \
+  --json > smartmontools-source-verification.json
+```
+
+En Windows PowerShell:
+
+```powershell
+$gpgPath = (Get-Command gpg.exe).Source
+node scripts/toolpacks/verify-smartmontools-source.mjs --gpg $gpgPath --input-dir .field-toolpack-artifacts/soptraz.smartmontools --json
+```
+
+El comando recibe una ruta absoluta a GnuPG. Verifica nuevamente los SHA-256 de fuente, firma y clave, crea un keyring temporal aislado, importa solo la clave fijada y exige un único resultado de firma válido con la huella primaria esperada. El JSON informa hashes, fingerprint y fecha de firma; es evidencia de la estación de build, **no** una atestación firmada, metadata TUF ni autorización para ejecutar.
+
+La suite CI cubre estados adversariales y, cuando GnuPG está disponible, crea una clave efímera y verifica una firma real sobre un fixture. Esa prueba acredita el flujo criptográfico del verificador, no que la firma de smartmontools 7.5 haya sido validada con los bytes upstream reales. Esa última comprobación continúa pendiente.
 
 ## Puertas antes de generar paquetes
 
 1. Descargar de las URLs allowlisted; aplicar redirecciones manuales solo a HTTPS de mirrors SourceForge explícitamente permitidos; validar longitud máxima y SHA-256 del archivo final.
-2. Para smartmontools, comprobar firma OpenPGP con la huella completa, no solo el nombre de usuario/key ID.
+2. Para smartmontools, adquirir fuente/firma/clave oficiales y ejecutar `verify-smartmontools-source.mjs`; comprobar la firma con la huella primaria completa, no solo el nombre de usuario/key ID.
 3. Generar SBOM, LICENSE/NOTICE y fuente correspondiente por cada pack; auditar dependencias transitivas de osquery.
 4. Construir smartctl sin smartd para las seis plataformas; fijar toolchains, `SOURCE_DATE_EPOCH`, build recipes y digest de los entornos.
 5. Probar binarios en Windows/macOS/Linux reales o VMs apropiadas y ejecutar los perfiles de solo lectura.
@@ -82,4 +107,4 @@ Ejemplos:
     node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
     node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
 
-La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. La selección smartmontools recoge tres inputs fijados: archivo fuente, firma detached y clave pública. Sus SHA-256 se comparan con el lock; **la comprobación criptográfica OpenPGP sigue pendiente**. No extrae archivos, no ejecuta binarios, no genera SBOM/NOTICE/source bundles ni crea un pack TUF importable. El recibo JSON registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.
+La adquisición es una tarea de desarrollo/CI, no una función de runtime en el equipo del técnico. La selección smartmontools recoge tres inputs fijados: archivo fuente, firma detached y clave pública. Sus SHA-256 se comparan con el lock; el PR #133 incorpora un verificador OpenPGP aislado, pero todavía no se ha ejecutado sobre el source archive, la firma y la clave oficiales descargados realmente. La adquisición no extrae archivos ni ejecuta binarios, tampoco genera SBOM/NOTICE/source bundles ni crea un pack TUF importable. El recibo de adquisición registra bytes/hash, pero no es metadata firmada ni un recibo last-known-good. Issue #121 sigue bloqueando importación/uso offline después de reiniciar.

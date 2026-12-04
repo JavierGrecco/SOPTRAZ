@@ -12,6 +12,7 @@ type freshBatchTestProvider struct {
 	observations []Evidence
 	err          error
 	delay        time.Duration
+	elapsed      time.Duration
 	calls        int
 	projected    []Evidence
 }
@@ -25,7 +26,9 @@ func (provider *freshBatchTestProvider) ObserveBatch(ctx context.Context) ([]Evi
 		return nil, provider.err
 	}
 	if provider.delay > 0 {
+		started := time.Now()
 		time.Sleep(provider.delay)
+		provider.elapsed = time.Since(started)
 	}
 	return append([]Evidence(nil), provider.observations...), nil
 }
@@ -145,11 +148,14 @@ func TestFreshBatchDoesNotDoubleCountProviderLatency(t *testing.T) {
 		}
 	}
 	age := accepted.Interval.Latest.Sub(intersectionLatest)
-	if age < providerDelay-25*time.Millisecond {
-		t.Fatalf("provider projection = %s, want at least %s", age, providerDelay-25*time.Millisecond)
+	if provider.elapsed < providerDelay {
+		t.Fatalf("measured provider delay = %s, want at least %s", provider.elapsed, providerDelay)
 	}
-	if age > providerDelay+75*time.Millisecond {
-		t.Fatalf("provider latency appears to be counted twice: age=%s, provider delay=%s", age, providerDelay)
+	if age < provider.elapsed-25*time.Millisecond {
+		t.Fatalf("provider projection = %s, want at least %s", age, provider.elapsed-25*time.Millisecond)
+	}
+	if age > provider.elapsed+75*time.Millisecond {
+		t.Fatalf("provider latency appears to be counted twice: age=%s, measured provider delay=%s", age, provider.elapsed)
 	}
 }
 

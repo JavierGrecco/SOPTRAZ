@@ -63,3 +63,21 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+## Inventario de servicios de Field
+
+### github.com/coreos/go-systemd/v22 v22.7.0
+- Función: cliente D-Bus usado exclusivamente por el adaptador de servicios Linux para consultar systemd.
+- Licencia: Apache-2.0.
+- Fuente: https://github.com/coreos/go-systemd
+- Texto de licencia: [third_party/licenses/go-systemd-v22.7.0/LICENSE](third_party/licenses/go-systemd-v22.7.0/LICENSE)
+- Aviso de copyright: [third_party/licenses/go-systemd-v22.7.0/NOTICE](third_party/licenses/go-systemd-v22.7.0/NOTICE)
+
+### github.com/godbus/dbus/v5 v5.1.0
+- Función: cliente D-Bus transitivo de go-systemd.
+- Licencia: BSD-2-Clause.
+- Fuente: https://github.com/godbus/dbus
+- Texto de licencia: [third_party/licenses/dbus-v5.1.0/LICENSE](third_party/licenses/dbus-v5.1.0/LICENSE)
+
+No se ejecuta `systemctl` ni se inicia un daemon desde SOPTRAZ. La biblioteca solo consulta el bus de sistema local cuando systemd está disponible.

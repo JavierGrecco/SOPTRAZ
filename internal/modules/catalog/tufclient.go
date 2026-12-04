@@ -17,6 +17,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
 	"github.com/JavierGrecco/SOPTRAZ/internal/storage/sqlitetuf"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 	tufconfig "github.com/theupdateframework/go-tuf/v2/metadata/config"
 	tufupdater "github.com/theupdateframework/go-tuf/v2/metadata/updater"
 )
@@ -102,6 +103,9 @@ type TUFClient struct {
 	mu                sync.Mutex
 	config            *tufconfig.UpdaterConfig
 	updater           *tufupdater.Updater
+	httpClient        *http.Client
+	retryCount        uint
+	retryInterval     time.Duration
 	persistence       *persistentTUFTrust
 	resolvedTargets   map[string]struct{}
 	metadataCacheRoot string
@@ -324,6 +328,9 @@ func newTUFClientFromRoot(
 
 	client := &TUFClient{
 		config:            cfg,
+		httpClient:        httpClient,
+		retryCount:        retryCount,
+		retryInterval:     retryInterval,
 		persistence:       persistence,
 		resolvedTargets:   make(map[string]struct{}),
 		metadataCacheRoot: metadataCache,
@@ -349,18 +356,38 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 
 	client.mu.Lock()
 	defer client.mu.Unlock()
-	if client.updater == nil {
-		return VerifiedTarget{}, ErrTUFClientUnavailable
-	}
+	verified, _, err := client.resolveDescriptorLocked(context.Background(), descriptor)
+	return verified, err
+}
 
+// resolveDescriptorLocked must be called with client.mu held. It returns the
+// exact target entry authenticated by go-tuf so callers can safely download it
+// without resolving a second, potentially different metadata view. The context
+// also bounds the durable generation commit after delegated metadata resolves.
+func (client *TUFClient) resolveDescriptorLocked(
+	ctx context.Context,
+	descriptor artifact.Descriptor,
+) (VerifiedTarget, *metadata.TargetFiles, error) {
+	if ctx == nil {
+		return VerifiedTarget{}, nil, ErrTUFTargetDownloadUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return VerifiedTarget{}, nil, err
+	}
+	if client.updater == nil || client.config == nil {
+		return VerifiedTarget{}, nil, ErrTUFClientUnavailable
+	}
 	target, err := client.updater.GetTargetInfo(descriptor.RelativePath)
 	if err != nil {
-		return VerifiedTarget{}, fmt.Errorf("resolver de metadata TUF para %q: %w", descriptor.RelativePath, err)
+		return VerifiedTarget{}, nil, fmt.Errorf("resolver de metadata TUF para %q: %w", descriptor.RelativePath, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return VerifiedTarget{}, nil, err
 	}
 	trusted := client.updater.GetTrustedMetadataSet()
 	if err := validateTrustedTargetMetadataExpiry(trusted, descriptor.RelativePath, client.config.MaxDelegations); err != nil {
 		recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityError, "tuf.metadata_expiry_rejected", "resolve-target", "La metadata TUF no pudo demostrar vigencia para el target solicitado.", "metadata expirada o fuera de política")
-		return VerifiedTarget{}, fmt.Errorf("validar expiración de metadata TUF para %q: %w", descriptor.RelativePath, err)
+		return VerifiedTarget{}, nil, fmt.Errorf("validar expiración de metadata TUF para %q: %w", descriptor.RelativePath, err)
 	}
 	verified, err := verifySignedArtifactTarget(descriptor.RelativePath, target, descriptor)
 	if err != nil {
@@ -369,15 +396,15 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 		} else if errors.Is(err, ErrInvalidTargetDescriptor) || errors.Is(err, ErrInvalidTarget) {
 			recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityCritical, "tuf.signed_descriptor_rejected", "resolve-target", "El descriptor artifact v1 publicado en metadata firmada no es válido.", "descriptor firmado inválido")
 		}
-		return VerifiedTarget{}, err
+		return VerifiedTarget{}, nil, err
 	}
 	if client.resolvedTargets == nil {
 		client.resolvedTargets = make(map[string]struct{})
 	}
 	client.resolvedTargets[descriptor.RelativePath] = struct{}{}
 	if client.persistence != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		_, persistErr := client.commitVerifiedGenerationLocked(ctx)
+		persistCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_, persistErr := client.commitVerifiedGenerationLocked(persistCtx)
 		cancel()
 		if persistErr != nil {
 			delete(client.resolvedTargets, descriptor.RelativePath)
@@ -387,10 +414,10 @@ func (client *TUFClient) ResolveDescriptor(descriptor artifact.Descriptor) (Veri
 			} else {
 				recordTUFDiagnostic(client.diagnostics, diagnostics.SeverityError, "tuf.generation_commit_failed", "commit-generation", "No se pudo confirmar la generación autenticada en el almacén SQLite.", "fallo de persistencia local")
 			}
-			return VerifiedTarget{}, fmt.Errorf("persistir generación autenticada para %q: %w", descriptor.RelativePath, persistErr)
+			return VerifiedTarget{}, nil, fmt.Errorf("persistir generación autenticada para %q: %w", descriptor.RelativePath, persistErr)
 		}
 	}
-	return verified, nil
+	return verified, target, nil
 }
 
 // Refresh creates a new official Updater from the same pinned root and
@@ -682,6 +709,9 @@ func (client *TUFClient) Close() error {
 	defer client.mu.Unlock()
 	client.updater = nil
 	client.resolvedTargets = make(map[string]struct{})
+	if client.httpClient != nil {
+		client.httpClient.CloseIdleConnections()
+	}
 
 	result := client.discardPersistentMetadataStage()
 	if client.persistence != nil && client.persistence.repositoryLock != nil {

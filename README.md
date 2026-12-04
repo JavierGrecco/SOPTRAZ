@@ -1,160 +1,300 @@
-# SOPTRAZ
+<div align="center">
+  <img src="assets/brand/logo-horizontal.svg" width="720" alt="SOPTRAZ — Diagnóstico, soporte y recuperación">
+  <p><strong>Diagnóstico, soporte y recuperación para técnicos informáticos.</strong></p>
+  <p>Un kit de trabajo local y portable para entender qué sucede en un equipo, reunir evidencias y preparar intervenciones seguras.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.4">
+    <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=for-the-badge" alt="Windows, macOS y Linux">
+    <img src="https://img.shields.io/badge/Field-Offline--first-2563EB?style=for-the-badge" alt="Field offline first">
+    <img src="https://img.shields.io/badge/CLI-Disponible-15803D?style=for-the-badge" alt="CLI disponible">
+    <img src="https://img.shields.io/badge/Desktop-En%20dise%C3%B1o-64748B?style=for-the-badge" alt="Aplicación de escritorio en diseño">
+  </p>
+</div>
 
-**Intelligent IT Operations** — plataforma modular de diagnóstico, soporte, reparación, recuperación y gestión de operaciones IT.
+---
 
-SOPTRAZ se diseña como un producto propio que aprovecha herramientas y proyectos maduros. Su núcleo coordina módulos especializados, procedimientos verificables e integraciones; no intenta reimplementar herramientas que ya resuelven bien una necesidad concreta.
+## 🧭 Contenido
 
-## Ediciones previstas
+- [Qué es SOPTRAZ](#-qué-es-soptraz)
+- [Identidad visual](#-identidad-visual)
+- [Empezar a utilizarlo](#-empezar-a-utilizarlo)
+- [Herramientas del técnico](#-herramientas-del-técnico)
+- [Estado real de las capacidades](#-estado-real-de-las-capacidades)
+- [Cómo trabaja y qué protege](#-cómo-trabaja-y-qué-protege)
+- [Field, Desktop y Hub](#-field-desktop-y-hub)
+- [Arquitectura](#-arquitectura)
+- [Desarrollo y pruebas](#-desarrollo-y-pruebas)
+- [Documentación](#-documentación)
 
-- **SOPTRAZ Field**: edición portátil, local y offline-first para técnicos.
-- **SOPTRAZ Hub**: edición integrada para organizaciones, usuarios, equipos, activos, tareas, políticas y auditoría centralizada.
+---
 
-Ambas ediciones compartirán contratos, procedimientos, motor de ejecución, diagnóstico, seguridad y conectores. No serán dos productos con lógica duplicada.
+## 🧰 Qué es SOPTRAZ
 
-## Principios no negociables
+SOPTRAZ es una plataforma modular que busca reunir en un único entorno las utilidades que un técnico necesita durante el diagnóstico y mantenimiento de computadoras, notebooks y otros equipos compatibles.
 
-1. **Offline-first**: los diagnósticos y procedimientos locales fundamentales no dependen de Internet ni de una API de IA.
-2. **Free-first AI**: la IA cloud usa únicamente proveedores/modelos gratuitos por defecto; no se permite gasto automático.
-3. **Failover de IA**: cambia de proveedor ante cuota agotada, indisponibilidad o errores transitorios; Ollama/local es alternativa cuando esté instalado.
-4. **Human-in-control**: la IA recomienda; el motor local valida; el técnico autoriza las operaciones según su riesgo.
-5. **Un algoritmo, un núcleo canónico**: cada capacidad tiene una implementación responsable, contratos versionados y pruebas propias.
-6. **Integrar antes que reinventar**: preferir proyectos maduros cuando su licencia, seguridad, compatibilidad y mantenimiento lo permitan.
-7. **Trazabilidad completa**: toda intervención registra evidencia, decisiones, aprobaciones, operaciones y verificaciones, sin almacenar secretos.
-8. **Mínimo privilegio**: no elevar privilegios ni modificar el equipo cuando no sea necesario.
-9. **Reversibilidad**: respaldos, comprobaciones previas, planes de recuperación y validación posterior antes de reparar.
-10. **Portabilidad verificable**: artefactos reproducibles, manifiestos, hashes, firmas y matriz explícita de compatibilidad.
+No pretende ser un conjunto de scripts sueltos ni un instalador de programas de terceros. El núcleo coordina módulos especializados, captura datos mediante las APIs nativas de cada sistema y normaliza los resultados para que puedan revisarse, compararse y documentarse.
 
-## Decisiones arquitectónicas iniciales
+### El objetivo de Field
 
-- **Go**: núcleo de ejecución, CLI, servicios locales, orquestación, contratos, auditoría y adaptadores.
-- **Wails v3**: contenedor de escritorio para Field y herramientas de escritorio compatibles.
-- **TypeScript + React**: interfaz de usuario compartida.
-- **Python**: motor canónico de analítica numérica, estadística y modelos; se incorpora cuando exista una capacidad analítica real que lo requiera.
-- **PowerShell y herramientas nativas**: adaptadores del sistema operativo; no contienen reglas de negocio duplicadas.
-- **SQLite**: almacenamiento local/portable, con el driver sin CGO `modernc.org/sqlite`.
-- **PostgreSQL**: almacenamiento multiusuario de Hub.
-- **JSON Schema / OpenAPI**: contratos versionados entre componentes y lenguajes.
-- **Ollama**: adaptador opcional para modelos locales.
+- Diagnosticar primero el equipo local, incluso cuando no tiene conexión a Internet.
+- Reunir información útil de sistema, recursos, almacenamiento, procesos, servicios, dispositivos y registros.
+- Identificar qué fuentes respondieron, cuáles fueron parciales y cuáles no están soportadas.
+- Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
+- Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-## Estado del proyecto
+SOPTRAZ está en desarrollo activo. La CLI ya permite utilizar las primeras herramientas; la integración ampliada de Field y la interfaz de escritorio continúan en revisión.
 
-> **Estado general:** desarrollo activo; todavía no es un producto listo para producción.
->
-> **Etapas actuales:** M1.4 — consolidar el núcleo de confianza. M1.5 — materializar herramientas verificadas de forma privada y preparar su futura integración segura.
+## 🎨 Identidad visual
 
-### Qué está integrado en `main`
+La marca de SOPTRAZ utiliza una **S geométrica construida como pista de circuito**, dentro de un marco técnico. Representa sistema, señal, diagnóstico y conexión. La identidad grafito, azul y cian es propia de una herramienta profesional de soporte: no reutiliza la paleta ni los recursos comerciales de otros proyectos.
 
-- **Base operativa local:** CLI Go, perfil de dispositivo de solo lectura, contratos, acciones, intervenciones, auditoría, checkpoints y diagnósticos locales.
-- **Primer contrato de Field Offline Tool Pack:** manifiesto versionado, validación JSON Schema/semántica y comando `soptraz validate tool-pack`. Valida referencias, rutas, licencia, fuente GPL y SBOM declarados; no contiene ni ejecuta las herramientas.
-- **Upstream lock Field v0.1:** referencias exactas de osquery 5.24.1 y smartmontools 7.5, assets por plataforma, SHA-256 y firma OpenPGP fijada. PR #129 quedó integrado como `2b37b31431907a245d06a26a8c1a9b59cf30f641`: la clave pública smartmontools también está fijada como asset por SHA-256 y se adquiere junto al fuente y la firma. La firma todavía no se verifica con GPG y el lock no proporciona por sí solo binarios instalados. [Ver lock y puertas de build](toolpacks/field-v0.1/README.md).
-- **Confianza y catálogo:** almacenamiento SQLite del estado TUF, cadena de raíces fijada, generaciones y delegaciones verificables, catálogo offline y comprobaciones de integridad de artefactos ya presentes en el equipo.
-- **Tiempo confiable:** política de aceptación, registro anti-retroceso y proveedor Roughtime experimental. Sigue siendo una capacidad en desarrollo, no una garantía temporal de producción.
-- **Seguridad y calidad:** controles de rutas, recuperación de estados incompletos, registro de errores críticos y pruebas automatizadas en Windows, macOS y Linux.
-- **Diagnóstico nativo Field:** informe técnico local de equipo y prueba TCP dirigida por el técnico, ambas disponibles desde la CLI y sin necesidad de Hub.
-- **Preparación del supervisor:** perfiles y preflight de solo lectura, captura y validación acotada de salidas. Estas piezas no inician procesos.
+- [Guía de marca y paleta](assets/brand/BRAND.md)
+- [Logotipo horizontal SVG](assets/brand/logo-horizontal.svg)
+- [Símbolo para aplicación y pendrive](assets/brand/mark.svg)
+- [Versión clara para fondos oscuros](assets/brand/logo-mono-light.svg)
 
-### En revisión, todavía fuera de `main`
+---
 
-El [PR #109](https://github.com/JavierGrecco/SOPTRAZ/pull/109) incorpora la primera descarga online TUF y materialización privada de artefactos verificados. Incluye hash set completo, staging, publicación atómica, revalidación de identidad y controles de permisos privados en Linux/macOS. **Windows permanece deshabilitado y falla de forma segura** hasta contar con controles DACL, handles y publicación no-replace auditados.
+## 🚀 Empezar a utilizarlo
 
-El PR sigue en borrador y necesita revisión de seguridad independiente. Se sincronizó mediante merge de dos padres en `8c096f0bda675de59d5af161dc2d6dfb372beada` (head previo `57347e...` + main `70deb9...`): quedó 0 commits detrás, con 42 archivos de cambio y mergeable=true. La CI #46660544641 aprobó 6/6 sobre esta cabeza exacta. Esa CI valida código y tests, no sustituye las puertas DACL/traversal/File ID/share modes/durabilidad ni habilita materialización Windows.
+### Requisitos
 
+- Go **1.27.4**, fijado en `go.mod`.
+- Windows, macOS o Linux para las capacidades compatibles con cada plataforma.
+- No requiere Hub ni una cuenta cloud para ejecutar los diagnósticos locales disponibles.
 
-### Diagnósticos nativos Field disponibles en main
+### Obtener el código
 
-- **Informe técnico —** `soptraz system-report`: reúne sistema operativo/arquitectura, CPU, RAM y memoria virtual, volúmenes y adaptadores de red. Ofrece texto y JSON. Es de solo lectura; las IP se omiten por defecto y no recopila hostname, ID de host ni MAC.
-- **Prueba de conectividad —** `soptraz network-test --target host:puerto`: resuelve DNS cuando se indica un nombre o salta DNS cuando se indica una IP literal; realiza un solo intento TCP contra un único destino. El límite configurable es 500 ms–10 s. No escanea puertos, no reintenta ni cambia la configuración. Es una prueba activa y solo se ejecuta cuando el técnico indica expresamente el destino.
+```bash
+git clone https://github.com/JavierGrecco/SOPTRAZ.git
+cd SOPTRAZ
+```
 
-Ejemplos:
+### Primeros comandos disponibles en `main`
 
-```sh
+```bash
+# Ver los comandos disponibles
+go run ./cmd/soptraz help
+
+# Versión y datos del host
+go run ./cmd/soptraz version
+go run ./cmd/soptraz host-info
+
+# Informe local de sistema
 go run ./cmd/soptraz system-report
 go run ./cmd/soptraz system-report --json
-go run ./cmd/soptraz network-test --target 192.168.1.1:443
-go run ./cmd/soptraz network-test --target servidor.local:443 --timeout 5s --json
-```
 
-Estas utilidades ya están en `main` y tienen CI multiplataforma aprobada. No equivalen todavía a una Field Desktop: la interfaz Wails/React sigue pendiente. Tampoco sustituyen los verticales de gateway/rutas, configuración DNS, SMART, eventos/logs, procesos/servicios e intervención exportable.
+# Perfil del dispositivo
+go run ./cmd/soptraz device-profile
 
-### Adquisición de assets upstream disponible en main (estación de build)
-
-El comando `node scripts/toolpacks/acquire-upstream-lock.mjs` descarga únicamente assets seleccionados del lock y nunca los ejecuta:
-
-```sh
-node scripts/toolpacks/acquire-upstream-lock.mjs --asset osquery-linux-amd64 --output .field-toolpack-artifacts
-node scripts/toolpacks/acquire-upstream-lock.mjs --tool soptraz.smartmontools --output .field-toolpack-artifacts
-```
-
-Aplica HTTPS, redirecciones manuales a hosts/sufijos allowlisted, límites de saltos/tiempo/tamaño, SHA-256 en streaming, publicación atómica sin reemplazo y rollback de archivos si falla una selección múltiple. El recibo incluye el SHA-256 del lock y de cada asset, y marca `executed=false`. CI del PR #128 aprobó 6/6 en Windows/macOS/Linux, Race Detector, fuzzing e higiene.
-
-**Límite:** se probó con respuestas de red simuladas, no mediante descarga real de los releases en esta sesión. No extrae ni ejecuta, no verifica todavía la firma OpenPGP de smartmontools, no genera SBOM/NOTICE/source bundles, no construye smartctl y no crea un paquete TUF importable. Tras PR #129, los inputs de smartmontools incluyen fuente, firma y clave pública fijados por SHA-256; esto no equivale a comprobar criptográficamente la firma. No debe confundirse con un descargador en runtime del equipo del técnico.
-
-### Estado de las integraciones Field
-
-El catálogo de confianza usa go-tuf v2.6.0. **osquery 5.24.1 y smartmontools 7.5 ya tienen referencias upstream, assets por plataforma y hashes fijados en el lock integrado**, pero sus bytes todavía no se descargan ni se publican como Offline Tool Pack y ninguno de esos binarios se ejecuta desde SOPTRAZ. iperf2, System Informer y otros proyectos siguen en evaluación. La siguiente etapa es materializar, verificar, licenciar y empaquetar los binarios con SBOM y dependencias, importables desde USB. La política de importación y uso last-known-good tras reiniciar totalmente offline está abierta en [Issue #121](https://github.com/JavierGrecco/SOPTRAZ/issues/121).
-
-### Qué falta para cerrar estas etapas
-
-- **M1.4 — confianza de producción:** provisión autenticada, rotación y revocación de testigos/operadores; interoperabilidad y vectores Roughtime; backoff durable y modelo de deriva del reloj; NTS; pruebas físicas de pérdida de energía/espacio y un ancla anti-rollback externa.
-- **M1.5 — herramientas y ejecución segura:** cerrar los controles Windows y las garantías de identidad/TOCTOU por sistema operativo; completar la composición de componentes y los roles TUF de borde; diseñar, revisar y probar el futuro runner y su aislamiento. La integración ejecutable de osquery todavía no existe.
-
-### Límite de seguridad actual
-
-**SOPTRAZ no ejecuta comandos ni binarios.** No hay runner, shell, resolución por `PATH` ni autorización de lanzamiento. La descarga y materialización propuestas en el PR #109 guardan bytes verificados dentro de una raíz privada; no lanzan esos binarios, instalan servicios ni realizan reparaciones en el host.
-
-## Continuidad y estado operativo
-
-El README presenta el producto y resume su estado; no es el historial de desarrollo. La [guía de trabajo activo y continuidad](docs/roadmap/active-work.md) es la única lista operativa: indica qué está terminado, qué está en curso, la rama vigente, los SHA validados, los fallos conocidos y el siguiente paso. Los [ADR](docs/decisions/README.md) conservan las decisiones técnicas y sus motivos.
-
-## Diagnóstico local del reloj
-
-La CLI permite consultar las señales horarias que expone el sistema operativo:
-
-```sh
+# Estado del servicio horario del sistema
 go run ./cmd/soptraz time-status
-go run ./cmd/soptraz time-status --json
+
+# Una prueba TCP dirigida a un destino elegido por el técnico
+go run ./cmd/soptraz network-test --target 192.168.1.1:443
 ```
 
-El comando es de solo lectura. Distingue estado del servicio y estado de sincronización; cuando la plataforma no ofrece una señal segura, informa `unknown` o `unavailable`. La hora observada y el estado del servicio son datos operativos, no evidencia temporal criptográfica ni autorización para verificar metadata TUF expirada.
+La prueba de red es explícita y acotada: consulta un destino indicado por el técnico y realiza un intento TCP; no es un escáner de puertos ni modifica la configuración de red.
 
-## Documentación
+Para validar un documento contra los contratos disponibles:
+
+```bash
+go run ./cmd/soptraz validate <tipo-de-contrato> <archivo.json>
+```
+
+> **Importante:** estos comandos describen las capacidades integradas en `main`. Las herramientas adicionales listadas más abajo están en revisión en el PR #133 y todavía no forman parte de la rama principal.
+
+---
+
+## 🧑‍🔧 Herramientas del técnico
+
+SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.
+
+| Área de trabajo | Qué aporta |
+|---|---|
+| **Sistema y hardware** | Plataforma, arquitectura, CPU y características generales del equipo |
+| **Rendimiento local** | RAM, memoria virtual, volúmenes, procesos y servicios |
+| **Almacenamiento** | Inventario de dispositivos, identificación y análisis de datos SMART cuando la fuente está disponible |
+| **Dispositivos** | Detección de códigos de problema PnP y contexto para investigar controladores |
+| **Eventos y registros** | Fallos de aplicaciones, errores del sistema, apagados inesperados y eventos relevantes |
+| **Batería y térmica** | Estado de alimentación, carga informada y señales térmicas expuestas por el sistema |
+| **Red** | Pruebas dirigidas de DNS/TCP cuando el diagnóstico local ya permite avanzar |
+| **Intervenciones** | Evidencias, aprobaciones, auditoría y verificación de resultados como base del flujo de reparación |
+
+La disponibilidad exacta depende del sistema operativo, su versión, la arquitectura, los permisos y el hardware. Un dato ausente no se transforma en cero ni se interpreta como prueba de buen estado.
+
+## 📦 Estado real de las capacidades
+
+Esta tabla distingue lo que un técnico puede usar hoy en `main` de lo que está construido o en revisión en el PR de integración.
+
+### Disponible en `main`
+
+| Herramienta | Uso actual | Alcance |
+|---|---|---|
+| `system-report` | Informe técnico del equipo | Sistema, CPU, RAM, memoria virtual, volúmenes e interfaces; las IP se omiten por defecto |
+| `device-profile` | Perfil del dispositivo | Contexto del host mediante los datos que expone la plataforma |
+| `network-test` | Prueba TCP dirigida | Un destino explícito; sin escaneo ni cambios de red |
+| `time-status` | Estado horario del sistema | Servicio y sincronización informada; no es tiempo criptográficamente confiable |
+| `validate` | Validación de contratos | Comprueba documentos JSON frente a esquemas y reglas semánticas |
+| **Base de confianza** | Catálogo y persistencia TUF/SQLite | Fundamentos de integridad y confianza; no habilitan por sí solos la ejecución de herramientas |
+
+### En revisión — [PR #133](https://github.com/JavierGrecco/SOPTRAZ/pull/133)
+
+| Herramienta | Avance en la rama | Límite que debe conservarse visible |
+|---|---|---|
+| `pc-check` | Evaluación inicial con sistema, procesos, servicios, batería, térmica, PnP y eventos | Las fuentes parciales o no soportadas se informan como tales; no certifica que el PC esté sano |
+| `process-report` | Inventario local de procesos y uso de recursos | No lee líneas de comandos, variables de entorno ni rutas ejecutables |
+| `service-report` | Estado de servicios | No inicia, detiene ni reconfigura servicios |
+| `battery-report` / `thermal-report` | Lecturas nativas disponibles | No inventa salud de batería, autonomía ni temperaturas no expuestas |
+| `device-errors-report` | Códigos de problema PnP en Windows | Un código orienta la investigación; no identifica por sí solo la causa ni instala drivers |
+| `event-log-report` | Windows Event Log, macOS Unified Logging e informes `.ips`, y journal de systemd en Linux | Cobertura nativa parcial y limitada; no interpreta todos los formatos históricos |
+| Inventario de discos / SMART | Adaptadores, parsers y normalización en evolución | No equivale a inventario físico completo ni a ejecutar smartmontools sobre cada dispositivo |
+| SCSI VPD / NVMe / ATA | Lectura y validación de estructuras de identificación | Requiere confirmar compatibilidad por controlador, hardware y plataforma |
+
+La rama de integración concentra estas capacidades en `feat/field-process-report`. El PR permanece en Draft mientras se completan validación multiplataforma, pruebas con hardware real y revisión de los límites de seguridad.
+
+### Todavía no habilitado
+
+- Reparación automática o ejecución libre de comandos.
+- Instalación automática de controladores o uso de actualizadores genéricos de drivers.
+- Rescate de discos mediante GNU ddrescue; sigue deshabilitado.
+- Ejecución de osquery, smartmontools u otros binarios externos desde SOPTRAZ.
+- GUI de escritorio lista para uso diario y sincronización operativa Field → Hub.
+
+Los locks de upstream fijan fuentes y hashes de proyectos seleccionados, pero no significan que sus binarios estén instalados, verificados criptográficamente en todos los pasos o habilitados para ejecutarse.
+
+---
+
+## 🔐 Cómo trabaja y qué protege
+
+| Principio | Comportamiento |
+|---|---|
+| **Local primero** | Los diagnósticos básicos no dependen de Internet ni de una API de IA |
+| **Solo lectura por defecto** | La recolección no cambia servicios, procesos, discos ni configuración |
+| **Sin shell libre** | La interfaz y los módulos no aceptan scripts arbitrarios como acciones |
+| **Evidencia antes que conclusiones** | Cada resultado conserva fuente, cobertura, límites y advertencias |
+| **Desconocido no es saludable** | Los datos no disponibles o no soportados permanecen explícitos |
+| **Integrar con criterio** | Se revisan licencia, procedencia, compatibilidad y mantenimiento de herramientas externas |
+| **Control del técnico** | Las futuras reparaciones requieren precondiciones, aprobación, auditoría y verificación |
+| **Privacidad** | Se evita recopilar identificadores, rutas, secretos y datos personales que no sean necesarios |
+
+**Estado de ejecución:** SOPTRAZ todavía no dispone de un runner habilitado para ejecutar comandos o binarios de terceros ni realizar reparaciones automáticas. La materialización de artefactos verificados y la autorización de ejecución son etapas distintas y deben superar sus respectivas revisiones.
+
+## 🖥️ Field, Desktop y Hub
+
+### SOPTRAZ Field
+
+La edición de trabajo del técnico: local, portable y offline-first. La CLI Go es el punto de entrada disponible hoy y debe seguir funcionando desde un pendrive o una carpeta local.
+
+### SOPTRAZ Field Desktop
+
+La futura interfaz de escritorio no reemplazará el núcleo ni duplicará la lógica de diagnóstico. Se está diseñando con **Go + Wails v3 + React/TypeScript** para ofrecer navegación, estados claros, informes y ejecución de tareas sin bloquear la ventana.
+
+La identidad visual será propia de una estación técnica: superficies claras, navegación azul grafito, acciones azules y estados de severidad explícitos. La referencia de experiencia aporta claridad y orden, no su paleta ni su identidad comercial.
+
+[Consultar el diseño de experiencia de escritorio](docs/product/field-desktop-ux.md).
+
+### SOPTRAZ Hub
+
+La edición organizacional prevista para usuarios, equipos, activos, políticas, tareas, aprobaciones y auditoría centralizada. Field debe funcionar sin Hub; la sincronización será explícita y controlada.
+
+---
+
+## 🏗️ Arquitectura
+
+SOPTRAZ separa el motor de diagnóstico de las interfaces y de los adaptadores específicos del sistema operativo.
+
+```mermaid
+flowchart TD
+    TEC["Técnico"] --> CLI["CLI portable · disponible"]
+    TEC --> GUI["Field Desktop · en diseño"]
+    CLI --> CORE["Núcleo Go y contratos"]
+    GUI --> CORE
+    CORE --> MOD["Módulos de diagnóstico"]
+    CORE --> AUD["Auditoría y confianza TUF"]
+    MOD --> WIN["Adaptadores Windows"]
+    MOD --> MAC["Adaptadores macOS"]
+    MOD --> LIN["Adaptadores Linux"]
+    CORE -. "sincronización futura y explícita" .-> HUB["Hub organizacional"]
+```
+
+| Componente | Responsabilidad |
+|---|---|
+| **Go** | CLI, núcleo, orquestación, servicios locales, contratos y auditoría |
+| **Adaptadores nativos** | Consultar las APIs reales de Windows, macOS y Linux |
+| **React + TypeScript** | Interfaz futura; presenta resultados y solicita acciones tipadas |
+| **Wails v3** | Host nativo de la futura aplicación de escritorio |
+| **SQLite** | Persistencia local y portable |
+| **PostgreSQL** | Persistencia multiusuario prevista para Hub |
+| **TUF** | Autenticidad y actualización de metadata y artefactos |
+| **Python** | Reservado para capacidades analíticas que realmente necesiten su ecosistema científico |
+
+Cada plataforma captura sus propios datos. El análisis portable consume contratos comunes sin simular que Windows, macOS y Linux exponen las mismas señales.
+
+---
+
+## 🧪 Desarrollo y pruebas
+
+### Comprobar el proyecto
+
+```bash
+go test ./...
+go test -race ./...
+go vet ./...
+```
+
+La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Apple Silicon), además del detector de carreras, los controles de higiene y tareas de fuzzing seleccionadas. La cobertura de una capacidad debe leerse por sistema operativo y arquitectura; una CI verde no sustituye pruebas con hardware físico.
+
+### Estado de integración
+
+- Rama principal: `main`.
+- Rama única de integración Field: `feat/field-process-report`.
+- PR de integración: [#133](https://github.com/JavierGrecco/SOPTRAZ/pull/133).
+- Los cambios de la rama no se consideran disponibles en `main` hasta que el PR sea revisado e integrado.
+
+No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.
+
+---
+
+## 📚 Documentación
+
+### Producto y uso
 
 - [Visión y alcance](docs/product/vision.md)
+- [Diagnóstico inicial del PC](docs/product/field-pc-check.md)
+- [Informe de sistema](docs/product/field-system-report.md)
+- [Procesos y servicios](docs/product/field-process-report.md)
+- [Almacenamiento](docs/product/field-storage-report.md)
+- [Errores de dispositivos](docs/product/field-device-errors.md)
+- [Eventos y registros del sistema](docs/product/field-event-log-report.md)
+- [Plan de recuperación](docs/product/field-recovery-plan.md)
+- [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
+
+### Arquitectura y seguridad
+
 - [Arquitectura general](docs/architecture/overview.md)
-- [Selección tecnológica](docs/architecture/technology-strategy.md)
-- [Catálogo autenticado TUF (ADR-0015)](docs/decisions/ADR-0015-tuf-artifact-catalog.md)
-- [Almacén durable de confianza TUF (ADR-0017)](docs/decisions/ADR-0017-tuf-sqlite-trust-store.md)
-- [Seguridad de rutas del trust store SQLite](docs/architecture/sqlite-trust-store-path-security.md)
-- [Investigación de proveedores de tiempo confiable](docs/research/trusted-time-provider-poc.md)
-- [Identidad del ejecutable en el lanzamiento (M1.5)](docs/research/process-launch-identity.md)
-- [Revisión de fallos y evidencia CI](docs/quality/ci-failure-review.md)
-- [Optimización y mantenimiento modular de Windows (ADR-0016)](docs/decisions/ADR-0016-windows-optimization.md)
-- [Perfil adaptativo de dispositivo Windows](docs/architecture/windows-device-profile.md)
-- [Límites y contratos de módulos](docs/architecture/module-contracts.md)
-- [Modelo de auditoría](docs/architecture/audit-model.md)
-- [Diseño de checkpoints firmados y exportación Field → Hub](docs/architecture/audit-checkpoint-design.md)
-- [Field y Hub](docs/architecture/editions.md)
+- [Estrategia tecnológica](docs/architecture/technology-strategy.md)
+- [Ediciones Field y Hub](docs/architecture/editions.md)
 - [Política de IA](docs/architecture/ai-policy.md)
-- [Estrategia de integración](docs/architecture/integration-strategy.md)
-- [Modelo operativo de integración Field](docs/architecture/field-tool-integration-model.md)
-- [Paquetes de herramientas offline Field](docs/architecture/offline-tool-bundles.md)
-- [ADR-0023: distribución offline de herramientas](docs/decisions/ADR-0023-offline-tool-distribution.md)
-- [Contratos ejecutables](docs/contracts/README.md)
-- [Calidad y pruebas](docs/quality/testing-strategy.md)
-- [Roadmap](docs/roadmap/README.md)
-- [Registro de decisiones](docs/decisions/README.md)
-- [Contribución](CONTRIBUTING.md)
-- [Seguridad](SECURITY.md)
-
-## Estado de calidad
-
-No se declara ninguna capacidad como estable hasta contar con pruebas automatizadas, evidencia de compatibilidad y documentación. Las herramientas de terceros conservan su identidad, licencia y ciclo de actualización; una integración no implica que SOPTRAZ sea autor o garante del software externo.
-
-## Recursos de la entrega Field
-
-- [Informe técnico local de Field](docs/product/field-system-report.md)
+- [Modelo de integración de herramientas](docs/architecture/field-tool-integration-model.md)
+- [Paquetes de herramientas offline](docs/architecture/offline-tool-bundles.md)
+- [Contratos de módulos](docs/architecture/module-contracts.md)
+- [Modelo de auditoría](docs/architecture/audit-model.md)
+- [Registro de decisiones técnicas](docs/decisions/README.md)
 - [Avisos y licencias de terceros](THIRD_PARTY_NOTICES.md)
+- [Política de seguridad](SECURITY.md)
 
-## Diagnósticos de red
+### Calidad y continuidad
 
-- [Prueba de conectividad TCP de Field](docs/product/field-network-test.md)
+- [Estrategia de pruebas](docs/quality/testing-strategy.md)
+- [Revisión de fallos de CI](docs/quality/ci-failure-review.md)
+- [Roadmap](docs/roadmap/README.md)
+- [Trabajo activo y continuidad](docs/roadmap/active-work.md)
+- [Contribuir al proyecto](CONTRIBUTING.md)
+
+---
+
+<div align="center">
+  <strong>SOPTRAZ · Evidencia clara. Diagnóstico local. Intervenciones bajo control.</strong>
+  <p><sub>Proyecto en desarrollo activo. Las capacidades y su cobertura se declaran sin ocultar límites.</sub></p>
+</div>
