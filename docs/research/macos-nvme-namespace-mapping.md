@@ -72,6 +72,20 @@ Referencias de Apple:
 - [`IOMedia.h` — propiedad UUID opcional](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOMedia.h).
 - [`IOGUIDPartitionScheme.cpp` — asignación del GUID GPT a la propiedad UUID del medio de partición](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOGUIDPartitionScheme.cpp).
 
+## Observación empírica de `NamespaceID` en `IOEmbeddedNVMeBlockDevice`
+
+Volcados públicos de IORegistry muestran la propiedad numérica `NamespaceID` en nodos de clase `IOEmbeddedNVMeBlockDevice`.
+
+- En un MacBook Air M1 con macOS 11.0.1, el nodo `NS_01@1` publica `NamespaceID=1`; bajo ese nodo aparecen `IOBlockStorageDriver` y el `IOMedia` raíz con `Whole=Yes` y `BSD Name=disk0`. El enlace se sigue por las aristas del IORegistry, no por el BSD name: [análisis del MacBook Air M1](https://github.com/ThomasKaiser/Knowledge/blob/master/articles/Exploring_Apple_Silicon_on_MacBookAir10.md#internal-storage) · [volcado](https://github.com/ThomasKaiser/Knowledge/blob/master/media/ioreg-MacBookAir10.txt).
+- Un volcado público independiente de iPhone muestra providers `NS_01@1`, `NS_07@7` y `NS_08@8`, con `NamespaceID=1`, `7` y `8`: [volcado IORegistry](https://gist.github.com/rickmark/af82cce3e5e50006b71a783ad818f7de). Es evidencia de esa familia de providers, no prueba de compatibilidad universal en Macs.
+- En el ejemplo del MacBook Air, `smartctl` anuncia tres namespaces mientras el volcado publicado muestra un solo provider `IOEmbeddedNVMeBlockDevice` con `NamespaceID`. Por eso la propiedad **no demuestra enumeración completa de namespaces activos**. El mismo volcado muestra `NamespaceUUID=0`, que no debe convertirse en identidad persistente.
+
+Apple no documenta en los headers públicos examinados la clave `NamespaceID` ni un contrato universal para `IOEmbeddedNVMeBlockDevice`. La firma pública de `GetIdentifyData` acepta `inNamespace`; smartmontools pasa allí el NSID del comando, pero su backend mantiene el buffer como `nvme_id_ctrl`. Esto no demuestra que la API devuelva Identify Namespace ni que admita cualquier CNS. Ver [firma de Apple](https://developer.apple.com/documentation/iokit/ionvmesmartinterface/3521168-getidentifydata) y [backend Darwin de smartmontools](https://www.smartmontools.org/static/doxygen/os__darwin_8cpp_source.html).
+
+**Observación acotada en PR #142:** `NamespaceID` se lee como CFNumber opcional, pero solo se acepta en la clase exacta `IOEmbeddedNVMeBlockDevice`. Cero, negativos, tipos inesperados y valores mayores que `uint32` quedan inválidos. La asociación se conserva únicamente si el provider tiene exactamente un IOMedia de disco completo en el grafo; con varios medios se elimina. Smoke y reportes exponen solo presencia/validez y recuentos, nunca el NSID crudo. El valor no se pasa a `GetIdentifyData`, no solicita Identify Namespace y no alimenta `stable_id`, `PhysicalMedia`, `PhysicalLeaf` ni aptitud de rescate.
+
+Esto es evidencia empírica de una familia de providers, no un contrato Apple estable. Hasta probar Macs físicos Intel y Apple Silicon, varios namespaces, APFS multi-store, RAID y reconexión, la cobertura total y la relación namespace↔medio general permanecen incompletas y bloqueadas.
+
 ## Decisiones para SOPTRAZ
 
 - `NN` en Identify Controller establece el **límite superior del rango de NSID válidos** (de 1 a NN); no es un NSID ni una lista/cantidad de namespaces activos. El máximo de NSID asignados puede ser menor si `MNAN` (Maximum Number of Allowed Namespaces) es distinto de cero. No debe convertirse NN en `NSID=1` ni suponerse que todos los valores del rango están asignados o activos.
@@ -83,11 +97,11 @@ Referencias de Apple:
 
 Antes de conectar `GetIdentifyData` con un NSID distinto de cero, deben cumplirse todas estas condiciones:
 
-1. Encontrar la fuente real del NSID en una propiedad/API de IOKit documentada o en una relación nativa observada y validada en hardware; debe referirse al mismo provider y a la misma IOMedia de la captura.
+1. Validar en hardware físico la señal experimental `NamespaceID` de `IOEmbeddedNVMeBlockDevice` y demostrar el enlace a un único IOMedia de la misma rama; para otras clases, exigir una fuente documentada o una relación equivalente demostrada.
 2. Rechazar ausencia, duplicidad, ambigüedad, NSID cero, relaciones cruzadas entre providers y topología incompleta. No usar BSD name, orden de enumeración ni `NN` como sustituto.
 3. Solicitar Identify Namespace con el NSID comprobado, validar tamaño/layout del SDK y consistencia de campos geométricos contra IOMedia como control secundario.
 4. Parsear NGUID/EUI solo desde la estructura Identify Namespace correspondiente; validar longitud, bytes reservados, cero, duplicados y alcance del identificador. Mantener el fingerprint namespace en un dominio distinto del fingerprint de controlador.
 5. Probar namespaces múltiples, IDs no contiguos, capacidades duplicadas, APFS multi-store, RAID/multipath, bridges, cambios de provider y reconexión. Ejecutar con SSD/controladoras reales en Apple Silicon e Intel.
 6. Mantener `PhysicalMedia`, `PhysicalLeaf`, `TopologyComplete` y aptitud de rescate sin completar hasta que el grafo físico completo, la unicidad/estabilidad de identidad y las condiciones de uso/destino hayan pasado pruebas y revisión independiente.
 
-**Estado actual:** PR #142 solo incorpora Identify Controller. El inventario macOS sigue `partial/blocked`; no declara identidad de SSD, no prueba independencia física y no abre discos ni ejecuta ddrescue.
+**Estado actual:** PR #142 incorpora Identify Controller (`NSID=0`) y una observación empírica de `NamespaceID` en `IOEmbeddedNVMeBlockDevice`, limitada a un único IOMedia. No enumera todos los namespaces activos ni ejecuta Identify Namespace. macOS sigue `partial/blocked`; no declara identidad del SSD, no prueba independencia física y no abre discos ni ejecuta ddrescue.
