@@ -851,6 +851,9 @@ func isWindowsNAAName(value string) bool {
 		return len(value) == 16
 	case '6':
 		return len(value) == 32
+	case '3':
+		// NAA 3 is locally assigned, not a globally authoritative identity.
+		return false
 	default:
 		return false
 	}
