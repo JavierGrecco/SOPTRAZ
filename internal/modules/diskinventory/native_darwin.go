@@ -465,8 +465,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 
 					snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
 						darwinAggregateBackingEvidence{
-							AppleRAIDSetCount: appleRAIDSetCount,
-							AppleLVMGroupCount: appleLVMGroupCount,
+							AppleRAIDSetCount:   appleRAIDSetCount,
+							AppleLVMGroupCount:  appleLVMGroupCount,
 							AppleLVMVolumeCount: appleLVMVolumeCount,
 						}, "destino APFS",
 					)...)
@@ -520,8 +520,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 			} else {
 				snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
 					darwinAggregateBackingEvidence{
-						AppleRAIDSetCount: observation.AppleRAIDSetCount,
-						AppleLVMGroupCount: observation.AppleLVMGroupCount,
+						AppleRAIDSetCount:   observation.AppleRAIDSetCount,
+						AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 						AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
 					}, "destino local no-APFS",
 				)...)
