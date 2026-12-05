@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/sys/windows"
@@ -55,6 +56,11 @@ const (
 	windowsMaxPhysicalDisks = 256
 	windowsMaxStorageBytes  = 64 << 10
 	windowsMaxVolumeChars   = 32 << 10
+)
+
+const (
+	windowsIOCTLDefaultTimeout = 5 * time.Second
+	windowsIOCTLPollInterval   = 50 * time.Millisecond
 )
 
 type windowsSource struct{}
@@ -123,7 +129,7 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 	}
 
 	cache := make(map[uint32]windowsPhysicalObservation)
-	sourceObservation, sourceErr := inspectWindowsPhysicalDisk(sourceDiskNumber)
+	sourceObservation, sourceErr := inspectWindowsPhysicalDisk(ctx, sourceDiskNumber)
 	if sourceErr != nil {
 		markWindowsInventoryPartial(&snapshot, "windows_source_disk_unresolved",
 			"No se pudo consultar el disco de origen mediante las APIs nativas de almacenamiento.")
@@ -163,7 +169,7 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 			return snapshot, nil
 		}
 
-		extents, extentErr := queryWindowsVolumeExtents(volumeGUID)
+		extents, extentErr := queryWindowsVolumeExtents(ctx, volumeGUID)
 		if extentErr != nil {
 			markWindowsInventoryPartial(&snapshot, "windows_volume_extents_unresolved",
 				"Al menos un volumen no permitió recuperar todas sus extensiones físicas; no se acepta una lista truncada.")
@@ -200,7 +206,7 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 			observation, found := cache[extent.DiskNumber]
 			if !found {
 				var queryErr error
-				observation, queryErr = inspectWindowsPhysicalDisk(extent.DiskNumber)
+				observation, queryErr = inspectWindowsPhysicalDisk(ctx, extent.DiskNumber)
 				if queryErr != nil {
 					markWindowsInventoryPartial(&snapshot, "windows_physical_disk_unresolved",
 						"No se pudo consultar uno de los discos físicos que respalda un volumen enumerado.")
@@ -505,7 +511,7 @@ func openWindowsReadOnlyQueryHandle(path string) (windows.Handle, error) {
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
-		windows.FILE_ATTRIBUTE_NORMAL,
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OVERLAPPED,
 		0,
 	)
 	runtime.KeepAlive(encoded)
@@ -515,32 +521,107 @@ func openWindowsReadOnlyQueryHandle(path string) (windows.Handle, error) {
 	return handle, nil
 }
 
-func windowsDeviceIOControl(handle windows.Handle, code uint32, input, output []byte) (uint32, error) {
+func windowsDeviceIOControl(ctx context.Context, handle windows.Handle, code uint32, input, output []byte) (uint32, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	if len(output) == 0 {
 		return 0, errors.New("empty DeviceIoControl output buffer")
 	}
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, windowsIOCTLDefaultTimeout)
+		defer cancel()
+	}
+
+	event, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer windows.CloseHandle(event)
+
 	var inputPointer *byte
 	if len(input) > 0 {
 		inputPointer = &input[0]
 	}
+	overlapped := windows.Overlapped{HEvent: event}
+	defer func() {
+		runtime.KeepAlive(input)
+		runtime.KeepAlive(output)
+		runtime.KeepAlive(&overlapped)
+	}()
+
 	var returned uint32
-	err := windows.DeviceIoControl(
+	err = windows.DeviceIoControl(
 		handle, code, inputPointer, uint32(len(input)),
-		&output[0], uint32(len(output)), &returned, nil,
+		&output[0], uint32(len(output)), &returned, &overlapped,
 	)
-	runtime.KeepAlive(input)
-	runtime.KeepAlive(output)
-	return returned, err
+	if err == nil {
+		return returned, nil
+	}
+	if !errors.Is(err, windows.ERROR_IO_PENDING) {
+		return returned, err
+	}
+
+	drainPending := func() error {
+		// CancelIoEx is asynchronous. Keep the event and buffers alive until
+		// the request has completed and GetOverlappedResult has retired it.
+		_ = windows.CancelIoEx(handle, &overlapped)
+		waitResult, waitErr := windows.WaitForSingleObject(event, windows.INFINITE)
+		if waitErr != nil {
+			return waitErr
+		}
+		if waitResult != windows.WAIT_OBJECT_0 {
+			return fmt.Errorf("unexpected overlapped IOCTL wait result: %d", waitResult)
+		}
+		var completed uint32
+		_ = windows.GetOverlappedResult(handle, &overlapped, &completed, false)
+		return nil
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			if drainErr := drainPending(); drainErr != nil {
+				return 0, fmt.Errorf("%w; failed to retire pending DeviceIoControl: %v", ctx.Err(), drainErr)
+			}
+			return 0, ctx.Err()
+		default:
+		}
+
+		waitResult, waitErr := windows.WaitForSingleObject(event, uint32(windowsIOCTLPollInterval/time.Millisecond))
+		if waitErr != nil {
+			if drainErr := drainPending(); drainErr != nil {
+				return 0, fmt.Errorf("wait for DeviceIoControl: %v; failed to retire request: %w", waitErr, drainErr)
+			}
+			return 0, waitErr
+		}
+		switch waitResult {
+		case windows.WAIT_OBJECT_0:
+			err = windows.GetOverlappedResult(handle, &overlapped, &returned, false)
+			return returned, err
+		case uint32(windows.WAIT_TIMEOUT):
+			continue
+		default:
+			if drainErr := drainPending(); drainErr != nil {
+				return 0, fmt.Errorf("unexpected wait result %d; failed to retire request: %w", waitResult, drainErr)
+			}
+			return 0, fmt.Errorf("unexpected overlapped IOCTL wait result: %d", waitResult)
+		}
+	}
 }
 
-func queryWindowsStorageProperty(handle windows.Handle, propertyID uint32) ([]byte, error) {
+func queryWindowsStorageProperty(ctx context.Context, handle windows.Handle, propertyID uint32) ([]byte, error) {
 	query := make([]byte, 12)
 	binary.LittleEndian.PutUint32(query[0:4], propertyID)
 	binary.LittleEndian.PutUint32(query[4:8], 0) // PropertyStandardQuery.
 	// AdditionalParameters[1] makes sizeof(STORAGE_PROPERTY_QUERY) 12 bytes
 	// after the C ABI applies four-byte structure alignment.
 	output := make([]byte, windowsMaxStorageBytes)
-	returned, err := windowsDeviceIOControl(handle, windowsIOCTLStorageQueryProperty, query, output)
+	returned, err := windowsDeviceIOControl(ctx, handle, windowsIOCTLStorageQueryProperty, query, output)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +631,7 @@ func queryWindowsStorageProperty(handle windows.Handle, propertyID uint32) ([]by
 	return append([]byte(nil), output[:returned]...), nil
 }
 
-func queryWindowsVolumeExtents(volumeGUID string) ([]windowsDiskExtent, error) {
+func queryWindowsVolumeExtents(ctx context.Context, volumeGUID string) ([]windowsDiskExtent, error) {
 	path := strings.TrimSuffix(volumeGUID, "\\")
 	handle, err := openWindowsReadOnlyQueryHandle(path)
 	if err != nil {
@@ -559,7 +640,7 @@ func queryWindowsVolumeExtents(volumeGUID string) ([]windowsDiskExtent, error) {
 	defer windows.CloseHandle(handle)
 
 	output := make([]byte, windowsVolumeHeaderSize+windowsDiskExtentSize)
-	returned, err := windowsDeviceIOControl(handle, windowsIOCTLVolumeGetDiskExtents, nil, output)
+	returned, err := windowsDeviceIOControl(ctx, handle, windowsIOCTLVolumeGetDiskExtents, nil, output)
 	if err == nil {
 		if returned > uint32(len(output)) {
 			return nil, errors.New("volume extent size exceeds buffer")
@@ -581,7 +662,7 @@ func queryWindowsVolumeExtents(volumeGUID string) ([]windowsDiskExtent, error) {
 		return nil, errors.New("volume extent retry size invalid")
 	}
 	output = make([]byte, required)
-	returned, err = windowsDeviceIOControl(handle, windowsIOCTLVolumeGetDiskExtents, nil, output)
+	returned, err = windowsDeviceIOControl(ctx, handle, windowsIOCTLVolumeGetDiskExtents, nil, output)
 	if err != nil {
 		return nil, err
 	}
@@ -628,9 +709,9 @@ func parseWindowsVolumeDiskExtents(data []byte) ([]windowsDiskExtent, error) {
 	return extents, nil
 }
 
-func queryWindowsDiskLength(handle windows.Handle) (uint64, error) {
+func queryWindowsDiskLength(ctx context.Context, handle windows.Handle) (uint64, error) {
 	output := make([]byte, 8)
-	returned, err := windowsDeviceIOControl(handle, windowsIOCTLDiskGetLengthInfo, nil, output)
+	returned, err := windowsDeviceIOControl(ctx, handle, windowsIOCTLDiskGetLengthInfo, nil, output)
 	if err != nil {
 		return 0, err
 	}
@@ -796,8 +877,8 @@ func chooseWindowsStorageIdentity(identities []windowsStorageIdentity) (windowsS
 	return windowsStorageIdentity{}, false, nil
 }
 
-func windowsIdentityFingerprint(handle windows.Handle, descriptor windowsStorageDescriptor) (string, string, bool, error) {
-	idData, idErr := queryWindowsStorageProperty(handle, windowsStorageDeviceIDProperty)
+func windowsIdentityFingerprint(ctx context.Context, handle windows.Handle, descriptor windowsStorageDescriptor) (string, string, bool, error) {
+	idData, idErr := queryWindowsStorageProperty(ctx, handle, windowsStorageDeviceIDProperty)
 	if idErr == nil {
 		identities, parseErr := parseWindowsStorageIdentifiers(idData)
 		if parseErr != nil {
@@ -843,7 +924,7 @@ func windowsPhysicalBusSupported(busType uint32, identitySource string) bool {
 	}
 }
 
-func inspectWindowsPhysicalDisk(number uint32) (windowsPhysicalObservation, error) {
+func inspectWindowsPhysicalDisk(ctx context.Context, number uint32) (windowsPhysicalObservation, error) {
 	path := fmt.Sprintf("\\\\.\\PhysicalDrive%d", number)
 	handle, err := openWindowsReadOnlyQueryHandle(path)
 	if err != nil {
@@ -851,11 +932,11 @@ func inspectWindowsPhysicalDisk(number uint32) (windowsPhysicalObservation, erro
 	}
 	defer windows.CloseHandle(handle)
 
-	capacity, err := queryWindowsDiskLength(handle)
+	capacity, err := queryWindowsDiskLength(ctx, handle)
 	if err != nil {
 		return windowsPhysicalObservation{}, err
 	}
-	descriptorData, err := queryWindowsStorageProperty(handle, windowsStorageDeviceProperty)
+	descriptorData, err := queryWindowsStorageProperty(ctx, handle, windowsStorageDeviceProperty)
 	if err != nil {
 		return windowsPhysicalObservation{}, err
 	}
@@ -863,7 +944,7 @@ func inspectWindowsPhysicalDisk(number uint32) (windowsPhysicalObservation, erro
 	if err != nil {
 		return windowsPhysicalObservation{}, err
 	}
-	stableID, identitySource, identityOK, err := windowsIdentityFingerprint(handle, descriptor)
+	stableID, identitySource, identityOK, err := windowsIdentityFingerprint(ctx, handle, descriptor)
 	if err != nil {
 		return windowsPhysicalObservation{}, err
 	}

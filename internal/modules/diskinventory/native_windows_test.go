@@ -5,8 +5,10 @@ package diskinventory
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
+	"time"
 	"strings"
 	"testing"
 
@@ -387,7 +389,7 @@ func TestWindowsNativeVolumeInventorySmoke(t *testing.T) {
 	if filesystem == "" {
 		t.Fatal("Windows returned an empty filesystem name")
 	}
-	extents, err := queryWindowsVolumeExtents(volumeGUID)
+	extents, err := queryWindowsVolumeExtents(ctx, volumeGUID)
 	if err != nil {
 		t.Fatalf("query temporary volume disk extents: %v", err)
 	}
@@ -421,22 +423,33 @@ func TestWindowsNativeVolumeInventorySmoke(t *testing.T) {
 }
 
 func TestWindowsPhysicalDiskMetadataIOCTLSmoke(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	_, volumeGUID, _, err := resolveWindowsDestination(os.TempDir())
 	if err != nil {
 		t.Fatalf("resolve temporary directory volume: %v", err)
 	}
-	extents, err := queryWindowsVolumeExtents(volumeGUID)
+	extents, err := queryWindowsVolumeExtents(ctx, volumeGUID)
 	if err != nil {
 		t.Fatalf("query temporary volume disk extents: %v", err)
 	}
 	if len(extents) == 0 {
 		t.Fatal("temporary volume returned no disk extents")
 	}
-	observation, err := inspectWindowsPhysicalDisk(extents[0].DiskNumber)
+	observation, err := inspectWindowsPhysicalDisk(ctx, extents[0].DiskNumber)
 	if err != nil {
 		t.Fatalf("query physical disk metadata through shared IOCTL handle: %v", err)
 	}
 	if observation.Device.CapacityBytes == 0 {
 		t.Fatal("physical disk metadata query returned zero capacity")
+	}
+}
+
+func TestWindowsDeviceIOControlRejectsCanceledContextBeforeCallingDevice(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := windowsDeviceIOControl(ctx, windows.InvalidHandle, windowsIOCTLStorageQueryProperty, nil, make([]byte, 16))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("windowsDeviceIOControl error = %v, want context.Canceled", err)
 	}
 }
