@@ -431,7 +431,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 											Message:  "Se observó un NSID experimental, pero no está disponible el lector de Identify Namespace fijado al provider.",
 										})
 									} else {
-										namespaceCapture, namespaceErr := namespaceCapturer.CaptureNVMeNamespaceIdentityTargets(ctx, uniqueNVMeIdentifyTargets)
+										namespaceCapture, namespaceErr := namespaceCapturer.CaptureNVMeNamespaceIdentityTargets(ctx, uniqueNVMeIdentifyTargets, capture.Observations)
 										if errors.Is(namespaceErr, context.Canceled) || errors.Is(namespaceErr, context.DeadlineExceeded) {
 											return Snapshot{}, namespaceErr
 										}
@@ -441,15 +441,15 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 												Severity: "blocker",
 												Message:  "Falló la prueba experimental de Identify Namespace para NSID obtenidos del provider IOKit; no se usaron IDs inferidos.",
 											})
-										} else if namespaceCapture.CandidateCount > 0 {
+										} else if namespaceCapture.CandidateCount > 0 || namespaceCapture.NamespaceIDRejectedCount > 0 {
 											snapshot.Findings = append(snapshot.Findings, Finding{
 												Code:     "darwin_apfs_nvme_namespace_identity_observed",
 												Severity: "blocker",
 												Message: fmt.Sprintf(
-													"Probe experimental Identify Namespace: candidatos con NSID observado=%d, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, NGUID/EUI disponibles=%d. Solo se consultaron NSID observados en IOEmbeddedNVMeBlockDevice con un IOMedia completo único; los bytes crudos se descartaron. Este resultado está en scope namespace, no identifica por sí solo el SSD, no prueba cobertura de todos los namespaces ni habilita PhysicalMedia, PhysicalLeaf o rescate.",
-													namespaceCapture.CandidateCount, namespaceCapture.ReadSucceededCount,
-													namespaceCapture.ReadFailedCount, namespaceCapture.MalformedCount,
-													namespaceCapture.IdentityAvailableCount,
+													"Probe experimental Identify Namespace: candidatos dentro del límite NN=%d, observaciones NSID rechazadas por falta de Identify Controller o por exceder NN=%d, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, NGUID/EUI disponibles=%d. Solo se consultan NSID observados en IOEmbeddedNVMeBlockDevice con una IOMedia completa única y dentro del rango 1..NN del mismo provider; los bytes crudos se descartan. Este resultado está en scope namespace, no identifica por sí solo el SSD, no prueba cobertura de todos los namespaces ni habilita PhysicalMedia, PhysicalLeaf o rescate.",
+													namespaceCapture.CandidateCount, namespaceCapture.NamespaceIDRejectedCount,
+													namespaceCapture.ReadSucceededCount, namespaceCapture.ReadFailedCount,
+													namespaceCapture.MalformedCount, namespaceCapture.IdentityAvailableCount,
 												),
 											})
 										}
