@@ -18,6 +18,7 @@ package darwinsmart
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #ifndef kIOATABlockStorageDeviceClass
 #define kIOATABlockStorageDeviceClass "IOATABlockStorageDevice"
@@ -387,9 +388,23 @@ static int soptraz_is_nvme_smart_candidate(io_service_t service) {
 	if (capable == NULL) {
 		return 0;
 	}
-	const int smart_capable =
-		CFGetTypeID(capable) == CFBooleanGetTypeID() &&
-		CFBooleanGetValue((CFBooleanRef)capable);
+
+	int smart_capable = 0;
+	const CFTypeID type_id = CFGetTypeID(capable);
+	if (type_id == CFBooleanGetTypeID()) {
+		smart_capable = CFBooleanGetValue((CFBooleanRef)capable) ? 1 : 0;
+	} else if (type_id == CFNumberGetTypeID()) {
+		int64_t number = 0;
+		if (CFNumberGetValue((CFNumberRef)capable, kCFNumberSInt64Type, &number)) {
+			smart_capable = number != 0;
+		}
+	} else if (type_id == CFStringGetTypeID()) {
+		char value[16] = {0};
+		if (CFStringGetCString((CFStringRef)capable, value, sizeof(value), kCFStringEncodingUTF8)) {
+			smart_capable = !strcasecmp(value, "true") || !strcasecmp(value, "yes") ||
+				!strcmp(value, "1");
+		}
+	}
 	CFRelease(capable);
 	return smart_capable;
 }
