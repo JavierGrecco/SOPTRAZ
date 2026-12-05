@@ -594,8 +594,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 				} else {
 					snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
 						darwinAggregateBackingEvidence{
-							AppleRAIDSetCount: observation.AppleRAIDSetCount,
-							AppleLVMGroupCount: observation.AppleLVMGroupCount,
+							AppleRAIDSetCount:   observation.AppleRAIDSetCount,
+							AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 							AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
 						}, "origen",
 					)...)
