@@ -1,0 +1,327 @@
+//go:build darwin
+
+package diskinventory
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/platform/darwinsmart"
+)
+
+func darwinNVMeProviderNode(id uint64, capability darwinIOKitBooleanField) darwinIOKitClassNode {
+	return darwinIOKitClassNode{
+		RegistryID: id, Class: "AppleNVMeController", IsBlockStorageDevice: true,
+		StorageCharacteristics: darwinIOKitStorageCharacteristics{
+			NVMeSMARTCapable: capability,
+		},
+	}
+}
+
+func darwinNVMeStoreGraph(media ...darwinIOKitClassNode) darwinIOKitClassGraph {
+	nodes := []darwinIOKitClassNode{
+		projectionMedia(10, "disk2s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 20),
+		{RegistryID: 20, Class: "IOGUIDPartitionScheme", ParentIDs: []uint64{30}},
+	}
+	for _, node := range media {
+		nodes = append(nodes, node)
+	}
+	return darwinIOKitClassGraph{Nodes: nodes}
+}
+
+func darwinNVMeWholeMedia(id uint64, bsdName string, driverID uint64) darwinIOKitClassNode {
+	return projectionMedia(id, bsdName, "GUID_partition_scheme", true, 2<<40, driverID)
+}
+
+func TestDiscoverDarwinNVMeIdentifyTargetsRequiresTypedCapability(t *testing.T) {
+	tests := []struct {
+		name       string
+		capability darwinIOKitBooleanField
+		want       int
+	}{
+		{name: "typed true", capability: darwinIOKitBooleanField{Present: true, Valid: true, Value: true}, want: 1},
+		{name: "typed false", capability: darwinIOKitBooleanField{Present: true, Valid: true, Value: false}, want: 0},
+		{name: "missing", capability: darwinIOKitBooleanField{}, want: 0},
+		{name: "wrong CF type", capability: darwinIOKitBooleanField{Present: true, Valid: false, Value: true}, want: 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			graph := darwinNVMeStoreGraph(
+				darwinNVMeWholeMedia(30, "disk2", 40),
+				darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+				darwinNVMeProviderNode(50, test.capability),
+			)
+			targets, err := discoverDarwinNVMeIdentifyTargets(context.Background(), graph, "disk2s2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(targets) != test.want {
+				t.Fatalf("target count = %d, want %d: %#v", len(targets), test.want, targets)
+			}
+		})
+	}
+}
+
+func TestDiscoverDarwinNVMeIdentifyTargetsGroupsMediaByExactProvider(t *testing.T) {
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		projectionMedia(10, "disk2s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 20),
+		{RegistryID: 20, Class: "IOGUIDPartitionScheme", ParentIDs: []uint64{30, 60}},
+		darwinNVMeWholeMedia(30, "disk2", 40),
+		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+		darwinNVMeWholeMedia(60, "disk3", 70),
+		{RegistryID: 70, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+	}}
+	targets, err := discoverDarwinNVMeIdentifyTargets(context.Background(), graph, "disk2s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 1 {
+		t.Fatalf("controllers = %d, want 1: %#v", len(targets), targets)
+	}
+	want := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		DriverRegistryIDs:  []uint64{40, 70},
+		Media: []darwinNVMeMediaReference{
+			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
+			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
+		},
+	}
+	if !reflect.DeepEqual(targets[0], want) {
+		t.Fatalf("target = %#v, want %#v", targets[0], want)
+	}
+}
+
+func TestDiscoverDarwinNVMeIdentifyTargetsRejectsAmbiguousAndPartitionOnlyGraphs(t *testing.T) {
+	graph := darwinNVMeStoreGraph(
+		darwinNVMeWholeMedia(30, "disk2", 40),
+		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50, 60}},
+		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+		darwinNVMeProviderNode(60, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+	)
+	if _, err := discoverDarwinNVMeIdentifyTargets(context.Background(), graph, "disk2s2"); !errors.Is(err, errDarwinTopologyIncomplete) {
+		t.Fatalf("ambiguous driver parents returned %v", err)
+	}
+
+	partitionGraph := darwinNVMeStoreGraph(
+		projectionMedia(30, "disk2s1", "Apple_APFS", false, 1<<40, 40),
+		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+	)
+	targets, err := discoverDarwinNVMeIdentifyTargets(context.Background(), partitionGraph, "disk2s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 0 {
+		t.Fatalf("partition was accepted as a whole-disk controller target: %#v", targets)
+	}
+}
+
+func TestDiscoverDarwinNVMeIdentifyTargetsHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	graph := darwinNVMeStoreGraph(
+		darwinNVMeWholeMedia(30, "disk2", 40),
+		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+	)
+	if _, err := discoverDarwinNVMeIdentifyTargets(ctx, graph, "disk2s2"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled discovery returned %v", err)
+	}
+}
+
+func TestDeduplicateDarwinNVMeIdentifyTargetsMergesRepeatedStoreObservations(t *testing.T) {
+	first := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		DriverRegistryIDs: []uint64{40},
+		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40}},
+	}
+	second := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		DriverRegistryIDs: []uint64{70},
+		Media: []darwinNVMeMediaReference{
+			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
+			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
+		},
+	}
+	got, err := deduplicateDarwinNVMeIdentifyTargets([]darwinNVMeIdentifyTarget{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		DriverRegistryIDs: []uint64{40, 70},
+		Media: []darwinNVMeMediaReference{
+			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
+			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
+		},
+	}
+	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("deduplicated targets = %#v, want %#v", got, want)
+	}
+}
+
+func TestDeduplicateDarwinNVMeIdentifyTargetsRejectsCrossProviderMedia(t *testing.T) {
+	targets := []darwinNVMeIdentifyTarget{
+		{
+			ProviderRegistryID: 50,
+			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+		},
+		{
+			ProviderRegistryID: 60,
+			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+		},
+	}
+	if _, err := deduplicateDarwinNVMeIdentifyTargets(targets); !errors.Is(err, errDarwinTopologyIncomplete) {
+		t.Fatalf("media claimed by two providers returned %v", err)
+	}
+}
+
+func validDarwinNVMeControllerIdentify() [darwinsmart.NVMeIdentifyDataSize]byte {
+	var data [darwinsmart.NVMeIdentifyDataSize]byte
+	binary.LittleEndian.PutUint16(data[0:2], 0x8086)
+	binary.LittleEndian.PutUint16(data[2:4], 0x1234)
+	copy(data[4:24], []byte("SN-CONTROLLER-001   "))
+	copy(data[24:64], []byte("Example NVMe Controller                         "))
+	data[73], data[74], data[75] = 0x11, 0x22, 0x33
+	binary.LittleEndian.PutUint32(data[516:520], 3)
+	return data
+}
+
+func TestCaptureDarwinNVMeControllerIdentityReadsOncePerProviderAndKeepsControllerScope(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		DriverRegistryIDs: []uint64{40, 70},
+		Media: []darwinNVMeMediaReference{
+			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
+			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
+		},
+	}
+	var calls int
+	var selectedName string
+	var selectedProvider uint64
+	summary, err := captureDarwinNVMeControllerIdentityObservations(
+		context.Background(),
+		[]darwinNVMeIdentifyTarget{target},
+		func(_ context.Context, name string, providerID uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			calls++
+			selectedName, selectedProvider = name, providerID
+			return validDarwinNVMeControllerIdentify(), nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || selectedName != "disk2" || selectedProvider != 50 {
+		t.Fatalf("reader calls/name/provider = %d/%q/%d", calls, selectedName, selectedProvider)
+	}
+	if !summary.CaptureComplete || summary.ControllerCount != 1 ||
+		summary.ReadSucceededCount != 1 || summary.ReadFailedCount != 0 ||
+		summary.MalformedCount != 0 || summary.IdentityAvailableCount != 1 ||
+		len(summary.Observations) != 1 {
+		t.Fatalf("unexpected capture summary: %#v", summary)
+	}
+	observation := summary.Observations[0]
+	if observation.providerRegistryID != 50 || observation.MediaCount != 2 ||
+		observation.NamespaceCount != 3 || !observation.IdentityAvailable ||
+		len(observation.deviceInstanceIDs) != 2 || !validPhysicalFingerprint(observation.fingerprintValue()) {
+		t.Fatalf("unexpected controller observation: %s", observation)
+	}
+	if strings.Contains(fmt.Sprint(observation), observation.fingerprintValue()) ||
+		strings.Contains(fmt.Sprintf("%#v", observation), observation.fingerprintValue()) {
+		t.Fatalf("controller fingerprint was exposed in formatting: %s", observation)
+	}
+}
+
+func TestCaptureDarwinNVMeControllerIdentityKeepsMissingFingerprintUnknown(t *testing.T) {
+	data := validDarwinNVMeControllerIdentify()
+	for index := 4; index < 64; index++ {
+		data[index] = 0
+	}
+	summary, err := captureDarwinNVMeControllerIdentityObservations(
+		context.Background(),
+		[]darwinNVMeIdentifyTarget{{
+			ProviderRegistryID: 50,
+			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+		}},
+		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) { return data, nil },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !summary.CaptureComplete || summary.ReadSucceededCount != 1 ||
+		summary.IdentityAvailableCount != 0 || len(summary.Observations) != 1 ||
+		summary.Observations[0].IdentityAvailable || summary.Observations[0].fingerprintValue() != "" {
+		t.Fatalf("missing controller identity was promoted: %#v", summary)
+	}
+}
+
+func TestCaptureDarwinNVMeControllerIdentityReadFailureAndMalformedResponseStayIncomplete(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+	}
+	failed, err := captureDarwinNVMeControllerIdentityObservations(
+		context.Background(), []darwinNVMeIdentifyTarget{target},
+		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			return [darwinsmart.NVMeIdentifyDataSize]byte{}, errors.New("provider unavailable")
+		},
+	)
+	if err != nil || failed.CaptureComplete || failed.ReadFailedCount != 1 || len(failed.Observations) != 0 {
+		t.Fatalf("failed read summary = %#v, %v", failed, err)
+	}
+	malformed, err := captureDarwinNVMeControllerIdentityObservations(
+		context.Background(), []darwinNVMeIdentifyTarget{target},
+		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			var invalid [darwinsmart.NVMeIdentifyDataSize]byte
+			invalid[4] = 0x01
+			return invalid, nil
+		},
+	)
+	if err != nil || malformed.CaptureComplete || malformed.MalformedCount != 1 {
+		t.Fatalf("malformed response summary = %#v, %v", malformed, err)
+	}
+}
+
+func TestCaptureDarwinNVMeControllerIdentityHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+	}
+	if _, err := captureDarwinNVMeControllerIdentityObservations(
+		ctx, []darwinNVMeIdentifyTarget{target],
+		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			t.Fatal("cancelled capture invoked native reader")
+			return [darwinsmart.NVMeIdentifyDataSize]byte{}, nil
+		},
+	); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled capture returned %v", err)
+	}
+}
+
+func TestDarwinNVMeControllerOverlapDoesNotConfuseDifferentControllers(t *testing.T) {
+	fingerprintA, _ := nvmeControllerIdentity{
+		VendorID: 0x8086, SubsystemVendorID: 0x1234,
+		SerialNumber: "SERIAL-A", ModelNumber: "MODEL",
+	}.controllerCorrelationFingerprint()
+	fingerprintB, _ := nvmeControllerIdentity{
+		VendorID: 0x8086, SubsystemVendorID: 0x1234,
+		SerialNumber: "SERIAL-B", ModelNumber: "MODEL",
+	}.controllerCorrelationFingerprint()
+	source := &darwinNVMeControllerIdentityObservation{fingerprint: fingerprintA}
+	dest := []darwinNVMeControllerIdentityObservation{{fingerprint: fingerprintB}}
+	if darwinNVMeControllerOverlap(source, dest) {
+		t.Fatal("different NVMe controllers were reported as a shared controller")
+	}
+	dest[0].fingerprint = fingerprintA
+	if !darwinNVMeControllerOverlap(source, dest) {
+		t.Fatal("matching controller fingerprints were not detected")
+	}
+}
