@@ -555,3 +555,74 @@ func TestDarwinIOKitStringFieldFormattingRedactsSensitiveValue(t *testing.T) {
 		}
 	}
 }
+
+
+func TestDarwinNVMeSMARTCapabilityReadsOnlyTypedCFBoolean(t *testing.T) {
+	t.Run("true", func(t *testing.T) {
+		const property uintptr = 701
+		released := map[uintptr]int{}
+		api := &darwinStorageAPI{
+			cfStringCreate: func(_ uintptr, _ *byte, _ uint32) uintptr { return 700 },
+			registryCreateCFProp: func(_ uint32, _ uintptr, _ uintptr, _ uint32) uintptr { return property },
+			cfRelease: func(reference uintptr) { released[reference]++ },
+			cfGetTypeID: func(reference uintptr) uintptr {
+				if reference == property { return 90 }
+				return 0
+			},
+			cfBooleanGetTypeID: func() uintptr { return 90 },
+			cfBooleanGetValue: func(reference uintptr) uint8 {
+				if reference == property { return 1 }
+				return 0
+			},
+		}
+		field, err := api.readBooleanProperty(5, darwinIOKitNVMeSMARTCapableKey)
+		if err != nil || !field.Present || !field.Valid || !field.Value {
+			t.Fatalf("NVMe capability field = %#v, %v", field, err)
+		}
+		if released[700] != 1 || released[property] != 1 {
+			t.Fatalf("CF references not released once: %#v", released)
+		}
+	})
+	t.Run("false", func(t *testing.T) {
+		api := &darwinStorageAPI{
+			cfStringCreate: func(uintptr, *byte, uint32) uintptr { return 1 },
+			registryCreateCFProp: func(uint32, uintptr, uintptr, uint32) uintptr { return 2 },
+			cfRelease: func(uintptr) {},
+			cfGetTypeID: func(uintptr) uintptr { return 9 },
+			cfBooleanGetTypeID: func() uintptr { return 9 },
+			cfBooleanGetValue: func(uintptr) uint8 { return 0 },
+		}
+		field, err := api.readBooleanProperty(1, darwinIOKitNVMeSMARTCapableKey)
+		if err != nil || !field.Present || !field.Valid || field.Value {
+			t.Fatalf("false NVMe capability field = %#v, %v", field, err)
+		}
+	})
+	t.Run("wrong CF type", func(t *testing.T) {
+		api := &darwinStorageAPI{
+			cfStringCreate: func(uintptr, *byte, uint32) uintptr { return 1 },
+			registryCreateCFProp: func(uint32, uintptr, uintptr, uint32) uintptr { return 2 },
+			cfRelease: func(uintptr) {},
+			cfGetTypeID: func(uintptr) uintptr { return 3 },
+			cfBooleanGetTypeID: func() uintptr { return 9 },
+			cfBooleanGetValue: func(uintptr) uint8 { return 1 },
+		}
+		field, err := api.readBooleanProperty(1, darwinIOKitNVMeSMARTCapableKey)
+		if err != nil || !field.Present || field.Valid || field.Value {
+			t.Fatalf("wrong CF type was accepted as NVMe capable: %#v, %v", field, err)
+		}
+	})
+	t.Run("missing property", func(t *testing.T) {
+		api := &darwinStorageAPI{
+			cfStringCreate: func(uintptr, *byte, uint32) uintptr { return 1 },
+			registryCreateCFProp: func(uint32, uintptr, uintptr, uint32) uintptr { return 0 },
+			cfRelease: func(uintptr) {},
+			cfGetTypeID: func(uintptr) uintptr { return 0 },
+			cfBooleanGetTypeID: func() uintptr { return 9 },
+			cfBooleanGetValue: func(uintptr) uint8 { return 0 },
+		}
+		field, err := api.readBooleanProperty(1, darwinIOKitNVMeSMARTCapableKey)
+		if err != nil || field.Present || field.Valid || field.Value {
+			t.Fatalf("missing NVMe capability property was fabricated: %#v, %v", field, err)
+		}
+	})
+}

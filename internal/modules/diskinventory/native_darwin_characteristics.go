@@ -16,6 +16,7 @@ const (
 	darwinIOKitProductNameKey             = "Product Name"
 	darwinIOKitProductRevisionKey         = "Product Revision Level"
 	darwinIOKitSerialNumberKey            = "Serial Number"
+	darwinIOKitNVMeSMARTCapableKey         = "NVMe SMART Capable"
 	darwinIOKitPhysicalInterconnectKey    = "Physical Interconnect"
 	darwinIOKitInterconnectLocationKey    = "Physical Interconnect Location"
 )
@@ -100,9 +101,10 @@ func (field darwinIOKitEUI64Field) GoString() string {
 }
 
 type darwinIOKitStorageCharacteristics struct {
-	Device     darwinIOKitDeviceCharacteristics
-	Protocol   darwinIOKitProtocolCharacteristics
-	DeviceGUID darwinIOKitEUI64Field
+	Device           darwinIOKitDeviceCharacteristics
+	Protocol         darwinIOKitProtocolCharacteristics
+	DeviceGUID       darwinIOKitEUI64Field
+	NVMeSMARTCapable darwinIOKitBooleanField
 }
 
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
@@ -122,6 +124,9 @@ type darwinIOKitStorageCharacteristicsSummary struct {
 	DeviceGUIDPresent           bool
 	DeviceGUIDValid             bool
 	EUIFingerprintAvailable     bool
+	NVMeSMARTCapablePresent     bool
+	NVMeSMARTCapableValid       bool
+	NVMeSMARTCapableValue       bool
 	ProtocolPropertyPresent     bool
 	ProtocolDictionaryValid     bool
 	PhysicalInterconnectPresent bool
@@ -149,6 +154,9 @@ func summarizeDarwinIOKitStorageCharacteristics(
 		SerialNumberValid:           device.SerialNumber.Present && device.SerialNumber.Valid,
 		DeviceGUIDPresent:           characteristics.DeviceGUID.Present,
 		DeviceGUIDValid:             characteristics.DeviceGUID.Present && characteristics.DeviceGUID.Valid,
+		NVMeSMARTCapablePresent:     characteristics.NVMeSMARTCapable.Present,
+		NVMeSMARTCapableValid:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid,
+		NVMeSMARTCapableValue:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid && characteristics.NVMeSMARTCapable.Value,
 		ProtocolPropertyPresent:     protocol.Present,
 		ProtocolDictionaryValid:     protocol.Present && protocol.IsDictionary,
 		PhysicalInterconnectPresent: protocol.PhysicalInterconnect.Present,
@@ -207,6 +215,10 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 	if err != nil {
 		return darwinIOKitStorageCharacteristics{}, err
 	}
+	nvmeSMARTCapable, err := api.readBooleanProperty(entry, darwinIOKitNVMeSMARTCapableKey)
+	if err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
 	protocolValues, protocolPresent, protocolDictionary, err := api.readStringDictionaryProperty(
 		entry,
 		darwinIOKitProtocolCharacteristicsKey,
@@ -234,7 +246,8 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 			PhysicalInterconnect:         protocolValues[darwinIOKitPhysicalInterconnectKey],
 			PhysicalInterconnectLocation: protocolValues[darwinIOKitInterconnectLocationKey],
 		},
-		DeviceGUID: deviceGUID,
+		DeviceGUID:       deviceGUID,
+		NVMeSMARTCapable: nvmeSMARTCapable,
 	}, nil
 }
 
@@ -273,6 +286,34 @@ func (api *darwinStorageAPI) DeviceGUID(entry uint32) (darwinIOKitEUI64Field, er
 	}
 	field.Valid = true
 	field.Value = uint64(value)
+	return field, nil
+}
+
+
+func (api *darwinStorageAPI) readBooleanProperty(entry uint32, propertyName string) (darwinIOKitBooleanField, error) {
+	if entry == 0 || propertyName == "" || api.registryCreateCFProp == nil ||
+		api.cfStringCreate == nil || api.cfRelease == nil || api.cfGetTypeID == nil ||
+		api.cfBooleanGetTypeID == nil || api.cfBooleanGetValue == nil {
+		return darwinIOKitBooleanField{}, errors.New("Core Foundation boolean-property APIs are unavailable")
+	}
+	key, err := api.createCFString(propertyName)
+	if err != nil {
+		return darwinIOKitBooleanField{}, err
+	}
+	defer api.cfRelease(key)
+	property := api.registryCreateCFProp(entry, key, 0, 0)
+	if property == 0 {
+		return darwinIOKitBooleanField{}, nil
+	}
+	defer api.cfRelease(property)
+
+	field := darwinIOKitBooleanField{Present: true}
+	booleanTypeID := api.cfBooleanGetTypeID()
+	if booleanTypeID == 0 || api.cfGetTypeID(property) != booleanTypeID {
+		return field, nil
+	}
+	field.Valid = true
+	field.Value = api.cfBooleanGetValue(property) != 0
 	return field, nil
 }
 
