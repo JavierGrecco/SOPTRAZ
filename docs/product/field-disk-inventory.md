@@ -87,7 +87,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación Linux/macOS está integrada en `main` mediante PR #133; el provider Windows se integró mediante PR #138. CI post-merge #1349 7/7 y Desktop #20 4/4 aprobaron el SHA de `main`.
+La base de inventario Linux/macOS está integrada en `main` mediante PR #133; el provider Windows se integró mediante PR #138. CI post-merge #1349 7/7 y Desktop #20 4/4 aprobaron el SHA de `main`. La extensión NVMe macOS de PR #142 (Identify Controller y probe experimental de Identify Namespace) sigue en la rama de trabajo y aún no forma parte de `main`.
 
 
 ## Ámbitos de identidad ATA/NVMe
