@@ -626,3 +626,99 @@ func TestDarwinNVMeSMARTCapabilityReadsOnlyTypedCFBoolean(t *testing.T) {
 		}
 	})
 }
+
+
+func TestParseDarwinNVMeSMARTCapabilityStringUsesExplicitTokens(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+		valid bool
+	}{
+		{value: "true", want: true, valid: true},
+		{value: " TRUE ", want: true, valid: true},
+		{value: "yes", want: true, valid: true},
+		{value: "1", want: true, valid: true},
+		{value: "false", want: false, valid: true},
+		{value: "NO", want: false, valid: true},
+		{value: "0", want: false, valid: true},
+		{value: "enabled", valid: false},
+		{value: "maybe", valid: false},
+		{value: "", valid: false},
+	} {
+		got, valid := parseDarwinNVMeSMARTCapabilityString(test.value)
+		if got != test.want || valid != test.valid {
+			t.Errorf("parseDarwinNVMeSMARTCapabilityString(%q) = (%t,%t), want (%t,%t)",
+				test.value, got, valid, test.want, test.valid)
+		}
+	}
+}
+
+func TestDarwinNVMeSMARTCapabilityAcceptsTypedCoreFoundationValues(t *testing.T) {
+	const (
+		propertyID uintptr = 900
+		booleanID  uintptr = 91
+		numberID   uintptr = 92
+		stringID   uintptr = 93
+		wrongID    uintptr = 94
+	)
+	for _, test := range []struct {
+		name      string
+		typeID    uintptr
+		boolean   uint8
+		number    int64
+		string    string
+		present   bool
+		want      bool
+		wantValid bool
+	}{
+		{name: "CFBoolean true", typeID: booleanID, boolean: 1, present: true, want: true, wantValid: true},
+		{name: "CFBoolean false", typeID: booleanID, boolean: 0, present: true, want: false, wantValid: true},
+		{name: "CFNumber nonzero", typeID: numberID, number: 2, present: true, want: true, wantValid: true},
+		{name: "CFNumber zero", typeID: numberID, number: 0, present: true, want: false, wantValid: true},
+		{name: "CFString yes", typeID: stringID, string: "YES", present: true, want: true, wantValid: true},
+		{name: "CFString false", typeID: stringID, string: "false", present: true, want: false, wantValid: true},
+		{name: "CFString arbitrary", typeID: stringID, string: "enabled", present: true, want: false, wantValid: false},
+		{name: "wrong CF type", typeID: wrongID, present: true, want: false, wantValid: false},
+		{name: "missing property", present: false, want: false, wantValid: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := &darwinStorageAPI{
+				cfStringCreate: func(uintptr, *byte, uint32) uintptr { return 1 },
+				registryCreateCFProp: func(uint32, uintptr, uintptr, uint32) uintptr {
+					if test.present {
+						return propertyID
+					}
+					return 0
+				},
+				cfRelease: func(uintptr) {},
+				cfGetTypeID: func(uintptr) uintptr { return test.typeID },
+				cfBooleanGetTypeID: func() uintptr { return booleanID },
+				cfBooleanGetValue: func(uintptr) uint8 { return test.boolean },
+				cfNumberGetTypeID: func() uintptr { return numberID },
+				cfNumberGetValue: func(_ uintptr, numberType int64, output *int64) uint8 {
+					if numberType != 4 {
+						t.Fatalf("CFNumber requested type = %d, want kCFNumberSInt64Type (4)", numberType)
+					}
+					*output = test.number
+					return 1
+				},
+				cfStringGetTypeID: func() uintptr { return stringID },
+				cfStringGetCString: func(_ uintptr, output *byte, capacity int64, encoding uint32) uint8 {
+					if encoding != darwinCFStringEncodingUTF8 || int64(len(test.string))+1 > capacity {
+						return 0
+					}
+					copy(unsafe.Slice(output, int(capacity)), test.string+"\x00")
+					return 1
+				},
+			}
+			field, err := api.readBooleanProperty(1, darwinIOKitNVMeSMARTCapableKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if field.Present != test.present || field.Valid != test.wantValid || field.Value != test.want {
+				t.Fatalf("typed capability = %#v, want present=%t valid=%t value=%t",
+					field, test.present, test.wantValid, test.want)
+			}
+		})
+	}
+}

@@ -293,8 +293,10 @@ func (api *darwinStorageAPI) DeviceGUID(entry uint32) (darwinIOKitEUI64Field, er
 func (api *darwinStorageAPI) readBooleanProperty(entry uint32, propertyName string) (darwinIOKitBooleanField, error) {
 	if entry == 0 || propertyName == "" || api.registryCreateCFProp == nil ||
 		api.cfStringCreate == nil || api.cfRelease == nil || api.cfGetTypeID == nil ||
-		api.cfBooleanGetTypeID == nil || api.cfBooleanGetValue == nil {
-		return darwinIOKitBooleanField{}, errors.New("Core Foundation boolean-property APIs are unavailable")
+		api.cfBooleanGetTypeID == nil || api.cfBooleanGetValue == nil ||
+		api.cfNumberGetTypeID == nil || api.cfNumberGetValue == nil ||
+		api.cfStringGetTypeID == nil || api.cfStringGetCString == nil {
+		return darwinIOKitBooleanField{}, errors.New("Core Foundation typed capability-property APIs are unavailable")
 	}
 	key, err := api.createCFString(propertyName)
 	if err != nil {
@@ -308,13 +310,36 @@ func (api *darwinStorageAPI) readBooleanProperty(entry uint32, propertyName stri
 	defer api.cfRelease(property)
 
 	field := darwinIOKitBooleanField{Present: true}
-	booleanTypeID := api.cfBooleanGetTypeID()
-	if booleanTypeID == 0 || api.cfGetTypeID(property) != booleanTypeID {
-		return field, nil
+	switch valueType := api.cfGetTypeID(property); valueType {
+	case api.cfBooleanGetTypeID():
+		field.Valid = true
+		field.Value = api.cfBooleanGetValue(property) != 0
+	case api.cfNumberGetTypeID():
+		var number int64
+		if api.cfNumberGetValue(property, 4, &number) != 0 { // kCFNumberSInt64Type
+			field.Valid = true
+			field.Value = number != 0
+		}
+	case api.cfStringGetTypeID():
+		value, valid := api.stringValue(property)
+		if valid {
+			field.Value, field.Valid = parseDarwinNVMeSMARTCapabilityString(value)
+		}
 	}
-	field.Valid = true
-	field.Value = api.cfBooleanGetValue(property) != 0
 	return field, nil
+}
+
+// parseDarwinNVMeSMARTCapabilityString accepts only explicit boolean tokens.
+// Unknown strings remain invalid instead of being treated as truthy.
+func parseDarwinNVMeSMARTCapabilityString(value string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "yes", "1":
+		return true, true
+	case "false", "no", "0":
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 func (api *darwinStorageAPI) readStringDictionaryProperty(
