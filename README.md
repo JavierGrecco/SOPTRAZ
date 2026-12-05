@@ -154,7 +154,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `device-errors-report` | Investigar errores de dispositivos | Códigos PnP de Windows. Un código orienta la investigación; no demuestra causa raíz ni instala controladores. |
 | `event-log-report` | Revisar fallos y eventos del sistema | Windows Event Log, macOS Unified Logging/Diagnostic Reports e informes Linux systemd journal. Cobertura parcial; no interpreta todos los formatos históricos. |
 | `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
-| `disk-inventory` | Comprobar topología de origen y destino | Linux: inventario read-only dentro de una allowlist conservadora. macOS: captura parcial y bloqueada hasta resolver toda la topología física. Windows: todavía no soportado. |
+| `disk-inventory` | Comprobar topología de origen y destino | Linux/Windows: inventario read-only con gates conservadores. macOS: captura parcial y bloqueada; la rama de NVMe controller Identify (NSID=0) añade evidencia del controlador, no identidad de namespace ni del SSD. Ninguna plataforma autoriza rescate automáticamente. |
 | `recovery-plan` | Revisar un plan de preservación/rescate | Comprueba datos declarados, rutas, colisiones y precondiciones. No consulta discos, mide espacio real, abre dispositivos ni ejecuta GNU ddrescue. |
 | `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
 | `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
@@ -164,8 +164,8 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | Plataforma | Inventario físico | Estado |
 |---|---|---|
 | Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
-| macOS | Montajes, ascendencia IOKit y enumeración APFS Physical Stores | Parcial y `blocked`: falta resolver todos los medios físicos de respaldo y sus identidades |
-| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1351 7/7 + Desktop #22 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD con sintaxis estricta (NAA 3 localmente asignado rechazado), cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
+| macOS | Montajes, ascendencia IOKit, enumeración APFS Physical Stores y, en revisión, Identify Controller NVMe (`NSID=0`) fijado al provider | Parcial y `blocked`: fingerprint solo del controlador; falta atribución namespace↔IOMedia, resolver RAID/backing físico y probar hardware real |
+| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge 7/7 + Desktop 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD estricta, cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 
 La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
 
