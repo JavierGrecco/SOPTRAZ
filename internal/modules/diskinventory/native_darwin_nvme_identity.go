@@ -113,12 +113,13 @@ type darwinNVMeControllerIdentityCaptureInspector interface {
 }
 
 type darwinNVMeNamespaceIdentityCaptureSummary struct {
-	CandidateCount         int
-	ReadSucceededCount     int
-	ReadFailedCount        int
-	MalformedCount         int
-	IdentityAvailableCount int
-	CaptureComplete        bool
+	CandidateCount             int
+	NamespaceIDRejectedCount   int
+	ReadSucceededCount         int
+	ReadFailedCount            int
+	MalformedCount             int
+	IdentityAvailableCount     int
+	CaptureComplete            bool
 }
 
 type darwinNVMeNamespaceIdentityReadFunc func(
@@ -132,15 +133,17 @@ type darwinNVMeNamespaceIdentityCaptureInspector interface {
 	CaptureNVMeNamespaceIdentityTargets(
 		context.Context,
 		[]darwinNVMeIdentifyTarget,
+		[]darwinNVMeControllerIdentityObservation,
 	) (darwinNVMeNamespaceIdentityCaptureSummary, error)
 }
 
 func (darwinNativeRegistryInspector) CaptureNVMeNamespaceIdentityTargets(
 	ctx context.Context,
 	targets []darwinNVMeIdentifyTarget,
+	controllers []darwinNVMeControllerIdentityObservation,
 ) (darwinNVMeNamespaceIdentityCaptureSummary, error) {
 	return captureDarwinNVMeNamespaceIdentityObservations(
-		ctx, targets, readDarwinNVMeNamespaceIdentifyForProvider,
+		ctx, targets, controllers, readDarwinNVMeNamespaceIdentifyForProvider,
 	)
 }
 
@@ -413,6 +416,7 @@ func deduplicateDarwinNVMeIdentifyTargets(
 func captureDarwinNVMeNamespaceIdentityObservations(
 	ctx context.Context,
 	targets []darwinNVMeIdentifyTarget,
+	controllers []darwinNVMeControllerIdentityObservation,
 	read darwinNVMeNamespaceIdentityReadFunc,
 ) (darwinNVMeNamespaceIdentityCaptureSummary, error) {
 	summary := darwinNVMeNamespaceIdentityCaptureSummary{}
@@ -426,12 +430,31 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 	if err != nil {
 		return summary, err
 	}
+	controllerLimits := make(map[uint64]uint32, len(controllers))
+	for _, controller := range controllers {
+		providerID := controller.providerRegistryID
+		if providerID == 0 {
+			return summary, errDarwinTopologyIncomplete
+		}
+		if previous, exists := controllerLimits[providerID]; exists &&
+			previous != controller.MaximumValidNamespaceID {
+			return summary, errDarwinTopologyIncomplete
+		}
+		controllerLimits[providerID] = controller.MaximumValidNamespaceID
+	}
+
 	eligible := make([]struct {
 		target darwinNVMeIdentifyTarget
 		media  darwinNVMeMediaReference
 	}, 0, len(unique))
 	for _, target := range unique {
 		if len(target.Media) != 1 || !target.Media[0].NamespaceID.Valid {
+			continue
+		}
+		maximumValidNamespaceID, controllerObserved := controllerLimits[target.ProviderRegistryID]
+		if !controllerObserved || maximumValidNamespaceID == 0 ||
+			target.Media[0].NamespaceID.value > maximumValidNamespaceID {
+			summary.NamespaceIDRejectedCount++
 			continue
 		}
 		eligible = append(eligible, struct {
@@ -441,7 +464,7 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 	}
 	summary.CandidateCount = len(eligible)
 	if len(eligible) == 0 {
-		summary.CaptureComplete = true
+		summary.CaptureComplete = summary.NamespaceIDRejectedCount == 0
 		return summary, nil
 	}
 	if read == nil {
@@ -488,7 +511,8 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 	}
 	summary.CaptureComplete =
 		summary.ReadSucceededCount+summary.ReadFailedCount+summary.MalformedCount == summary.CandidateCount &&
-			summary.ReadFailedCount == 0 && summary.MalformedCount == 0
+			summary.ReadFailedCount == 0 && summary.MalformedCount == 0 &&
+			summary.NamespaceIDRejectedCount == 0
 	return summary, nil
 }
 
