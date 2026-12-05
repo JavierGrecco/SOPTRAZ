@@ -15,9 +15,11 @@ type fakeDarwinCFDictionary struct {
 	values        map[uintptr]map[string]uintptr
 	strings       map[uintptr]string
 	types         map[uintptr]uintptr
-	createdKeys   map[uintptr]bool
-	releases      map[uintptr]int
-	nextID        uintptr
+	createdKeys      map[uintptr]bool
+	directProperties map[string]uintptr
+	numbers          map[uintptr]int64
+	releases         map[uintptr]int
+	nextID           uintptr
 }
 
 func newFakeDarwinCFDictionaryAPI(
@@ -31,8 +33,10 @@ func newFakeDarwinCFDictionaryAPI(
 		values:        map[uintptr]map[string]uintptr{},
 		strings:       map[uintptr]string{},
 		types:         map[uintptr]uintptr{},
-		createdKeys:   map[uintptr]bool{},
-		releases:      map[uintptr]int{},
+		createdKeys:      map[uintptr]bool{},
+		directProperties: map[string]uintptr{},
+		numbers:          map[uintptr]int64{},
+		releases:         map[uintptr]int{},
 		nextID:        100,
 	}
 	makeDictionary := func(name string, fields map[string]fakeDarwinCFValue, rootType uintptr) {
@@ -66,7 +70,11 @@ func newFakeDarwinCFDictionaryAPI(
 			return id
 		},
 		registryCreateCFProp: func(_ uint32, key uintptr, _ uintptr, _ uint32) uintptr {
-			return fake.dictionaryIDs[fake.strings[key]]
+			name := fake.strings[key]
+			if direct := fake.directProperties[name]; direct != 0 {
+				return direct
+			}
+			return fake.dictionaryIDs[name]
 		},
 		cfRelease: func(reference uintptr) {
 			fake.releases[reference]++
@@ -88,8 +96,17 @@ func newFakeDarwinCFDictionaryAPI(
 			return 0
 		},
 		cfNumberGetTypeID: func() uintptr { return 90 },
-		cfNumberGetValue:  func(uintptr, int64, *int64) uint8 { return 0 },
-		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
+		cfNumberGetValue: func(reference uintptr, numberType int64, output *int64) uint8 {
+			if numberType != 4 {
+				return 0
+			}
+			number, exists := fake.numbers[reference]
+			if !exists {
+				return 0
+			}
+			*output = number
+			return 1
+		},		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
 			value, exists := fake.strings[reference]
 			if !exists {
 				return 0
@@ -224,6 +241,56 @@ func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
 				t.Fatalf("borrowed dictionary value %d was incorrectly released", borrowedValue)
 			}
 		}
+	}
+}
+
+func TestDarwinIOKitStorageCharacteristicsReadsNamespaceIDAsOptionalCFNumber(t *testing.T) {
+	tests := []struct {
+		name         string
+		present      bool
+		typeID       uintptr
+		number       int64
+		numberExists bool
+		wantPresent  bool
+		wantValid    bool
+		wantValue    uint64
+	}{
+		{name: "absent"},
+		{name: "valid namespace", present: true, typeID: 90, number: 7, numberExists: true, wantPresent: true, wantValid: true, wantValue: 7},
+		{name: "zero namespace id", present: true, typeID: 90, number: 0, numberExists: true, wantPresent: true, wantValid: true},
+		{name: "negative number", present: true, typeID: 90, number: -1, numberExists: true, wantPresent: true},
+		{name: "wrong CF type", present: true, typeID: 42, wantPresent: true},
+		{name: "failed CFNumber conversion", present: true, typeID: 90, wantPresent: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			api, fake := newFakeDarwinCFDictionaryAPI(nil, nil, 0, 0)
+			const propertyID uintptr = 501
+			if test.present {
+				fake.directProperties[darwinIOKitNamespaceIDKey] = propertyID
+				fake.types[propertyID] = test.typeID
+				if test.numberExists {
+					fake.numbers[propertyID] = test.number
+				}
+			}
+			got, err := api.StorageCharacteristics(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			field := got.NamespaceID
+			if field.Present != test.wantPresent || field.Valid != test.wantValid || field.Value != test.wantValue {
+				t.Fatalf("NamespaceID = %#v, want present=%t valid=%t value=%d",
+					field, test.wantPresent, test.wantValid, test.wantValue)
+			}
+			if test.present && fake.releases[propertyID] != 1 {
+				t.Fatalf("NamespaceID CFNumber released %d times, want once", fake.releases[propertyID])
+			}
+			for reference := range fake.createdKeys {
+				if fake.releases[reference] != 1 {
+					t.Fatalf("created CFString key %d released %d times, want exactly once", reference, fake.releases[reference])
+				}
+			}
+		})
 	}
 }
 

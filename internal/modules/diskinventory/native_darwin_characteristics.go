@@ -17,6 +17,7 @@ const (
 	darwinIOKitProductRevisionKey         = "Product Revision Level"
 	darwinIOKitSerialNumberKey            = "Serial Number"
 	darwinIOKitNVMeSMARTCapableKey        = "NVMe SMART Capable"
+	darwinIOKitNamespaceIDKey             = "NamespaceID"
 	darwinIOKitPhysicalInterconnectKey    = "Physical Interconnect"
 	darwinIOKitInterconnectLocationKey    = "Physical Interconnect Location"
 )
@@ -107,6 +108,7 @@ type darwinIOKitStorageCharacteristics struct {
 	Protocol         darwinIOKitProtocolCharacteristics
 	DeviceGUID       darwinIOKitEUI64Field
 	NVMeSMARTCapable darwinIOKitBooleanField
+	NamespaceID      darwinIOKitNumberField
 }
 
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
@@ -129,6 +131,8 @@ type darwinIOKitStorageCharacteristicsSummary struct {
 	NVMeSMARTCapablePresent     bool
 	NVMeSMARTCapableValid       bool
 	NVMeSMARTCapableValue       bool
+	NamespaceIDPresent          bool
+	NamespaceIDValid            bool
 	ProtocolPropertyPresent     bool
 	ProtocolDictionaryValid     bool
 	PhysicalInterconnectPresent bool
@@ -159,6 +163,8 @@ func summarizeDarwinIOKitStorageCharacteristics(
 		NVMeSMARTCapablePresent:     characteristics.NVMeSMARTCapable.Present,
 		NVMeSMARTCapableValid:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid,
 		NVMeSMARTCapableValue:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid && characteristics.NVMeSMARTCapable.Value,
+		NamespaceIDPresent:         characteristics.NamespaceID.Present,
+		NamespaceIDValid:           characteristics.NamespaceID.Present && characteristics.NamespaceID.Valid,
 		ProtocolPropertyPresent:     protocol.Present,
 		ProtocolDictionaryValid:     protocol.Present && protocol.IsDictionary,
 		PhysicalInterconnectPresent: protocol.PhysicalInterconnect.Present,
@@ -221,6 +227,10 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 	if err != nil {
 		return darwinIOKitStorageCharacteristics{}, err
 	}
+	namespaceID, err := api.optionalNumberProperty(entry, darwinIOKitNamespaceIDKey)
+	if err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
 	protocolValues, protocolPresent, protocolDictionary, err := api.readStringDictionaryProperty(
 		entry,
 		darwinIOKitProtocolCharacteristicsKey,
@@ -250,6 +260,7 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 		},
 		DeviceGUID:       deviceGUID,
 		NVMeSMARTCapable: nvmeSMARTCapable,
+		NamespaceID:      namespaceID,
 	}, nil
 }
 
