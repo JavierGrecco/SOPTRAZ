@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** integrado en `main` por PR #133: provider Linux read-only; provider macOS parcial y bloqueado; Windows `unsupported`. El baseline de identidad aprobó CI #1108 con 7/7; el contrato JSON Schema 1.1.0 y `read_only_known` aprobaron CI #1112 con 7/7; los tests de provider `unsupported` y medios compartidos aprobaron CI #1114 con 7/7 sobre `176305b526b06878073cdcce72ccd7d1d661556a`. Linux tiene inventario físico read-only. macOS cuenta ahora con un provider parcial: `getfsstat(MNT_NOWAIT)` observa montajes y Disk Arbitration/IOKit detecta relaciones positivas de ascendencia entre el disco origen y fuentes BSD montadas. El reporte macOS continúa `collection_status=partial` y `assessment=blocked` hasta resolver todo el backing físico APFS/RAID y las identidades de origen/destino. CI #1132 aprobó 7/7 sobre SHA `525116629b8b37e4bde2bcfb6c98a3873e596fa8`, con prueba nativa en Apple Silicon e Intel. Windows sigue `unsupported`. Las pruebas físicas con discos reales siguen pendientes. No habilita recuperación ni ejecuta herramientas externas.
+**Estado:** PR #133 integró Linux read-only y macOS parcial/bloqueado. El provider Windows inicial está en revisión en PR #138 (aún no en `main`): enumera volúmenes/extents y consulta identidad. Sus IOCTL usan handles overlapped, deadline del llamador/timeout local y cancelación de operaciones pendientes. Conserva `partial/blocked`: el uso de handles/escritores del origen permanece desconocido y el permiso ACL/creación del archivo destino no se comprueba. CI #1347 aprobó 7/7 y Desktop CI #18 4/4 sobre `05515a9042e6b6f64b4e319b26fc85b5b1b14295`; smoke tests Windows usaron el volumen temporal del runner. El laboratorio físico sigue pendiente. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -67,7 +67,7 @@ Fuentes de diseño:
 
 Este comando es un inventario y no un controlador de recuperación:
 
-- no abre el dispositivo de origen, ni siquiera en modo lectura;
+- no lee sectores del origen ni escribe sobre medios. Windows utiliza handles compartidos con acceso de consulta únicamente para IOCTL de metadatos, sin apertura exclusiva ni lectura de sectores;
 - no bloquea ni adquiere un handle exclusivo;
 - no desmonta, desconecta, desactiva swap ni detiene servicios;
 - no consulta espacio libre ni reserva almacenamiento;
@@ -84,10 +84,10 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
 | macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de todos los BSD names de Physical Stores APFS; backing RAID/medios físicos e identidades aún bloqueados. CI #1141 7/7 |
-| Windows | `unsupported`; diseño nativo en [Windows Volume/Disk IOCTL](../research/windows-disk-inventory-design.md); falta proveedor y validación hardware |
+| Windows | Provider nativo inicial en PR #138, todavía no integrado en `main`; CI #1347 7/7 y Desktop #18 4/4; smoke de volumen/extents/IOCTL y handles overlapped cancelables en runner. Siempre `partial/blocked`; `FILE_READ_ONLY_VOLUME` no verifica ACL/creación de archivo. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación y los tests fixture-backed están integrados en `main` mediante PR #133 (squash `12209f30ba1535d9c0ae6a9e81e58749db826f83`). Las CI previas validaron la matriz automatizada, el esquema, el validador CLI y `read_only_known`. **La CI no sustituye ensayos con discos físicos reales**, desconexión/reconexión, puentes USB, NVMe/SATA y configuraciones compuestas. El inventario no abre dispositivos y no habilita ejecución.
+La implementación Linux/macOS y sus contratos están integrados en `main` mediante PR #133 (squash `12209f30ba1535d9c0ae6a9e81e58749db826f83`). El provider Windows inicial está en PR #138; CI #1347 7/7 y Desktop #18 4/4 aprobaron la cabeza exacta.
 
 
 ## Ámbitos de identidad ATA/NVMe
@@ -109,4 +109,4 @@ Esto **no** termina el inventario físico: los nombres BSD solo sirven para nave
 
 ## Próximo adaptador: Windows
 
-El proveedor Windows está especificado en [diseño de inventario Windows](../research/windows-disk-inventory-design.md). Usa Volume GUID paths y `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` para resolver todos los discos que respaldan el volumen destino; consulta identidades de dispositivo y bloquea Storage Spaces, VHD/VHDX, RAID/LUN y cualquier topología parcial. No se usa PowerShell, WSL ni herramientas externas. El documento es diseño, no implementación: Windows continúa `unsupported`.
+El provider Windows inicial está implementado en la rama del PR #138, con diseño y límites en [diseño de inventario Windows](../research/windows-disk-inventory-design.md). Usa Volume GUID paths, `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, `IOCTL_DISK_GET_LENGTH_INFO` y `IOCTL_STORAGE_QUERY_PROPERTY`; bloquea USB, Storage Spaces, VHD/VHDX, RAID/LUN y topología parcial. Los identificadores aceptados se pseudonimizan (EUI-64/SCSI Name String asociados al dispositivo); otros designadores todavía quedan desconocidos. La captura siempre queda `partial/blocked`: no se demuestra ausencia de handles/escritores del origen. `ReadOnlyKnown` refleja el flag de volumen que informa Windows; no verifica ACL del usuario ni que pueda crearse un archivo de imagen. No se usa PowerShell, WSL ni herramientas externas.
