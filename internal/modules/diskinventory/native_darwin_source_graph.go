@@ -67,8 +67,9 @@ type darwinSourceMediaGraphSummary struct {
 }
 
 // InspectSourceMediaGraph captures the bounded parent graph of a source BSD
-// media name. It may issue a provider-pinned, read-only ATA IDENTIFY request;
-// only a pseudonymized device-scoped WWN fingerprint is retained internally.
+// media name. It may issue provider-pinned, read-only ATA IDENTIFY and NVMe
+// Identify Controller (NSID=0) requests. Only pseudonymized fingerprints and
+// controller-scoped counts are retained internally; no namespace is inferred.
 func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 	ctx context.Context,
 	sourceBSDName string,

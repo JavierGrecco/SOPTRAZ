@@ -108,9 +108,9 @@ func (identity nvmeControllerIdentity) String() string {
 func (identity nvmeControllerIdentity) GoString() string { return identity.String() }
 
 // parseNVMeIdentifyController parses the 4 KiB Identify Controller structure.
-// It does not imply that Apple IONVMeSMARTInterface.GetIdentifyData returns an
-// Identify Namespace structure; that API's native response scope must be
-// established separately before this parser is connected to IOKit.
+// The native macOS adapter calls GetIdentifyData with NSID=0 and this parser
+// consumes that controller-scoped response only. It never parses Namespace
+// Identify data or promotes controller fields to a physical-media identity.
 func parseNVMeIdentifyController(data []byte) (nvmeControllerIdentity, error) {
 	if len(data) != nvmeIdentifyDataSize {
 		return nvmeControllerIdentity{}, fmt.Errorf(
