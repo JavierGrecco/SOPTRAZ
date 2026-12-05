@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft), en la única rama `feat/macos-nvme-controller-identify`, incorpora Identify Controller NVMe (`NSID=0`) por provider exacto y una proyección estructural que conserva las capas AppleRAID miembro/set y RAID apilado. CI #1367 y Desktop #38 aprobaron 7/7 y 4/4 antes de esta corrección; la cabeza actual incorpora nuevas clases y tests sintéticos y requiere CI propia. No se han probado RAID físicos en un Mac. No se identifican namespaces ni SSDs físicos, no se completa inventario físico ni se habilita recuperación. Ver [investigación NVMe](../research/macos-nvme-namespace-mapping.md) y [topología AppleRAID](../research/macos-appleraid-topology.md).
+**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft), en la única rama `feat/macos-nvme-controller-identify`, incorpora Identify Controller NVMe (`NSID=0`) por provider exacto y una proyección estructural que conserva las capas AppleRAID miembro/set y RAID apilado. CI #1372 aprobó 7/7 y Desktop #43 4/4 sobre `c26d04a`; esas matrices no accedieron a hardware físico. No se identifican namespaces ni SSD físicos, no se completa inventario físico ni se habilita recuperación. `IOMedia.UUID` es opcional y puede corresponder al GUID de una partición GPT; no se usa como identidad NVMe. Ver [investigación NVMe](../research/macos-nvme-namespace-mapping.md) y [topología AppleRAID](../research/macos-appleraid-topology.md).
 
 ## Uso
 
@@ -83,7 +83,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit, Physical Stores APFS y captura Identify Controller NVMe (`NSID=0`) por provider exacto en PR #142 Draft. CI #1364/#1365 7/7 y Desktop #35/#36 4/4; ABI validado en arm64/x86_64, sin hardware físico. No atribuye NSID a cada IOMedia ni identifica el SSD. Sigue `partial/blocked`; faltan pruebas con SSD/controladoras reales y resolución namespace↔IOMedia |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit, Physical Stores APFS, proyección de capas AppleRAID e Identify Controller NVMe (`NSID=0`) por provider exacto. CI #1372 7/7 y Desktop #43 4/4 sobre `c26d04a`; sin hardware físico. No atribuye NSID a cada IOMedia ni identifica el SSD. Sigue `partial/blocked`; faltan pruebas con SSD/RAID reales y resolución namespace↔IOMedia |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 

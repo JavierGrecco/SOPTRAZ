@@ -55,12 +55,27 @@ La firma pública observada de `GetIdentifyData` sólo expone el parámetro `inN
 
 Referencia normativa: [NVM Express Base Specification Revision 2.3, secciones 3.2.1.4–3.2.1.6 y 5.2.13.2.2–5.2.13.2.3](https://nvmexpress.org/wp-content/uploads/NVM-Express-Base-Specification-Revision-2.3-2025.08.01-Ratified.pdf).
 
+## La propiedad `IOMedia.UUID` no es un NSID
+
+Apple sí define una propiedad opcional `kIOMediaUUIDKey` (`UUID`) en `IOMedia`: un `OSString` con el UUID persistente del objeto de medio, cuando está disponible. Esto corrige cualquier afirmación demasiado amplia de que `IOMedia` carece de UUID. Sin embargo, **el contrato no define ese valor como NSID, NGUID, EUI-64 ni Namespace UUID de NVMe**.
+
+Hay una razón concreta para no equipararlos: el código abierto de Apple en `IOGUIDPartitionScheme` crea el medio de una partición GPT y asigna a `kIOMediaUUIDKey` el `ent_uuid` de la entrada GPT de esa partición. En ese caso, `IOMedia.UUID` identifica la partición, no el namespace NVMe subyacente. Para medios `Whole=true` no se debe extrapolar la semántica de un medio de partición ni inferir que el UUID procede del namespace.
+
+También debe mantenerse separado el campo `GUID` que algunas familias exponen en el diccionario de características de `IOBlockStorageDevice`: Apple Disk Arbitration lo interpreta como candidato IEEE EUI-64 del dispositivo/provider. Es una propiedad de otra capa y no establece por sí sola la relación entre un NSID y una IOMedia. Que existan ambos valores no demuestra que representen la misma identidad.
+
+La captura actual de PR #142 no lee `IOMedia.UUID`. Si se agrega como diagnóstico, debe conservarse como campo opcional tipado y con su procedencia/clase de nodo; no debe alimentar `stable_id`, `PhysicalMedia`, `PhysicalLeaf` ni el enlace namespace↔medio. Solo un identificador extraído de Identify Namespace y un vínculo común demostrado para el mismo objeto permitirían avanzar esa relación.
+
+Referencias de Apple:
+- [`kIOMediaUUIDKey` — Apple Developer](https://developer.apple.com/documentation/kernel/kiomediauuidkey).
+- [`IOMedia.h` — propiedad UUID opcional](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOMedia.h).
+- [`IOGUIDPartitionScheme.cpp` — asignación del GUID GPT a la propiedad UUID del medio de partición](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOGUIDPartitionScheme.cpp).
+
 ## Decisiones para SOPTRAZ
 
 - `NN` en Identify Controller establece el **límite superior del rango de NSID válidos** (de 1 a NN); no es un NSID ni una lista/cantidad de namespaces activos. El máximo de NSID asignados puede ser menor si `MNAN` (Maximum Number of Allowed Namespaces) es distinto de cero. No debe convertirse NN en `NSID=1` ni suponerse que todos los valores del rango están asignados o activos.
 - No se debe asociar una namespace a una IOMedia comparando únicamente capacidad o tamaño: puede haber namespaces de igual capacidad, metadatos/LBA distintos, capas de partición, multipath, RAID o medios virtuales. Una coincidencia de tamaño es solo una comprobación secundaria, nunca una identidad.
 - La captura de PR #142 se mantiene estrictamente controller-scoped: un read por provider, `NSID=0`, fingerprint de controlador en dominio separado y sin asignar NGUID/EUI a BSD names.
-- Si no aparece una relación exacta, tipada y reproducible entre IOMedia y NSID, el resultado debe permanecer desconocido y bloqueado. No se debe escanear IDs por adivinación ni habilitar recuperación.
+- Ni `IOMedia.UUID` ni el `GUID` del provider se deben tratar como NSID: el primero puede ser un GUID de partición GPT y el segundo pertenece a otra capa. Si no aparece una relación exacta, tipada y reproducible entre IOMedia y NSID, el resultado debe permanecer desconocido y bloqueado. No se deben escanear IDs por adivinación ni habilitar recuperación.
 
 ## Condiciones para implementar Identify Namespace
 
