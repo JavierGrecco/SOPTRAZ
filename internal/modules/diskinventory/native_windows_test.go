@@ -197,8 +197,47 @@ func TestParseWindowsStorageDeviceDescriptorRejectsBadOffsetsAndLengths(t *testi
 	}
 }
 
+func TestParseWindowsSCSILogicalUnitNameRequiresT10Syntax(t *testing.T) {
+	valid := []string{
+		"naa.5000c500aabbccdd,L,0x0011223344556677",
+		"naa.5000c500aabbccddeeff001122334455,L,0x0011223344556677",
+		"eui.00112233,L,0x0011223344556677",
+		"eui.001122334455,L,0x0011223344556677",
+		"eui.0011223344556677,L,0x0011223344556677",
+	}
+	for _, value := range valid {
+		got, ok := parseWindowsSCSILogicalUnitName([]byte(value))
+		if !ok || got != value {
+			t.Errorf("valid SCSI logical unit name %q rejected: got %q", value, got)
+		}
+		padded := append(append([]byte(nil), []byte(value)...), 0, 0, 0)
+		if got, ok := parseWindowsSCSILogicalUnitName(padded); !ok || got != value {
+			t.Errorf("zero-padded SCSI logical unit name %q rejected: got %q", value, got)
+		}
+	}
+
+	invalid := []string{
+		"naa.123,L,0x0011223344556677",
+		"naa.5000c500aabbccdd",
+		"naa.5000c500aabbccdg,L,0x0011223344556677",
+		"eui.12345,L,0x0011223344556677",
+		"iqn.2001-04.com.example:disk,L,0x0011223344556677",
+		"naa.5000c500aabbccdd,L,0x001122334455667z",
+	}
+	for _, value := range invalid {
+		if got, ok := parseWindowsSCSILogicalUnitName([]byte(value)); ok {
+			t.Errorf("invalid SCSI logical unit name accepted: %q", got)
+		}
+	}
+	if _, ok := parseWindowsSCSILogicalUnitName([]byte("naa.5000c500aabbccdd,L,0x0011223344556677\x00x")); ok {
+		t.Fatal("non-zero data after SCSI name terminator accepted")
+	}
+}
+
 func TestParseWindowsStorageIdentifiersPrefersDeviceAssociatedEUI64(t *testing.T) {
-	data := make([]byte, 12+24+24)
+	scsiName := []byte("naa.5000c500aabbccdd,L,0x0011223344556677")
+	scsiNamePadded := append(append([]byte(nil), scsiName...), 0, 0, 0)
+	data := make([]byte, 12+24+60)
 	binary.LittleEndian.PutUint32(data[0:4], 12)
 	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
 	binary.LittleEndian.PutUint32(data[8:12], 2)
@@ -214,10 +253,10 @@ func TestParseWindowsStorageIdentifiersPrefersDeviceAssociatedEUI64(t *testing.T
 	offset += 24
 	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetASCII)
 	binary.LittleEndian.PutUint32(data[offset+4:offset+8], windowsStorageIDTypeSCSIName)
-	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 7)
-	binary.LittleEndian.PutUint16(data[offset+10:offset+12], 24) // Final descriptor length including alignment padding.
+	binary.LittleEndian.PutUint16(data[offset+8:offset+10], uint16(len(scsiNamePadded)))
+	binary.LittleEndian.PutUint16(data[offset+10:offset+12], 60) // Final descriptor length including alignment padding.
 	binary.LittleEndian.PutUint32(data[offset+12:offset+16], windowsStorageIDAssociationDevice)
-	copy(data[offset+16:], []byte("naa.123"))
+	copy(data[offset+16:], scsiNamePadded)
 
 	identities, err := parseWindowsStorageIdentifiers(data)
 	if err != nil {
