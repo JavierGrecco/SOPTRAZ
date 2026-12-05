@@ -11,10 +11,10 @@ import (
 )
 
 type fakeDarwinCFDictionary struct {
-	dictionaryIDs map[string]uintptr
-	values        map[uintptr]map[string]uintptr
-	strings       map[uintptr]string
-	types         map[uintptr]uintptr
+	dictionaryIDs    map[string]uintptr
+	values           map[uintptr]map[string]uintptr
+	strings          map[uintptr]string
+	types            map[uintptr]uintptr
 	createdKeys      map[uintptr]bool
 	directProperties map[string]uintptr
 	numbers          map[uintptr]int64
@@ -29,15 +29,15 @@ func newFakeDarwinCFDictionaryAPI(
 	protocolRootType uintptr,
 ) (*darwinStorageAPI, *fakeDarwinCFDictionary) {
 	fake := &fakeDarwinCFDictionary{
-		dictionaryIDs: map[string]uintptr{},
-		values:        map[uintptr]map[string]uintptr{},
-		strings:       map[uintptr]string{},
-		types:         map[uintptr]uintptr{},
+		dictionaryIDs:    map[string]uintptr{},
+		values:           map[uintptr]map[string]uintptr{},
+		strings:          map[uintptr]string{},
+		types:            map[uintptr]uintptr{},
 		createdKeys:      map[uintptr]bool{},
 		directProperties: map[string]uintptr{},
 		numbers:          map[uintptr]int64{},
 		releases:         map[uintptr]int{},
-		nextID:        100,
+		nextID:           100,
 	}
 	makeDictionary := func(name string, fields map[string]fakeDarwinCFValue, rootType uintptr) {
 		if fields == nil && rootType == 0 {
@@ -106,7 +106,8 @@ func newFakeDarwinCFDictionaryAPI(
 			}
 			*output = number
 			return 1
-		},		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
+		},
+		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
 			value, exists := fake.strings[reference]
 			if !exists {
 				return 0

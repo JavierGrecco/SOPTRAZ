@@ -66,14 +66,14 @@ type darwinNVMeIdentifyTarget struct {
 }
 
 type darwinNVMeControllerIdentityObservation struct {
-	providerRegistryID      uint64
-	deviceInstanceIDs       []string
-	MediaCount                       int
-	MaximumValidNamespaceID          uint32
-	NamespaceIDObservedMediaCount    int
-	NamespaceIDUnobservedMediaCount  int
-	IdentityAvailable                bool
-	fingerprint             string
+	providerRegistryID              uint64
+	deviceInstanceIDs               []string
+	MediaCount                      int
+	MaximumValidNamespaceID         uint32
+	NamespaceIDObservedMediaCount   int
+	NamespaceIDUnobservedMediaCount int
+	IdentityAvailable               bool
+	fingerprint                     string
 }
 
 func (observation darwinNVMeControllerIdentityObservation) String() string {
@@ -94,15 +94,15 @@ func (observation darwinNVMeControllerIdentityObservation) fingerprintValue() st
 }
 
 type darwinNVMeControllerIdentityCaptureSummary struct {
-	ControllerCount        int
-	ReadSucceededCount     int
-	ReadFailedCount        int
-	MalformedCount         int
+	ControllerCount                 int
+	ReadSucceededCount              int
+	ReadFailedCount                 int
+	MalformedCount                  int
 	IdentityAvailableCount          int
 	NamespaceIDObservedMediaCount   int
 	NamespaceIDUnobservedMediaCount int
 	CaptureComplete                 bool
-	Observations           []darwinNVMeControllerIdentityObservation
+	Observations                    []darwinNVMeControllerIdentityObservation
 }
 
 type darwinNVMeControllerIdentityCaptureInspector interface {
