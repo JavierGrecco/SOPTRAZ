@@ -266,7 +266,7 @@ func TestCaptureDarwinNVMeControllerIdentityKeepsMissingFingerprintUnknown(t *te
 func TestCaptureDarwinNVMeControllerIdentityReadFailureAndMalformedResponseStayIncomplete(t *testing.T) {
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+		Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 	}
 	failed, err := captureDarwinNVMeControllerIdentityObservations(
 		context.Background(), []darwinNVMeIdentifyTarget{target},
@@ -295,7 +295,7 @@ func TestCaptureDarwinNVMeControllerIdentityHonorsCancellation(t *testing.T) {
 	cancel()
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+		Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 	}
 	if _, err := captureDarwinNVMeControllerIdentityObservations(
 		ctx, []darwinNVMeIdentifyTarget{target},
