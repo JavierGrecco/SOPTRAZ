@@ -326,6 +326,7 @@ func TestCaptureDarwinNVMeNamespaceIdentityUsesOnlyObservedNonzeroNSID(t *testin
 	summary, err := captureDarwinNVMeNamespaceIdentityObservations(
 		context.Background(),
 		[]darwinNVMeIdentifyTarget{target},
+		[]darwinNVMeControllerIdentityObservation{{providerRegistryID: 50, MaximumValidNamespaceID: 7}},
 		func(_ context.Context, name string, providerID uint64, namespaceID uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 			calls++
 			gotName, gotProvider, gotNamespaceID = name, providerID, namespaceID
@@ -342,6 +343,58 @@ func TestCaptureDarwinNVMeNamespaceIdentityUsesOnlyObservedNonzeroNSID(t *testin
 		summary.ReadSucceededCount != 1 || summary.ReadFailedCount != 0 ||
 		summary.MalformedCount != 0 || summary.IdentityAvailableCount != 1 {
 		t.Fatalf("unexpected namespace identity summary: %#v", summary)
+	}
+}
+
+func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{
+			RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+			NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 8},
+		}},
+	}
+	cases := []struct {
+		name        string
+		controllers []darwinNVMeControllerIdentityObservation
+	}{
+		{
+			name: "observed NSID exceeds NN",
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: 7,
+			}},
+		},
+		{
+			name: "controller Identify unavailable",
+			controllers: nil,
+		},
+		{
+			name: "controller reports no valid namespace range",
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: 0,
+			}},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			summary, err := captureDarwinNVMeNamespaceIdentityObservations(
+				context.Background(),
+				[]darwinNVMeIdentifyTarget{target},
+				test.controllers,
+				func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+					calls++
+					return validDarwinNVMeNamespaceIdentify(), nil
+				},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != 0 || summary.CandidateCount != 0 ||
+				summary.NamespaceIDRejectedCount != 1 || summary.CaptureComplete {
+				t.Fatalf("out-of-range/unbounded NSID was not rejected: calls=%d summary=%#v", calls, summary)
+			}
+		})
 	}
 }
 
@@ -364,6 +417,7 @@ func TestCaptureDarwinNVMeNamespaceIdentitySkipsUnobservedAndAmbiguousMedia(t *t
 	calls := 0
 	summary, err := captureDarwinNVMeNamespaceIdentityObservations(
 		context.Background(), targets,
+		[]darwinNVMeControllerIdentityObservation{{providerRegistryID: 60, MaximumValidNamespaceID: 8}},
 		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 			calls++
 			return validDarwinNVMeNamespaceIdentify(), nil
@@ -387,6 +441,7 @@ func TestCaptureDarwinNVMeNamespaceIdentityTracksFailedAndMalformedReads(t *test
 	}
 	failed, err := captureDarwinNVMeNamespaceIdentityObservations(
 		context.Background(), []darwinNVMeIdentifyTarget{target},
+		[]darwinNVMeControllerIdentityObservation{{providerRegistryID: 50, MaximumValidNamespaceID: 7}},
 		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 			return [darwinsmart.NVMeIdentifyDataSize]byte{}, errors.New("provider unavailable")
 		},
@@ -396,6 +451,7 @@ func TestCaptureDarwinNVMeNamespaceIdentityTracksFailedAndMalformedReads(t *test
 	}
 	malformed, err := captureDarwinNVMeNamespaceIdentityObservations(
 		context.Background(), []darwinNVMeIdentifyTarget{target},
+		[]darwinNVMeControllerIdentityObservation{{providerRegistryID: 50, MaximumValidNamespaceID: 7}},
 		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 			return validDarwinNVMeControllerIdentify(), nil
 		},
@@ -408,7 +464,7 @@ func TestCaptureDarwinNVMeNamespaceIdentityTracksFailedAndMalformedReads(t *test
 func TestCaptureDarwinNVMeNamespaceIdentityHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := captureDarwinNVMeNamespaceIdentityObservations(ctx, nil, nil); !errors.Is(err, context.Canceled) {
+	if _, err := captureDarwinNVMeNamespaceIdentityObservations(ctx, nil, nil, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled namespace identity capture returned %v", err)
 	}
 }
