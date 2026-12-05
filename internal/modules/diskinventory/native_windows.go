@@ -785,6 +785,98 @@ func parseWindowsStorageDeviceDescriptor(data []byte) (windowsStorageDescriptor,
 	}, nil
 }
 
+func parseWindowsSCSILogicalUnitName(raw []byte) (string, bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	name := raw
+	if nul := strings.IndexByte(string(raw), 0); nul >= 0 {
+		padding := raw[nul:]
+		// T10 SCSI name strings end with one NULL byte and may have up
+		// to three additional zero bytes to align the descriptor.
+		if len(padding) > 4 {
+			return "", false
+		}
+		for _, value := range padding {
+			if value != 0 {
+				return "", false
+			}
+		}
+		name = raw[:nul]
+	}
+	if len(name) == 0 || len(name) > 255 || !utf8.Valid(name) {
+		return "", false
+	}
+	for _, value := range name {
+		if value < 0x20 || value > 0x7e {
+			return "", false
+		}
+	}
+
+	text := string(name)
+	// For the accepted device association, T10 defines a logical-unit
+	// extension suffix: ",L,0x" followed by exactly 16 hexadecimal digits.
+	const extensionSuffixLength = 5 + 16
+	if len(text) <= extensionSuffixLength {
+		return "", false
+	}
+	suffix := text[len(text)-extensionSuffixLength:]
+	if !strings.EqualFold(suffix[:5], ",L,0x") || !isWindowsHexString(suffix[5:], 16) {
+		return "", false
+	}
+	base := text[:len(text)-extensionSuffixLength]
+	switch {
+	case len(base) > 4 && strings.EqualFold(base[:4], "naa."):
+		if !isWindowsNAAName(base[4:]) {
+			return "", false
+		}
+	case len(base) > 4 && strings.EqualFold(base[:4], "eui."):
+		if !isWindowsHexString(base[4:], 8, 12, 16) {
+			return "", false
+		}
+	default:
+		// IQN and other SCSI name formats are not treated as physical-media
+		// identities by this local-disk provider.
+		return "", false
+	}
+	return text, true
+}
+
+func isWindowsNAAName(value string) bool {
+	if !isWindowsHexString(value, 16, 32) {
+		return false
+	}
+	switch value[0] {
+	case '2', '5':
+		return len(value) == 16
+	case '6':
+		return len(value) == 32
+	default:
+		return false
+	}
+}
+
+func isWindowsHexString(value string, lengths ...int) bool {
+	validLength := false
+	for _, length := range lengths {
+		if len(value) == length {
+			validLength = true
+			break
+		}
+	}
+	if !validLength {
+		return false
+	}
+	for _, character := range value {
+		if !(character >= '0' && character <= '9' ||
+			character >= 'a' && character <= 'f' ||
+			character >= 'A' && character <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
 func parseWindowsStorageIdentifiers(data []byte) ([]windowsStorageIdentity, error) {
 	if len(data) < 12 {
 		return nil, errors.New("storage device ID descriptor header truncated")
@@ -820,18 +912,11 @@ func parseWindowsStorageIdentifiers(data []byte) ([]windowsStorageIdentity, erro
 				})
 			case identifierType == windowsStorageIDTypeSCSIName &&
 				(codeSet == windowsStorageCodeSetASCII || codeSet == windowsStorageCodeSetUTF8):
-				text := string(value)
+				text, valid := parseWindowsSCSILogicalUnitName(value)
 				if codeSet == windowsStorageCodeSetUTF8 && !utf8.Valid(value) {
 					return nil, errors.New("SCSI name identifier is not valid UTF-8")
 				}
-				if codeSet == windowsStorageCodeSetASCII {
-					for _, character := range value {
-						if character < 0x20 || character > 0x7e {
-							return nil, errors.New("SCSI name identifier is not printable ASCII")
-						}
-					}
-				}
-				if normalizeIdentityComponent(text) != "" {
+				if valid && normalizeIdentityComponent(text) != "" {
 					identities = append(identities, windowsStorageIdentity{
 						Kind: "vpd83", Value: "scsi-name:" + text,
 					})
