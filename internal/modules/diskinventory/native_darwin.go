@@ -112,6 +112,21 @@ func NewNativeSource() Source {
 	return darwinSource{io: osDarwinInventoryIO{}, registry: darwinNativeRegistryInspector{}}
 }
 
+func nvmeMediaCount(observations []darwinNVMeControllerIdentityObservation) int {
+	total := 0
+	for _, observation := range observations {
+		total += observation.MediaCount
+	}
+	return total
+}
+
+func rootNVMeReportedNamespaceCount(observation *darwinNVMeControllerIdentityObservation) uint32 {
+	if observation == nil {
+		return 0
+	}
+	return observation.NamespaceCount
+}
+
 func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -209,6 +224,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 	// Only positive, device-scoped ATA WWN matches can establish observed
 	// overlap. A missing/different fingerprint never proves independence.
 	var destinationATAIdentityObservations []darwinATAIdentityObservation
+	var destinationNVMeControllerIdentityObservations []darwinNVMeControllerIdentityObservation
 
 	if strings.EqualFold(mount.Filesystem, "apfs") {
 		enumerator, available := source.registry.(darwinAPFSStoreEnumerator)
@@ -250,6 +266,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
 					var discoveredATAIdentifyTargets []darwinATAIdentifyTarget
+					var nvmeTargetDiscoveryStores, nvmeIdentifyTargetCount int
+					var discoveredNVMeIdentifyTargets []darwinNVMeIdentifyTarget
 					var identityCapture darwinATAIdentityCaptureSummary
 					var identityCaptureAttempted bool
 					var identityCaptureComplete bool
@@ -299,6 +317,13 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						destinationATAIdentityObservations = append(
 							destinationATAIdentityObservations, observation.ATAIdentityObservations...,
 						)
+						if observation.NVMeIdentifyTargetDiscoveryComplete {
+							nvmeTargetDiscoveryStores++
+						}
+						nvmeIdentifyTargetCount += observation.NVMeIdentifyTargetCount
+						discoveredNVMeIdentifyTargets = append(
+							discoveredNVMeIdentifyTargets, observation.NVMeIdentifyTargets...,
+						)
 					}
 					uniqueATAIdentifyTargets, deduplicateErr := deduplicateDarwinATAIdentifyTargets(discoveredATAIdentifyTargets)
 					if deduplicateErr != nil {
@@ -333,6 +358,62 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 								destinationATAIdentityObservations = append(
 									destinationATAIdentityObservations, identityCapture.Observations...,
 								)
+							}
+						}
+					}
+
+					if nvmeTargetDiscoveryStores != len(stores) {
+						snapshot.Findings = append(snapshot.Findings, Finding{
+							Code:     "darwin_apfs_nvme_controller_target_discovery_incomplete",
+							Severity: "blocker",
+							Message:  "No se pudo completar la clasificación de candidatos NVMe en todos los grafos Physical Store APFS.",
+						})
+					}
+					uniqueNVMeIdentifyTargets, nvmeDeduplicateErr := deduplicateDarwinNVMeIdentifyTargets(discoveredNVMeIdentifyTargets)
+					if nvmeDeduplicateErr != nil {
+						snapshot.Findings = append(snapshot.Findings, Finding{
+							Code:     "darwin_apfs_nvme_controller_targets_ambiguous",
+							Severity: "blocker",
+							Message:  "Los grafos APFS relacionaron una IOMedia con providers NVMe incompatibles; se omitió la correlación de controlador.",
+						})
+					} else if len(uniqueNVMeIdentifyTargets) > 0 {
+						capturer, available := source.registry.(darwinNVMeControllerIdentityCaptureInspector)
+						if !available {
+							snapshot.Findings = append(snapshot.Findings, Finding{
+								Code:     "darwin_apfs_nvme_controller_capture_unavailable",
+								Severity: "blocker",
+								Message:  "Se detectaron providers NVMe SMART Capable, pero el capturador controller Identify fijado al provider no está disponible.",
+							})
+						} else {
+							capture, captureErr := capturer.CaptureNVMeControllerIdentityTargets(ctx, uniqueNVMeIdentifyTargets)
+							if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+								return Snapshot{}, captureErr
+							}
+							if captureErr != nil {
+								snapshot.Findings = append(snapshot.Findings, Finding{
+									Code:     "darwin_apfs_nvme_controller_capture_failed",
+									Severity: "blocker",
+									Message:  "No se pudo completar la captura NVMe Identify Controller agregada de los providers en los Physical Stores APFS.",
+								})
+							} else {
+								destinationNVMeControllerIdentityObservations = append(
+									destinationNVMeControllerIdentityObservations, capture.Observations...,
+								)
+								reportedNamespaceCount := uint64(0)
+								for _, controller := range capture.Observations {
+									reportedNamespaceCount += uint64(controller.NamespaceCount)
+								}
+								snapshot.Findings = append(snapshot.Findings, Finding{
+									Code: "darwin_apfs_nvme_controller_identity_observed",
+									Severity: "blocker",
+									Message: fmt.Sprintf(
+										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, suma NN=%d). NSID por IOMedia no se resolvió: NN es un recuento del controlador, no una relación namespace-BSD. La huella solo correlaciona el controlador; no identifica un SSD, no prueba igualdad de namespace ni independencia física, y no se promueve a PhysicalMedia.",
+										capture.ControllerCount, nvmeIdentifyTargetCount,
+										capture.ReadSucceededCount, capture.ReadFailedCount,
+										capture.MalformedCount, capture.IdentityAvailableCount,
+										nvmeMediaCount(capture.Observations), reportedNamespaceCount,
+									),
+								})
 							}
 						}
 					}
@@ -388,6 +469,9 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 				destinationATAIdentityObservations = append(
 					destinationATAIdentityObservations, observation.ATAIdentityObservations...,
 				)
+				destinationNVMeControllerIdentityObservations = append(
+					destinationNVMeControllerIdentityObservations, observation.NVMeControllerIdentityObservations...,
+				)
 				message := fmt.Sprintf(
 					"IOKit inspeccionó el grafo del destino local no-APFS: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, proyección completa=%t (nodos=%d, aristas=%d), candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d. Las observaciones solo permiten detectar coincidencias positivas; no demuestran independencia, inventario físico completo ni ausencia de RAID/filtros.",
 					observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
@@ -397,6 +481,19 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					observation.ATAIdentityReadFailedCount, observation.ATAIdentityMalformedCount,
 					observation.ATAIdentityWWNAvailableCount,
 				)
+				if observation.NVMeIdentifyTargetCount > 0 || observation.NVMeControllerIdentityCaptureAttempted {
+					snapshot.Findings = append(snapshot.Findings, Finding{
+						Code: "darwin_destination_nvme_controller_identity_observed",
+						Severity: "blocker",
+						Message: fmt.Sprintf(
+							"El grafo del destino local no-APFS encontró %d candidato(s) NVMe; captura de controlador intentada=%t, completa=%t, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d. No se asigna NSID a BSD media ni se infiere identidad física del SSD.",
+							observation.NVMeIdentifyTargetCount, observation.NVMeControllerIdentityCaptureAttempted,
+							observation.NVMeControllerIdentityCaptureComplete, observation.NVMeControllerReadSucceededCount,
+							observation.NVMeControllerReadFailedCount, observation.NVMeControllerMalformedCount,
+							observation.NVMeControllerIdentityAvailableCount,
+						),
+					})
+				}
 				snapshot.Findings = append(snapshot.Findings, Finding{
 					Code:     "darwin_destination_media_graph_observed",
 					Severity: "blocker",
@@ -460,6 +557,16 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							Code:     "darwin_source_destination_ata_wwn_match",
 							Severity: "blocker",
 							Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino; ambos pueden compartir el mismo disco físico y no debe utilizarse para el rescate.",
+						})
+					}
+					if darwinNVMeControllerOverlap(
+						observation.RootNVMeControllerIdentityObservation,
+						destinationNVMeControllerIdentityObservations,
+					) {
+						snapshot.Findings = append(snapshot.Findings, Finding{
+							Code: "darwin_source_destination_nvme_controller_match",
+							Severity: "blocker",
+							Message: "Se observó el mismo fingerprint de controlador NVMe en el origen y el destino. Esto no prueba que sea el mismo SSD ni el mismo namespace: el provider no atribuye NSID a cada IOMedia. Mientras no se resuelva esa relación, la independencia física no puede certificarse y el rescate sigue bloqueado.",
 						})
 					}
 				}
