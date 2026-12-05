@@ -19,6 +19,10 @@ type darwinNVMeControllerIdentifyReadFunc func(
 	uint64,
 ) ([darwinsmart.NVMeIdentifyDataSize]byte, error)
 
+// NVMe reserves 0, 0xFFFFFFFE and 0xFFFFFFFF as special-purpose NSIDs.
+// Only values below this boundary can identify an individual namespace.
+const darwinNVMeFirstSpecialNamespaceID uint32 = 0xfffffffe
+
 type darwinNVMeNamespaceIDObservation struct {
 	Present bool
 	Valid   bool
@@ -452,9 +456,12 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 			continue
 		}
 		maximumValidNamespaceID, controllerObserved := controllerLimits[target.ProviderRegistryID]
+		// NN is only an upper bound. Never treat the reserved NSID range
+		// (including broadcast and the FFFFFFFE special-purpose value) as
+		// an individual namespace or derive IDs from the bound.
 		if !controllerObserved || maximumValidNamespaceID == 0 ||
-			maximumValidNamespaceID == ^uint32(0) ||
-			target.Media[0].NamespaceID.value == ^uint32(0) ||
+			maximumValidNamespaceID >= darwinNVMeFirstSpecialNamespaceID ||
+			target.Media[0].NamespaceID.value >= darwinNVMeFirstSpecialNamespaceID ||
 			target.Media[0].NamespaceID.value > maximumValidNamespaceID {
 			summary.NamespaceIDRejectedCount++
 			continue
