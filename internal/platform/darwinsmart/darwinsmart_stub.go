@@ -22,6 +22,31 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 	return NVMeCapture{}, ErrUnsupported
 }
 
+// ReadNVMeIdentifyControllerForProvider requires the exact, nonzero IOKit
+// provider RegistryEntryID. The native implementation fixes NSID=0 and only
+// returns controller Identify data, never namespace Identify data.
+func ReadNVMeIdentifyControllerForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+) (NVMeControllerIdentifyCapture, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return NVMeControllerIdentifyCapture{}, err
+		}
+	}
+	if _, err := normalizeBSDName(device); err != nil {
+		return NVMeControllerIdentifyCapture{}, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return NVMeControllerIdentifyCapture{}, ErrInvalidProviderRegistryID
+	}
+	if runtime.GOOS == "darwin" {
+		return NVMeControllerIdentifyCapture{}, ErrCGODisabled
+	}
+	return NVMeControllerIdentifyCapture{}, ErrUnsupported
+}
+
 func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

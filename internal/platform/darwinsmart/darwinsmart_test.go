@@ -106,3 +106,52 @@ func TestReadATAIdentifyForProviderChecksCancellationBeforeProviderID(t *testing
 		t.Fatalf("cancelled request with invalid provider ID returned %v", err)
 	}
 }
+
+func TestNativeNVMeControllerIdentifyBufferSizeIs4096Bytes(t *testing.T) {
+	if NVMeIdentifyDataSize != 4096 {
+		t.Fatalf("NVMe controller Identify size = %d, want 4096", NVMeIdentifyDataSize)
+	}
+}
+
+func TestNVMeControllerIdentifyCaptureRedactsRawControllerIdentity(t *testing.T) {
+	var capture NVMeControllerIdentifyCapture
+	copy(capture.Data[4:24], []byte("PRIVATE-NVME-SERIAL"))
+	copy(capture.Data[24:64], []byte("PRIVATE-NVME-CONTROLLER-MODEL"))
+	for name, formatted := range map[string]string{
+		"string": fmt.Sprint(capture),
+		"detail": fmt.Sprintf("%+v", capture),
+		"go-syntax": fmt.Sprintf("%#v", capture),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if strings.Contains(formatted, "PRIVATE-NVME") || !strings.Contains(formatted, "<redacted>") {
+				t.Fatalf("capture formatting exposed controller Identify bytes: %s", formatted)
+			}
+		})
+	}
+	encoded, err := json.Marshal(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "PRIVATE-NVME") || strings.Contains(string(encoded), "Data") {
+		t.Fatalf("capture JSON exposed controller Identify bytes: %s", encoded)
+	}
+}
+
+func TestReadNVMeIdentifyControllerForProviderValidatesProviderAndDevice(t *testing.T) {
+	if _, err := ReadNVMeIdentifyControllerForProvider(context.Background(), "disk4", 0); !errors.Is(err, ErrInvalidProviderRegistryID) {
+		t.Fatalf("zero expected RegistryEntryID returned %v", err)
+	}
+	for _, device := range []string{"disk4s2", "rdisk4", "/dev/rdisk4"} {
+		if _, err := ReadNVMeIdentifyControllerForProvider(context.Background(), device, 42); !errors.Is(err, ErrInvalidDevice) {
+			t.Errorf("invalid device %q returned %v", device, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ReadNVMeIdentifyControllerForProvider(ctx, "disk4", 42); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request returned %v", err)
+	}
+	if _, err := ReadNVMeIdentifyControllerForProvider(ctx, "disk4", 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request with invalid provider ID returned %v", err)
+	}
+}
