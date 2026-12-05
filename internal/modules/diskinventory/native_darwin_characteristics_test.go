@@ -169,7 +169,7 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 		Whole:   darwinIOKitBooleanField{Present: true, Valid: true, Value: true},
 		Size:    darwinIOKitNumberField{Present: true, Valid: true, Value: 1 << 40},
 		UUID:    darwinIOKitStringField{Present: true, Valid: true, Value: mediaUUID},
-}
+	}
 	mediaJSON, err := json.Marshal(media)
 	if err != nil {
 		t.Fatal("could not marshal redacted IOMedia properties")

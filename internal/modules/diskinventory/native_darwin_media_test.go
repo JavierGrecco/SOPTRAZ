@@ -160,6 +160,17 @@ func TestDarwinIOMediaPropertiesPreserveMissingAndInvalidFields(t *testing.T) {
 	}
 }
 
+func TestDarwinIOMediaUUIDMayBeAbsent(t *testing.T) {
+	api := newFakeDarwinMediaPropertyAPI(&fakeDarwinMediaPropertyAPI{})
+	got, err := api.MediaProperties(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.UUID.Present || got.UUID.Valid {
+		t.Fatalf("absent IOMedia UUID was not preserved as absent: %#v", got.UUID)
+	}
+}
+
 func TestDarwinIOMediaPropertiesRejectUnavailableAPIsAndInvalidEntries(t *testing.T) {
 	if _, err := (&darwinStorageAPI{}).MediaProperties(1); err == nil {
 		t.Fatal("missing APIs were accepted")
