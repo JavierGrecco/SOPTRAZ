@@ -1,0 +1,64 @@
+# Investigación: relación NVMe namespace ↔ IOMedia en macOS
+
+**Fecha:** 2026-12-05  
+**Estado:** investigación documental; no implica soporte implementado ni acceso a hardware real.  
+**Conclusión:** el SDK permite solicitar Identify Namespace cuando se conoce un NSID distinto de cero, pero la interfaz pública examinada no documenta cómo obtener ese NSID desde cada `IOMedia`. La implementación de SOPTRAZ debe conservar el alcance de controlador hasta encontrar y probar una relación autoritativa.
+
+## Contrato observado en el SDK
+
+Apple documenta `IONVMeSMARTInterface.GetIdentifyData` con la firma:
+
+```c
+IOReturn (*GetIdentifyData)(void *interface, void *data, uint32_t inNamespace);
+```
+
+La cabecera `NVMeSMARTLibExternal.h` distribuida en el SDK (copia pública de una cabecera con aviso de licencia Apple) describe el buffer como una estructura Identify de dispositivo o namespace y aclara que `inNamespace` es el identificador de namespace o `0` para Identify Controller. El SDK también declara `NVMeIdentifyNamespaceStruct`. Por tanto, la ruta para leer un namespace existe **después** de conocer su NSID; `NSID=0` no devuelve una estructura de namespace.
+
+Referencias:
+- [Apple Developer — GetIdentifyData](https://developer.apple.com/documentation/iokit/ionvmesmartinterface/3521168-getidentifydata)
+- [Copia pública de NVMeSMARTLibExternal.h (aviso de licencia Apple incluido)](https://gist.github.com/samm-git/d4d7ba9929ff7d2c134251481505f544)
+- [Apple Developer — NVMeIdentifyNamespaceStruct](https://apple-docs.everest.mt/docs/iokit/nvmeidentifynamespacestruct)
+
+## Por qué IOMedia y el provider no resuelven el NSID por sí solos
+
+Apple describe `IOMedia` como una abstracción de dispositivo de disco de acceso aleatorio que puede representar medios reales y virtuales, particiones, y superconjuntos como volúmenes RAID. Por eso, la clase `IOMedia`, `Whole=true`, el tamaño o el BSD name no demuestran un SSD físico ni una relación uno-a-uno con un namespace.
+
+El header público de `IOBlockStorageDevice` define una abstracción genérica de protocolo de almacenamiento que reenvía solicitudes al transport driver. No publica en ese contrato una propiedad estándar de NSID por cada IOMedia. Esto no demuestra que ninguna versión/controlador Apple tenga propiedades privadas; significa que no hemos encontrado un contrato público y estable para depender de ellas.
+
+Referencias:
+- [Apple Developer — IOMedia](https://developer.apple.com/documentation/kernel/iomedia)
+- [Apple Open Source — IOBlockStorageDevice.h](https://github.com/apple-oss-distributions/IOStorageFamily/blob/main/IOBlockStorageDevice.h)
+- [Apple IOKit Family Reference — propiedades estándar IOMedia](https://developer.apple.com/library/archive/documentation/DeviceDrivers/Conceptual/IOKitFundamentals/Families_Ref/Families_Ref.html)
+
+## Comparación con una implementación madura: smartmontools
+
+La ruta Darwin de smartmontools ayuda a distinguir selección del provider y selección del namespace:
+
+1. Para un nombre BSD `/dev/diskN` o `diskN`, abre la entrada mediante `IOBSDNameMatching` y recorre padres del plano `IOService` hasta hallar un servicio con `NVMe SMART Capable`.
+2. Su objeto `darwin_nvme_device` recibe un parámetro `nsid` separado; al procesar Identify pasa `in.nsid` a `GetIdentifyData`. La clase base almacena el NSID; el recorrido BSD→provider no lo calcula.
+3. Su autodetección Darwin construye el objeto con NSID `0`, y el escaneo automático también usa NSID predeterminado `0`. Eso permite acceso al controlador, pero no establece una relación per-IOMedia.
+
+Referencias:
+- [smartmontools — os_darwin.cpp, apertura BSD→provider](https://github.com/mirror/smartmontools/blob/master/os_darwin.cpp)
+- [smartmontools — os_darwin.cpp, parámetro NSID y GetIdentifyData](https://github.com/mirror/smartmontools/blob/master/os_darwin.cpp)
+- [smartmontools — documentación de NSID](https://github.com/smartmontools/smartmontools/blob/main/src/smartd.conf.5.in)
+
+## Decisiones para SOPTRAZ
+
+- `NN` en Identify Controller es un **recuento de namespaces** informado por el controlador; no es un NSID, no es el NSID máximo ni enumera namespaces activos. No debe convertirse en `NSID=1`, ni en una secuencia `1..NN`.
+- No se debe asociar una namespace a una IOMedia comparando únicamente capacidad o tamaño: puede haber namespaces de igual capacidad, metadatos/LBA distintos, capas de partición, multipath, RAID o medios virtuales. Una coincidencia de tamaño es solo una comprobación secundaria, nunca una identidad.
+- La captura de PR #142 se mantiene estrictamente controller-scoped: un read por provider, `NSID=0`, fingerprint de controlador en dominio separado y sin asignar NGUID/EUI a BSD names.
+- Si no aparece una relación exacta, tipada y reproducible entre IOMedia y NSID, el resultado debe permanecer desconocido y bloqueado. No se debe escanear IDs por adivinación ni habilitar recuperación.
+
+## Condiciones para implementar Identify Namespace
+
+Antes de conectar `GetIdentifyData` con un NSID distinto de cero, deben cumplirse todas estas condiciones:
+
+1. Encontrar la fuente real del NSID en una propiedad/API de IOKit documentada o en una relación nativa observada y validada en hardware; debe referirse al mismo provider y a la misma IOMedia de la captura.
+2. Rechazar ausencia, duplicidad, ambigüedad, NSID cero, relaciones cruzadas entre providers y topología incompleta. No usar BSD name, orden de enumeración ni `NN` como sustituto.
+3. Solicitar Identify Namespace con el NSID comprobado, validar tamaño/layout del SDK y consistencia de campos geométricos contra IOMedia como control secundario.
+4. Parsear NGUID/EUI solo desde la estructura Identify Namespace correspondiente; validar longitud, bytes reservados, cero, duplicados y alcance del identificador. Mantener el fingerprint namespace en un dominio distinto del fingerprint de controlador.
+5. Probar namespaces múltiples, IDs no contiguos, capacidades duplicadas, APFS multi-store, RAID/multipath, bridges, cambios de provider y reconexión. Ejecutar con SSD/controladoras reales en Apple Silicon e Intel.
+6. Mantener `PhysicalMedia`, `PhysicalLeaf`, `TopologyComplete` y aptitud de rescate sin completar hasta que el grafo físico completo, la unicidad/estabilidad de identidad y las condiciones de uso/destino hayan pasado pruebas y revisión independiente.
+
+**Estado actual:** PR #142 solo incorpora Identify Controller. El inventario macOS sigue `partial/blocked`; no declara identidad de SSD, no prueba independencia física y no abre discos ni ejecuta ddrescue.

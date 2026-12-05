@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. El trabajo actual está en la rama `feat/macos-nvme-controller-identify`, todavía no integrado ni validado por CI. Añade una captura nativa de **Identify Controller NVMe** ligada al provider IOKit exacto, con `NSID=0`, hash de controlador separado y recuento `NN`. No identifica namespaces, no completa medios físicos ni habilita recuperación. El cambio requiere CI macOS Intel/Apple Silicon y revisión antes de fusionarse.
+**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft), en la única rama `feat/macos-nvme-controller-identify`, añade captura read-only de **Identify Controller NVMe** fijada al provider IOKit exacto con `NSID=0`, fingerprint controller-scoped y recuento `NN`. CI #1364 y #1365 aprobaron 7/7 y Desktop #35/#36 aprobaron 4/4; el probe de SDK pasó en arm64/x86_64, sin acceso a hardware real. No identifica namespaces ni SSD físicos, no completa medios físicos ni habilita recuperación. La relación NVMe namespace↔IOMedia sigue sin una fuente pública demostrada; ver [investigación](../research/macos-nvme-namespace-mapping.md).
 
 ## Uso
 
@@ -83,7 +83,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de Physical Stores APFS. La rama `feat/macos-nvme-controller-identify` añade Identify Controller NVMe (`NSID=0`) por provider exacto, pero no atribuye NSID a cada IOMedia ni identifica el SSD físico. Sigue `partial/blocked`; CI exacta pendiente |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit, Physical Stores APFS y captura Identify Controller NVMe (`NSID=0`) por provider exacto en PR #142 Draft. CI #1364/#1365 7/7 y Desktop #35/#36 4/4; ABI validado en arm64/x86_64, sin hardware físico. No atribuye NSID a cada IOMedia ni identifica el SSD. Sigue `partial/blocked`; faltan pruebas con SSD/controladoras reales y resolución namespace↔IOMedia |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
