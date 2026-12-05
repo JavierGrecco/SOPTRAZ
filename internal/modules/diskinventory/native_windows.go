@@ -827,7 +827,7 @@ func parseWindowsSCSILogicalUnitName(raw []byte) (string, bool) {
 	base := text[:len(text)-extensionSuffixLength]
 	switch {
 	case len(base) > 4 && strings.EqualFold(base[:4], "naa."):
-		if !isWindowsHexString(base[4:], 16, 32) {
+		if !isWindowsNAAName(base[4:]) {
 			return "", false
 		}
 	case len(base) > 4 && strings.EqualFold(base[:4], "eui."):
@@ -840,6 +840,20 @@ func parseWindowsSCSILogicalUnitName(raw []byte) (string, bool) {
 		return "", false
 	}
 	return text, true
+}
+
+func isWindowsNAAName(value string) bool {
+	if !isWindowsHexString(value, 16, 32) {
+		return false
+	}
+	switch value[0] {
+	case '2', '5':
+		return len(value) == 16
+	case '6':
+		return len(value) == 32
+	default:
+		return false
+	}
 }
 
 func isWindowsHexString(value string, lengths ...int) bool {

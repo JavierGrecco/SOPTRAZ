@@ -200,7 +200,7 @@ func TestParseWindowsStorageDeviceDescriptorRejectsBadOffsetsAndLengths(t *testi
 func TestParseWindowsSCSILogicalUnitNameRequiresT10Syntax(t *testing.T) {
 	valid := []string{
 		"naa.5000c500aabbccdd,L,0x0011223344556677",
-		"naa.5000c500aabbccddeeff001122334455,L,0x0011223344556677",
+		"naa.6000c500aabbccddeeff001122334455,L,0x0011223344556677",
 		"eui.00112233,L,0x0011223344556677",
 		"eui.001122334455,L,0x0011223344556677",
 		"eui.0011223344556677,L,0x0011223344556677",
@@ -219,6 +219,8 @@ func TestParseWindowsSCSILogicalUnitNameRequiresT10Syntax(t *testing.T) {
 	invalid := []string{
 		"naa.123,L,0x0011223344556677",
 		"naa.5000c500aabbccdd",
+		"naa.5000c500aabbccddeeff001122334455,L,0x0011223344556677",
+		"naa.7000c500aabbccdd,L,0x0011223344556677",
 		"naa.5000c500aabbccdg,L,0x0011223344556677",
 		"eui.12345,L,0x0011223344556677",
 		"iqn.2001-04.com.example:disk,L,0x0011223344556677",
