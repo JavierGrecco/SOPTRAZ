@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para macOS
 
-**Estado (2026-12-05):** runtime Darwin sigue `partial/blocked` en identidad física y aptitud de rescate. PR #142 implementa Identify Controller (`NSID=0`) y un probe experimental Identify Namespace limitado al NSID observado en `IOEmbeddedNVMeBlockDevice`, dentro de Physical Stores APFS del destino, con una única `IOMedia` completa y NN del mismo provider. Permite `NN=0xFFFFFFFE` como cota, pero excluye `0xFFFFFFFE`/`0xFFFFFFFF` como NSID individuales. La regresión AppleLVM preserva `AppleLVMVolume` (`IOMedia`, `Whole=true`) → `AppleLVMGroup` → miembros → medios, sin promover el volumen lógico a hoja física. La cabeza de código `198de1d26f0b0cc859ffecbb80f50e9aa3b9bbd3` aprobó CI #1402 (7/7) y Desktop #73 (4/4). Ninguna ejecución tuvo SSD NVMe/RAID/LVM físico conectado: faltan laboratorio real, estabilidad tras reconexión y revisión independiente. `IOMedia.UUID` es diagnóstico opcional, no identidad NVMe.
+**Estado (2026-12-05):** runtime Darwin sigue `partial/blocked` en identidad física y aptitud de rescate. PR #142 implementa Identify Controller (`NSID=0`) y un probe experimental Identify Namespace limitado al NSID observado en `IOEmbeddedNVMeBlockDevice`, dentro de Physical Stores APFS del destino, con una única `IOMedia` completa y NN del mismo provider. Permite `NN=0xFFFFFFFE` como cota, pero excluye `0xFFFFFFFE`/`0xFFFFFFFF` como NSID individuales. El grafo APFS/AppleRAID/AppleLVM se conserva como estructura, pero no acredita backing exacto: miembros/spares AppleRAID no se distinguen por ascendencia y AppleLVMGroup no expone los extents de cada volumen. Runtime emite los bloqueos `darwin_appleraid_member_roles_unresolved` y `darwin_applelvm_extent_mapping_unavailable`. La cabeza de código `20a284bc58411f0c08258bb0b8c3d1d1ccbc3921` aprobó CI #1408 (7/7) y Desktop #79 (4/4). Ninguna ejecución tuvo SSD NVMe/RAID/LVM físico conectado; faltan laboratorio real, estabilidad tras reconexión y revisión independiente. `IOMedia.UUID` es diagnóstico opcional, no identidad NVMe.
 
 El parser offline analiza el log SMART/Health LID `0x02` de 512 bytes; los colectores nativos ATA/NVMe de `storage-report` son separados del nuevo capturador Identify Controller del inventario. `IOEmbeddedNVMeBlockDevice` y otros providers virtuales quedan fuera de las afirmaciones de identidad física. `resolveDarwinRegistryGraph` sigue bloqueado; no completa `PhysicalMedia`, no marca `PhysicalLeaf`, no prueba exclusividad y no autoriza rescate.
 
@@ -224,9 +224,9 @@ El backend Darwin de smartmontools pasa el NSID de `nvme_pass_through` al tercer
 
 El parser añadido en `internal/modules/smartreport/nvme_health_log.go` acepta exactamente 512 bytes del log LID `0x02`; convierte los contadores de 128 bits a cadenas decimales exactas, conserva temperaturas en Kelvin y los bytes de advertencia sin inferir un veredicto. La CLI `storage-report --format nvme-health-log` analiza un archivo local previamente adquirido. **No invoca `SMARTReadData`, `GetLogPage`, `GetIdentifyData` ni IOKit; no abre un dispositivo ni conoce el provider/NSID de origen.**
 
-**Estado en la rama actual:** la lectura Identify Controller (`NSID=0`) y el probe experimental Identify Namespace están ligados al `RegistryEntryID` exacto y se ejecutan en el recorrido de Physical Stores APFS del destino. Namespace usa solo NSID observado, una IOMedia completa única y la cota NN del mismo provider; se admite `NN=0xFFFFFFFE` y se rechazan `NSID=0xFFFFFFFE`/`0xFFFFFFFF`. Las regresiones AppleLVM cubren captura como IOMedia, preservación de AppleLVMGroup y todas sus ramas de backing, además de impedir que `Whole=true` promueva el volumen lógico a disco físico. CI #1402 aprobó 7/7 y Desktop #73 4/4; sigue pendiente la validación en hardware real.
+**Estado en la rama actual:** Identify Controller (`NSID=0`) y el probe experimental Identify Namespace siguen acotados al provider y NSID observados; no convierten sus datos en identidad física. AppleRAID parent graphs no distinguen miembro de spare, y AppleLVMGroup no publica el mapa de extents por volumen. Los findings `darwin_appleraid_member_roles_unresolved` y `darwin_applelvm_extent_mapping_unavailable` bloquean la afirmación de backing exacto incluso si la proyección estructural es completa. CI #1408 aprobó 7/7 y Desktop #79 4/4; continúa pendiente la validación en hardware real.
 
-**Gates que siguen abiertos:** verificar en hardware real que `GetIdentifyData` devuelve la estructura Identify Namespace esperada para el NSID observado y que NGUID/EUI son estables. Repetir en Mac Intel y Apple Silicon actuales, varios namespaces, APFS multi-store, RAID/bridges y reconexión; determinar la cobertura real del provider frente a los demás namespaces del controlador. Resolver todos los Physical Stores/AppleRAID hasta hardware. No integrar self-tests, SMART enable/disable, escrituras, helpers privilegiados ni desmontajes automáticos. `GetIdentifyData` es síncrona y `context.Context` solo se comprueba antes/después.
+**Gates que siguen abiertos:** verificar en hardware real que `GetIdentifyData` devuelve la estructura Identify Namespace esperada para el NSID observado y que NGUID/EUI son estables. Repetir en Mac Intel y Apple Silicon actuales, varios namespaces, APFS multi-store, RAID/bridges y reconexión. Para AppleRAID se necesitan roles verificables de miembro/spare; para AppleLVM, un mapa verificable de extents por volumen. La ascendencia IOKit sola no proporciona ninguno de esos contratos; no se abre el UserClient exclusivo para suplirlos. No integrar self-tests, SMART enable/disable, escrituras, helpers privilegiados ni desmontajes automáticos. `GetIdentifyData` es síncrona y `context.Context` solo se comprueba antes/después.
 
 # Investigación: topología de AppleRAID en el grafo IOKit
 
@@ -260,11 +260,11 @@ No basta con aceptar solamente el nombre abstracto AppleRAIDSet: los objetos con
 - AppleRAIDStripeSet
 - AppleLVMGroup
 
-AppleLVMVolume deriva de IOMedia, por lo que se captura mediante la detección de medios y debe seguir siendo un volumen lógico, no una hoja física por nombre de clase.
+AppleLVMVolume deriva de IOMedia y se acepta por conformidad, incluso si la clase concreta es distinta; `Whole=true` no lo convierte en hardware físico. AppleLVMVolume mantiene sus propios extents y `lvMemberIndex`, mientras que AppleLVMGroup solo representa el grupo de miembros. La ascendencia estructural no identifica qué medios usa cada volumen lógico; runtime bloquea con `darwin_applelvm_extent_mapping_unavailable`. De forma análoga, `AppleRAIDSet::addMember` y `addSpare` conectan ambos tipos de padre y runtime bloquea con `darwin_appleraid_member_roles_unresolved`.
 
 En PR #142 se añadió esta familia de clases al whitelist estructural de macOS. La proyección preserva los enlaces múltiples del set y los eslabones AppleRAIDMember → IOMedia; el resolver solo convierte en PhysicalMedia los medios que superan las puertas existentes de identidad verificada. Los tests cubren miembros intermedios, dos miembros, un set apilado sobre otro y el rechazo de un medio RAID sintético como disco físico único.
 
-**Alcance de esos tests:** las fixtures prueban la lógica del grafo y la política fail-closed. No prueban que todas las versiones de macOS, niveles RAID, estados degradados o controladoras publiquen exactamente la misma topología IOKit. Falta smoke de hardware real.
+**Alcance de esos tests:** las fixtures verifican topología estructural, la aceptación de AppleLVMVolume como IOMedia y el fail-closed ante roles de miembros o mapas de extents desconocidos. No demuestran backing físico exacto ni reemplazan pruebas con RAID/LVM real.
 
 ## Por qué no se consulta AppleRAIDUserClient en el diagnóstico rutinario
 
@@ -284,7 +284,7 @@ Fuentes:
 - RAID degradado, miembro ausente, spare y set offline.
 - RAID apilado (un set que sea miembro de otro set).
 - APFS sobre un set RAID y APFS con varios Physical Stores.
-- AppleLVMGroup/AppleLVMVolume, distinguiendo sus volúmenes de los medios físicos.
+- AppleLVMGroup/AppleLVMVolume: verificar en hardware real la relación entre extents de cada volumen y sus miembros; el grupo por sí solo no basta.
 - Hotplug/reconexión, cambio de orden BSD y cambios de RegistryEntryID.
 - Identidades duplicadas, ausentes o inestables y ramas IOKit truncadas.
 

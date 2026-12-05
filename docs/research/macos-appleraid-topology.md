@@ -30,11 +30,22 @@ No basta con aceptar solamente el nombre abstracto AppleRAIDSet: los objetos con
 - AppleRAIDStripeSet
 - AppleLVMGroup
 
-AppleLVMVolume deriva de IOMedia, por lo que se captura mediante `IOObjectConformsTo(..., "IOMedia")` aunque su clase concreta no esté en la whitelist de providers. El código Apple de `AppleLVMGroup::publishVolume` inicializa el volumen lógico con `isWhole=true`, fija `AppleLVMIsLogicalVolume=true` y ejecuta `lv->attach(this)`; por eso una propiedad `Whole=true` tampoco lo convierte en medio físico. El camino de backing es `AppleLVMVolume (IOMedia) → AppleLVMGroup → AppleRAIDMember → IOMedia` y puede contener ramas de múltiples miembros/extents. SOPTRAZ debe conservar esa arista como estructura intermedia, seguir todos los miembros y no promover el volumen lógico ni el grupo a `PhysicalLeaf`. Ver [AppleLVMVolume.h](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.h) y [AppleLVMGroup.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMGroup.cpp).
+AppleLVMVolume deriva de IOMedia y se reconoce por `IOObjectConformsTo(..., "IOMedia")`, aunque su clase concreta sea distinta. `AppleLVMGroup::publishVolume` lo publica con `isWhole=true`, fija `AppleLVMIsLogicalVolume=true` y ejecuta `lv->attach(this)`; por tanto, `Whole=true` no lo convierte en medio físico. La ascendencia `AppleLVMVolume → AppleLVMGroup → miembros` permite conservar el grupo y sus posibles medios, pero **no demuestra qué miembros contienen extents de ese volumen lógico**. El runtime mantiene esa relación como desconocida y emite `darwin_applelvm_extent_mapping_unavailable`; no promueve el volumen lógico ni el grupo a `PhysicalLeaf`. Ver [AppleLVMVolume.h](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.h), [AppleLVMVolume.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.cpp) y [AppleLVMGroup.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMGroup.cpp).
 
-En PR #142 se añadió esta familia de clases al whitelist estructural de macOS. La proyección preserva los enlaces múltiples del set y los eslabones AppleRAIDMember → IOMedia; el resolver solo convierte en PhysicalMedia los medios que superan las puertas existentes de identidad verificada. Los tests cubren miembros intermedios, dos miembros, un set apilado sobre otro y el rechazo de un medio RAID sintético como disco físico único. La regresión añadida para AppleLVMVolume confirma que la clase entra como IOMedia, conserva `Whole=true` y su padre AppleLVMGroup, recorre todos los miembros de backing y continúa bloqueada sin hojas físicas con identidad verificada.
+En PR #142 se añadió esta familia de clases al whitelist estructural de macOS. La proyección conserva enlaces múltiples, miembros intermedios y sets apilados; no decide si cada padre AppleRAID es miembro de datos o spare. Las regresiones AppleLVM verifican que el volumen lógico entra como IOMedia y conserva `Whole=true` y su padre AppleLVMGroup, pero no afirman que todos los miembros del grupo contengan extents de ese volumen. Los tests validan la estructura y los bloqueos de seguridad, no el backing físico exacto.
 
-**Alcance de esos tests:** las fixtures prueban la lógica del grafo y la política fail-closed. No prueban que todas las versiones de macOS, niveles RAID, estados degradados o controladoras publiquen exactamente la misma topología IOKit. Falta smoke de hardware real.
+**Alcance de esos tests:** las fixtures prueban la lógica del grafo, la aceptación de AppleLVMVolume como IOMedia y el fail-closed ante roles/extents desconocidos. No prueban la relación exacta entre un volumen LVM y sus medios físicos, ni que todas las versiones de macOS publiquen la misma topología. Falta laboratorio real.
+
+## Por qué la ascendencia no acredita el backing exacto
+
+La inspección del código fuente de Apple añade dos límites semánticos que el árbol de padres IOKit no puede resolver por sí solo:
+
+- **AppleRAID:** `AppleRAIDSet::addMember` y `AppleRAIDSet::addSpare` ejecutan ambos `this->attach(member)`. El recorrido de padres del set contiene miembros de datos y spares, sin una etiqueta de rol en esa arista. Un árbol capturado tampoco demuestra por sí solo que todos los miembros esperados estén presentes. `getSetProperties` publica listas separadas de miembros y spares, pero la ruta consultable de AppleRAIDUserClient puede abrir el controlador en forma exclusiva; SOPTRAZ no utiliza esa ruta.
+- **AppleLVM:** `AppleLVMVolume::addExtent` conserva `lvMemberIndex` en cada extent, y `hasExtentsOnMember` comprueba qué extents pertenecen a un miembro. La ascendencia `AppleLVMVolume → AppleLVMGroup` solo muestra el grupo y sus miembros, no el mapa de extents de cada volumen. Contar todos los miembros del grupo como backing de cada volumen lógico puede sobreestimar los medios realmente usados.
+
+Por ello, esas ramas son **candidatos posibles de backing**, no una atribución exacta. El runtime informa `darwin_appleraid_member_roles_unresolved` y/o `darwin_applelvm_extent_mapping_unavailable` y conserva `TopologyComplete=false`. No consulta el UserClient exclusivo, no desmonta ni pausa ningún set y no habilita rescate ni GNU ddrescue.
+
+Fuentes de Apple: [AppleRAIDSet.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleRAIDSet.cpp) (`addMember`, `addSpare`, `getSetProperties`), [AppleLVMVolume.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.cpp) (`addExtent`, `hasExtentsOnMember`) y [AppleLVMGroup.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMGroup.cpp) (`publishVolume`).
 
 ## Por qué no se consulta AppleRAIDUserClient en el diagnóstico rutinario
 
@@ -54,7 +65,7 @@ Fuentes:
 - RAID degradado, miembro ausente, spare y set offline.
 - RAID apilado (un set que sea miembro de otro set).
 - APFS sobre un set RAID y APFS con varios Physical Stores.
-- AppleLVMGroup/AppleLVMVolume: hay fixtures de grafo que verifican el recorrido lógico→grupo→miembros→IOMedia y el rechazo de promoción física; falta confirmar la topología exacta en un Mac con AppleRAID/LVM real.
+- AppleLVMGroup/AppleLVMVolume: hay fixtures de grafo para el recorrido estructural y para bloquear el backing exacto mientras no exista un mapa de extents por volumen; falta confirmar esa relación en un Mac con AppleRAID/LVM real.
 - Hotplug/reconexión, cambio de orden BSD y cambios de RegistryEntryID.
 - Identidades duplicadas, ausentes o inestables y ramas IOKit truncadas.
 
