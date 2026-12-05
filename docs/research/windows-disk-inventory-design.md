@@ -1,6 +1,6 @@
 # Diseño del adaptador nativo de almacenamiento para Windows
 
-**Estado:** investigación y contrato con primera implementación nativa en revisión en PR #138. Hasta superar CI nativa, pruebas con unidades reales y resolver el estado de uso/escritura, Windows debe informar `partial/blocked`; no se permite `review_required` ni ejecución de rescate.
+**Estado:** primera implementación nativa en revisión en PR #138. CI #1344 aprobó 7/7 y Desktop CI #15 aprobó 4/4 sobre el mismo SHA `6f79f68456d35cfd87b1490c0bccde8cf1b89e34`; incluye smoke tests de APIs nativas sobre el volumen temporal del runner Windows. El provider mantiene `partial/blocked`: uso del origen y posibilidad de crear el archivo destino no demostrados. Faltan pruebas en unidades físicas reales y revisión independiente; no se permite `review_required` ni ejecución de rescate.
 
 ## Decisión
 
@@ -47,7 +47,7 @@ El informe solo puede declarar montajes observados y extents; no puede demostrar
 
 La identidad debe proceder del dispositivo y no de su posición en el bus:
 
-1. Preferir VPD page 0x83 con identificador asociado al dispositivo (StorageIdAssocDevice), bien formado, con tipo/codificación soportados (EUI-64, SCSI Name String/NAA u otro identificador definido por autoridad de asignación).
+1. El provider actual acepta únicamente VPD page 0x83 con asociación `StorageIdAssocDevice` y tipos revisados EUI-64 o SCSI Name String, con codificación y límites válidos. No acepta todavía NAA/FCPHName, VendorId ni otros designadores; no se deben promocionar automáticamente a identidad física.
 2. Como alternativa, aceptar serial no vacío del STORAGE_DEVICE_DESCRIPTOR con vendor/product coherentes y validación cruzada de que pertenece a la unidad física consultada.
 3. Si el descriptor solo da un identificador de puerto/target, vendor específico sin garantía de unicidad, layout signature, serial placeholder o solo tamaño/modelo, tratar identidad como desconocida y bloquear.
 
@@ -75,12 +75,12 @@ La primera versión será read-only:
 - no desmontará volúmenes, no desactivará pagefile/swap, no medirá espacio para autorizar la recuperación y no invocará GNU ddrescue;
 - limitará cantidad de volúmenes, extents, bytes devueltos, iteraciones y tiempo; error/timeout/truncamiento => blocked;
 - declarará execution_enabled=false, tool_invoked=false, mutations_applied=false;
-- aunque los extents e identidades sean consistentes, el resultado será review_required, nunca ready.
+- La primera implementación Windows devuelve siempre `partial/blocked`, aunque extents e identidades sean consistentes: `SourceUseCheckComplete=false` y no se verifica la ACL ni la creación del archivo de imagen. No emite `review_required` ni `ready`.
 
 ## Pruebas de aceptación necesarias
 
 1. Windows 10/11 x64 y ARM64 donde aplique, además de versiones de servidor soportadas.
-2. SATA, NVMe, USB mass-storage y varios bridges USB–SATA/NVMe; serial faltante, duplicado, padded o malformado.
+2. SATA y NVMe con identidades aceptadas; USB mass-storage y bridges USB–SATA/NVMe deben permanecer bloqueados en esta versión, incluso si el bridge expone serial/VPD. Probar además serial faltante, duplicado, padded o malformado.
 3. Volumen básico de una partición, disco con varias particiones, volumen con varias extensiones, volumen dinámico/striped/mirrored.
 4. Storage Spaces, VHD/VHDX, Hyper-V, hardware RAID, iSCSI, Fibre Channel, multipath y volúmenes de red: deben bloquear si no hay mapa nativo completo.
 5. Volúmenes sin letra, mount folders, EFI/recovery/hidden, RAW/no filesystem, volumen desmontado y errores de acceso.
@@ -88,4 +88,4 @@ La primera versión será read-only:
 7. Origen/destino en discos físicos diferentes y en particiones diferentes del mismo disco: el segundo caso debe bloquear.
 8. Contrastar el árbol con Disk Management/Storage Spaces en el laboratorio. No usar PowerShell ni WMI en runtime.
 
-**Estado actual:** primer provider nativo en revisión mediante PR #138. Enumera volúmenes GUID, puntos de montaje y extents, y consulta capacidad/descriptores por IOCTL. Usa handles compartidos para metadatos; no lee sectores ni escribe. USB/RAID/SAN/virtuales quedan bloqueados; `SourceUseCheckComplete=false`. `FILE_READ_ONLY_VOLUME` permite informar el estado read-only del volumen; no acredita ACL ni capacidad de crear un archivo de imagen. La captura se mantiene `partial/blocked`. CI #1338 aprobó 7/7 sobre el commit previo `32232ac`, antes del ajuste final de política USB/estado write-protected; ese último SHA aún necesita CI exacta. Faltan pruebas con unidades físicas reales.
+**Estado actual:** provider nativo inicial en revisión mediante PR #138. Enumera volúmenes GUID, puntos de montaje y extents, y consulta capacidad/descriptores por IOCTL. Usa handles compartidos para metadatos; no lee sectores ni escribe. USB/RAID/SAN/virtuales quedan bloqueados; `SourceUseCheckComplete=false`. `FILE_READ_ONLY_VOLUME` permite informar el estado read-only del volumen; no acredita ACL ni capacidad de crear el archivo de imagen. La captura se mantiene `partial/blocked`. CI #1344 aprobó 7/7 y Desktop CI #15 4/4 sobre `6f79f68456d35cfd87b1490c0bccde8cf1b89e34`; Windows ejecutó smoke tests contra el volumen temporal del runner. Faltan pruebas con unidades físicas reales, aceptación de otros tipos VPD y revisión independiente de seguridad.
