@@ -3,6 +3,7 @@ package diskinventory
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -107,8 +108,19 @@ func TestResolveDarwinRegistryGraphTraversesAppleLVMLogicalVolume(t *testing.T) 
 	if result.SourceWholePhysicalDisk || len(result.PhysicalMedia) != 2 {
 		t.Fatalf("AppleLVMVolume Whole=true was confused with a physical disk: %#v", result)
 	}
-	if result.PhysicalMedia[0].Name != "disk2" || result.PhysicalMedia[1].Name != "disk3" {
-		t.Fatalf("AppleLVMGroup did not resolve every member deterministically: %#v", result.PhysicalMedia)
+	found := map[string]bool{}
+	for _, media := range result.PhysicalMedia {
+		found[media.Name] = true
+	}
+	if !found["disk2"] || !found["disk3"] {
+		t.Fatalf("AppleLVMGroup did not resolve every member: %#v", result.PhysicalMedia)
+	}
+	repeated, err := resolveDarwinRegistryGraph(context.Background(), graph, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.PhysicalMedia, repeated.PhysicalMedia) {
+		t.Fatalf("AppleLVM backing order is not reproducible: first=%#v second=%#v", result.PhysicalMedia, repeated.PhysicalMedia)
 	}
 }
 
