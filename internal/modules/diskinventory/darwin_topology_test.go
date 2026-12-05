@@ -87,6 +87,31 @@ func TestResolveDarwinRegistryGraphTraversesStackedAppleRAID(t *testing.T) {
 	}
 }
 
+func TestResolveDarwinRegistryGraphTraversesAppleLVMLogicalVolume(t *testing.T) {
+	graph := map[uint64]darwinRegistryNode{
+		1: {
+			ID: 1, Class: "AppleLVMVolume", IsMedia: true, BSDName: "disk8",
+			Whole: true, CapacityBytes: 4 << 40, ParentIDs: []uint64{2},
+		},
+		2: {ID: 2, Class: "AppleLVMGroup", ParentIDs: []uint64{3, 5}},
+		3: {ID: 3, Class: "AppleRAIDMember", ParentIDs: []uint64{4}},
+		4: darwinPhysicalNode(4, "disk2", "naa.9009", 2<<40),
+		5: {ID: 5, Class: "AppleRAIDMember", ParentIDs: []uint64{6}},
+		6: darwinPhysicalNode(6, "disk3", "naa.a00a", 2<<40),
+	}
+
+	result, err := resolveDarwinRegistryGraph(context.Background(), graph, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.SourceWholePhysicalDisk || len(result.PhysicalMedia) != 2 {
+		t.Fatalf("AppleLVMVolume Whole=true was confused with a physical disk: %#v", result)
+	}
+	if result.PhysicalMedia[0].Name != "disk2" || result.PhysicalMedia[1].Name != "disk3" {
+		t.Fatalf("AppleLVMGroup did not resolve every member deterministically: %#v", result.PhysicalMedia)
+	}
+}
+
 func TestResolveDarwinRegistryGraphFailsClosedOnMissingParentOrIdentity(t *testing.T) {
 	tests := map[string]map[uint64]darwinRegistryNode{
 		"missing parent": {

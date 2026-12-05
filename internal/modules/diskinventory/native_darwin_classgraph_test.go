@@ -186,6 +186,33 @@ func TestNearestDarwinIOKitBlockStorageProviderRejectsAmbiguousAndIncompletePath
 	})
 }
 
+func TestCollectDarwinIOKitClassGraphRecognizesAppleLVMVolumeAsIOMedia(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.classes[1] = "AppleLVMVolume"
+	reader.conformsToIOMedia[1] = true
+
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Nodes) == 0 {
+		t.Fatal("AppleLVMVolume did not enter the captured IOMedia graph")
+	}
+	root := graph.Nodes[0]
+	for _, node := range graph.Nodes {
+		if node.RegistryID == 10 {
+			root = node
+			break
+		}
+	}
+	if root.Class != "AppleLVMVolume" || !root.IsMedia {
+		t.Fatalf("AppleLVMVolume was not retained through IOMedia conformance: %#v", root)
+	}
+	if reader.mediaPropertiesReads[1] != 1 {
+		t.Fatalf("AppleLVMVolume direct media properties were not read once: %#v", reader.mediaPropertiesReads)
+	}
+}
+
 func TestCollectDarwinIOKitClassGraphRecognizesEmbeddedNVMeBlockProviderByConformance(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	reader.classes[4] = "IOEmbeddedNVMeBlockDevice"

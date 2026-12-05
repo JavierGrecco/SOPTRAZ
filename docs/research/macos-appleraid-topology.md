@@ -30,9 +30,9 @@ No basta con aceptar solamente el nombre abstracto AppleRAIDSet: los objetos con
 - AppleRAIDStripeSet
 - AppleLVMGroup
 
-AppleLVMVolume deriva de IOMedia, por lo que se captura mediante la detección de medios y debe seguir siendo un volumen lógico, no una hoja física por nombre de clase.
+AppleLVMVolume deriva de IOMedia, por lo que se captura mediante `IOObjectConformsTo(..., "IOMedia")` aunque su clase concreta no esté en la whitelist de providers. El código Apple de `AppleLVMGroup::publishVolume` inicializa el volumen lógico con `isWhole=true`, fija `AppleLVMIsLogicalVolume=true` y ejecuta `lv->attach(this)`; por eso una propiedad `Whole=true` tampoco lo convierte en medio físico. El camino de backing es `AppleLVMVolume (IOMedia) → AppleLVMGroup → AppleRAIDMember → IOMedia` y puede contener ramas de múltiples miembros/extents. SOPTRAZ debe conservar esa arista como estructura intermedia, seguir todos los miembros y no promover el volumen lógico ni el grupo a `PhysicalLeaf`. Ver [AppleLVMVolume.h](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.h) y [AppleLVMGroup.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMGroup.cpp).
 
-En PR #142 se añadió esta familia de clases al whitelist estructural de macOS. La proyección preserva los enlaces múltiples del set y los eslabones AppleRAIDMember → IOMedia; el resolver solo convierte en PhysicalMedia los medios que superan las puertas existentes de identidad verificada. Los tests cubren miembros intermedios, dos miembros, un set apilado sobre otro y el rechazo de un medio RAID sintético como disco físico único.
+En PR #142 se añadió esta familia de clases al whitelist estructural de macOS. La proyección preserva los enlaces múltiples del set y los eslabones AppleRAIDMember → IOMedia; el resolver solo convierte en PhysicalMedia los medios que superan las puertas existentes de identidad verificada. Los tests cubren miembros intermedios, dos miembros, un set apilado sobre otro y el rechazo de un medio RAID sintético como disco físico único. La regresión añadida para AppleLVMVolume confirma que la clase entra como IOMedia, conserva `Whole=true` y su padre AppleLVMGroup, recorre todos los miembros de backing y continúa bloqueada sin hojas físicas con identidad verificada.
 
 **Alcance de esos tests:** las fixtures prueban la lógica del grafo y la política fail-closed. No prueban que todas las versiones de macOS, niveles RAID, estados degradados o controladoras publiquen exactamente la misma topología IOKit. Falta smoke de hardware real.
 
@@ -54,7 +54,7 @@ Fuentes:
 - RAID degradado, miembro ausente, spare y set offline.
 - RAID apilado (un set que sea miembro de otro set).
 - APFS sobre un set RAID y APFS con varios Physical Stores.
-- AppleLVMGroup/AppleLVMVolume, distinguiendo sus volúmenes de los medios físicos.
+- AppleLVMGroup/AppleLVMVolume: hay fixtures de grafo que verifican el recorrido lógico→grupo→miembros→IOMedia y el rechazo de promoción física; falta confirmar la topología exacta en un Mac con AppleRAID/LVM real.
 - Hotplug/reconexión, cambio de orden BSD y cambios de RegistryEntryID.
 - Identidades duplicadas, ausentes o inestables y ramas IOKit truncadas.
 

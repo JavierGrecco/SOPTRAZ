@@ -152,6 +152,48 @@ func TestProjectDarwinIOKitClassGraphPreservesStackedRAIDSets(t *testing.T) {
 	}
 }
 
+func TestProjectDarwinIOKitClassGraphPreservesAppleLVMLogicalVolumeBacking(t *testing.T) {
+	lvmVolume := projectionMedia(1, "disk8s2", darwinAPFSPhysicalStoreContent, true, 4<<40, 2)
+	lvmVolume.Class = "AppleLVMVolume"
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		lvmVolume,
+		{RegistryID: 2, Class: "AppleLVMGroup", ParentIDs: []uint64{3, 5}},
+		{RegistryID: 3, Class: "AppleRAIDMember", ParentIDs: []uint64{4}},
+		projectionMedia(4, "disk2", "GUID_partition_scheme", true, 2<<40, 6),
+		{RegistryID: 6, Class: "IOBlockStorageDriver", ParentIDs: []uint64{7}},
+		{RegistryID: 7, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+		{RegistryID: 5, Class: "AppleRAIDMember", ParentIDs: []uint64{8}},
+		projectionMedia(8, "disk3", "GUID_partition_scheme", true, 2<<40, 9),
+		{RegistryID: 9, Class: "IOBlockStorageDriver", ParentIDs: []uint64{10}},
+		{RegistryID: 10, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+	}}
+
+	projected, rootID, edges, err := projectDarwinIOKitClassGraph(context.Background(), graph, "disk8s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rootID != 1 || len(projected) != 6 || edges != 5 {
+		t.Fatalf("AppleLVMVolume projection lost backing nodes: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
+	}
+	root := projected[rootID]
+	if root.Class != "AppleLVMVolume" || !root.IsMedia || !root.Whole ||
+		!reflect.DeepEqual(root.ParentIDs, []uint64{2}) {
+		t.Fatalf("AppleLVMVolume IOMedia identity/parent edge was not preserved: %#v", root)
+	}
+	if !reflect.DeepEqual(projected[2].ParentIDs, []uint64{3, 5}) {
+		t.Fatalf("AppleLVMGroup did not preserve every member: %#v", projected[2].ParentIDs)
+	}
+	for _, id := range []uint64{1, 2, 3, 4, 5, 8} {
+		node := projected[id]
+		if node.PhysicalLeaf || node.IdentitySource != "" || node.IdentityValue != "" {
+			t.Fatalf("LVM/RAID structural projection promoted node %d: %#v", id, node)
+		}
+	}
+	if _, err := resolveDarwinRegistryGraph(context.Background(), projected, rootID); !errors.Is(err, errDarwinTopologyIncomplete) {
+		t.Fatalf("LVM logical volume without independently verified physical leaves was accepted: %v", err)
+	}
+}
+
 func TestProjectDarwinIOKitClassGraphRejectsUnknownOrMissingStorageEdges(t *testing.T) {
 	tests := map[string]func(*darwinIOKitClassGraph){
 		"unknown direct storage parent": func(graph *darwinIOKitClassGraph) {
