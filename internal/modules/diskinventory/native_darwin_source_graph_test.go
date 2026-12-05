@@ -5,8 +5,11 @@ package diskinventory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/platform/darwinsmart"
 )
 
 type fakeDarwinSourceMediaGraphInspector struct {
@@ -155,5 +158,46 @@ func TestDarwinSourcePropagatesSourceGraphCancellation(t *testing.T) {
 	)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("source graph cancellation returned %v", err)
+	}
+}
+
+func TestSummarizeDarwinSourceMediaGraphCapturesOnlyControllerScopedNVMeIdentity(t *testing.T) {
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		sourceGraphMedia(10, "disk4", true, 1<<40, 20),
+		{RegistryID: 20, Class: "IOBlockStorageDriver", ParentIDs: []uint64{30}},
+		darwinNVMeProviderNode(30, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
+	}}
+	readCalls := 0
+	summary, err := summarizeDarwinSourceMediaGraph(
+		context.Background(), graph, 10, "disk4", nil,
+		func(_ context.Context, bsdName string, providerID uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			readCalls++
+			if bsdName != "disk4" || providerID != 30 {
+				t.Fatalf("NVMe controller read selector/provider = %q/%d", bsdName, providerID)
+			}
+			return validDarwinNVMeControllerIdentify(), nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readCalls != 1 || !summary.NVMeIdentifyTargetDiscoveryComplete ||
+		summary.NVMeIdentifyTargetCount != 1 || !summary.NVMeControllerIdentityCaptureAttempted ||
+		!summary.NVMeControllerIdentityCaptureComplete || summary.NVMeControllerReadSucceededCount != 1 ||
+		summary.NVMeControllerReadFailedCount != 0 || summary.NVMeControllerMalformedCount != 0 ||
+		summary.NVMeControllerIdentityAvailableCount != 1 {
+		t.Fatalf("NVMe controller capture summary is incomplete: %#v", summary)
+	}
+	root := summary.RootNVMeControllerIdentityObservation
+	if root == nil || root.MediaCount != 1 || root.NamespaceCount != 3 ||
+		!root.IdentityAvailable || !validPhysicalFingerprint(root.fingerprintValue()) {
+		t.Fatalf("root NVMe controller identity was not retained at controller scope: %#v", root)
+	}
+	if !summary.GraphComplete || !summary.RootWholeMedia || !summary.StorageProjectionComplete {
+		t.Fatalf("controller observation changed structural graph evidence: %#v", summary)
+	}
+	if strings.Contains(fmt.Sprintf("%#v", *root), root.fingerprintValue()) ||
+		strings.Contains(fmt.Sprint(*root), root.fingerprintValue()) {
+		t.Fatalf("controller fingerprint escaped through formatting: %#v", root)
 	}
 }
