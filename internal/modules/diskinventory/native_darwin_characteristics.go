@@ -23,16 +23,16 @@ const (
 
 // darwinIOKitStringField distinguishes a missing dictionary key from a
 // present value with an unexpected CF type or an incomplete UTF-8 conversion.
-// Value is kept in-process only; callers must never write serial/vendor/model
-// values to diagnostic logs or unredacted reports.
+// Value is kept in-process only; callers must never write device identifiers
+// or private device metadata to diagnostic logs or unredacted reports.
 type darwinIOKitStringField struct {
 	Present bool
 	Valid   bool
 	Value   string `json:"-"`
 }
 
-// String and GoString redact the raw field value by default so a future
-// fmt.Printf/fmt.Sprintf debug statement cannot accidentally emit device serials.
+// String and GoString redact the raw field value by default so future
+// fmt.Printf/fmt.Sprintf debug statements cannot emit private device data.
 func (field darwinIOKitStringField) String() string {
 	return fmt.Sprintf("darwinIOKitStringField{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)
 }
@@ -84,9 +84,11 @@ func (field darwinIOKitNumberField) GoString() string {
 }
 
 // darwinIOKitMediaProperties stores direct IOMedia values in-process only.
+// UUID is the optional UUID of this IOMedia object, not a transport or namespace ID.
 type darwinIOKitMediaProperties struct {
 	BSDName darwinIOKitStringField
 	Content darwinIOKitStringField
+	UUID    darwinIOKitStringField
 	Whole   darwinIOKitBooleanField
 	Size    darwinIOKitNumberField
 }

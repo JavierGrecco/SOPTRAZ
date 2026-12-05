@@ -95,11 +95,11 @@ func newFakeDarwinMediaPropertyAPI(fake *fakeDarwinMediaPropertyAPI) *darwinStor
 
 func TestDarwinIOMediaPropertiesReadTypedDirectFieldsAndReleaseReferences(t *testing.T) {
 	fake := &fakeDarwinMediaPropertyAPI{
-		properties: map[string]uintptr{"BSD Name": 201, "Content": 202, "Whole": 203, "Size": 204},
-		strings:    map[uintptr]string{201: "disk4s2", 202: darwinAPFSPhysicalStoreContent},
+		properties: map[string]uintptr{"BSD Name": 201, "Content": 202, darwinIOKitMediaUUIDKey: 205, "Whole": 203, "Size": 204},
+		strings:    map[uintptr]string{201: "disk4s2", 202: darwinAPFSPhysicalStoreContent, 205: "MEDIA-UUID-MUST-REMAIN-REDACTED"},
 		numbers:    map[uintptr]int64{204: 1 << 40},
 		booleans:   map[uintptr]bool{203: true},
-		types:      map[uintptr]uintptr{201: 1, 202: 1, 203: 3, 204: 2},
+		types:      map[uintptr]uintptr{201: 1, 202: 1, 203: 3, 204: 2, 205: 1},
 	}
 	got, err := newFakeDarwinMediaPropertyAPI(fake).MediaProperties(1)
 	if err != nil {
@@ -111,27 +111,30 @@ func TestDarwinIOMediaPropertiesReadTypedDirectFieldsAndReleaseReferences(t *tes
 	if !got.Content.Present || !got.Content.Valid || got.Content.Value != darwinAPFSPhysicalStoreContent {
 		t.Fatalf("Content was not read as a typed CFString: %#v", got.Content)
 	}
+	if !got.UUID.Present || !got.UUID.Valid || got.UUID.Value != "MEDIA-UUID-MUST-REMAIN-REDACTED" {
+		t.Fatalf("IOMedia UUID was not read as an optional typed CFString: %#v", got.UUID)
+	}
 	if !got.Whole.Present || !got.Whole.Valid || !got.Whole.Value {
 		t.Fatalf("Whole was not read as a typed CFBoolean: %#v", got.Whole)
 	}
 	if !got.Size.Present || !got.Size.Valid || got.Size.Value != 1<<40 {
 		t.Fatalf("Size was not read as a typed CFNumber: %#v", got.Size)
 	}
-	for _, property := range []uintptr{201, 202, 203, 204} {
+	for _, property := range []uintptr{201, 202, 203, 204, 205} {
 		if fake.releases[property] != 1 {
 			t.Errorf("CF property %d release count = %d, want 1", property, fake.releases[property])
 		}
 	}
-	if len(fake.releases) != 8 {
-		t.Fatalf("expected four property references and four CFString keys to be released, got %#v", fake.releases)
+	if len(fake.releases) != 10 {
+		t.Fatalf("expected five property references and five CFString keys to be released, got %#v", fake.releases)
 	}
 }
 
 func TestDarwinIOMediaPropertiesPreserveMissingAndInvalidFields(t *testing.T) {
 	fake := &fakeDarwinMediaPropertyAPI{
-		properties: map[string]uintptr{"BSD Name": 0, "Content": 212, "Whole": 213, "Size": 214},
+		properties: map[string]uintptr{"BSD Name": 0, "Content": 212, darwinIOKitMediaUUIDKey: 215, "Whole": 213, "Size": 214},
 		numbers:    map[uintptr]int64{214: -1},
-		types:      map[uintptr]uintptr{212: 2, 213: 1, 214: 2},
+		types:      map[uintptr]uintptr{212: 2, 213: 1, 214: 2, 215: 2},
 	}
 	got, err := newFakeDarwinMediaPropertyAPI(fake).MediaProperties(1)
 	if err != nil {
@@ -143,13 +146,16 @@ func TestDarwinIOMediaPropertiesPreserveMissingAndInvalidFields(t *testing.T) {
 	if !got.Content.Present || got.Content.Valid {
 		t.Fatalf("wrong Content type not preserved as invalid: %#v", got.Content)
 	}
+	if !got.UUID.Present || got.UUID.Valid {
+		t.Fatalf("wrong IOMedia UUID type not preserved as present-but-invalid: %#v", got.UUID)
+	}
 	if !got.Whole.Present || got.Whole.Valid {
 		t.Fatalf("wrong Whole type not preserved as invalid: %#v", got.Whole)
 	}
 	if !got.Size.Present || got.Size.Valid {
 		t.Fatalf("negative Size not rejected: %#v", got.Size)
 	}
-	if fake.releases[212] != 1 || fake.releases[213] != 1 || fake.releases[214] != 1 {
+	if fake.releases[212] != 1 || fake.releases[213] != 1 || fake.releases[214] != 1 || fake.releases[215] != 1 {
 		t.Fatalf("invalid CF property references not released: %#v", fake.releases)
 	}
 }

@@ -136,6 +136,7 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 	const vendor = "JSON-MUST-NOT-CONTAIN-THIS-VENDOR"
 	const model = "JSON-MUST-NOT-CONTAIN-THIS-MODEL"
 	const guidHex = "0011223344556677"
+	const mediaUUID = "IOMEDIA-UUID-MUST-NOT-LEAVE-THIS-STRUCT"
 
 	value := darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
@@ -167,12 +168,13 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 		Content: darwinIOKitStringField{Present: true, Valid: true, Value: darwinAPFSPhysicalStoreContent},
 		Whole:   darwinIOKitBooleanField{Present: true, Valid: true, Value: true},
 		Size:    darwinIOKitNumberField{Present: true, Valid: true, Value: 1 << 40},
-	}
+		UUID:    darwinIOKitStringField{Present: true, Valid: true, Value: mediaUUID},
+}
 	mediaJSON, err := json.Marshal(media)
 	if err != nil {
 		t.Fatal("could not marshal redacted IOMedia properties")
 	}
-	for _, secret := range []string{"disk9s2", darwinAPFSPhysicalStoreContent, "1099511627776"} {
+	for _, secret := range []string{"disk9s2", darwinAPFSPhysicalStoreContent, "1099511627776", mediaUUID} {
 		if strings.Contains(string(mediaJSON), secret) {
 			t.Fatal("serialized IOMedia properties exposed a raw media property")
 		}

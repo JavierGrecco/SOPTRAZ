@@ -57,13 +57,15 @@ Referencia normativa: [NVM Express Base Specification Revision 2.3, secciones 3.
 
 ## La propiedad `IOMedia.UUID` no es un NSID
 
+En PR #142 se incorpora una lectura opcional de esta propiedad como `CFString` tipado. El smoke test expone solo `uuid_present` y `uuid_valid`; nunca registra el valor. Esto permite caracterizar qué objetos `IOMedia` publican el campo en macOS CI, pero no prueba que el UUID de un medio entero sea el UUID de un namespace NVMe.
+
 Apple sí define una propiedad opcional `kIOMediaUUIDKey` (`UUID`) en `IOMedia`: un `OSString` con el UUID persistente del objeto de medio, cuando está disponible. Esto corrige cualquier afirmación demasiado amplia de que `IOMedia` carece de UUID. Sin embargo, **el contrato no define ese valor como NSID, NGUID, EUI-64 ni Namespace UUID de NVMe**.
 
 Hay una razón concreta para no equipararlos: el código abierto de Apple en `IOGUIDPartitionScheme` crea el medio de una partición GPT y asigna a `kIOMediaUUIDKey` el `ent_uuid` de la entrada GPT de esa partición. En ese caso, `IOMedia.UUID` identifica la partición, no el namespace NVMe subyacente. Para medios `Whole=true` no se debe extrapolar la semántica de un medio de partición ni inferir que el UUID procede del namespace.
 
 También debe mantenerse separado el campo `GUID` que algunas familias exponen en el diccionario de características de `IOBlockStorageDevice`: Apple Disk Arbitration lo interpreta como candidato IEEE EUI-64 del dispositivo/provider. Es una propiedad de otra capa y no establece por sí sola la relación entre un NSID y una IOMedia. Que existan ambos valores no demuestra que representen la misma identidad.
 
-La captura actual de PR #142 no lee `IOMedia.UUID`. Si se agrega como diagnóstico, debe conservarse como campo opcional tipado y con su procedencia/clase de nodo; no debe alimentar `stable_id`, `PhysicalMedia`, `PhysicalLeaf` ni el enlace namespace↔medio. Solo un identificador extraído de Identify Namespace y un vínculo común demostrado para el mismo objeto permitirían avanzar esa relación.
+El colector de PR #142 ahora lee `IOMedia.UUID` como campo opcional y tipado de `IOMedia`; el smoke test registra únicamente `present` y `valid`, sin publicar el contenido. El valor permanece en memoria dentro de `darwinIOKitStringField` (con `json:"-"` y redacción `String/GoString`) y no entra en el resolver de topología. No alimenta `stable_id`, `PhysicalMedia`, `PhysicalLeaf` ni el enlace namespace↔medio. La propiedad sirve para observar disponibilidad y procedencia, no para atribuir un NSID. Solo un identificador extraído de Identify Namespace y un vínculo común demostrado para el mismo objeto permitirían avanzar esa relación.
 
 Referencias de Apple:
 - [`kIOMediaUUIDKey` — Apple Developer](https://developer.apple.com/documentation/kernel/kiomediauuidkey).

@@ -7,6 +7,8 @@ import (
 	"runtime"
 )
 
+const darwinIOKitMediaUUIDKey = "UUID"
+
 // MediaProperties reads direct IOMedia properties. Missing keys remain absent;
 // unexpected CF types and failed conversions remain present-but-invalid.
 func (api *darwinStorageAPI) MediaProperties(entry uint32) (darwinIOKitMediaProperties, error) {
@@ -21,6 +23,10 @@ func (api *darwinStorageAPI) MediaProperties(entry uint32) (darwinIOKitMediaProp
 	if err != nil {
 		return darwinIOKitMediaProperties{}, err
 	}
+	mediaUUID, err := api.optionalStringProperty(entry, darwinIOKitMediaUUIDKey)
+	if err != nil {
+		return darwinIOKitMediaProperties{}, err
+	}
 	whole, err := api.optionalBooleanProperty(entry, "Whole")
 	if err != nil {
 		return darwinIOKitMediaProperties{}, err
@@ -29,7 +35,9 @@ func (api *darwinStorageAPI) MediaProperties(entry uint32) (darwinIOKitMediaProp
 	if err != nil {
 		return darwinIOKitMediaProperties{}, err
 	}
-	return darwinIOKitMediaProperties{BSDName: bsdName, Content: content, Whole: whole, Size: size}, nil
+	return darwinIOKitMediaProperties{
+		BSDName: bsdName, Content: content, UUID: mediaUUID, Whole: whole, Size: size,
+	}, nil
 }
 
 func (api *darwinStorageAPI) optionalStringProperty(entry uint32, name string) (darwinIOKitStringField, error) {

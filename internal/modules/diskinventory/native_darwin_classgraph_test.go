@@ -498,9 +498,10 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 			t.Fatalf("root Store %s was not retained as IOMedia", storeName)
 		}
 		rootMedia := rootNode.MediaProperties
-		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
+		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t uuid_present=%t uuid_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
 			rootMedia.BSDName.Present, rootMedia.BSDName.Valid,
 			rootMedia.Content.Present, rootMedia.Content.Valid,
+			rootMedia.UUID.Present, rootMedia.UUID.Valid,
 			rootMedia.Whole.Present, rootMedia.Whole.Valid,
 			rootMedia.Size.Present, rootMedia.Size.Valid)
 
