@@ -53,9 +53,11 @@ func TestResolveDarwinRegistryGraphAPFSWithMultiplePhysicalStores(t *testing.T) 
 func TestResolveDarwinRegistryGraphDoesNotTrustWholeSyntheticMedia(t *testing.T) {
 	graph := map[uint64]darwinRegistryNode{
 		1: {ID: 1, Class: "AppleAPFSVolume", IsMedia: true, BSDName: "disk9", Whole: true, ParentIDs: []uint64{2}},
-		2: {ID: 2, Class: "AppleRAIDSet", ParentIDs: []uint64{3, 4}},
-		3: darwinPhysicalNode(3, "disk2", "naa.4004", 1<<40),
-		4: darwinPhysicalNode(4, "disk3", "naa.5005", 1<<40),
+		2: {ID: 2, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{3, 5}},
+		3: {ID: 3, Class: "AppleRAIDMember", ParentIDs: []uint64{4}},
+		4: darwinPhysicalNode(4, "disk2", "naa.4004", 1<<40),
+		5: {ID: 5, Class: "AppleRAIDMember", ParentIDs: []uint64{6}},
+		6: darwinPhysicalNode(6, "disk3", "naa.5005", 1<<40),
 	}
 	result, err := resolveDarwinRegistryGraph(context.Background(), graph, 1)
 	if err != nil {
@@ -63,6 +65,25 @@ func TestResolveDarwinRegistryGraphDoesNotTrustWholeSyntheticMedia(t *testing.T)
 	}
 	if result.SourceWholePhysicalDisk || len(result.PhysicalMedia) != 2 {
 		t.Fatalf("synthetic RAID media was mistaken for a single physical disk: %#v", result)
+	}
+}
+
+func TestResolveDarwinRegistryGraphTraversesStackedAppleRAID(t *testing.T) {
+	graph := map[uint64]darwinRegistryNode{
+		1: {ID: 1, Class: "IOMedia", IsMedia: true, BSDName: "disk12", Whole: true, ParentIDs: []uint64{2}},
+		2: {ID: 2, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{3}},
+		3: {ID: 3, Class: "AppleRAIDMirrorSet", ParentIDs: []uint64{4, 6}},
+		4: {ID: 4, Class: "AppleRAIDMember", ParentIDs: []uint64{5}},
+		5: darwinPhysicalNode(5, "disk2", "naa.6006", 1<<40),
+		6: {ID: 6, Class: "AppleRAIDMember", ParentIDs: []uint64{7}},
+		7: darwinPhysicalNode(7, "disk3", "naa.7007", 1<<40),
+	}
+	result, err := resolveDarwinRegistryGraph(context.Background(), graph, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.SourceWholePhysicalDisk || len(result.PhysicalMedia) != 2 {
+		t.Fatalf("stacked RAID did not resolve all underlying media: %#v", result)
 	}
 }
 

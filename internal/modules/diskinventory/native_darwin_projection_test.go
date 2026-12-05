@@ -89,25 +89,66 @@ func TestProjectDarwinIOKitClassGraphKeepsEmbeddedNVMeOutOfPhysicalAncestry(t *t
 }
 
 func TestProjectDarwinIOKitClassGraphPreservesEveryRAIDMember(t *testing.T) {
+	// AppleRAIDSet is itself an AppleRAIDMember. The aggregate IOMedia
+	// attaches to the set; the set attaches to each member service; each
+	// member service is attached to its backing IOMedia provider.
 	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
 		projectionMedia(1, "disk8s2", darwinAPFSPhysicalStoreContent, false, 1<<40, 2),
-		{RegistryID: 2, Class: "AppleRAIDSet", ParentIDs: []uint64{3, 5}},
-		projectionMedia(3, "disk8", "GUID_partition_scheme", true, 2<<40, 4),
-		{RegistryID: 4, Class: "IOBlockStorageDriver", ParentIDs: []uint64{6}},
-		{RegistryID: 6, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
-		projectionMedia(5, "disk9", "GUID_partition_scheme", true, 2<<40, 7),
-		{RegistryID: 7, Class: "IOBlockStorageDriver", ParentIDs: []uint64{8}},
-		{RegistryID: 8, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+		{RegistryID: 2, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{3, 5}},
+		{RegistryID: 3, Class: "AppleRAIDMember", ParentIDs: []uint64{4}},
+		projectionMedia(4, "disk8", "GUID_partition_scheme", true, 2<<40, 6),
+		{RegistryID: 6, Class: "IOBlockStorageDriver", ParentIDs: []uint64{7}},
+		{RegistryID: 7, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+		{RegistryID: 5, Class: "AppleRAIDMember", ParentIDs: []uint64{8}},
+		projectionMedia(8, "disk9", "GUID_partition_scheme", true, 2<<40, 9),
+		{RegistryID: 9, Class: "IOBlockStorageDriver", ParentIDs: []uint64{10}},
+		{RegistryID: 10, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
 	}}
 	projected, rootID, edges, err := projectDarwinIOKitClassGraph(context.Background(), graph, "disk8s2")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rootID != 1 || len(projected) != 4 || edges != 3 {
-		t.Fatalf("RAID projection lost members: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
+	if rootID != 1 || len(projected) != 6 || edges != 5 {
+		t.Fatalf("RAID projection lost member layers: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
 	}
 	if !reflect.DeepEqual(projected[2].ParentIDs, []uint64{3, 5}) {
-		t.Fatalf("RAID members were not both preserved: %#v", projected[2].ParentIDs)
+		t.Fatalf("RAID set members were not both preserved: %#v", projected[2].ParentIDs)
+	}
+	if !reflect.DeepEqual(projected[3].ParentIDs, []uint64{4}) ||
+		!reflect.DeepEqual(projected[5].ParentIDs, []uint64{8}) {
+		t.Fatalf("RAID member-to-media provider edges were not preserved: first=%#v second=%#v",
+			projected[3].ParentIDs, projected[5].ParentIDs)
+	}
+	if _, err := resolveDarwinRegistryGraph(context.Background(), projected, rootID); !errors.Is(err, errDarwinTopologyIncomplete) {
+		t.Fatalf("unverified RAID backing was promoted to physical media: %v", err)
+	}
+}
+
+func TestProjectDarwinIOKitClassGraphPreservesStackedRAIDSets(t *testing.T) {
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		projectionMedia(1, "disk12", darwinAPFSPhysicalStoreContent, true, 4<<40, 2),
+		{RegistryID: 2, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{3}},
+		{RegistryID: 3, Class: "AppleRAIDMirrorSet", ParentIDs: []uint64{4, 6}},
+		{RegistryID: 4, Class: "AppleRAIDMember", ParentIDs: []uint64{5}},
+		projectionMedia(5, "disk2", "GUID_partition_scheme", true, 2<<40, 8),
+		{RegistryID: 8, Class: "IOBlockStorageDriver", ParentIDs: []uint64{9}},
+		{RegistryID: 9, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+		{RegistryID: 6, Class: "AppleRAIDMember", ParentIDs: []uint64{7}},
+		projectionMedia(7, "disk3", "GUID_partition_scheme", true, 2<<40, 10),
+		{RegistryID: 10, Class: "IOBlockStorageDriver", ParentIDs: []uint64{11}},
+		{RegistryID: 11, Class: "IOAHCIBlockStorageDevice", IsBlockStorageDevice: true},
+	}}
+	projected, rootID, edges, err := projectDarwinIOKitClassGraph(context.Background(), graph, "disk12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rootID != 1 || len(projected) != 8 || edges != 7 {
+		t.Fatalf("stacked RAID graph was not preserved: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
+	}
+	if !reflect.DeepEqual(projected[2].ParentIDs, []uint64{3}) ||
+		!reflect.DeepEqual(projected[3].ParentIDs, []uint64{4, 6}) {
+		t.Fatalf("stacked RAID parent chain was lost: upper=%#v lower=%#v",
+			projected[2].ParentIDs, projected[3].ParentIDs)
 	}
 }
 
