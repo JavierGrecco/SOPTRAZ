@@ -502,12 +502,13 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		: SOPTRAZ_SMART_READ_FAILED;
 }
 
-// Read controller Identify from the exact IOKit provider selected by the
-// registry graph. NSID=0 means controller Identify. It is not namespace
-// Identify and is never promoted to a physical-media identity.
-static int soptraz_read_nvme_identify_controller_for_provider(
+// Read NVMe Identify data from the exact IOKit provider selected by the graph.
+// The caller supplies 0 for controller Identify or a previously observed,
+// nonzero namespace ID for the experimental namespace Identify path.
+static int soptraz_read_nvme_identify_for_provider(
 	const char *bsd_name,
 	uint64_t expected_provider_registry_id,
+	uint32_t namespace_id,
 	uint8_t *data_out
 ) {
 	io_service_t current = MACH_PORT_NULL;
@@ -600,8 +601,7 @@ static int soptraz_read_nvme_identify_controller_for_provider(
 		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
 	}
 
-	result = (*smart)->GetIdentifyData(
-		smart, (NVMeIdentifyControllerStruct *)data_out, 0);
+	result = (*smart)->GetIdentifyData(smart, (void *)data_out, namespace_id);
 	(*smart)->Release(smart);
 	IODestroyPlugInInterface(plugin);
 	IOObjectRelease(provider);
@@ -687,9 +687,10 @@ func ReadNVMeIdentifyControllerForProvider(
 	cName := C.CString(bsdName)
 	defer C.free(unsafe.Pointer(cName))
 
-	result := C.soptraz_read_nvme_identify_controller_for_provider(
+	result := C.soptraz_read_nvme_identify_for_provider(
 		cName,
 		C.uint64_t(expectedProviderRegistryID),
+		C.uint32_t(0),
 		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
 	)
 	runtime.KeepAlive(cName)
@@ -722,6 +723,75 @@ func ReadNVMeIdentifyControllerForProvider(
 	default:
 		clear(capture.Data[:])
 		return NVMeControllerIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante NVMe controller Identify")
+	}
+}
+
+// ReadNVMeIdentifyNamespaceForProvider is experimental. It passes only a
+// previously observed nonzero NSID to GetIdentifyData and pins the same exact
+// IOKit provider RegistryEntryID. It never scans IDs or promotes namespace
+// identifiers to a physical-media stable ID.
+func ReadNVMeIdentifyNamespaceForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+	namespaceID uint32,
+) (NVMeNamespaceIdentifyCapture, error) {
+	var capture NVMeNamespaceIdentifyCapture
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return capture, err
+	}
+	bsdName, err := normalizeBSDName(device)
+	if err != nil {
+		return capture, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return capture, ErrInvalidProviderRegistryID
+	}
+	if namespaceID == 0 {
+		return capture, ErrInvalidNamespaceID
+	}
+	cName := C.CString(bsdName)
+	defer C.free(unsafe.Pointer(cName))
+
+	result := C.soptraz_read_nvme_identify_for_provider(
+		cName,
+		C.uint64_t(expectedProviderRegistryID),
+		C.uint32_t(namespaceID),
+		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+	)
+	runtime.KeepAlive(cName)
+	runtime.KeepAlive(&capture)
+	if err := ctx.Err(); err != nil {
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, err
+	}
+	switch result {
+	case C.SOPTRAZ_SMART_OK:
+		return capture, nil
+	case C.SOPTRAZ_SMART_INVALID_NAME:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrInvalidDevice
+	case C.SOPTRAZ_SMART_PROVIDER_CHANGED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrProviderChanged
+	case C.SOPTRAZ_SMART_PERMISSION_DENIED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrPermissionDenied
+	case C.SOPTRAZ_SMART_INTERFACE_UNAVAILABLE:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, errors.New("la interfaz NVMe Identify de macOS no está disponible para este provider")
+	case C.SOPTRAZ_SMART_READ_FAILED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrReadFailed
+	case C.SOPTRAZ_SMART_PROVIDER_UNSUPPORTED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrProviderUnsupported
+	default:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante NVMe namespace Identify")
 	}
 }
 

@@ -47,6 +47,34 @@ func ReadNVMeIdentifyControllerForProvider(
 	return NVMeControllerIdentifyCapture{}, ErrUnsupported
 }
 
+// ReadNVMeIdentifyNamespaceForProvider validates the explicit provider and
+// previously observed nonzero NSID even when native IOKit access is unavailable.
+func ReadNVMeIdentifyNamespaceForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+	namespaceID uint32,
+) (NVMeNamespaceIdentifyCapture, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return NVMeNamespaceIdentifyCapture{}, err
+		}
+	}
+	if _, err := normalizeBSDName(device); err != nil {
+		return NVMeNamespaceIdentifyCapture{}, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return NVMeNamespaceIdentifyCapture{}, ErrInvalidProviderRegistryID
+	}
+	if namespaceID == 0 {
+		return NVMeNamespaceIdentifyCapture{}, ErrInvalidNamespaceID
+	}
+	if runtime.GOOS == "darwin" {
+		return NVMeNamespaceIdentifyCapture{}, ErrCGODisabled
+	}
+	return NVMeNamespaceIdentifyCapture{}, ErrUnsupported
+}
+
 func ReadATAIdentify(ctx context.Context, device string) (ATAIdentifyCapture, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

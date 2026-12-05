@@ -22,6 +22,7 @@ var (
 	ErrCGODisabled               = errors.New("la captura SMART nativa requiere una compilación macOS con cgo habilitado")
 	ErrInvalidProviderRegistryID = errors.New("el RegistryEntryID esperado del provider IOKit no es válido")
 	ErrProviderChanged           = errors.New("el provider IOKit cambió o no coincide con el RegistryEntryID esperado")
+	ErrInvalidNamespaceID        = errors.New("el NSID NVMe observado no es válido")
 )
 
 type NVMeCapture struct {
@@ -39,6 +40,21 @@ type ATAIdentifyCapture struct {
 // namespace or physical-media identity. Raw bytes must not be logged/exported.
 type NVMeControllerIdentifyCapture struct {
 	Data [NVMeIdentifyDataSize]byte `json:"-"`
+}
+
+// NVMeNamespaceIdentifyCapture is an experimental namespace-scoped 4 KiB
+// Identify response read only for an NSID already observed on the exact IOKit
+// provider. Raw bytes must never be logged or exported.
+type NVMeNamespaceIdentifyCapture struct {
+	Data [NVMeIdentifyDataSize]byte `json:"-"`
+}
+
+func (capture NVMeNamespaceIdentifyCapture) String() string {
+	return "NVMeNamespaceIdentifyCapture{Data:<redacted>}"
+}
+
+func (capture NVMeNamespaceIdentifyCapture) GoString() string {
+	return capture.String()
 }
 
 func (capture NVMeControllerIdentifyCapture) String() string {
