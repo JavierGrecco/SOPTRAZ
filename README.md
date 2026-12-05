@@ -165,7 +165,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 |---|---|---|
 | Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
 | macOS | Montajes, ascendencia IOKit y enumeración APFS Physical Stores | Parcial y `blocked`: falta resolver todos los medios físicos de respaldo y sus identidades |
-| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1351 7/7 + Desktop #22 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD con sintaxis estricta, cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
+| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1351 7/7 + Desktop #22 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD con sintaxis estricta (NAA 3 localmente asignado rechazado), cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 
 La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
 
