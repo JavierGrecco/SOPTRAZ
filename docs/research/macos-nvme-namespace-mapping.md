@@ -43,9 +43,21 @@ Referencias:
 - [smartmontools — os_darwin.cpp, parámetro NSID y GetIdentifyData](https://github.com/mirror/smartmontools/blob/master/os_darwin.cpp)
 - [smartmontools — documentación de NSID](https://github.com/smartmontools/smartmontools/blob/main/src/smartd.conf.5.in)
 
+## Qué aclara la especificación NVMe 2.3
+
+La revisión 2.3 del estándar distingue los NSID **no asignados**, **asignados**, **activos** e **inactivos**. Para un controlador, un NSID activo representa un namespace adjunto a ese controlador; uno asignado pero inactivo pertenece al subsistema, pero no está adjunto a ese controlador. La figura de NSID muestra el rango válido 1..NN, mientras que el estado activo depende de la relación de attachment.
+
+El campo `MNAN` puede limitar el máximo número de NSID asignados. Cuando MNAN es cero, el máximo de NSID asignados coincide con NN; si MNAN es distinto de cero, puede ser menor. La especificación incluye el ejemplo de un NN de 1.000.000 con un máximo de 10 NSID asignados. Por eso NN no debe tratarse como el número exacto de namespaces presentes.
+
+Para enumerar los NSID activos, el host puede emitir Identify con `CNS=02h`, que devuelve hasta 1.024 IDs por respuesta y requiere paginar si hay más. Para consultar los descriptores de identidad de un namespace activo, se usa Identify con `CNS=03h`; los tipos incluyen EUI-64, NGUID y Namespace UUID. El estándar también advierte que los NSID pueden cambiar tras un apagado y recomienda usar UUID/NGUID/EUI-64, cuando estén disponibles, para correlacionar el mismo namespace.
+
+La firma pública observada de `GetIdentifyData` sólo expone el parámetro `inNamespace` y no un selector explícito CNS. No debe suponerse que ese callback pueda enumerar CNS=02h o solicitar CNS=03h arbitrario sin encontrar otro contrato Apple documentado y probarlo. Aunque se disponga de la lista activa, todavía faltaría demostrar qué identificador corresponde a cada IOMedia.
+
+Referencia normativa: [NVM Express Base Specification Revision 2.3, secciones 3.2.1.4–3.2.1.6 y 5.2.13.2.2–5.2.13.2.3](https://nvmexpress.org/wp-content/uploads/NVM-Express-Base-Specification-Revision-2.3-2025.08.01-Ratified.pdf).
+
 ## Decisiones para SOPTRAZ
 
-- `NN` en Identify Controller es un **recuento de namespaces** informado por el controlador; no es un NSID, no es el NSID máximo ni enumera namespaces activos. No debe convertirse en `NSID=1`, ni en una secuencia `1..NN`.
+- `NN` en Identify Controller establece el **límite superior del rango de NSID válidos** (de 1 a NN); no es un NSID ni una lista/cantidad de namespaces activos. El máximo de NSID asignados puede ser menor si `MNAN` (Maximum Number of Allowed Namespaces) es distinto de cero. No debe convertirse NN en `NSID=1` ni suponerse que todos los valores del rango están asignados o activos.
 - No se debe asociar una namespace a una IOMedia comparando únicamente capacidad o tamaño: puede haber namespaces de igual capacidad, metadatos/LBA distintos, capas de partición, multipath, RAID o medios virtuales. Una coincidencia de tamaño es solo una comprobación secundaria, nunca una identidad.
 - La captura de PR #142 se mantiene estrictamente controller-scoped: un read por provider, `NSID=0`, fingerprint de controlador en dominio separado y sin asignar NGUID/EUI a BSD names.
 - Si no aparece una relación exacta, tipada y reproducible entre IOMedia y NSID, el resultado debe permanecer desconocido y bloqueado. No se debe escanear IDs por adivinación ni habilitar recuperación.
