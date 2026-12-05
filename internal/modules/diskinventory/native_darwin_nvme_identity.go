@@ -113,13 +113,13 @@ type darwinNVMeControllerIdentityCaptureInspector interface {
 }
 
 type darwinNVMeNamespaceIdentityCaptureSummary struct {
-	CandidateCount             int
-	NamespaceIDRejectedCount   int
-	ReadSucceededCount         int
-	ReadFailedCount            int
-	MalformedCount             int
-	IdentityAvailableCount     int
-	CaptureComplete            bool
+	CandidateCount           int
+	NamespaceIDRejectedCount int
+	ReadSucceededCount       int
+	ReadFailedCount          int
+	MalformedCount           int
+	IdentityAvailableCount   int
+	CaptureComplete          bool
 }
 
 type darwinNVMeNamespaceIdentityReadFunc func(
