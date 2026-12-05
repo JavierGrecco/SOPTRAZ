@@ -305,17 +305,22 @@ func discoverDarwinNVMeIdentifyTargets(
 			return target.DriverRegistryIDs[i] < target.DriverRegistryIDs[j]
 		})
 		target.DriverRegistryIDs = compactDarwinNVMeUint64(target.DriverRegistryIDs)
-		if len(target.Media) != 1 {
-			for index := range target.Media {
-				target.Media[index].NamespaceID = darwinNVMeNamespaceIDObservation{}
-			}
-		}
+		clearDarwinNVMeNamespaceIDForAmbiguousMedia(target)
 		targets = append(targets, *target)
 	}
 	sort.Slice(targets, func(i, j int) bool {
 		return targets[i].ProviderRegistryID < targets[j].ProviderRegistryID
 	})
 	return targets, nil
+}
+
+func clearDarwinNVMeNamespaceIDForAmbiguousMedia(target *darwinNVMeIdentifyTarget) {
+	if target == nil || len(target.Media) == 1 {
+		return
+	}
+	for index := range target.Media {
+		target.Media[index].NamespaceID = darwinNVMeNamespaceIDObservation{}
+	}
 }
 
 func compactDarwinNVMeUint64(values []uint64) []uint64 {
@@ -396,11 +401,7 @@ func deduplicateDarwinNVMeIdentifyTargets(
 			}
 			return target.Media[i].BSDName < target.Media[j].BSDName
 		})
-		if len(target.Media) != 1 {
-			for index := range target.Media {
-				target.Media[index].NamespaceID = darwinNVMeNamespaceIDObservation{}
-			}
-		}
+		clearDarwinNVMeNamespaceIDForAmbiguousMedia(target)
 		unique = append(unique, *target)
 	}
 	sort.Slice(unique, func(i, j int) bool {

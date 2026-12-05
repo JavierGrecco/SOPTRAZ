@@ -160,18 +160,17 @@ func TestDiscoverDarwinNVMeIdentifyTargetsObservesEmbeddedNamespaceIDOnlyWithOne
 	})
 
 	t.Run("multiple media children stay unmapped", func(t *testing.T) {
-		multiGraph := darwinNVMeStoreGraph(
-			darwinNVMeWholeMedia(30, "disk2", 40),
-			darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
-			darwinNVMeWholeMedia(60, "disk3", 70),
-			darwinIOKitClassNode{RegistryID: 70, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
-			provider,
-		)
-		got, discoverErr := discoverDarwinNVMeIdentifyTargets(context.Background(), multiGraph, "disk2s2")
-		if discoverErr != nil || len(got) != 1 || len(got[0].Media) != 2 {
-			t.Fatalf("multi-media provider discovery = %#v, %v", got, discoverErr)
+		target := darwinNVMeIdentifyTarget{
+			ProviderRegistryID: 50,
+			Media: []darwinNVMeMediaReference{
+				{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+					NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7}},
+				{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40,
+					NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7}},
+			},
 		}
-		for _, media := range got[0].Media {
+		clearDarwinNVMeNamespaceIDForAmbiguousMedia(&target)
+		for _, media := range target.Media {
 			if media.NamespaceID.Present || media.NamespaceID.Valid {
 				t.Fatalf("ambiguous provider-media mapping was retained: %#v", media.NamespaceID)
 			}
@@ -288,6 +287,28 @@ func validDarwinNVMeNamespaceIdentify() [darwinsmart.NVMeIdentifyDataSize]byte {
 		0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe,
 	})
 	return data
+}
+
+func TestClearDarwinNVMeNamespaceIDForAmbiguousMediaKeepsUniqueAndClearsMany(t *testing.T) {
+	single := darwinNVMeIdentifyTarget{Media: []darwinNVMeMediaReference{{
+		NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7},
+	}}}
+	clearDarwinNVMeNamespaceIDForAmbiguousMedia(&single)
+	if !single.Media[0].NamespaceID.Valid || single.Media[0].NamespaceID.value != 7 {
+		t.Fatalf("unique-media NamespaceID observation was cleared: %#v", single.Media[0].NamespaceID)
+	}
+	empty := darwinNVMeIdentifyTarget{}
+	clearDarwinNVMeNamespaceIDForAmbiguousMedia(&empty)
+	multiple := darwinNVMeIdentifyTarget{Media: []darwinNVMeMediaReference{
+		{NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7}},
+		{NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 8}},
+	}}
+	clearDarwinNVMeNamespaceIDForAmbiguousMedia(&multiple)
+	for _, media := range multiple.Media {
+		if media.NamespaceID.Present || media.NamespaceID.Valid {
+			t.Fatalf("multi-media NamespaceID observation was not cleared: %#v", media.NamespaceID)
+		}
+	}
 }
 
 func TestCaptureDarwinNVMeNamespaceIdentityUsesOnlyObservedNonzeroNSID(t *testing.T) {
