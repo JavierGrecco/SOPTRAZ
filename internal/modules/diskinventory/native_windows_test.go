@@ -3,7 +3,11 @@
 package diskinventory
 
 import (
+	"context"
 	"encoding/binary"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -338,5 +342,100 @@ func TestWindowsVolumeReadOnlyFlagReflectsReportedVolumeState(t *testing.T) {
 	}
 	if !windowsVolumeReadOnlyFromFlags(windows.FILE_READ_ONLY_VOLUME | 0x00000008) {
 		t.Fatal("other filesystem flags changed the read-only result")
+	}
+}
+
+func TestWindowsNativeVolumeInventorySmoke(t *testing.T) {
+	ctx := context.Background()
+	volumes, complete, err := enumerateWindowsVolumes(ctx)
+	if err != nil {
+		t.Fatalf("enumerate Windows Volume GUID paths: %v", err)
+	}
+	if !complete || len(volumes) == 0 {
+		t.Fatalf("volume enumeration incomplete or empty: complete=%v count=%d", complete, len(volumes))
+	}
+
+	destination := os.TempDir()
+	root, volumeGUID, _, err := resolveWindowsDestination(destination)
+	if err != nil {
+		t.Fatalf("resolve temporary directory volume: %v", err)
+	}
+	found := false
+	for _, candidate := range volumes {
+		if strings.EqualFold(candidate, volumeGUID) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("temporary directory volume was not present in Volume GUID enumeration")
+	}
+
+	mountPaths, err := windowsVolumeMountPaths(volumeGUID)
+	if err != nil {
+		t.Fatalf("query Volume GUID mount paths: %v", err)
+	}
+	if len(mountPaths) == 0 {
+		t.Fatal("temporary directory volume has no reported mount paths")
+	}
+
+	filesystem, readOnly, err := inspectWindowsVolumeInfo(root)
+	if err != nil {
+		t.Fatalf("query temporary volume filesystem metadata: %v", err)
+	}
+	if filesystem == "" {
+		t.Fatal("Windows returned an empty filesystem name")
+	}
+	extents, err := queryWindowsVolumeExtents(volumeGUID)
+	if err != nil {
+		t.Fatalf("query temporary volume disk extents: %v", err)
+	}
+	if len(extents) == 0 {
+		t.Fatal("temporary volume returned no disk extents")
+	}
+
+	snapshot, err := (windowsSource{}).Inspect(
+		ctx,
+		fmt.Sprintf("\\\\.\\PhysicalDrive%d", extents[0].DiskNumber),
+		destination,
+	)
+	if err != nil {
+		t.Fatalf("run read-only Windows inventory smoke: %v", err)
+	}
+	if snapshot.CollectionStatus != CollectionPartial {
+		t.Fatalf("Windows smoke must remain partial, got %q", snapshot.CollectionStatus)
+	}
+	if snapshot.SourceUseCheckComplete {
+		t.Fatal("Windows smoke must not claim source-use verification")
+	}
+	if !snapshot.Destination.ReadOnlyKnown {
+		t.Fatal("successful Windows volume query must report the read-only flag as known")
+	}
+	if snapshot.Destination.ReadOnly != readOnly {
+		t.Fatal("snapshot read-only state differs from GetVolumeInformation")
+	}
+	if snapshot.Destination.Filesystem != filesystem {
+		t.Fatal("snapshot filesystem differs from GetVolumeInformation")
+	}
+}
+
+func TestWindowsPhysicalDiskMetadataIOCTLSmoke(t *testing.T) {
+	_, volumeGUID, _, err := resolveWindowsDestination(os.TempDir())
+	if err != nil {
+		t.Fatalf("resolve temporary directory volume: %v", err)
+	}
+	extents, err := queryWindowsVolumeExtents(volumeGUID)
+	if err != nil {
+		t.Fatalf("query temporary volume disk extents: %v", err)
+	}
+	if len(extents) == 0 {
+		t.Fatal("temporary volume returned no disk extents")
+	}
+	observation, err := inspectWindowsPhysicalDisk(extents[0].DiskNumber)
+	if err != nil {
+		t.Fatalf("query physical disk metadata through shared IOCTL handle: %v", err)
+	}
+	if observation.Device.CapacityBytes == 0 {
+		t.Fatal("physical disk metadata query returned zero capacity")
 	}
 }
