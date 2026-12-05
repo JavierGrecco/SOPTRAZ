@@ -24,15 +24,15 @@ func TestSummarizeDarwinAggregateBackingEvidenceCountsAppleStorageLayers(t *test
 
 func TestDarwinAggregateBackingFindingsBlockUnresolvedMemberAndExtentRoles(t *testing.T) {
 	findings := darwinAggregateBackingFindings(darwinAggregateBackingEvidence{
-		AppleRAIDSetCount: 2,
-		AppleLVMGroupCount: 1,
+		AppleRAIDSetCount:   2,
+		AppleLVMGroupCount:  1,
 		AppleLVMVolumeCount: 3,
 	}, "destino APFS")
 	if len(findings) != 2 {
 		t.Fatalf("findings = %#v, want separate RAID and LVM blockers", findings)
 	}
 	expected := map[string][]string{
-		"darwin_appleraid_member_roles_unresolved": {"destino APFS", "spares", "miembros esperados"},
+		"darwin_appleraid_member_roles_unresolved":   {"destino APFS", "spares", "miembros esperados"},
 		"darwin_applelvm_extent_mapping_unavailable": {"destino APFS", "extents", "volumen lógico"},
 	}
 	for _, finding := range findings {
