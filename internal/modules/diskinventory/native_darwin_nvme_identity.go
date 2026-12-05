@@ -399,12 +399,34 @@ func darwinNVMeControllerOverlap(
 	source *darwinNVMeControllerIdentityObservation,
 	destination []darwinNVMeControllerIdentityObservation,
 ) bool {
-	if source == nil || !validPhysicalFingerprint(source.fingerprintValue()) {
+	if source == nil {
 		return false
 	}
-	for index := range destination {
-		candidate := destination[index].fingerprintValue()
-		if validPhysicalFingerprint(candidate) && candidate == source.fingerprintValue() {
+	return darwinNVMeControllerOverlapAny(
+		[]darwinNVMeControllerIdentityObservation{*source},
+		destination,
+	)
+}
+
+// darwinNVMeControllerOverlapAny compares only controller-scoped fingerprints.
+// It is useful for a source partition whose backing whole-disk IOMedia is an
+// ancestor; a positive match blocks independence but never asserts same media.
+func darwinNVMeControllerOverlapAny(
+	source []darwinNVMeControllerIdentityObservation,
+	destination []darwinNVMeControllerIdentityObservation,
+) bool {
+	sourceFingerprints := make(map[string]struct{}, len(source))
+	for _, observation := range source {
+		fingerprint := observation.fingerprintValue()
+		if validPhysicalFingerprint(fingerprint) {
+			sourceFingerprints[fingerprint] = struct{}{}
+		}
+	}
+	if len(sourceFingerprints) == 0 {
+		return false
+	}
+	for _, observation := range destination {
+		if _, exists := sourceFingerprints[observation.fingerprintValue()]; exists {
 			return true
 		}
 	}

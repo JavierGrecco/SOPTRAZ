@@ -325,3 +325,26 @@ func TestDarwinNVMeControllerOverlapDoesNotConfuseDifferentControllers(t *testin
 		t.Fatal("matching controller fingerprints were not detected")
 	}
 }
+
+func TestDarwinNVMeControllerOverlapAnyFindsSharedControllerAcrossSourceBackingGraph(t *testing.T) {
+	first, _ := nvmeControllerIdentity{
+		VendorID: 0x8086, SubsystemVendorID: 0x1234,
+		SerialNumber: "SERIAL-A", ModelNumber: "MODEL",
+	}.controllerCorrelationFingerprint()
+	second, _ := nvmeControllerIdentity{
+		VendorID: 0x8086, SubsystemVendorID: 0x1234,
+		SerialNumber: "SERIAL-B", ModelNumber: "MODEL",
+	}.controllerCorrelationFingerprint()
+	source := []darwinNVMeControllerIdentityObservation{
+		{fingerprint: second},
+		{fingerprint: first},
+	}
+	destination := []darwinNVMeControllerIdentityObservation{{fingerprint: first}}
+	if !darwinNVMeControllerOverlapAny(source, destination) {
+		t.Fatal("shared controller on a source backing member was not detected")
+	}
+	destination[0].fingerprint = "invalid"
+	if darwinNVMeControllerOverlapAny(source, destination) {
+		t.Fatal("malformed controller fingerprint was accepted")
+	}
+}
