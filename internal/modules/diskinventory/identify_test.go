@@ -107,8 +107,8 @@ func validNVMeIdentifyNamespaceResponse() []byte {
 	binary.LittleEndian.PutUint64(raw[0:8], 1<<32)
 	binary.LittleEndian.PutUint64(raw[8:16], 1<<32)
 	binary.LittleEndian.PutUint64(raw[16:24], 0)
-	raw[25] = 0 // one LBA format (zero-based NLBAF)
-	raw[26] = 0 // active LBA format index 0
+	raw[25] = 0  // one LBA format (zero-based NLBAF)
+	raw[26] = 0  // active LBA format index 0
 	raw[130] = 9 // 512-byte logical blocks (2^9)
 	return raw
 }

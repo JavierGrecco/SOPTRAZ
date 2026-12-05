@@ -114,10 +114,10 @@ type darwinNVMeControllerIdentityCaptureInspector interface {
 
 type darwinNVMeNamespaceIdentityCaptureSummary struct {
 	CandidateCount          int
-	ReadSucceededCount     int
-	ReadFailedCount        int
-	MalformedCount         int
-	IdentityAvailableCount int
+	ReadSucceededCount      int
+	ReadFailedCount         int
+	MalformedCount          int
+	IdentityAvailableCount  int
 	CaptureComplete         bool
 }
 
@@ -143,7 +143,6 @@ func (darwinNativeRegistryInspector) CaptureNVMeNamespaceIdentityTargets(
 		ctx, targets, readDarwinNVMeNamespaceIdentifyForProvider,
 	)
 }
-
 
 func (darwinNativeRegistryInspector) CaptureNVMeControllerIdentityTargets(
 	ctx context.Context,

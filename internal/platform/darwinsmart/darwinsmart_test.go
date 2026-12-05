@@ -141,8 +141,8 @@ func TestNVMeNamespaceIdentifyCaptureRedactsRawBytes(t *testing.T) {
 	var capture NVMeNamespaceIdentifyCapture
 	copy(capture.Data[104:120], []byte("PRIVATE-NS-GUID!"))
 	for name, formatted := range map[string]string{
-		"string": fmt.Sprint(capture),
-		"detail": fmt.Sprintf("%+v", capture),
+		"string":    fmt.Sprint(capture),
+		"detail":    fmt.Sprintf("%+v", capture),
 		"go-syntax": fmt.Sprintf("%#v", capture),
 	} {
 		t.Run(name, func(t *testing.T) {
