@@ -453,6 +453,8 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 		}
 		maximumValidNamespaceID, controllerObserved := controllerLimits[target.ProviderRegistryID]
 		if !controllerObserved || maximumValidNamespaceID == 0 ||
+			maximumValidNamespaceID == ^uint32(0) ||
+			target.Media[0].NamespaceID.value == ^uint32(0) ||
 			target.Media[0].NamespaceID.value > maximumValidNamespaceID {
 			summary.NamespaceIDRejectedCount++
 			continue
