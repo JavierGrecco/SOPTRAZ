@@ -752,15 +752,17 @@ func parseWindowsStorageIdentifiers(data []byte) ([]windowsStorageIdentity, erro
 				}
 			}
 		}
+		if nextOffset != 0 && (nextOffset < 16+identifierSize || offset+nextOffset > int(size)) {
+			return nil, errors.New("storage identifier next offset invalid")
+		}
 		if index == count-1 {
-			if nextOffset != 0 {
-				return nil, errors.New("last storage identifier unexpectedly points to another descriptor")
-			}
-			offset += 16 + identifierSize
+			// NumberOfIdentifiers is authoritative for the final entry.
+			// Some drivers retain a bounded, padded record length in NextOffset
+			// even when no further identifier follows.
 			break
 		}
-		if nextOffset < 16+identifierSize || offset+nextOffset > int(size) {
-			return nil, errors.New("storage identifier next offset invalid")
+		if nextOffset == 0 {
+			return nil, errors.New("non-final storage identifier has no next offset")
 		}
 		offset += nextOffset
 	}

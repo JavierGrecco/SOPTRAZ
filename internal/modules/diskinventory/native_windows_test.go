@@ -196,7 +196,7 @@ func TestParseWindowsStorageDeviceDescriptorRejectsBadOffsetsAndLengths(t *testi
 }
 
 func TestParseWindowsStorageIdentifiersPrefersDeviceAssociatedEUI64(t *testing.T) {
-	data := make([]byte, 12+16+8+16+7)
+	data := make([]byte, 12+24+24)
 	binary.LittleEndian.PutUint32(data[0:4], 12)
 	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)))
 	binary.LittleEndian.PutUint32(data[8:12], 2)
@@ -213,6 +213,7 @@ func TestParseWindowsStorageIdentifiersPrefersDeviceAssociatedEUI64(t *testing.T
 	binary.LittleEndian.PutUint32(data[offset:offset+4], windowsStorageCodeSetASCII)
 	binary.LittleEndian.PutUint32(data[offset+4:offset+8], windowsStorageIDTypeSCSIName)
 	binary.LittleEndian.PutUint16(data[offset+8:offset+10], 7)
+	binary.LittleEndian.PutUint16(data[offset+10:offset+12], 24) // Final descriptor length including alignment padding.
 	binary.LittleEndian.PutUint32(data[offset+12:offset+16], windowsStorageIDAssociationDevice)
 	copy(data[offset+16:], []byte("naa.123"))
 
