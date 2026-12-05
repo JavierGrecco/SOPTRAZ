@@ -567,19 +567,24 @@ func windowsDeviceIOControl(ctx context.Context, handle windows.Handle, code uin
 	}
 
 	drainPending := func() error {
-		// CancelIoEx is asynchronous. Keep the event and buffers alive until
-		// the request has completed and GetOverlappedResult has retired it.
+		// CancelIoEx only requests cancellation. GetOverlappedResult(wait=true)
+		// is the completion barrier: keep OVERLAPPED, buffers and the event
+		// alive until the driver reports a terminal I/O status.
+		//
+		// A driver/filter that does not honor cancellation can make this wait
+		// exceed ctx's deadline. Returning earlier would release memory that
+		// the kernel may still reference, so safety takes precedence.
 		_ = windows.CancelIoEx(handle, &overlapped)
-		waitResult, waitErr := windows.WaitForSingleObject(event, windows.INFINITE)
-		if waitErr != nil {
-			return waitErr
+		for {
+			var completed uint32
+			err := windows.GetOverlappedResult(handle, &overlapped, &completed, true)
+			if errors.Is(err, windows.ERROR_IO_INCOMPLETE) {
+				continue
+			}
+			// A terminal I/O error (including ERROR_OPERATION_ABORTED) still
+			// means the request has completed and its buffers may be released.
+			return nil
 		}
-		if waitResult != windows.WAIT_OBJECT_0 {
-			return fmt.Errorf("unexpected overlapped IOCTL wait result: %d", waitResult)
-		}
-		var completed uint32
-		_ = windows.GetOverlappedResult(handle, &overlapped, &completed, false)
-		return nil
 	}
 
 	for {
