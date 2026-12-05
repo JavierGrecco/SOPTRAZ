@@ -356,31 +356,52 @@ func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *test
 	}
 	cases := []struct {
 		name        string
+		namespaceID uint32
 		controllers []darwinNVMeControllerIdentityObservation
 	}{
 		{
-			name: "observed NSID exceeds NN",
+			name:        "observed NSID exceeds NN",
+			namespaceID: 8,
 			controllers: []darwinNVMeControllerIdentityObservation{{
 				providerRegistryID: 50, MaximumValidNamespaceID: 7,
 			}},
 		},
 		{
-			name: "controller Identify unavailable",
+			name:        "controller Identify unavailable",
+			namespaceID: 8,
 			controllers: nil,
 		},
 		{
-			name: "controller reports no valid namespace range",
+			name:        "controller reports no valid namespace range",
+			namespaceID: 8,
 			controllers: []darwinNVMeControllerIdentityObservation{{
 				providerRegistryID: 50, MaximumValidNamespaceID: 0,
+			}},
+		},
+		{
+			name:        "controller NN is reserved broadcast value",
+			namespaceID: 8,
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: ^uint32(0),
+			}},
+		},
+		{
+			name:        "observed NSID is reserved broadcast value",
+			namespaceID: ^uint32(0),
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: ^uint32(0) - 1,
 			}},
 		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			testTarget := target
+			testTarget.Media = append([]darwinNVMeMediaReference(nil), target.Media...)
+			testTarget.Media[0].NamespaceID.value = test.namespaceID
 			calls := 0
 			summary, err := captureDarwinNVMeNamespaceIdentityObservations(
 				context.Background(),
-				[]darwinNVMeIdentifyTarget{target},
+				[]darwinNVMeIdentifyTarget{testTarget},
 				test.controllers,
 				func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 					calls++
