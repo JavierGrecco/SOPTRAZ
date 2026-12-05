@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
