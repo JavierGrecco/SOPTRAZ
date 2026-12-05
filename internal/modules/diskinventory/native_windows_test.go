@@ -5,6 +5,8 @@ package diskinventory
 import (
 	"encoding/binary"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestParseWindowsPhysicalDrivePathRequiresCanonicalSelector(t *testing.T) {
