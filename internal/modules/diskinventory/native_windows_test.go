@@ -219,6 +219,7 @@ func TestParseWindowsSCSILogicalUnitNameRequiresT10Syntax(t *testing.T) {
 	invalid := []string{
 		"naa.123,L,0x0011223344556677",
 		"naa.5000c500aabbccdd",
+		"naa.3000c500aabbccdd,L,0x0011223344556677", // NAA 3 is locally assigned.
 		"naa.5000c500aabbccddeeff001122334455,L,0x0011223344556677",
 		"naa.7000c500aabbccdd,L,0x0011223344556677",
 		"naa.5000c500aabbccdg,L,0x0011223344556677",
