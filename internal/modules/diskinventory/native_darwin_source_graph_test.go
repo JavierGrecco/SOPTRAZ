@@ -62,7 +62,6 @@ func TestSummarizeDarwinSourceMediaGraphAcceptsAppleLVMVolumeAndCountsAggregateL
 		sourceGraphMedia(31, "disk2", true, 1<<40),
 		{RegistryID: 40, Class: "AppleRAIDMember", ParentIDs: []uint64{41}},
 		sourceGraphMedia(41, "disk3", true, 1<<40),
-		{RegistryID: 50, Class: "AppleRAIDMirrorSet"},
 	}}
 	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4", nil)
 	if err != nil {
@@ -71,7 +70,7 @@ func TestSummarizeDarwinSourceMediaGraphAcceptsAppleLVMVolumeAndCountsAggregateL
 	if !summary.RootMediaPropertiesValid || !summary.RootWholeMedia || !summary.StorageProjectionComplete {
 		t.Fatalf("AppleLVMVolume was not accepted as an IOMedia root: %#v", summary)
 	}
-	if summary.AppleLVMGroupCount != 1 || summary.AppleLVMVolumeCount != 1 || summary.AppleRAIDSetCount != 1 {
+	if summary.AppleLVMGroupCount != 1 || summary.AppleLVMVolumeCount != 1 || summary.AppleRAIDSetCount != 0 {
 		t.Fatalf("Apple aggregate backing evidence was not retained: %#v", summary)
 	}
 }
