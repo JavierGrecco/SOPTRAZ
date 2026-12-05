@@ -326,3 +326,15 @@ func TestWindowsBusPolicyRejectsVirtualAndAmbiguousBuses(t *testing.T) {
 		t.Fatal("generic SCSI device with device-scoped VPD identity was rejected")
 	}
 }
+
+func TestWindowsVolumeReadOnlyFlagReflectsReportedVolumeState(t *testing.T) {
+	if windowsVolumeReadOnlyFromFlags(0) {
+		t.Fatal("volume without FILE_READ_ONLY_VOLUME was reported read-only")
+	}
+	if !windowsVolumeReadOnlyFromFlags(windows.FILE_READ_ONLY_VOLUME) {
+		t.Fatal("FILE_READ_ONLY_VOLUME was not reported as read-only")
+	}
+	if !windowsVolumeReadOnlyFromFlags(windows.FILE_READ_ONLY_VOLUME | 0x00000008) {
+		t.Fatal("other filesystem flags changed the read-only result")
+	}
+}

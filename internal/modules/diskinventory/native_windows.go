@@ -180,14 +180,14 @@ func (windowsSource) Inspect(ctx context.Context, sourcePath, destinationPath st
 		if isDestination {
 			destinationFound = true
 			destinationMountsKnown = true
-			filesystem, _, infoErr := inspectWindowsVolumeInfo(destinationRoot)
+			filesystem, readOnly, infoErr := inspectWindowsVolumeInfo(destinationRoot)
 			if infoErr != nil {
 				markWindowsInventoryPartial(&snapshot, "windows_destination_filesystem_unavailable",
-					"No se pudo leer de forma fiable el sistema de archivos del destino.")
+					"No se pudo leer de forma fiable el sistema de archivos ni el estado read-only del volumen destino.")
 			} else {
 				snapshot.Destination.Filesystem = filesystem
-				// GetVolumeInformation reports filesystem capabilities, not the
-				// current mount/write state. Keep ReadOnlyKnown false.
+				snapshot.Destination.ReadOnly = readOnly
+				snapshot.Destination.ReadOnlyKnown = true
 			}
 		}
 
@@ -883,6 +883,10 @@ func inspectWindowsPhysicalDisk(number uint32) (windowsPhysicalObservation, erro
 	}, nil
 }
 
+func windowsVolumeReadOnlyFromFlags(flags uint32) bool {
+	return flags&windows.FILE_READ_ONLY_VOLUME != 0
+}
+
 func inspectWindowsVolumeInfo(root string) (filesystem string, readOnly bool, err error) {
 	path, err := windows.UTF16FromString(root)
 	if err != nil {
@@ -906,8 +910,8 @@ func inspectWindowsVolumeInfo(root string) (filesystem string, readOnly bool, er
 	if filesystem == "" {
 		return "", false, errors.New("filesystem name missing")
 	}
-	// FILE_READ_ONLY_VOLUME is a filesystem capability flag, not evidence
-	// that this volume is mounted read-only.
-	_ = flags
-	return filesystem, false, nil
+	// Microsoft defines FILE_READ_ONLY_VOLUME as the specified volume
+	// being read-only. This is volume-level state, not a check of the
+	// current user's ACLs or ability to create an image file.
+	return filesystem, windowsVolumeReadOnlyFromFlags(flags), nil
 }
