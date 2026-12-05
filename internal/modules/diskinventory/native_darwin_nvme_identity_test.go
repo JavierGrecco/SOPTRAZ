@@ -296,7 +296,7 @@ func TestCaptureDarwinNVMeControllerIdentityHonorsCancellation(t *testing.T) {
 		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 	}
 	if _, err := captureDarwinNVMeControllerIdentityObservations(
-		ctx, []darwinNVMeIdentifyTarget{target],
+		ctx, []darwinNVMeIdentifyTarget{target},
 		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
 			t.Fatal("cancelled capture invoked native reader")
 			return [darwinsmart.NVMeIdentifyDataSize]byte{}, nil

@@ -502,11 +502,9 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		: SOPTRAZ_SMART_READ_FAILED;
 }
 
-/*
- * Read controller Identify from the exact IOKit provider selected by the
- * registry graph. NSID=0 means controller Identify. It is not namespace
- * Identify and is never promoted to a physical-media identity.
- */
+// Read controller Identify from the exact IOKit provider selected by the
+// registry graph. NSID=0 means controller Identify. It is not namespace
+// Identify and is never promoted to a physical-media identity.
 static int soptraz_read_nvme_identify_controller_for_provider(
 	const char *bsd_name,
 	uint64_t expected_provider_registry_id,
