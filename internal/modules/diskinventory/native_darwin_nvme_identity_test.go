@@ -138,12 +138,12 @@ func TestDiscoverDarwinNVMeIdentifyTargetsHonorsCancellation(t *testing.T) {
 func TestDeduplicateDarwinNVMeIdentifyTargetsMergesRepeatedStoreObservations(t *testing.T) {
 	first := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		DriverRegistryIDs: []uint64{40},
-		Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40}},
+		DriverRegistryIDs:  []uint64{40},
+		Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40}},
 	}
 	second := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		DriverRegistryIDs: []uint64{70},
+		DriverRegistryIDs:  []uint64{70},
 		Media: []darwinNVMeMediaReference{
 			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
 			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
@@ -155,7 +155,7 @@ func TestDeduplicateDarwinNVMeIdentifyTargetsMergesRepeatedStoreObservations(t *
 	}
 	want := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		DriverRegistryIDs: []uint64{40, 70},
+		DriverRegistryIDs:  []uint64{40, 70},
 		Media: []darwinNVMeMediaReference{
 			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
 			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
@@ -170,11 +170,11 @@ func TestDeduplicateDarwinNVMeIdentifyTargetsRejectsCrossProviderMedia(t *testin
 	targets := []darwinNVMeIdentifyTarget{
 		{
 			ProviderRegistryID: 50,
-			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+			Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 		},
 		{
 			ProviderRegistryID: 60,
-			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+			Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 		},
 	}
 	if _, err := deduplicateDarwinNVMeIdentifyTargets(targets); !errors.Is(err, errDarwinTopologyIncomplete) {
@@ -196,7 +196,7 @@ func validDarwinNVMeControllerIdentify() [darwinsmart.NVMeIdentifyDataSize]byte 
 func TestCaptureDarwinNVMeControllerIdentityReadsOncePerProviderAndKeepsControllerScope(t *testing.T) {
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
-		DriverRegistryIDs: []uint64{40, 70},
+		DriverRegistryIDs:  []uint64{40, 70},
 		Media: []darwinNVMeMediaReference{
 			{RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40},
 			{RegistryID: 60, BSDName: "disk3", CapacityBytes: 2 << 40},
@@ -247,9 +247,11 @@ func TestCaptureDarwinNVMeControllerIdentityKeepsMissingFingerprintUnknown(t *te
 		context.Background(),
 		[]darwinNVMeIdentifyTarget{{
 			ProviderRegistryID: 50,
-			Media: []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+			Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
 		}},
-		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) { return data, nil },
+		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			return data, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -665,7 +665,6 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 	}
 }
 
-
 func ReadNVMeIdentifyControllerForProvider(
 	ctx context.Context,
 	device string,
