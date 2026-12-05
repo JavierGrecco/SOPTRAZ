@@ -8,6 +8,9 @@ type darwinAPFSStoreGraphSummary struct {
 	DriverCount                            int
 	ProviderCount                          int
 	ResolvedDriverCount                    int
+	AppleRAIDSetCount                      int
+	AppleLVMGroupCount                     int
+	AppleLVMVolumeCount                    int
 	GraphComplete                          bool
 	RootMediaPropertiesValid               bool
 	ProvidersResolved                      bool

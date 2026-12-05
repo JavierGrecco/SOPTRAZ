@@ -34,6 +34,9 @@ type darwinSourceMediaGraphSummary struct {
 	DriverCount                            int
 	ProviderCount                          int
 	ResolvedDriverCount                    int
+	AppleRAIDSetCount                      int
+	AppleLVMGroupCount                     int
+	AppleLVMVolumeCount                    int
 	ProvidersResolved                      bool
 	GraphComplete                          bool
 	RootMediaPropertiesValid               bool
@@ -134,6 +137,10 @@ func summarizeDarwinSourceMediaGraph(
 	}
 
 	summary.NodeCount = len(graph.Nodes)
+	aggregateEvidence := summarizeDarwinAggregateBackingEvidence(graph)
+	summary.AppleRAIDSetCount = aggregateEvidence.AppleRAIDSetCount
+	summary.AppleLVMGroupCount = aggregateEvidence.AppleLVMGroupCount
+	summary.AppleLVMVolumeCount = aggregateEvidence.AppleLVMVolumeCount
 	summary.GraphComplete = !graph.CycleDetected
 	var rootFound bool
 	for _, node := range graph.Nodes {
@@ -155,7 +162,7 @@ func summarizeDarwinSourceMediaGraph(
 		if node.RegistryID != rootRegistryID {
 			continue
 		}
-		if rootFound || !node.IsMedia || node.Class != "IOMedia" {
+		if rootFound || !node.IsMedia {
 			return darwinSourceMediaGraphSummary{}, errDarwinTopologyIncomplete
 		}
 		rootFound = true

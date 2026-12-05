@@ -52,6 +52,30 @@ func sourceGraphMedia(id uint64, name string, whole bool, size uint64, parents .
 	}
 }
 
+func TestSummarizeDarwinSourceMediaGraphAcceptsAppleLVMVolumeAndCountsAggregateLayers(t *testing.T) {
+	root := sourceGraphMedia(10, "disk4", true, 1<<40, 20)
+	root.Class = "AppleLVMVolume"
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		root,
+		{RegistryID: 20, Class: "AppleLVMGroup", ParentIDs: []uint64{30, 40}},
+		{RegistryID: 30, Class: "AppleRAIDMember", ParentIDs: []uint64{31}},
+		sourceGraphMedia(31, "disk2", true, 1<<40),
+		{RegistryID: 40, Class: "AppleRAIDMember", ParentIDs: []uint64{41}},
+		sourceGraphMedia(41, "disk3", true, 1<<40),
+		{RegistryID: 50, Class: "AppleRAIDMirrorSet"},
+	}}
+	summary, err := summarizeDarwinSourceMediaGraph(context.Background(), graph, 10, "disk4", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !summary.RootMediaPropertiesValid || !summary.RootWholeMedia || !summary.StorageProjectionComplete {
+		t.Fatalf("AppleLVMVolume was not accepted as an IOMedia root: %#v", summary)
+	}
+	if summary.AppleLVMGroupCount != 1 || summary.AppleLVMVolumeCount != 1 || summary.AppleRAIDSetCount != 1 {
+		t.Fatalf("Apple aggregate backing evidence was not retained: %#v", summary)
+	}
+}
+
 func TestSummarizeDarwinSourceMediaGraphFindsWholeRootATAEndpointWithoutPromotingIdentity(t *testing.T) {
 	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
 		sourceGraphMedia(10, "disk4", true, 1<<40, 20),
@@ -94,6 +118,7 @@ func TestDarwinSourceInspectsSourceGraphButKeepsPhysicalIdentityBlocked(t *testi
 		fakeDarwinRegistryInspector: &fakeDarwinRegistryInspector{complete: true},
 		summary: darwinSourceMediaGraphSummary{
 			NodeCount: 3, MediaNodeCount: 1, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
+			AppleRAIDSetCount: 1, AppleLVMGroupCount: 1, AppleLVMVolumeCount: 1,
 			ProvidersResolved: true, GraphComplete: true, RootMediaPropertiesValid: true,
 			RootWholeMedia: true, RootCapacityBytes: 1 << 40,
 			StorageProjectionComplete: true, ProjectedNodeCount: 1, ATAIdentifyTargetCount: 1,
@@ -126,6 +151,10 @@ func TestDarwinSourceInspectsSourceGraphButKeepsPhysicalIdentityBlocked(t *testi
 	}
 	if !hasDarwinFinding(snapshot.Findings, "darwin_physical_topology_unresolved") {
 		t.Fatal("physical topology blocker was removed")
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_appleraid_member_roles_unresolved") ||
+		!hasDarwinFinding(snapshot.Findings, "darwin_applelvm_extent_mapping_unavailable") {
+		t.Fatalf("aggregate backing-role blockers were not reported: %#v", snapshot.Findings)
 	}
 }
 

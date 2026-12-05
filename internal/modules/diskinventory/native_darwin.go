@@ -266,6 +266,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 				if graphInspector, supportsGraphInspection := source.registry.(darwinAPFSStoreGraphInspector); supportsGraphInspection {
 					var inspected, inspectionComplete, graphComplete, rootPropertiesValid, providersResolved int
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
+					var appleRAIDSetCount, appleLVMGroupCount, appleLVMVolumeCount int
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
 					var discoveredATAIdentifyTargets []darwinATAIdentifyTarget
@@ -291,6 +292,9 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						driverCount += observation.DriverCount
 						resolvedDriverCount += observation.ResolvedDriverCount
 						providerCount += observation.ProviderCount
+						appleRAIDSetCount += observation.AppleRAIDSetCount
+						appleLVMGroupCount += observation.AppleLVMGroupCount
+						appleLVMVolumeCount += observation.AppleLVMVolumeCount
 						if observation.Complete {
 							inspectionComplete++
 						}
@@ -459,6 +463,13 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						}
 					}
 
+					snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
+						darwinAggregateBackingEvidence{
+							AppleRAIDSetCount: appleRAIDSetCount,
+							AppleLVMGroupCount: appleLVMGroupCount,
+							AppleLVMVolumeCount: appleLVMVolumeCount,
+						}, "destino APFS",
+					)...)
 					message = fmt.Sprintf(
 						"IOKit enumeró %d Physical Stores APFS e inspeccionó %d grafos read-only: inspecciones completas %d/%d, grafos estructuralmente completos %d/%d, raíces IOMedia válidas %d/%d, Stores con todos los drivers resueltos %d/%d, proyecciones estructurales completas %d/%d (nodos=%d, aristas=%d); drivers resueltos a provider único=%d/%d; candidatos ATA IDENTIFY de disco completo=%d (descubrimiento completo %d/%d); medios únicos por RegistryEntryID de instancia=%d (duplicados de grafo omitidos=%d); captura agregada intentada=%t, completa=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; nodos capturados=%d, IOMedia=%d, drivers=%d, providers=%d. El WWN se conserva solo como fingerprint interno pseudonimizado: todavía no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico o independencia.",
 						len(stores), inspected, inspectionComplete, len(stores), graphComplete, len(stores),
@@ -507,6 +518,13 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					Message:  "IOKit no pudo capturar el grafo de medios del volumen destino local no-APFS.",
 				})
 			} else {
+				snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
+					darwinAggregateBackingEvidence{
+						AppleRAIDSetCount: observation.AppleRAIDSetCount,
+						AppleLVMGroupCount: observation.AppleLVMGroupCount,
+						AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
+					}, "destino local no-APFS",
+				)...)
 				destinationATAIdentityObservations = append(
 					destinationATAIdentityObservations, observation.ATAIdentityObservations...,
 				)
@@ -574,6 +592,13 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						Message:  "IOKit no pudo capturar el grafo de medios del dispositivo origen.",
 					})
 				} else {
+					snapshot.Findings = append(snapshot.Findings, darwinAggregateBackingFindings(
+						darwinAggregateBackingEvidence{
+							AppleRAIDSetCount: observation.AppleRAIDSetCount,
+							AppleLVMGroupCount: observation.AppleLVMGroupCount,
+							AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
+						}, "origen",
+					)...)
 					message := fmt.Sprintf(
 						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; candidatos NVMe controller Identify=%d (descubrimiento completo=%t), captura de controlador intentada=%t, controladores observados en el grafo de backing=%d, lecturas correctas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d, mayor límite superior de NSID válidos (NN) observado=%d. No se infiere NSID de BSD media: el fingerprint es controller-scoped, no identidad física del SSD, no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
 						observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
