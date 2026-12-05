@@ -379,6 +379,13 @@ func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *test
 			}},
 		},
 		{
+			name:        "controller NN is reserved FFFFFFFE value",
+			namespaceID: 8,
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: 0xfffffffe,
+			}},
+		},
+		{
 			name:        "controller NN is reserved broadcast value",
 			namespaceID: 8,
 			controllers: []darwinNVMeControllerIdentityObservation{{
@@ -386,10 +393,17 @@ func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *test
 			}},
 		},
 		{
+			name:        "observed NSID is reserved FFFFFFFE value",
+			namespaceID: 0xfffffffe,
+			controllers: []darwinNVMeControllerIdentityObservation{{
+				providerRegistryID: 50, MaximumValidNamespaceID: 0xfffffffd,
+			}},
+		},
+		{
 			name:        "observed NSID is reserved broadcast value",
 			namespaceID: ^uint32(0),
 			controllers: []darwinNVMeControllerIdentityObservation{{
-				providerRegistryID: 50, MaximumValidNamespaceID: ^uint32(0) - 1,
+				providerRegistryID: 50, MaximumValidNamespaceID: 0xfffffffd,
 			}},
 		},
 	}
