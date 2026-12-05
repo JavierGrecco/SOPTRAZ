@@ -558,7 +558,6 @@ func TestDarwinIOKitStringFieldFormattingRedactsSensitiveValue(t *testing.T) {
 	}
 }
 
-
 func TestParseDarwinNVMeSMARTCapabilityStringUsesExplicitTokens(t *testing.T) {
 	for _, test := range []struct {
 		value string
@@ -622,11 +621,11 @@ func TestDarwinNVMeSMARTCapabilityAcceptsTypedCoreFoundationValues(t *testing.T)
 					}
 					return 0
 				},
-				cfRelease: func(reference uintptr) { released[reference]++ },
-				cfGetTypeID: func(uintptr) uintptr { return test.typeID },
+				cfRelease:          func(reference uintptr) { released[reference]++ },
+				cfGetTypeID:        func(uintptr) uintptr { return test.typeID },
 				cfBooleanGetTypeID: func() uintptr { return booleanID },
-				cfBooleanGetValue: func(uintptr) uint8 { return test.boolean },
-				cfNumberGetTypeID: func() uintptr { return numberID },
+				cfBooleanGetValue:  func(uintptr) uint8 { return test.boolean },
+				cfNumberGetTypeID:  func() uintptr { return numberID },
 				cfNumberGetValue: func(_ uintptr, numberType int64, output *int64) uint8 {
 					if numberType != 4 {
 						t.Fatalf("CFNumber requested type = %d, want kCFNumberSInt64Type (4)", numberType)

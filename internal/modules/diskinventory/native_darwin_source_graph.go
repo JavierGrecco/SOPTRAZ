@@ -29,41 +29,41 @@ func (darwinNativeRegistryInspector) InspectMountedMediaGraph(
 // graph. Whole=true and an ATA endpoint are observations, not proof that the
 // root is a physical disk or that its identity is stable.
 type darwinSourceMediaGraphSummary struct {
-	NodeCount                          int
-	MediaNodeCount                     int
-	DriverCount                        int
-	ProviderCount                      int
-	ResolvedDriverCount                int
-	ProvidersResolved                  bool
-	GraphComplete                      bool
-	RootMediaPropertiesValid           bool
-	RootWholeMedia                     bool
-	RootCapacityBytes                  uint64
-	StorageProjectionComplete          bool
-	ProjectedNodeCount                 int
-	ProjectedEdgeCount                 int
-	ATAIdentifyTargetCount             int
-	ATAIdentifyTargetDiscoveryComplete bool
-	RootATAIdentifyCandidate           bool
-	ATAIdentityCaptureAttempted        bool
-	ATAIdentityCaptureComplete         bool
-	ATAIdentityReadSucceededCount      int
-	ATAIdentityReadFailedCount         int
-	ATAIdentityMalformedCount          int
-	ATAIdentityWWNAvailableCount       int
-	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
-	RootATAIdentityObservation         *darwinATAIdentityObservation  `json:"-"`
-	NVMeIdentifyTargetCount             int
-	NVMeIdentifyTargetDiscoveryComplete bool
+	NodeCount                              int
+	MediaNodeCount                         int
+	DriverCount                            int
+	ProviderCount                          int
+	ResolvedDriverCount                    int
+	ProvidersResolved                      bool
+	GraphComplete                          bool
+	RootMediaPropertiesValid               bool
+	RootWholeMedia                         bool
+	RootCapacityBytes                      uint64
+	StorageProjectionComplete              bool
+	ProjectedNodeCount                     int
+	ProjectedEdgeCount                     int
+	ATAIdentifyTargetCount                 int
+	ATAIdentifyTargetDiscoveryComplete     bool
+	RootATAIdentifyCandidate               bool
+	ATAIdentityCaptureAttempted            bool
+	ATAIdentityCaptureComplete             bool
+	ATAIdentityReadSucceededCount          int
+	ATAIdentityReadFailedCount             int
+	ATAIdentityMalformedCount              int
+	ATAIdentityWWNAvailableCount           int
+	ATAIdentityObservations                []darwinATAIdentityObservation `json:"-"`
+	RootATAIdentityObservation             *darwinATAIdentityObservation  `json:"-"`
+	NVMeIdentifyTargetCount                int
+	NVMeIdentifyTargetDiscoveryComplete    bool
 	NVMeControllerIdentityCaptureAttempted bool
 	NVMeControllerIdentityCaptureComplete  bool
-	NVMeControllerReadSucceededCount   int
-	NVMeControllerReadFailedCount      int
-	NVMeControllerMalformedCount       int
-	NVMeControllerIdentityAvailableCount int
-	NVMeControllerIdentityObservations []darwinNVMeControllerIdentityObservation `json:"-"`
-	RootNVMeControllerIdentityObservation *darwinNVMeControllerIdentityObservation `json:"-"`
-	Complete                           bool
+	NVMeControllerReadSucceededCount       int
+	NVMeControllerReadFailedCount          int
+	NVMeControllerMalformedCount           int
+	NVMeControllerIdentityAvailableCount   int
+	NVMeControllerIdentityObservations     []darwinNVMeControllerIdentityObservation `json:"-"`
+	RootNVMeControllerIdentityObservation  *darwinNVMeControllerIdentityObservation  `json:"-"`
+	Complete                               bool
 }
 
 // InspectSourceMediaGraph captures the bounded parent graph of a source BSD

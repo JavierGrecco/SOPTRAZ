@@ -196,8 +196,8 @@ func discoverDarwinNVMeIdentifyTargets(
 			byProvider[provider.RegistryID] = target
 		}
 		target.Media = append(target.Media, darwinNVMeMediaReference{
-			RegistryID: mediaID,
-			BSDName: bsdName,
+			RegistryID:    mediaID,
+			BSDName:       bsdName,
 			CapacityBytes: projected[mediaID].CapacityBytes,
 		})
 		target.DriverRegistryIDs = append(target.DriverRegistryIDs, driverID)
@@ -254,8 +254,8 @@ func deduplicateDarwinNVMeIdentifyTargets(
 		if merged == nil {
 			merged = &darwinNVMeIdentifyTarget{
 				ProviderRegistryID: target.ProviderRegistryID,
-				DriverRegistryIDs: []uint64{},
-				Media: []darwinNVMeMediaReference{},
+				DriverRegistryIDs:  []uint64{},
+				Media:              []darwinNVMeMediaReference{},
 			}
 			byProvider[target.ProviderRegistryID] = merged
 			mediaByProvider[target.ProviderRegistryID] = make(map[uint64]darwinNVMeMediaReference)
@@ -316,7 +316,7 @@ func captureDarwinNVMeControllerIdentityObservations(
 ) (darwinNVMeControllerIdentityCaptureSummary, error) {
 	summary := darwinNVMeControllerIdentityCaptureSummary{
 		ControllerCount: len(targets),
-		Observations: []darwinNVMeControllerIdentityObservation{},
+		Observations:    []darwinNVMeControllerIdentityObservation{},
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -380,11 +380,11 @@ func captureDarwinNVMeControllerIdentityObservations(
 		}
 		summary.Observations = append(summary.Observations, darwinNVMeControllerIdentityObservation{
 			providerRegistryID: target.ProviderRegistryID,
-			deviceInstanceIDs: deviceInstanceIDs,
-			MediaCount: len(target.Media),
-			NamespaceCount: identity.NamespaceCount,
-			IdentityAvailable: available,
-			fingerprint: fingerprint,
+			deviceInstanceIDs:  deviceInstanceIDs,
+			MediaCount:         len(target.Media),
+			NamespaceCount:     identity.NamespaceCount,
+			IdentityAvailable:  available,
+			fingerprint:        fingerprint,
 		})
 	}
 	summary.CaptureComplete =
