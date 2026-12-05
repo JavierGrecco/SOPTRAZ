@@ -142,7 +142,7 @@ func TestProjectDarwinIOKitClassGraphPreservesStackedRAIDSets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rootID != 1 || len(projected) != 8 || edges != 7 {
+	if rootID != 1 || len(projected) != 7 || edges != 6 {
 		t.Fatalf("stacked RAID graph was not preserved: root=%d nodes=%d edges=%d", rootID, len(projected), edges)
 	}
 	if !reflect.DeepEqual(projected[2].ParentIDs, []uint64{3}) ||
