@@ -162,6 +162,7 @@ func TestParseNVMeIdentifyControllerKeepsControllerScopeAndRedactsSerial(t *test
 	raw := make([]byte, nvmeIdentifyDataSize)
 	binary.LittleEndian.PutUint16(raw[0:2], 0x8086)
 	binary.LittleEndian.PutUint16(raw[2:4], 0x1234)
+	binary.LittleEndian.PutUint32(raw[516:520], 3)
 	copy(raw[4:24], []byte("SN-PRIVATE-001       "))
 	copy(raw[24:64], []byte("Example NVMe Controller                         "))
 	raw[73], raw[74], raw[75] = 0x11, 0x22, 0x33
@@ -172,6 +173,7 @@ func TestParseNVMeIdentifyControllerKeepsControllerScopeAndRedactsSerial(t *test
 	}
 	if identity.VendorID != 0x8086 || identity.SubsystemVendorID != 0x1234 ||
 		identity.IEEEOrganizationID != 0x112233 ||
+		identity.NamespaceCount != 3 ||
 		identity.SerialNumber != "SN-PRIVATE-001" ||
 		identity.ModelNumber != "Example NVMe Controller" {
 		t.Fatalf("unexpected NVMe controller identity: %s", identity)
