@@ -407,11 +407,13 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 									Code:     "darwin_apfs_nvme_controller_identity_observed",
 									Severity: "blocker",
 									Message: fmt.Sprintf(
-										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, mayor límite superior de NSID válidos (NN) observado=%d). NN delimita el rango válido por controlador; no enumera namespaces activos ni establece una relación NSID↔IOMedia. La huella solo correlaciona el controlador; no identifica un SSD, no prueba igualdad de namespace ni independencia física, y no se promueve a PhysicalMedia.",
+										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, IOMedia con NamespaceID observado=%d, sin NamespaceID válido=%d, mayor límite superior de NSID válidos (NN) observado=%d). La propiedad solo se acepta en IOEmbeddedNVMeBlockDevice con un único IOMedia completo; es evidencia empírica, no enumeración de namespaces ni contrato público universal. NN tampoco enumera namespaces activos. No se invoca Identify Namespace. La huella solo correlaciona el controlador; no identifica un SSD ni prueba independencia física, y no se promueve a PhysicalMedia.",
 										capture.ControllerCount, nvmeIdentifyTargetCount,
 										capture.ReadSucceededCount, capture.ReadFailedCount,
 										capture.MalformedCount, capture.IdentityAvailableCount,
-										nvmeMediaCount(capture.Observations), maximumValidNSID,
+										nvmeMediaCount(capture.Observations),
+										capture.NamespaceIDObservedMediaCount, capture.NamespaceIDUnobservedMediaCount,
+										maximumValidNSID,
 									),
 								})
 							}

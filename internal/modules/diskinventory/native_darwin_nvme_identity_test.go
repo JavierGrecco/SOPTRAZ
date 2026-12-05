@@ -97,6 +97,88 @@ func TestDiscoverDarwinNVMeIdentifyTargetsGroupsMediaByExactProvider(t *testing.
 	}
 }
 
+func TestDiscoverDarwinNVMeIdentifyTargetsObservesEmbeddedNamespaceIDOnlyWithOneMedia(t *testing.T) {
+	provider := darwinIOKitClassNode{
+		RegistryID: 50, Class: "IOEmbeddedNVMeBlockDevice", IsBlockStorageDevice: true,
+		StorageCharacteristics: darwinIOKitStorageCharacteristics{
+			NVMeSMARTCapable: darwinIOKitBooleanField{Present: true, Valid: true, Value: true},
+			NamespaceID:      darwinIOKitNumberField{Present: true, Valid: true, Value: 7},
+		},
+	}
+	graph := darwinNVMeStoreGraph(
+		darwinNVMeWholeMedia(30, "disk2", 40),
+		darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		provider,
+	)
+	targets, err := discoverDarwinNVMeIdentifyTargets(context.Background(), graph, "disk2s2")
+	if err != nil || len(targets) != 1 || len(targets[0].Media) != 1 {
+		t.Fatalf("single-media provider discovery = %#v, %v", targets, err)
+	}
+	observation := targets[0].Media[0].NamespaceID
+	if !observation.Present || !observation.Valid || observation.value != 7 {
+		t.Fatalf("embedded NamespaceID observation = %#v, want a valid private value", observation)
+	}
+	if strings.Contains(fmt.Sprint(observation), "7") || strings.Contains(fmt.Sprintf("%#v", observation), "7") {
+		t.Fatalf("NamespaceID raw value leaked through formatting: %s", observation)
+	}
+
+	t.Run("generic provider does not qualify", func(t *testing.T) {
+		generic := provider
+		generic.Class = "AppleNVMeController"
+		genericGraph := darwinNVMeStoreGraph(
+			darwinNVMeWholeMedia(30, "disk2", 40),
+			darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+			generic,
+		)
+		got, discoverErr := discoverDarwinNVMeIdentifyTargets(context.Background(), genericGraph, "disk2s2")
+		if discoverErr != nil || len(got) != 1 {
+			t.Fatalf("generic-provider discovery = %#v, %v", got, discoverErr)
+		}
+		if got[0].Media[0].NamespaceID.Present || got[0].Media[0].NamespaceID.Valid {
+			t.Fatalf("generic provider NamespaceID was trusted: %#v", got[0].Media[0].NamespaceID)
+		}
+	})
+
+	t.Run("zero and out-of-range IDs remain invalid", func(t *testing.T) {
+		for _, value := range []uint64{0, uint64(^uint32(0)) + 1} {
+			badProvider := provider
+			badProvider.StorageCharacteristics.NamespaceID.Value = value
+			badGraph := darwinNVMeStoreGraph(
+				darwinNVMeWholeMedia(30, "disk2", 40),
+				darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+				badProvider,
+			)
+			got, discoverErr := discoverDarwinNVMeIdentifyTargets(context.Background(), badGraph, "disk2s2")
+			if discoverErr != nil || len(got) != 1 {
+				t.Fatalf("invalid-ID discovery = %#v, %v", got, discoverErr)
+			}
+			field := got[0].Media[0].NamespaceID
+			if !field.Present || field.Valid {
+				t.Fatalf("invalid NamespaceID %d was accepted: %#v", value, field)
+			}
+		}
+	})
+
+	t.Run("multiple media children stay unmapped", func(t *testing.T) {
+		multiGraph := darwinNVMeStoreGraph(
+			darwinNVMeWholeMedia(30, "disk2", 40),
+			darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+			darwinNVMeWholeMedia(60, "disk3", 70),
+			darwinIOKitClassNode{RegistryID: 70, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+			provider,
+		)
+		got, discoverErr := discoverDarwinNVMeIdentifyTargets(context.Background(), multiGraph, "disk2s2")
+		if discoverErr != nil || len(got) != 1 || len(got[0].Media) != 2 {
+			t.Fatalf("multi-media provider discovery = %#v, %v", got, discoverErr)
+		}
+		for _, media := range got[0].Media {
+			if media.NamespaceID.Present || media.NamespaceID.Valid {
+				t.Fatalf("ambiguous provider-media mapping was retained: %#v", media.NamespaceID)
+			}
+		}
+	})
+}
+
 func TestDiscoverDarwinNVMeIdentifyTargetsRejectsAmbiguousAndPartitionOnlyGraphs(t *testing.T) {
 	graph := darwinNVMeStoreGraph(
 		darwinNVMeWholeMedia(30, "disk2", 40),
@@ -223,12 +305,15 @@ func TestCaptureDarwinNVMeControllerIdentityReadsOncePerProviderAndKeepsControll
 	if !summary.CaptureComplete || summary.ControllerCount != 1 ||
 		summary.ReadSucceededCount != 1 || summary.ReadFailedCount != 0 ||
 		summary.MalformedCount != 0 || summary.IdentityAvailableCount != 1 ||
+		summary.NamespaceIDObservedMediaCount != 0 || summary.NamespaceIDUnobservedMediaCount != 2 ||
 		len(summary.Observations) != 1 {
 		t.Fatalf("unexpected capture summary: %#v", summary)
 	}
 	observation := summary.Observations[0]
 	if observation.providerRegistryID != 50 || observation.MediaCount != 2 ||
-		observation.MaximumValidNamespaceID != 3 || !observation.IdentityAvailable ||
+		observation.MaximumValidNamespaceID != 3 ||
+		observation.NamespaceIDObservedMediaCount != 0 || observation.NamespaceIDUnobservedMediaCount != 2 ||
+		!observation.IdentityAvailable ||
 		len(observation.deviceInstanceIDs) != 2 || !validPhysicalFingerprint(observation.fingerprintValue()) {
 		t.Fatalf("unexpected controller observation: %s", observation)
 	}

@@ -19,14 +19,46 @@ type darwinNVMeControllerIdentifyReadFunc func(
 	uint64,
 ) ([darwinsmart.NVMeIdentifyDataSize]byte, error)
 
+type darwinNVMeNamespaceIDObservation struct {
+	Present bool
+	Valid   bool
+	value   uint32
+}
+
+func (observation darwinNVMeNamespaceIDObservation) String() string {
+	return fmt.Sprintf("darwinNVMeNamespaceIDObservation{Present:%t, Valid:%t, Value:<redacted>}",
+		observation.Present, observation.Valid)
+}
+
+func (observation darwinNVMeNamespaceIDObservation) GoString() string {
+	return observation.String()
+}
+
+func observeDarwinNVMeNamespaceID(provider darwinIOKitClassNode) darwinNVMeNamespaceIDObservation {
+	// Empirical private property seen on IOEmbeddedNVMeBlockDevice only.
+	// Do not generalize this key to other IOBlockStorageDevice implementations.
+	if provider.Class != "IOEmbeddedNVMeBlockDevice" {
+		return darwinNVMeNamespaceIDObservation{}
+	}
+	field := provider.StorageCharacteristics.NamespaceID
+	observation := darwinNVMeNamespaceIDObservation{Present: field.Present}
+	if !field.Present || !field.Valid || field.Value == 0 || field.Value > uint64(^uint32(0)) {
+		return observation
+	}
+	observation.Valid = true
+	observation.value = uint32(field.Value)
+	return observation
+}
+
 type darwinNVMeMediaReference struct {
 	RegistryID    uint64
 	BSDName       string
 	CapacityBytes uint64
+	NamespaceID   darwinNVMeNamespaceIDObservation
 }
 
-// One NVMe controller may expose several IOMedia objects. They are grouped
-// by IOKit provider so controller Identify is read once; no NSID is inferred.
+// A provider's NamespaceID is retained only when exactly one whole IOMedia
+// is associated with that provider in the captured graph.
 type darwinNVMeIdentifyTarget struct {
 	DriverRegistryIDs  []uint64
 	ProviderRegistryID uint64
@@ -36,16 +68,20 @@ type darwinNVMeIdentifyTarget struct {
 type darwinNVMeControllerIdentityObservation struct {
 	providerRegistryID      uint64
 	deviceInstanceIDs       []string
-	MediaCount              int
-	MaximumValidNamespaceID uint32
-	IdentityAvailable       bool
+	MediaCount                       int
+	MaximumValidNamespaceID          uint32
+	NamespaceIDObservedMediaCount    int
+	NamespaceIDUnobservedMediaCount  int
+	IdentityAvailable                bool
 	fingerprint             string
 }
 
 func (observation darwinNVMeControllerIdentityObservation) String() string {
 	return fmt.Sprintf(
-		"darwinNVMeControllerIdentityObservation{ProviderRegistryID:<redacted>, DeviceInstanceIDs:<redacted>, MediaCount:%d, MaximumValidNamespaceID:%d, IdentityAvailable:%t, Fingerprint:<redacted>}",
-		observation.MediaCount, observation.MaximumValidNamespaceID, observation.IdentityAvailable,
+		"darwinNVMeControllerIdentityObservation{ProviderRegistryID:<redacted>, DeviceInstanceIDs:<redacted>, MediaCount:%d, MaximumValidNamespaceID:%d, NamespaceIDObservedMediaCount:%d, NamespaceIDUnobservedMediaCount:%d, IdentityAvailable:%t, Fingerprint:<redacted>}",
+		observation.MediaCount, observation.MaximumValidNamespaceID,
+		observation.NamespaceIDObservedMediaCount, observation.NamespaceIDUnobservedMediaCount,
+		observation.IdentityAvailable,
 	)
 }
 
@@ -62,8 +98,10 @@ type darwinNVMeControllerIdentityCaptureSummary struct {
 	ReadSucceededCount     int
 	ReadFailedCount        int
 	MalformedCount         int
-	IdentityAvailableCount int
-	CaptureComplete        bool
+	IdentityAvailableCount          int
+	NamespaceIDObservedMediaCount   int
+	NamespaceIDUnobservedMediaCount int
+	CaptureComplete                 bool
 	Observations           []darwinNVMeControllerIdentityObservation
 }
 
@@ -199,6 +237,7 @@ func discoverDarwinNVMeIdentifyTargets(
 			RegistryID:    mediaID,
 			BSDName:       bsdName,
 			CapacityBytes: projected[mediaID].CapacityBytes,
+			NamespaceID:   observeDarwinNVMeNamespaceID(provider),
 		})
 		target.DriverRegistryIDs = append(target.DriverRegistryIDs, driverID)
 	}
@@ -215,6 +254,11 @@ func discoverDarwinNVMeIdentifyTargets(
 			return target.DriverRegistryIDs[i] < target.DriverRegistryIDs[j]
 		})
 		target.DriverRegistryIDs = compactDarwinNVMeUint64(target.DriverRegistryIDs)
+		if len(target.Media) != 1 {
+			for index := range target.Media {
+				target.Media[index].NamespaceID = darwinNVMeNamespaceIDObservation{}
+			}
+		}
 		targets = append(targets, *target)
 	}
 	sort.Slice(targets, func(i, j int) bool {
@@ -301,6 +345,11 @@ func deduplicateDarwinNVMeIdentifyTargets(
 			}
 			return target.Media[i].BSDName < target.Media[j].BSDName
 		})
+		if len(target.Media) != 1 {
+			for index := range target.Media {
+				target.Media[index].NamespaceID = darwinNVMeNamespaceIDObservation{}
+			}
+		}
 		unique = append(unique, *target)
 	}
 	sort.Slice(unique, func(i, j int) bool {
@@ -343,6 +392,13 @@ func captureDarwinNVMeControllerIdentityObservations(
 		if len(target.Media) == 0 {
 			return darwinNVMeControllerIdentityCaptureSummary{}, errDarwinTopologyIncomplete
 		}
+		for _, media := range target.Media {
+			if media.NamespaceID.Valid {
+				summary.NamespaceIDObservedMediaCount++
+			} else {
+				summary.NamespaceIDUnobservedMediaCount++
+			}
+		}
 		// The BSD name selects the IOMedia; provider RegistryEntryID pins the
 		// exact controller. NSID is fixed to 0 in the lower IOKit adapter.
 		selector := target.Media[0].BSDName
@@ -375,16 +431,22 @@ func captureDarwinNVMeControllerIdentityObservations(
 			summary.IdentityAvailableCount++
 		}
 		deviceInstanceIDs := make([]string, 0, len(target.Media))
+		namespaceIDObservedMediaCount := 0
 		for _, media := range target.Media {
 			deviceInstanceIDs = append(deviceInstanceIDs, darwinRegistryInstanceID(media.RegistryID))
+			if media.NamespaceID.Valid {
+				namespaceIDObservedMediaCount++
+			}
 		}
 		summary.Observations = append(summary.Observations, darwinNVMeControllerIdentityObservation{
-			providerRegistryID:      target.ProviderRegistryID,
-			deviceInstanceIDs:       deviceInstanceIDs,
-			MediaCount:              len(target.Media),
-			MaximumValidNamespaceID: identity.MaximumValidNamespaceID,
-			IdentityAvailable:       available,
-			fingerprint:             fingerprint,
+			providerRegistryID:              target.ProviderRegistryID,
+			deviceInstanceIDs:               deviceInstanceIDs,
+			MediaCount:                      len(target.Media),
+			MaximumValidNamespaceID:         identity.MaximumValidNamespaceID,
+			NamespaceIDObservedMediaCount:   namespaceIDObservedMediaCount,
+			NamespaceIDUnobservedMediaCount: len(target.Media) - namespaceIDObservedMediaCount,
+			IdentityAvailable:               available,
+			fingerprint:                     fingerprint,
 		})
 	}
 	summary.CaptureComplete =

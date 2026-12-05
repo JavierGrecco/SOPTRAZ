@@ -497,6 +497,13 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		if !rootExists || !rootNode.IsMedia {
 			t.Fatalf("root Store %s was not retained as IOMedia", storeName)
 		}
+		for _, node := range graph.Nodes {
+			if node.Class == "IOEmbeddedNVMeBlockDevice" {
+				namespaceID := observeDarwinNVMeNamespaceID(node)
+				t.Logf("Embedded NVMe provider NamespaceID: present=%t valid=%t; numeric value withheld",
+					namespaceID.Present, namespaceID.Valid)
+			}
+		}
 		rootMedia := rootNode.MediaProperties
 		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t uuid_present=%t uuid_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
 			rootMedia.BSDName.Present, rootMedia.BSDName.Valid,
