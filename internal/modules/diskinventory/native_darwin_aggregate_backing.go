@@ -8,8 +8,8 @@ import "fmt"
 // IORegistry ancestry is not, by itself, an exact map of the media used by
 // the mounted volume.
 type darwinAggregateBackingEvidence struct {
-	AppleRAIDSetCount  int
-	AppleLVMGroupCount int
+	AppleRAIDSetCount   int
+	AppleLVMGroupCount  int
 	AppleLVMVolumeCount int
 }
 
