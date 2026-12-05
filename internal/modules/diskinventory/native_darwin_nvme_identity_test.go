@@ -100,7 +100,7 @@ func TestDiscoverDarwinNVMeIdentifyTargetsGroupsMediaByExactProvider(t *testing.
 func TestDiscoverDarwinNVMeIdentifyTargetsRejectsAmbiguousAndPartitionOnlyGraphs(t *testing.T) {
 	graph := darwinNVMeStoreGraph(
 		darwinNVMeWholeMedia(30, "disk2", 40),
-		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50, 60}},
+		darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50, 60}},
 		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
 		darwinNVMeProviderNode(60, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
 	)
@@ -110,7 +110,7 @@ func TestDiscoverDarwinNVMeIdentifyTargetsRejectsAmbiguousAndPartitionOnlyGraphs
 
 	partitionGraph := darwinNVMeStoreGraph(
 		projectionMedia(30, "disk2s1", "Apple_APFS", false, 1<<40, 40),
-		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
 		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
 	)
 	targets, err := discoverDarwinNVMeIdentifyTargets(context.Background(), partitionGraph, "disk2s2")
