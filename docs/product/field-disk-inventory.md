@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** PR #133 integró Linux read-only y macOS parcial/bloqueado. El provider Windows inicial está en revisión en PR #138 (aún no en `main`): enumera volúmenes/extents y consulta identidad. Sus IOCTL usan handles overlapped, deadline del llamador/timeout local y cancelación de operaciones pendientes. Conserva `partial/blocked`: el uso de handles/escritores del origen permanece desconocido y el permiso ACL/creación del archivo destino no se comprueba. CI #1347 aprobó 7/7 y Desktop CI #18 4/4 sobre `05515a9042e6b6f64b4e319b26fc85b5b1b14295`; smoke tests Windows usaron el volumen temporal del runner. El laboratorio físico sigue pendiente. No habilita recuperación ni ejecuta herramientas externas.
+**Estado:** PR #133 integró Linux read-only y macOS parcial/bloqueado; PR #138 integró el provider Windows nativo en `main` mediante `ef22379dc5ffc92e83a63894d5617d1f51652933`. CI post-merge #1349 aprobó 7/7 y Desktop #20 4/4. Windows enumera volúmenes/extents y consulta identidad con IOCTL overlapped. `CancelIoEx` solicita cancelación pero no puede garantizarla frente a todos los drivers; SOPTRAZ espera a la finalización antes de liberar buffers, por lo que el retorno puede superar el deadline. Conserva `partial/blocked`: el uso del origen y los permisos/creación del archivo destino no se comprueban. Smoke tests Windows usaron el volumen temporal del runner; el laboratorio físico sigue pendiente. No habilita recuperación ni ejecuta herramientas externas.
 
 ## Uso
 
@@ -84,10 +84,10 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
 | macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de todos los BSD names de Physical Stores APFS; backing RAID/medios físicos e identidades aún bloqueados. CI #1141 7/7 |
-| Windows | Provider nativo inicial en PR #138, todavía no integrado en `main`; CI #1347 7/7 y Desktop #18 4/4; smoke de volumen/extents/IOCTL y handles overlapped cancelables en runner. Siempre `partial/blocked`; `FILE_READ_ONLY_VOLUME` no verifica ACL/creación de archivo. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
+| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación Linux/macOS y sus contratos están integrados en `main` mediante PR #133 (squash `12209f30ba1535d9c0ae6a9e81e58749db826f83`). El provider Windows inicial está en PR #138; CI #1347 7/7 y Desktop #18 4/4 aprobaron la cabeza exacta.
+La implementación Linux/macOS está integrada en `main` mediante PR #133; el provider Windows se integró mediante PR #138. CI post-merge #1349 7/7 y Desktop #20 4/4 aprobaron el SHA de `main`.
 
 
 ## Ámbitos de identidad ATA/NVMe
