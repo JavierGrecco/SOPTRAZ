@@ -270,7 +270,7 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 - Rama principal: `main`; no se modificó durante este trabajo.
 - Única rama activa: `feat/macos-nvme-controller-identify`.
 - PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
-- CI #1398: **7/7 aprobados** · Desktop #69: **4/4 aprobados**, sobre la cabeza previa `7559cc51247d8b1d73602ef4dba0369a2b3e0aab`. La nueva prueba positiva del límite `NN=0xFFFFFFFE` se valida en la cabeza actual.
+- CI #1399: **7/7 aprobados** · Desktop #70: **4/4 aprobados**, sobre la cabeza `c04e01a4bf27fcbd045c02f3eb64e31950b17b7c`. La prueba acepta `NN=0xFFFFFFFE` como cota máxima y mantiene rechazados los NSID especiales.
 - Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.

@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft) incorpora Identify Controller (`NSID=0`) y un probe experimental read-only dentro del recorrido de Physical Stores APFS del destino. Solo usa NSID observado bajo `IOEmbeddedNVMeBlockDevice` con una IOMedia completa única y NN del mismo provider; permite `NN=0xFFFFFFFE` como cota, pero rechaza `0xFFFFFFFE`/`0xFFFFFFFF` como NSID individuales. No enumera todos los namespaces ni identifica el SSD físico. CI #1398 aprobó 7/7 y Desktop #69 4/4 en la cabeza anterior; la regresión positiva del NN máximo de esta cabeza necesita nueva CI. No se habilita recuperación.
+**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft) incorpora Identify Controller (`NSID=0`) y un probe experimental read-only dentro del recorrido de Physical Stores APFS del destino. Solo usa NSID observado bajo `IOEmbeddedNVMeBlockDevice` con una IOMedia completa única y NN del mismo provider; permite `NN=0xFFFFFFFE` como cota, pero rechaza `0xFFFFFFFE`/`0xFFFFFFFF` como NSID individuales. CI #1399 aprobó 7/7 y Desktop #70 4/4 en la cabeza `c04e01a`; la validación automatizada no sustituye el laboratorio NVMe/RAID real. No se habilita recuperación.
 
 ## Uso
 
@@ -83,7 +83,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, AppleRAID, Identify Controller (`NSID=0`) y probe Identify Namespace experimental solo en Physical Stores APFS del destino, con NSID observado, una IOMedia completa y NN del mismo provider. Permite `NN=0xFFFFFFFE` como cota, pero rechaza NSID `0xFFFFFFFE`/`0xFFFFFFFF`; no demuestra cobertura completa ni identifica SSD. CI #1398 7/7 y Desktop #69 4/4 aprobaron la cabeza anterior; la regresión actual requiere nueva validación. Falta laboratorio físico. Sigue `partial/blocked` |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, AppleRAID, Identify Controller (`NSID=0`) y probe Identify Namespace experimental solo en Physical Stores APFS del destino, con NSID observado, una IOMedia completa y NN del mismo provider. Permite `NN=0xFFFFFFFE` como cota, pero rechaza NSID `0xFFFFFFFE`/`0xFFFFFFFF`; no demuestra cobertura completa ni identifica SSD. CI #1399 7/7 y Desktop #70 4/4; falta laboratorio físico. Sigue `partial/blocked` |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
