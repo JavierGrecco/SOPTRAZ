@@ -87,8 +87,9 @@ func supportedDarwinStorageNode(node darwinRegistryNode) bool {
 		return true
 	}
 	switch node.Class {
-	case "AppleAPFSContainerScheme", "AppleAPFSContainer", "AppleRAIDSet",
-		"IOPartitionScheme", "ApplePartitionScheme":
+	case "AppleAPFSContainerScheme", "AppleAPFSContainer", "AppleRAIDMember",
+		"AppleRAIDSet", "AppleRAIDConcatSet", "AppleRAIDMirrorSet", "AppleRAIDStripeSet",
+		"AppleLVMGroup", "IOPartitionScheme", "ApplePartitionScheme":
 		return true
 	default:
 		return false

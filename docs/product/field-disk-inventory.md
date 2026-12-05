@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado:** PR #133 integró Linux read-only y macOS parcial/bloqueado; PR #138 integró el provider Windows nativo en `main` mediante `ef22379dc5ffc92e83a63894d5617d1f51652933`, y PR #139 ajustó el drenaje de IOCTL overlapped en `9a0c9d490e0f37e2cb9a0500a5c7944235ce5e8d`. CI post-merge #1351 aprobó 7/7 y Desktop #22 4/4. Windows enumera volúmenes/extents y consulta identidad. Los SCSI Name String ahora solo se aceptan en sintaxis T10 canónica `naa.`/`eui.` con extensión de unidad lógica; NAA 3 (localmente asignado), texto arbitrario e IQN se rechazan. `CancelIoEx` solicita cancelación pero puede no ser atendido por el driver; SOPTRAZ espera la finalización antes de liberar buffers. Conserva `partial/blocked`: el uso del origen y los permisos/creación del archivo destino no se comprueban. Smoke tests usaron el volumen temporal del runner; el laboratorio físico sigue pendiente. No habilita recuperación ni ejecuta herramientas externas.
+**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft) incorpora Identify Controller y un probe Identify Namespace read-only experimental dentro de Physical Stores APFS del destino, con NSID observado bajo `IOEmbeddedNVMeBlockDevice`, una IOMedia completa única y NN del mismo provider. En APFS/AppleRAID/AppleLVM, la ascendencia IOKit es solo estructura/candidatos: no separa miembros de spares ni mapea extents LVM por volumen. Runtime informa `darwin_appleraid_member_roles_unresolved` y `darwin_applelvm_extent_mapping_unavailable`. CI #1408 aprobó 7/7 y Desktop #79 4/4 sobre la cabeza de código `20a284b`; falta laboratorio NVMe/RAID/LVM real. No se habilita recuperación.
 
 ## Uso
 
@@ -83,11 +83,11 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia Disk Arbitration/IOKit y enumeración de todos los BSD names de Physical Stores APFS; backing RAID/medios físicos e identidades aún bloqueados. CI #1141 7/7 |
+| macOS | Provider parcial read-only: `getfsstat`, APFS Physical Stores, capas AppleRAID/AppleLVM y probes ATA/NVMe acotados. El grafo estructural no distingue miembros/spares AppleRAID ni asigna extents LVM a cada volumen lógico; runtime emite bloqueos específicos y no certifica backing exacto. NVMe solo consulta NSID observado dentro de la cota NN del mismo provider. CI #1408 7/7 y Desktop #79 4/4; faltan laboratorio físico y backing estable. Sigue `partial/blocked` |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
-La implementación Linux/macOS está integrada en `main` mediante PR #133; el provider Windows se integró mediante PR #138. CI post-merge #1349 7/7 y Desktop #20 4/4 aprobaron el SHA de `main`.
+La base de inventario Linux/macOS está integrada en `main` mediante PR #133; el provider Windows se integró mediante PR #138. CI post-merge #1349 7/7 y Desktop #20 4/4 aprobaron el SHA de `main`. La extensión NVMe macOS de PR #142 (Identify Controller y probe experimental de Identify Namespace) sigue en la rama de trabajo y aún no forma parte de `main`.
 
 
 ## Ámbitos de identidad ATA/NVMe
@@ -97,14 +97,16 @@ Los parsers puros están en `internal/modules/diskinventory/identify.go` y acept
 - Un WWN ATA validado por word 87 puede ser candidato de identidad del dispositivo.
 - NGUID/EUI-64 son identificadores de namespace NVMe. Dos namespaces distintos podrían pertenecer al mismo controlador/SSD; por eso sus hashes no se comparan como prueba de independencia física.
 - El serial/modelo de Identify Controller genera un fingerprint de correlación de controlador en un dominio separado, no un stable ID físico.
-- Ninguno de estos parsers consulta el hardware ni habilita `PhysicalLeaf`. La captura NVMe namespace-specific desde IOKit está bloqueada hasta demostrar qué estructura devuelve `GetIdentifyData` con el SDK y un dispositivo real.
+- Los parsers offline no habilitan `PhysicalLeaf`. La rama macOS llama `GetIdentifyData` con `NSID=0` para Identify Controller y tiene una ruta experimental separada con el NSID observado para Identify Namespace, ambas ligadas al `RegistryEntryID` exacto. La respuesta se valida por geometría/LBA antes de extraer NGUID/EUI; no se asigna a un BSD disk ni se promueve a identidad física.
 - Los parsers ATA, NVMe Namespace y NVMe Controller disponen de fuzz targets independientes que comprueban tamaños, entradas arbitrarias, separación de ámbitos y redacción.
 
 ## macOS: enumeración de Physical Stores implementada; backing físico pendiente
 
-La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). Además de `getfsstat` y la comprobación de ascendencia IOKit, el provider runtime recorre el volumen APFS de destino hasta `AppleAPFSContainerScheme`, enumera todos los Physical Stores y, ahora, inspecciona cada Store con un recorrido de grafo read-only. Captura BSD Name/Content como CFString, Whole como CFBoolean y Size como CFNumber en nodos IOMedia; lee Device/Protocol Characteristics y GUID candidato solo en IOBSD providers, y comprueba que cada driver tenga un provider único más cercano. El reporte añade contadores/flags sin valores crudos, pero sigue `partial/blocked`: no integra aún el grafo con `resolveDarwinRegistryGraph`, no completa los medios físicos y no autoriza recuperación. CI #1169 aprobó 7/7 sobre SHA `5601e36f828252e8ba577876da54940ab751f516`, anterior a esta integración runtime; la cabeza actual necesita CI exacta.
+La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El provider recorre los Physical Stores APFS y proyecta los grafos IOKit en modo read-only. PR #142 agrega Identify Controller (`NSID=0`) y un probe experimental Identify Namespace solo para un NSID observado bajo `IOEmbeddedNVMeBlockDevice`, asociado a una IOMedia completa única y limitado por NN del mismo provider. NN es cota numérica (puede valer `0xFFFFFFFE`); los NSID `0xFFFFFFFE` y `0xFFFFFFFF` se rechazan como identificadores individuales. El buffer se valida por geometría/LBA; no se enumeran todos los namespaces ni se identifica hardware físico.
 
-Esto **no** termina el inventario físico: los nombres BSD solo sirven para navegar durante la captura; aún falta seguir cada Store/AppleRAID hasta todos los medios de hardware, comprobar identidades WWN/EUI/NGUID o serial contextualizado y probar APFS multi-store, RAID y distintos bridges con discos reales. El reporte permanece `partial/blocked`, no acredita exclusividad ni ausencia de escritores y no autoriza apertura de discos ni GNU ddrescue.
+La proyección IOKit conserva también las capas AppleRAIDMember, AppleRAIDConcatSet, AppleRAIDMirrorSet, AppleRAIDStripeSet y AppleLVMGroup; cada miembro se mantiene como nodo intermedio hacia su IOMedia proveedor y las ramas múltiples/apiladas no se colapsan. La base de este modelo está documentada en [investigación AppleRAID](../research/macos-appleraid-topology.md). Tests sintéticos cubren miembros intermedios, dos miembros y sets apilados; no sustituyen smoke sobre un Mac con RAID real. No se invoca el AppleRAID UserClient, porque su camino de apertura obtiene acceso exclusivo al controlador y puede reintentar durante hasta 60 segundos.
+
+macOS sigue partial/blocked: no se llena PhysicalMedia ni se marca PhysicalLeaf sin identidad estable validada, relación completa de backing y pruebas físicas. Faltan ensayos con NVMe/SATA reales, APFS multi-store sobre RAID, RAID degradado/stacked, bridges y reconexión. No se acredita exclusividad ni ausencia de escritores y no se autoriza apertura de discos ni GNU ddrescue.
 
 
 ## Próximo adaptador: Windows

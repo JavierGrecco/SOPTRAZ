@@ -29,36 +29,50 @@ func (darwinNativeRegistryInspector) InspectMountedMediaGraph(
 // graph. Whole=true and an ATA endpoint are observations, not proof that the
 // root is a physical disk or that its identity is stable.
 type darwinSourceMediaGraphSummary struct {
-	NodeCount                          int
-	MediaNodeCount                     int
-	DriverCount                        int
-	ProviderCount                      int
-	ResolvedDriverCount                int
-	ProvidersResolved                  bool
-	GraphComplete                      bool
-	RootMediaPropertiesValid           bool
-	RootWholeMedia                     bool
-	RootCapacityBytes                  uint64
-	StorageProjectionComplete          bool
-	ProjectedNodeCount                 int
-	ProjectedEdgeCount                 int
-	ATAIdentifyTargetCount             int
-	ATAIdentifyTargetDiscoveryComplete bool
-	RootATAIdentifyCandidate           bool
-	ATAIdentityCaptureAttempted        bool
-	ATAIdentityCaptureComplete         bool
-	ATAIdentityReadSucceededCount      int
-	ATAIdentityReadFailedCount         int
-	ATAIdentityMalformedCount          int
-	ATAIdentityWWNAvailableCount       int
-	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
-	RootATAIdentityObservation         *darwinATAIdentityObservation  `json:"-"`
-	Complete                           bool
+	NodeCount                              int
+	MediaNodeCount                         int
+	DriverCount                            int
+	ProviderCount                          int
+	ResolvedDriverCount                    int
+	AppleRAIDSetCount                      int
+	AppleLVMGroupCount                     int
+	AppleLVMVolumeCount                    int
+	ProvidersResolved                      bool
+	GraphComplete                          bool
+	RootMediaPropertiesValid               bool
+	RootWholeMedia                         bool
+	RootCapacityBytes                      uint64
+	StorageProjectionComplete              bool
+	ProjectedNodeCount                     int
+	ProjectedEdgeCount                     int
+	ATAIdentifyTargetCount                 int
+	ATAIdentifyTargetDiscoveryComplete     bool
+	RootATAIdentifyCandidate               bool
+	ATAIdentityCaptureAttempted            bool
+	ATAIdentityCaptureComplete             bool
+	ATAIdentityReadSucceededCount          int
+	ATAIdentityReadFailedCount             int
+	ATAIdentityMalformedCount              int
+	ATAIdentityWWNAvailableCount           int
+	ATAIdentityObservations                []darwinATAIdentityObservation `json:"-"`
+	RootATAIdentityObservation             *darwinATAIdentityObservation  `json:"-"`
+	NVMeIdentifyTargetCount                int
+	NVMeIdentifyTargetDiscoveryComplete    bool
+	NVMeControllerIdentityCaptureAttempted bool
+	NVMeControllerIdentityCaptureComplete  bool
+	NVMeControllerReadSucceededCount       int
+	NVMeControllerReadFailedCount          int
+	NVMeControllerMalformedCount           int
+	NVMeControllerIdentityAvailableCount   int
+	NVMeControllerIdentityObservations     []darwinNVMeControllerIdentityObservation `json:"-"`
+	RootNVMeControllerIdentityObservation  *darwinNVMeControllerIdentityObservation  `json:"-"`
+	Complete                               bool
 }
 
 // InspectSourceMediaGraph captures the bounded parent graph of a source BSD
-// media name. It may issue a provider-pinned, read-only ATA IDENTIFY request;
-// only a pseudonymized device-scoped WWN fingerprint is retained internally.
+// media name. It may issue provider-pinned, read-only ATA IDENTIFY and NVMe
+// Identify Controller (NSID=0) requests. Only pseudonymized fingerprints and
+// controller-scoped counts are retained internally; no namespace is inferred.
 func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 	ctx context.Context,
 	sourceBSDName string,
@@ -96,7 +110,9 @@ func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 		return summary, errors.Join(graphErr, releaseErr)
 	}
 	return summarizeDarwinSourceMediaGraph(
-		ctx, graph, rootID, sourceBSDName, readDarwinATAIdentifyForProvider,
+		ctx, graph, rootID, sourceBSDName,
+		readDarwinATAIdentifyForProvider,
+		readDarwinNVMeControllerIdentifyForProvider,
 	)
 }
 
@@ -106,6 +122,7 @@ func summarizeDarwinSourceMediaGraph(
 	rootRegistryID uint64,
 	sourceBSDName string,
 	read darwinATAIdentifyReadFunc,
+	nvmeReaders ...darwinNVMeControllerIdentifyReadFunc,
 ) (darwinSourceMediaGraphSummary, error) {
 	var summary darwinSourceMediaGraphSummary
 	if ctx == nil {
@@ -120,6 +137,10 @@ func summarizeDarwinSourceMediaGraph(
 	}
 
 	summary.NodeCount = len(graph.Nodes)
+	aggregateEvidence := summarizeDarwinAggregateBackingEvidence(graph)
+	summary.AppleRAIDSetCount = aggregateEvidence.AppleRAIDSetCount
+	summary.AppleLVMGroupCount = aggregateEvidence.AppleLVMGroupCount
+	summary.AppleLVMVolumeCount = aggregateEvidence.AppleLVMVolumeCount
 	summary.GraphComplete = !graph.CycleDetected
 	var rootFound bool
 	for _, node := range graph.Nodes {
@@ -141,7 +162,7 @@ func summarizeDarwinSourceMediaGraph(
 		if node.RegistryID != rootRegistryID {
 			continue
 		}
-		if rootFound || !node.IsMedia || node.Class != "IOMedia" {
+		if rootFound || !node.IsMedia {
 			return darwinSourceMediaGraphSummary{}, errDarwinTopologyIncomplete
 		}
 		rootFound = true
@@ -200,6 +221,42 @@ func summarizeDarwinSourceMediaGraph(
 		}
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return darwinSourceMediaGraphSummary{}, targetErr
+	}
+
+	nvmeTargets, nvmeTargetErr := discoverDarwinNVMeIdentifyTargets(ctx, graph, sourceBSDName)
+	if nvmeTargetErr == nil {
+		summary.NVMeIdentifyTargetDiscoveryComplete = true
+		summary.NVMeIdentifyTargetCount = len(nvmeTargets)
+		if len(nvmeReaders) > 0 && nvmeReaders[0] != nil && len(nvmeTargets) > 0 {
+			summary.NVMeControllerIdentityCaptureAttempted = true
+			capture, captureErr := captureDarwinNVMeControllerIdentityObservations(
+				ctx, nvmeTargets, nvmeReaders[0],
+			)
+			if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+				return darwinSourceMediaGraphSummary{}, captureErr
+			}
+			if captureErr == nil {
+				summary.NVMeControllerIdentityCaptureComplete = capture.CaptureComplete
+				summary.NVMeControllerReadSucceededCount = capture.ReadSucceededCount
+				summary.NVMeControllerReadFailedCount = capture.ReadFailedCount
+				summary.NVMeControllerMalformedCount = capture.MalformedCount
+				summary.NVMeControllerIdentityAvailableCount = capture.IdentityAvailableCount
+				summary.NVMeControllerIdentityObservations = capture.Observations
+				rootInstanceID := darwinRegistryInstanceID(rootRegistryID)
+				for index := range summary.NVMeControllerIdentityObservations {
+					observation := summary.NVMeControllerIdentityObservations[index]
+					for _, mediaID := range observation.deviceInstanceIDs {
+						if mediaID == rootInstanceID {
+							rootObservation := observation
+							summary.RootNVMeControllerIdentityObservation = &rootObservation
+							break
+						}
+					}
+				}
+			}
+		}
+	} else if errors.Is(nvmeTargetErr, context.Canceled) || errors.Is(nvmeTargetErr, context.DeadlineExceeded) {
+		return darwinSourceMediaGraphSummary{}, nvmeTargetErr
 	}
 	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
 		summary.StorageProjectionComplete && summary.ProvidersResolved

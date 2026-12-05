@@ -186,6 +186,33 @@ func TestNearestDarwinIOKitBlockStorageProviderRejectsAmbiguousAndIncompletePath
 	})
 }
 
+func TestCollectDarwinIOKitClassGraphRecognizesAppleLVMVolumeAsIOMedia(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.classes[1] = "AppleLVMVolume"
+	reader.conformsToIOMedia[1] = true
+
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Nodes) == 0 {
+		t.Fatal("AppleLVMVolume did not enter the captured IOMedia graph")
+	}
+	root := graph.Nodes[0]
+	for _, node := range graph.Nodes {
+		if node.RegistryID == 10 {
+			root = node
+			break
+		}
+	}
+	if root.Class != "AppleLVMVolume" || !root.IsMedia {
+		t.Fatalf("AppleLVMVolume was not retained through IOMedia conformance: %#v", root)
+	}
+	if reader.mediaPropertiesReads[1] != 1 {
+		t.Fatalf("AppleLVMVolume direct media properties were not read once: %#v", reader.mediaPropertiesReads)
+	}
+}
+
 func TestCollectDarwinIOKitClassGraphRecognizesEmbeddedNVMeBlockProviderByConformance(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	reader.classes[4] = "IOEmbeddedNVMeBlockDevice"
@@ -497,10 +524,18 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		if !rootExists || !rootNode.IsMedia {
 			t.Fatalf("root Store %s was not retained as IOMedia", storeName)
 		}
+		for _, node := range graph.Nodes {
+			if node.Class == "IOEmbeddedNVMeBlockDevice" {
+				namespaceID := observeDarwinNVMeNamespaceID(node)
+				t.Logf("Embedded NVMe provider NamespaceID: present=%t valid=%t; numeric value withheld",
+					namespaceID.Present, namespaceID.Valid)
+			}
+		}
 		rootMedia := rootNode.MediaProperties
-		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
+		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t uuid_present=%t uuid_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
 			rootMedia.BSDName.Present, rootMedia.BSDName.Valid,
 			rootMedia.Content.Present, rootMedia.Content.Valid,
+			rootMedia.UUID.Present, rootMedia.UUID.Valid,
 			rootMedia.Whole.Present, rootMedia.Whole.Valid,
 			rootMedia.Size.Present, rootMedia.Size.Valid)
 
