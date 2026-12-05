@@ -112,6 +112,39 @@ type darwinNVMeControllerIdentityCaptureInspector interface {
 	) (darwinNVMeControllerIdentityCaptureSummary, error)
 }
 
+type darwinNVMeNamespaceIdentityCaptureSummary struct {
+	CandidateCount          int
+	ReadSucceededCount     int
+	ReadFailedCount        int
+	MalformedCount         int
+	IdentityAvailableCount int
+	CaptureComplete         bool
+}
+
+type darwinNVMeNamespaceIdentityReadFunc func(
+	context.Context,
+	string,
+	uint64,
+	uint32,
+) ([darwinsmart.NVMeIdentifyDataSize]byte, error)
+
+type darwinNVMeNamespaceIdentityCaptureInspector interface {
+	CaptureNVMeNamespaceIdentityTargets(
+		context.Context,
+		[]darwinNVMeIdentifyTarget,
+	) (darwinNVMeNamespaceIdentityCaptureSummary, error)
+}
+
+func (darwinNativeRegistryInspector) CaptureNVMeNamespaceIdentityTargets(
+	ctx context.Context,
+	targets []darwinNVMeIdentifyTarget,
+) (darwinNVMeNamespaceIdentityCaptureSummary, error) {
+	return captureDarwinNVMeNamespaceIdentityObservations(
+		ctx, targets, readDarwinNVMeNamespaceIdentifyForProvider,
+	)
+}
+
+
 func (darwinNativeRegistryInspector) CaptureNVMeControllerIdentityTargets(
 	ctx context.Context,
 	targets []darwinNVMeIdentifyTarget,
@@ -119,6 +152,25 @@ func (darwinNativeRegistryInspector) CaptureNVMeControllerIdentityTargets(
 	return captureDarwinNVMeControllerIdentityObservations(
 		ctx, targets, readDarwinNVMeControllerIdentifyForProvider,
 	)
+}
+
+func readDarwinNVMeNamespaceIdentifyForProvider(
+	ctx context.Context,
+	device string,
+	providerRegistryID uint64,
+	namespaceID uint32,
+) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+	var empty [darwinsmart.NVMeIdentifyDataSize]byte
+	capture, err := darwinsmart.ReadNVMeIdentifyNamespaceForProvider(
+		ctx, device, providerRegistryID, namespaceID,
+	)
+	if err != nil {
+		clear(capture.Data[:])
+		return empty, err
+	}
+	data := capture.Data
+	clear(capture.Data[:])
+	return data, nil
 }
 
 func readDarwinNVMeControllerIdentifyForProvider(
@@ -356,6 +408,88 @@ func deduplicateDarwinNVMeIdentifyTargets(
 		return unique[i].ProviderRegistryID < unique[j].ProviderRegistryID
 	})
 	return unique, nil
+}
+
+func captureDarwinNVMeNamespaceIdentityObservations(
+	ctx context.Context,
+	targets []darwinNVMeIdentifyTarget,
+	read darwinNVMeNamespaceIdentityReadFunc,
+) (darwinNVMeNamespaceIdentityCaptureSummary, error) {
+	summary := darwinNVMeNamespaceIdentityCaptureSummary{}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return summary, err
+	}
+	unique, err := deduplicateDarwinNVMeIdentifyTargets(targets)
+	if err != nil {
+		return summary, err
+	}
+	eligible := make([]struct {
+		target darwinNVMeIdentifyTarget
+		media  darwinNVMeMediaReference
+	}, 0, len(unique))
+	for _, target := range unique {
+		if len(target.Media) != 1 || !target.Media[0].NamespaceID.Valid {
+			continue
+		}
+		eligible = append(eligible, struct {
+			target darwinNVMeIdentifyTarget
+			media  darwinNVMeMediaReference
+		}{target: target, media: target.Media[0]})
+	}
+	summary.CandidateCount = len(eligible)
+	if len(eligible) == 0 {
+		summary.CaptureComplete = true
+		return summary, nil
+	}
+	if read == nil {
+		return summary, errors.New("NVMe namespace Identify reader is unavailable")
+	}
+	for _, candidate := range eligible {
+		if err := ctx.Err(); err != nil {
+			return darwinNVMeNamespaceIdentityCaptureSummary{}, err
+		}
+		raw, readErr := read(
+			ctx,
+			candidate.media.BSDName,
+			candidate.target.ProviderRegistryID,
+			candidate.media.NamespaceID.value,
+		)
+		if contextErr := ctx.Err(); contextErr != nil {
+			clear(raw[:])
+			return darwinNVMeNamespaceIdentityCaptureSummary{}, contextErr
+		}
+		if readErr != nil {
+			clear(raw[:])
+			if errors.Is(readErr, context.Canceled) || errors.Is(readErr, context.DeadlineExceeded) {
+				return darwinNVMeNamespaceIdentityCaptureSummary{}, readErr
+			}
+			summary.ReadFailedCount++
+			continue
+		}
+		identifier, available, parseErr := parseNVMeIdentifyNamespaceResponse(raw[:])
+		clear(raw[:])
+		if parseErr != nil {
+			summary.MalformedCount++
+			continue
+		}
+		summary.ReadSucceededCount++
+		if !available {
+			continue
+		}
+		fingerprint, ok := identifier.correlationFingerprint()
+		if !ok || !validPhysicalFingerprint(fingerprint) {
+			summary.MalformedCount++
+			continue
+		}
+		summary.IdentityAvailableCount++
+	}
+	summary.CaptureComplete =
+		summary.ReadSucceededCount+summary.ReadFailedCount+summary.MalformedCount == summary.CandidateCount &&
+			summary.ReadFailedCount == 0 && summary.MalformedCount == 0
+	return summary, nil
 }
 
 func captureDarwinNVMeControllerIdentityObservations(

@@ -275,6 +275,123 @@ func validDarwinNVMeControllerIdentify() [darwinsmart.NVMeIdentifyDataSize]byte 
 	return data
 }
 
+func validDarwinNVMeNamespaceIdentify() [darwinsmart.NVMeIdentifyDataSize]byte {
+	var data [darwinsmart.NVMeIdentifyDataSize]byte
+	binary.LittleEndian.PutUint64(data[0:8], 1<<32)
+	binary.LittleEndian.PutUint64(data[8:16], 1<<32)
+	binary.LittleEndian.PutUint64(data[16:24], 0)
+	data[25] = 0
+	data[26] = 0
+	data[130] = 9
+	copy(data[104:120], []byte{
+		0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+		0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe,
+	})
+	return data
+}
+
+func TestCaptureDarwinNVMeNamespaceIdentityUsesOnlyObservedNonzeroNSID(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{
+			RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+			NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7},
+		}},
+	}
+	var calls int
+	var gotName string
+	var gotProvider uint64
+	var gotNamespaceID uint32
+	summary, err := captureDarwinNVMeNamespaceIdentityObservations(
+		context.Background(),
+		[]darwinNVMeIdentifyTarget{target},
+		func(_ context.Context, name string, providerID uint64, namespaceID uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			calls++
+			gotName, gotProvider, gotNamespaceID = name, providerID, namespaceID
+			return validDarwinNVMeNamespaceIdentify(), nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || gotName != "disk2" || gotProvider != 50 || gotNamespaceID != 7 {
+		t.Fatalf("namespace read calls/device/provider/NSID = %d/%q/%d/%d", calls, gotName, gotProvider, gotNamespaceID)
+	}
+	if !summary.CaptureComplete || summary.CandidateCount != 1 ||
+		summary.ReadSucceededCount != 1 || summary.ReadFailedCount != 0 ||
+		summary.MalformedCount != 0 || summary.IdentityAvailableCount != 1 {
+		t.Fatalf("unexpected namespace identity summary: %#v", summary)
+	}
+}
+
+func TestCaptureDarwinNVMeNamespaceIdentitySkipsUnobservedAndAmbiguousMedia(t *testing.T) {
+	targets := []darwinNVMeIdentifyTarget{
+		{
+			ProviderRegistryID: 50,
+			Media: []darwinNVMeMediaReference{{
+				RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+			}},
+		},
+		{
+			ProviderRegistryID: 60,
+			Media: []darwinNVMeMediaReference{
+				{RegistryID: 40, BSDName: "disk3", CapacityBytes: 2 << 40, NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 8}},
+				{RegistryID: 41, BSDName: "disk4", CapacityBytes: 2 << 40, NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 8}},
+			},
+		},
+	}
+	calls := 0
+	summary, err := captureDarwinNVMeNamespaceIdentityObservations(
+		context.Background(), targets,
+		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			calls++
+			return validDarwinNVMeNamespaceIdentify(), nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 || summary.CandidateCount != 0 || !summary.CaptureComplete {
+		t.Fatalf("unobserved/ambiguous media triggered namespace reads: calls=%d summary=%#v", calls, summary)
+	}
+}
+
+func TestCaptureDarwinNVMeNamespaceIdentityTracksFailedAndMalformedReads(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{
+			RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+			NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 7},
+		}},
+	}
+	failed, err := captureDarwinNVMeNamespaceIdentityObservations(
+		context.Background(), []darwinNVMeIdentifyTarget{target},
+		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			return [darwinsmart.NVMeIdentifyDataSize]byte{}, errors.New("provider unavailable")
+		},
+	)
+	if err != nil || failed.CaptureComplete || failed.ReadFailedCount != 1 {
+		t.Fatalf("failed namespace read summary = %#v, %v", failed, err)
+	}
+	malformed, err := captureDarwinNVMeNamespaceIdentityObservations(
+		context.Background(), []darwinNVMeIdentifyTarget{target},
+		func(context.Context, string, uint64, uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			return validDarwinNVMeControllerIdentify(), nil
+		},
+	)
+	if err != nil || malformed.CaptureComplete || malformed.MalformedCount != 1 || malformed.IdentityAvailableCount != 0 {
+		t.Fatalf("controller-shaped response was accepted as namespace Identify: %#v, %v", malformed, err)
+	}
+}
+
+func TestCaptureDarwinNVMeNamespaceIdentityHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := captureDarwinNVMeNamespaceIdentityObservations(ctx, nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled namespace identity capture returned %v", err)
+	}
+}
+
 func TestCaptureDarwinNVMeControllerIdentityReadsOncePerProviderAndKeepsControllerScope(t *testing.T) {
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
