@@ -387,8 +387,11 @@ static int soptraz_is_nvme_smart_candidate(io_service_t service) {
 	if (capable == NULL) {
 		return 0;
 	}
+	const int smart_capable =
+		CFGetTypeID(capable) == CFBooleanGetTypeID() &&
+		CFBooleanGetValue((CFBooleanRef)capable);
 	CFRelease(capable);
-	return 1;
+	return smart_capable;
 }
 
 // Resolve only the explicitly selected BSD disk and invoke the controller

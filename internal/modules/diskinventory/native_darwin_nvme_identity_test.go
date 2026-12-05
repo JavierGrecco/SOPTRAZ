@@ -127,7 +127,7 @@ func TestDiscoverDarwinNVMeIdentifyTargetsHonorsCancellation(t *testing.T) {
 	cancel()
 	graph := darwinNVMeStoreGraph(
 		darwinNVMeWholeMedia(30, "disk2", 40),
-		{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
+		darwinIOKitClassNode{RegistryID: 40, Class: "IOBlockStorageDriver", ParentIDs: []uint64{50}},
 		darwinNVMeProviderNode(50, darwinIOKitBooleanField{Present: true, Valid: true, Value: true}),
 	)
 	if _, err := discoverDarwinNVMeIdentifyTargets(ctx, graph, "disk2s2"); !errors.Is(err, context.Canceled) {
