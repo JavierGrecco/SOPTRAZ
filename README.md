@@ -267,10 +267,11 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 
 ### Estado de integración
 
-- Rama principal: `main`.
-- Rama única de integración Field: `feat/field-process-report`.
-- PR de integración: [#133](https://github.com/JavierGrecco/SOPTRAZ/pull/133).
-- Los cambios de la rama no se consideran disponibles en `main` hasta que el PR sea revisado e integrado.
+- Rama principal: `main`; no se modificó durante este trabajo.
+- Única rama activa: `feat/macos-nvme-controller-identify`.
+- PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
+- CI #1388: **7/7 aprobados** · Desktop #59: **4/4 aprobados**, sobre la cabeza `377a745235dc2a251ba67ec67e1b14e27303ed85`.
+- Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.
 
