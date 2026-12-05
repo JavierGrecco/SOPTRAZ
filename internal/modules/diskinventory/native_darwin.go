@@ -405,7 +405,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 									reportedNamespaceCount += uint64(controller.NamespaceCount)
 								}
 								snapshot.Findings = append(snapshot.Findings, Finding{
-									Code: "darwin_apfs_nvme_controller_identity_observed",
+									Code:     "darwin_apfs_nvme_controller_identity_observed",
 									Severity: "blocker",
 									Message: fmt.Sprintf(
 										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, suma NN=%d). NSID por IOMedia no se resolvió: NN es un recuento del controlador, no una relación namespace-BSD. La huella solo correlaciona el controlador; no identifica un SSD, no prueba igualdad de namespace ni independencia física, y no se promueve a PhysicalMedia.",
@@ -484,7 +484,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 				)
 				if observation.NVMeIdentifyTargetCount > 0 || observation.NVMeControllerIdentityCaptureAttempted {
 					snapshot.Findings = append(snapshot.Findings, Finding{
-						Code: "darwin_destination_nvme_controller_identity_observed",
+						Code:     "darwin_destination_nvme_controller_identity_observed",
 						Severity: "blocker",
 						Message: fmt.Sprintf(
 							"El grafo del destino local no-APFS encontró %d candidato(s) NVMe; captura de controlador intentada=%t, completa=%t, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d. No se asigna NSID a BSD media ni se infiere identidad física del SSD.",
@@ -571,9 +571,9 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						destinationNVMeControllerIdentityObservations,
 					) {
 						snapshot.Findings = append(snapshot.Findings, Finding{
-							Code: "darwin_source_destination_nvme_controller_match",
+							Code:     "darwin_source_destination_nvme_controller_match",
 							Severity: "blocker",
-							Message: "Se observó el mismo fingerprint de controlador NVMe en el origen y el destino. Esto no prueba que sea el mismo SSD ni el mismo namespace: el provider no atribuye NSID a cada IOMedia. Mientras no se resuelva esa relación, la independencia física no puede certificarse y el rescate sigue bloqueado.",
+							Message:  "Se observó el mismo fingerprint de controlador NVMe en el origen y el destino. Esto no prueba que sea el mismo SSD ni el mismo namespace: el provider no atribuye NSID a cada IOMedia. Mientras no se resuelva esa relación, la independencia física no puede certificarse y el rescate sigue bloqueado.",
 						})
 					}
 				}

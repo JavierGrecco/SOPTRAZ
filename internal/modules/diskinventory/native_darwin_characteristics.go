@@ -16,7 +16,7 @@ const (
 	darwinIOKitProductNameKey             = "Product Name"
 	darwinIOKitProductRevisionKey         = "Product Revision Level"
 	darwinIOKitSerialNumberKey            = "Serial Number"
-	darwinIOKitNVMeSMARTCapableKey         = "NVMe SMART Capable"
+	darwinIOKitNVMeSMARTCapableKey        = "NVMe SMART Capable"
 	darwinIOKitPhysicalInterconnectKey    = "Physical Interconnect"
 	darwinIOKitInterconnectLocationKey    = "Physical Interconnect Location"
 )
@@ -288,7 +288,6 @@ func (api *darwinStorageAPI) DeviceGUID(entry uint32) (darwinIOKitEUI64Field, er
 	field.Value = uint64(value)
 	return field, nil
 }
-
 
 func (api *darwinStorageAPI) readBooleanProperty(entry uint32, propertyName string) (darwinIOKitBooleanField, error) {
 	if entry == 0 || propertyName == "" || api.registryCreateCFProp == nil ||
