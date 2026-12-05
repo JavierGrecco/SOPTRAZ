@@ -173,7 +173,7 @@ func TestParseNVMeIdentifyControllerKeepsControllerScopeAndRedactsSerial(t *test
 	}
 	if identity.VendorID != 0x8086 || identity.SubsystemVendorID != 0x1234 ||
 		identity.IEEEOrganizationID != 0x112233 ||
-		identity.NamespaceCount != 3 ||
+		identity.MaximumValidNamespaceID != 3 ||
 		identity.SerialNumber != "SN-PRIVATE-001" ||
 		identity.ModelNumber != "Example NVMe Controller" {
 		t.Fatalf("unexpected NVMe controller identity: %s", identity)

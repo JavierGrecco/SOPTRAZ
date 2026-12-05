@@ -37,15 +37,15 @@ type darwinNVMeControllerIdentityObservation struct {
 	providerRegistryID uint64
 	deviceInstanceIDs  []string
 	MediaCount         int
-	NamespaceCount     uint32
+	MaximumValidNamespaceID     uint32
 	IdentityAvailable  bool
 	fingerprint        string
 }
 
 func (observation darwinNVMeControllerIdentityObservation) String() string {
 	return fmt.Sprintf(
-		"darwinNVMeControllerIdentityObservation{ProviderRegistryID:<redacted>, DeviceInstanceIDs:<redacted>, MediaCount:%d, NamespaceCount:%d, IdentityAvailable:%t, Fingerprint:<redacted>}",
-		observation.MediaCount, observation.NamespaceCount, observation.IdentityAvailable,
+		"darwinNVMeControllerIdentityObservation{ProviderRegistryID:<redacted>, DeviceInstanceIDs:<redacted>, MediaCount:%d, MaximumValidNamespaceID:%d, IdentityAvailable:%t, Fingerprint:<redacted>}",
+		observation.MediaCount, observation.MaximumValidNamespaceID, observation.IdentityAvailable,
 	)
 }
 
@@ -382,7 +382,7 @@ func captureDarwinNVMeControllerIdentityObservations(
 			providerRegistryID: target.ProviderRegistryID,
 			deviceInstanceIDs:  deviceInstanceIDs,
 			MediaCount:         len(target.Media),
-			NamespaceCount:     identity.NamespaceCount,
+			MaximumValidNamespaceID:     identity.MaximumValidNamespaceID,
 			IdentityAvailable:  available,
 			fingerprint:        fingerprint,
 		})

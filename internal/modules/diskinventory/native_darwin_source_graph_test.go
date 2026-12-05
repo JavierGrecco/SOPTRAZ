@@ -189,7 +189,7 @@ func TestSummarizeDarwinSourceMediaGraphCapturesOnlyControllerScopedNVMeIdentity
 		t.Fatalf("NVMe controller capture summary is incomplete: %#v", summary)
 	}
 	root := summary.RootNVMeControllerIdentityObservation
-	if root == nil || root.MediaCount != 1 || root.NamespaceCount != 3 ||
+	if root == nil || root.MediaCount != 1 || root.MaximumValidNamespaceID != 3 ||
 		!root.IdentityAvailable || !validPhysicalFingerprint(root.fingerprintValue()) {
 		t.Fatalf("root NVMe controller identity was not retained at controller scope: %#v", root)
 	}

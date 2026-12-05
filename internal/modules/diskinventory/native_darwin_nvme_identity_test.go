@@ -228,7 +228,7 @@ func TestCaptureDarwinNVMeControllerIdentityReadsOncePerProviderAndKeepsControll
 	}
 	observation := summary.Observations[0]
 	if observation.providerRegistryID != 50 || observation.MediaCount != 2 ||
-		observation.NamespaceCount != 3 || !observation.IdentityAvailable ||
+		observation.MaximumValidNamespaceID != 3 || !observation.IdentityAvailable ||
 		len(observation.deviceInstanceIDs) != 2 || !validPhysicalFingerprint(observation.fingerprintValue()) {
 		t.Fatalf("unexpected controller observation: %s", observation)
 	}
@@ -362,5 +362,21 @@ func TestDarwinNVMeControllerOverlapAnyFindsSharedControllerAcrossSourceBackingG
 	destination[0].fingerprint = "invalid"
 	if darwinNVMeControllerOverlapAny(source, destination) {
 		t.Fatal("malformed controller fingerprint was accepted")
+	}
+}
+
+
+func TestNVMeMaximumValidNamespaceIDUsesHighestControllerLimit(t *testing.T) {
+	observations := []darwinNVMeControllerIdentityObservation{
+		{MaximumValidNamespaceID: 3},
+		{MaximumValidNamespaceID: 1},
+		{MaximumValidNamespaceID: 7},
+	}
+
+	if got := nvmeMaximumValidNamespaceID(observations); got != 7 {
+		t.Fatalf("maximum valid NSID = %d, want 7 (must not sum controller limits)", got)
+	}
+	if got := nvmeMaximumValidNamespaceID(nil); got != 0 {
+		t.Fatalf("maximum valid NSID for no observations = %d, want 0", got)
 	}
 }

@@ -120,12 +120,14 @@ func nvmeMediaCount(observations []darwinNVMeControllerIdentityObservation) int 
 	return total
 }
 
-func nvmeReportedNamespaceCount(observations []darwinNVMeControllerIdentityObservation) uint64 {
-	var total uint64
+func nvmeMaximumValidNamespaceID(observations []darwinNVMeControllerIdentityObservation) uint32 {
+	var maximum uint32
 	for _, observation := range observations {
-		total += uint64(observation.NamespaceCount)
+		if observation.MaximumValidNamespaceID > maximum {
+			maximum = observation.MaximumValidNamespaceID
+		}
 	}
-	return total
+	return maximum
 }
 
 func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
@@ -400,19 +402,16 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 								destinationNVMeControllerIdentityObservations = append(
 									destinationNVMeControllerIdentityObservations, capture.Observations...,
 								)
-								reportedNamespaceCount := uint64(0)
-								for _, controller := range capture.Observations {
-									reportedNamespaceCount += uint64(controller.NamespaceCount)
-								}
+								maximumValidNSID := nvmeMaximumValidNamespaceID(capture.Observations)
 								snapshot.Findings = append(snapshot.Findings, Finding{
 									Code:     "darwin_apfs_nvme_controller_identity_observed",
 									Severity: "blocker",
 									Message: fmt.Sprintf(
-										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, suma NN=%d). NSID por IOMedia no se resolvió: NN es un recuento del controlador, no una relación namespace-BSD. La huella solo correlaciona el controlador; no identifica un SSD, no prueba igualdad de namespace ni independencia física, y no se promueve a PhysicalMedia.",
+										"Se capturó Identify Controller de %d provider(s) NVMe (candidatos=%d, lecturas=%d, fallidas=%d, malformadas=%d, fingerprints de controlador=%d, IOMedia asociadas=%d, mayor límite superior de NSID válidos (NN) observado=%d). NN delimita el rango válido por controlador; no enumera namespaces activos ni establece una relación NSID↔IOMedia. La huella solo correlaciona el controlador; no identifica un SSD, no prueba igualdad de namespace ni independencia física, y no se promueve a PhysicalMedia.",
 										capture.ControllerCount, nvmeIdentifyTargetCount,
 										capture.ReadSucceededCount, capture.ReadFailedCount,
 										capture.MalformedCount, capture.IdentityAvailableCount,
-										nvmeMediaCount(capture.Observations), reportedNamespaceCount,
+										nvmeMediaCount(capture.Observations), maximumValidNSID,
 									),
 								})
 							}
@@ -535,7 +534,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					})
 				} else {
 					message := fmt.Sprintf(
-						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; candidatos NVMe controller Identify=%d (descubrimiento completo=%t), captura de controlador intentada=%t, controladores observados en el grafo de backing=%d, lecturas correctas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d, suma NN informada=%d. No se infiere NSID de BSD media: el fingerprint es controller-scoped, no identidad física del SSD, no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
+						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; candidatos NVMe controller Identify=%d (descubrimiento completo=%t), captura de controlador intentada=%t, controladores observados en el grafo de backing=%d, lecturas correctas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d, mayor límite superior de NSID válidos (NN) observado=%d. No se infiere NSID de BSD media: el fingerprint es controller-scoped, no identidad física del SSD, no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
 						observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
 						observation.RootCapacityBytes, observation.StorageProjectionComplete,
 						observation.ProjectedNodeCount, observation.ProjectedEdgeCount,
@@ -549,7 +548,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						len(observation.NVMeControllerIdentityObservations),
 						observation.NVMeControllerReadSucceededCount, observation.NVMeControllerReadFailedCount,
 						observation.NVMeControllerMalformedCount, observation.NVMeControllerIdentityAvailableCount,
-						nvmeReportedNamespaceCount(observation.NVMeControllerIdentityObservations),
+						nvmeMaximumValidNamespaceID(observation.NVMeControllerIdentityObservations),
 					)
 					snapshot.Findings = append(snapshot.Findings, Finding{
 						Code:     "darwin_source_media_graph_observed",
