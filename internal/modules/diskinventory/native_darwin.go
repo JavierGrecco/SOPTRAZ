@@ -120,11 +120,12 @@ func nvmeMediaCount(observations []darwinNVMeControllerIdentityObservation) int 
 	return total
 }
 
-func rootNVMeReportedNamespaceCount(observation *darwinNVMeControllerIdentityObservation) uint32 {
-	if observation == nil {
-		return 0
+func nvmeReportedNamespaceCount(observations []darwinNVMeControllerIdentityObservation) uint64 {
+	var total uint64
+	for _, observation := range observations {
+		total += uint64(observation.NamespaceCount)
 	}
-	return observation.NamespaceCount
+	return total
 }
 
 func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationPath string) (Snapshot, error) {
@@ -534,7 +535,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					})
 				} else {
 					message := fmt.Sprintf(
-						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; candidatos NVMe controller Identify=%d (descubrimiento completo=%t), captura de controlador intentada=%t, root asociada a fingerprint=%t, lecturas correctas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d, NN informado=%d. No se infiere NSID de BSD media: el fingerprint es controller-scoped, no identidad física del SSD, no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
+						"IOKit inspeccionó el grafo del origen: completo=%t, propiedades de IOMedia raíz válidas=%t, Whole=%t, capacidad observada=%d bytes, proyección completa=%t (nodos=%d, aristas=%d), drivers resueltos a provider único=%d/%d, candidatos ATA IDENTIFY=%d (descubrimiento completo=%t), candidato ATA de la propia raíz=%t, captura IDENTIFY intentada=%t, lecturas correctas=%d, fallidas=%d, respuestas malformadas=%d, WWN device-scope válidos=%d; candidatos NVMe controller Identify=%d (descubrimiento completo=%t), captura de controlador intentada=%t, controladores observados en el grafo de backing=%d, lecturas correctas=%d, fallidas=%d, malformadas=%d, fingerprints disponibles=%d, suma NN informada=%d. No se infiere NSID de BSD media: el fingerprint es controller-scoped, no identidad física del SSD, no se promueve a PhysicalMedia ni demuestra por sí solo hardware físico, exclusividad o independencia.",
 						observation.GraphComplete, observation.RootMediaPropertiesValid, observation.RootWholeMedia,
 						observation.RootCapacityBytes, observation.StorageProjectionComplete,
 						observation.ProjectedNodeCount, observation.ProjectedEdgeCount,
@@ -545,10 +546,10 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						observation.ATAIdentityMalformedCount, observation.ATAIdentityWWNAvailableCount,
 						observation.NVMeIdentifyTargetCount, observation.NVMeIdentifyTargetDiscoveryComplete,
 						observation.NVMeControllerIdentityCaptureAttempted,
-						observation.RootNVMeControllerIdentityObservation != nil,
+						len(observation.NVMeControllerIdentityObservations),
 						observation.NVMeControllerReadSucceededCount, observation.NVMeControllerReadFailedCount,
 						observation.NVMeControllerMalformedCount, observation.NVMeControllerIdentityAvailableCount,
-						rootNVMeReportedNamespaceCount(observation.RootNVMeControllerIdentityObservation),
+						nvmeReportedNamespaceCount(observation.NVMeControllerIdentityObservations),
 					)
 					snapshot.Findings = append(snapshot.Findings, Finding{
 						Code:     "darwin_source_media_graph_observed",
@@ -565,8 +566,8 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							Message:  "Se observó el mismo WWN ATA device-scope en el origen y en un medio del destino; ambos pueden compartir el mismo disco físico y no debe utilizarse para el rescate.",
 						})
 					}
-					if darwinNVMeControllerOverlap(
-						observation.RootNVMeControllerIdentityObservation,
+					if darwinNVMeControllerOverlapAny(
+						observation.NVMeControllerIdentityObservations,
 						destinationNVMeControllerIdentityObservations,
 					) {
 						snapshot.Findings = append(snapshot.Findings, Finding{
