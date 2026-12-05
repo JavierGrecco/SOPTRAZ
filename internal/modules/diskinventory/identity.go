@@ -13,6 +13,31 @@ const maxPhysicalIdentityComponentBytes = 1024
 // fingerprintPhysicalIdentity applies the one canonical SOPTRAZ identity
 // scheme for all native storage adapters. Values must already be normalized
 // by the platform adapter; raw hardware identifiers never leave this package.
+// fingerprintNVMeControllerIdentity creates a controller-scoped, domain-separated
+// pseudonym. It must never be used as a namespace or physical-media fingerprint.
+func fingerprintNVMeControllerIdentity(vendorID, subsystemVendorID uint16, serial, model string) (string, bool) {
+	if vendorID == 0 || vendorID == ^uint16(0) {
+		return "", false
+	}
+	serial = normalizeIdentityComponent(serial)
+	model = normalizeIdentityComponent(model)
+	if serial == "" || model == "" {
+		return "", false
+	}
+	var vendorIDs [4]byte
+	vendorIDs[0] = byte(vendorID)
+	vendorIDs[1] = byte(vendorID >> 8)
+	vendorIDs[2] = byte(subsystemVendorID)
+	vendorIDs[3] = byte(subsystemVendorID >> 8)
+	material := append([]byte("soptraz.nvme-controller.v1\\x00"), vendorIDs[:]...)
+	material = append(material, 0)
+	material = append(material, []byte(model)...)
+	material = append(material, 0)
+	material = append(material, []byte(serial)...)
+	digest := sha256.Sum256(material)
+	return "sha256:" + hex.EncodeToString(digest[:]), true
+}
+
 func fingerprintPhysicalIdentity(kind, value, vendor, model string) (string, bool) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	value = normalizeIdentityComponent(value)
