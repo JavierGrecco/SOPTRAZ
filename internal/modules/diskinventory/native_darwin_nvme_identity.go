@@ -34,12 +34,12 @@ type darwinNVMeIdentifyTarget struct {
 }
 
 type darwinNVMeControllerIdentityObservation struct {
-	providerRegistryID uint64
-	deviceInstanceIDs  []string
-	MediaCount         int
-	MaximumValidNamespaceID     uint32
-	IdentityAvailable  bool
-	fingerprint        string
+	providerRegistryID      uint64
+	deviceInstanceIDs       []string
+	MediaCount              int
+	MaximumValidNamespaceID uint32
+	IdentityAvailable       bool
+	fingerprint             string
 }
 
 func (observation darwinNVMeControllerIdentityObservation) String() string {
@@ -379,12 +379,12 @@ func captureDarwinNVMeControllerIdentityObservations(
 			deviceInstanceIDs = append(deviceInstanceIDs, darwinRegistryInstanceID(media.RegistryID))
 		}
 		summary.Observations = append(summary.Observations, darwinNVMeControllerIdentityObservation{
-			providerRegistryID: target.ProviderRegistryID,
-			deviceInstanceIDs:  deviceInstanceIDs,
-			MediaCount:         len(target.Media),
-			MaximumValidNamespaceID:     identity.MaximumValidNamespaceID,
-			IdentityAvailable:  available,
-			fingerprint:        fingerprint,
+			providerRegistryID:      target.ProviderRegistryID,
+			deviceInstanceIDs:       deviceInstanceIDs,
+			MediaCount:              len(target.Media),
+			MaximumValidNamespaceID: identity.MaximumValidNamespaceID,
+			IdentityAvailable:       available,
+			fingerprint:             fingerprint,
 		})
 	}
 	summary.CaptureComplete =

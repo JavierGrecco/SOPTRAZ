@@ -365,7 +365,6 @@ func TestDarwinNVMeControllerOverlapAnyFindsSharedControllerAcrossSourceBackingG
 	}
 }
 
-
 func TestNVMeMaximumValidNamespaceIDUsesHighestControllerLimit(t *testing.T) {
 	observations := []darwinNVMeControllerIdentityObservation{
 		{MaximumValidNamespaceID: 3},

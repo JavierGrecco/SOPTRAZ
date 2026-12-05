@@ -96,8 +96,8 @@ type nvmeControllerIdentity struct {
 	// MaximumValidNamespaceID is the Identify Controller NN field: the upper
 	// bound of the valid NSID range, not the number of active namespaces.
 	MaximumValidNamespaceID uint32
-	SerialNumber       string `json:"-"`
-	ModelNumber        string `json:"-"`
+	SerialNumber            string `json:"-"`
+	ModelNumber             string `json:"-"`
 }
 
 func (identity nvmeControllerIdentity) String() string {
@@ -120,11 +120,11 @@ func parseNVMeIdentifyController(data []byte) (nvmeControllerIdentity, error) {
 		)
 	}
 	return nvmeControllerIdentity{
-		VendorID:           binary.LittleEndian.Uint16(data[0:2]),
-		SubsystemVendorID:  binary.LittleEndian.Uint16(data[2:4]),
-		SerialNumber:       parseNVMeASCIIField(data[4:24]),
-		ModelNumber:        parseNVMeASCIIField(data[24:64]),
-		IEEEOrganizationID: uint32(data[73])<<16 | uint32(data[74])<<8 | uint32(data[75]),
+		VendorID:                binary.LittleEndian.Uint16(data[0:2]),
+		SubsystemVendorID:       binary.LittleEndian.Uint16(data[2:4]),
+		SerialNumber:            parseNVMeASCIIField(data[4:24]),
+		ModelNumber:             parseNVMeASCIIField(data[24:64]),
+		IEEEOrganizationID:      uint32(data[73])<<16 | uint32(data[74])<<8 | uint32(data[75]),
 		MaximumValidNamespaceID: binary.LittleEndian.Uint32(data[516:520]),
 	}, nil
 }
