@@ -1,6 +1,6 @@
 # Inventario físico de almacenamiento
 
-**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft) incorpora Identify Controller (`NSID=0`), capas AppleRAID, lectura diagnóstica de `IOMedia.UUID` y observación empírica de `NamespaceID` en `IOEmbeddedNVMeBlockDevice` solo con un IOMedia completo asociado. La base `6db22a1` pasó CI #1375 (7/7) y Desktop #46 (4/4); la nueva cabeza requiere su propia CI. Sin hardware NVMe físico: no se enumeran todos los namespaces, no se identifica el SSD ni se habilita recuperación. Ver [investigación NVMe](../research/macos-nvme-namespace-mapping.md).
+**Estado (2026-12-05):** Linux y Windows están integrados en `main`; macOS sigue `partial/blocked`. Windows enumera volúmenes/extents e identidad por IOCTL, pero no demuestra el uso del origen ni los permisos/creación del archivo de imagen. PR #142 (Draft) incorpora Identify Controller (`NSID=0`) y un probe experimental Identify Namespace limitado a NSID observados en `IOEmbeddedNVMeBlockDevice` con un IOMedia completo único. El buffer se valida por geometría/LBA antes de aceptar NGUID/EUI; no se enumeran todos los namespaces ni se identifica el SSD físico. Desktop #55 aprobó 4/4 sobre `7f70de2`; CI #1384 detectó formato y selector fuzz ya corregidos en la nueva cabeza. Falta CI completa y hardware NVMe/RAID real; no se habilita recuperación.
 
 ## Uso
 
@@ -83,7 +83,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, capas AppleRAID, Identify Controller (`NSID=0`), `IOMedia.UUID` (solo presencia/validez) y observación `NamespaceID` solo en `IOEmbeddedNVMeBlockDevice` con un IOMedia completo. Base `6db22a1`: CI #1375 7/7, Desktop #46 4/4; nueva observación requiere CI propia y laboratorio físico. No enumera todos los namespaces ni identifica SSD. Sigue `partial/blocked` |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, AppleRAID, Identify Controller (`NSID=0`) y probe experimental Identify Namespace solo para NSID observado, en `IOEmbeddedNVMeBlockDevice` con IOMedia único. Parser valida geometría/LBA; no demuestra cobertura completa ni identifica SSD. Requiere CI completa y laboratorio físico. Sigue `partial/blocked` |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
@@ -97,12 +97,12 @@ Los parsers puros están en `internal/modules/diskinventory/identify.go` y acept
 - Un WWN ATA validado por word 87 puede ser candidato de identidad del dispositivo.
 - NGUID/EUI-64 son identificadores de namespace NVMe. Dos namespaces distintos podrían pertenecer al mismo controlador/SSD; por eso sus hashes no se comparan como prueba de independencia física.
 - El serial/modelo de Identify Controller genera un fingerprint de correlación de controlador en un dominio separado, no un stable ID físico.
-- Los parsers offline no habilitan `PhysicalLeaf`. En la rama macOS se añade una llamada nativa a `GetIdentifyData` con `NSID=0`, fijada al `RegistryEntryID` del provider. Esa selección obtiene **Identify Controller**, no Identify Namespace; no se invoca con un NSID de namespace ni se asignan NGUID/EUI a un BSD disk.
+- Los parsers offline no habilitan `PhysicalLeaf`. La rama macOS llama `GetIdentifyData` con `NSID=0` para Identify Controller y tiene una ruta experimental separada con el NSID observado para Identify Namespace, ambas ligadas al `RegistryEntryID` exacto. La respuesta se valida por geometría/LBA antes de extraer NGUID/EUI; no se asigna a un BSD disk ni se promueve a identidad física.
 - Los parsers ATA, NVMe Namespace y NVMe Controller disponen de fuzz targets independientes que comprueban tamaños, entradas arbitrarias, separación de ámbitos y redacción.
 
 ## macOS: enumeración de Physical Stores implementada; backing físico pendiente
 
-La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El provider recorre los Physical Stores APFS y proyecta los grafos IOKit en modo read-only. PR #142 agrega Identify Controller (`NSID=0`) y una observación empírica de `NamespaceID` en `IOEmbeddedNVMeBlockDevice`, pero no enumera todos los namespaces ni ejecuta Identify Namespace; no asigna NGUID/EUI a un BSD disk.
+La especificación técnica está en [diseño de inventario macOS](../research/macos-disk-inventory-design.md). El provider recorre los Physical Stores APFS y proyecta los grafos IOKit en modo read-only. PR #142 agrega Identify Controller (`NSID=0`) y un probe experimental Identify Namespace solo para NSID observados en `IOEmbeddedNVMeBlockDevice` con un IOMedia completo único. El buffer se valida por geometría/LBA, pero no se enumeran todos los namespaces ni se identifica hardware físico.
 
 La proyección IOKit conserva también las capas AppleRAIDMember, AppleRAIDConcatSet, AppleRAIDMirrorSet, AppleRAIDStripeSet y AppleLVMGroup; cada miembro se mantiene como nodo intermedio hacia su IOMedia proveedor y las ramas múltiples/apiladas no se colapsan. La base de este modelo está documentada en [investigación AppleRAID](../research/macos-appleraid-topology.md). Tests sintéticos cubren miembros intermedios, dos miembros y sets apilados; no sustituyen smoke sobre un Mac con RAID real. No se invoca el AppleRAID UserClient, porque su camino de apertura obtiene acceso exclusivo al controlador y puede reintentar durante hasta 60 segundos.
 
