@@ -24,5 +24,15 @@ type darwinAPFSStoreGraphSummary struct {
 	ATAIdentityMalformedCount          int
 	ATAIdentityWWNAvailableCount       int
 	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
+	NVMeIdentifyTargetCount             int
+	NVMeIdentifyTargetDiscoveryComplete bool
+	NVMeIdentifyTargets                 []darwinNVMeIdentifyTarget `json:"-"`
+	NVMeControllerIdentityCaptureAttempted bool
+	NVMeControllerIdentityCaptureComplete  bool
+	NVMeControllerReadSucceededCount   int
+	NVMeControllerReadFailedCount      int
+	NVMeControllerMalformedCount       int
+	NVMeControllerIdentityAvailableCount int
+	NVMeControllerIdentityObservations []darwinNVMeControllerIdentityObservation `json:"-"`
 	Complete                           bool
 }

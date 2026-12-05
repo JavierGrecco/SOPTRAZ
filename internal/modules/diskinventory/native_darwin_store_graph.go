@@ -105,6 +105,13 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return summary, targetErr
 	}
+	if targets, targetErr := discoverDarwinNVMeIdentifyTargets(ctx, graph, storeBSDName); targetErr == nil {
+		summary.NVMeIdentifyTargetDiscoveryComplete = true
+		summary.NVMeIdentifyTargetCount = len(targets)
+		summary.NVMeIdentifyTargets = targets
+	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
+		return summary, targetErr
+	}
 	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
 		summary.ProvidersResolved && summary.StorageProjectionComplete
 	return summary, nil

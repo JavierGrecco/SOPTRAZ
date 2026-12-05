@@ -53,6 +53,16 @@ type darwinSourceMediaGraphSummary struct {
 	ATAIdentityWWNAvailableCount       int
 	ATAIdentityObservations            []darwinATAIdentityObservation `json:"-"`
 	RootATAIdentityObservation         *darwinATAIdentityObservation  `json:"-"`
+	NVMeIdentifyTargetCount             int
+	NVMeIdentifyTargetDiscoveryComplete bool
+	NVMeControllerIdentityCaptureAttempted bool
+	NVMeControllerIdentityCaptureComplete  bool
+	NVMeControllerReadSucceededCount   int
+	NVMeControllerReadFailedCount      int
+	NVMeControllerMalformedCount       int
+	NVMeControllerIdentityAvailableCount int
+	NVMeControllerIdentityObservations []darwinNVMeControllerIdentityObservation `json:"-"`
+	RootNVMeControllerIdentityObservation *darwinNVMeControllerIdentityObservation `json:"-"`
 	Complete                           bool
 }
 
@@ -96,7 +106,9 @@ func (darwinNativeRegistryInspector) InspectSourceMediaGraph(
 		return summary, errors.Join(graphErr, releaseErr)
 	}
 	return summarizeDarwinSourceMediaGraph(
-		ctx, graph, rootID, sourceBSDName, readDarwinATAIdentifyForProvider,
+		ctx, graph, rootID, sourceBSDName,
+		readDarwinATAIdentifyForProvider,
+		readDarwinNVMeControllerIdentifyForProvider,
 	)
 }
 
@@ -106,6 +118,7 @@ func summarizeDarwinSourceMediaGraph(
 	rootRegistryID uint64,
 	sourceBSDName string,
 	read darwinATAIdentifyReadFunc,
+	nvmeReaders ...darwinNVMeControllerIdentifyReadFunc,
 ) (darwinSourceMediaGraphSummary, error) {
 	var summary darwinSourceMediaGraphSummary
 	if ctx == nil {
@@ -200,6 +213,42 @@ func summarizeDarwinSourceMediaGraph(
 		}
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return darwinSourceMediaGraphSummary{}, targetErr
+	}
+
+	nvmeTargets, nvmeTargetErr := discoverDarwinNVMeIdentifyTargets(ctx, graph, sourceBSDName)
+	if nvmeTargetErr == nil {
+		summary.NVMeIdentifyTargetDiscoveryComplete = true
+		summary.NVMeIdentifyTargetCount = len(nvmeTargets)
+		if len(nvmeReaders) > 0 && nvmeReaders[0] != nil && len(nvmeTargets) > 0 {
+			summary.NVMeControllerIdentityCaptureAttempted = true
+			capture, captureErr := captureDarwinNVMeControllerIdentityObservations(
+				ctx, nvmeTargets, nvmeReaders[0],
+			)
+			if errors.Is(captureErr, context.Canceled) || errors.Is(captureErr, context.DeadlineExceeded) {
+				return darwinSourceMediaGraphSummary{}, captureErr
+			}
+			if captureErr == nil {
+				summary.NVMeControllerIdentityCaptureComplete = capture.CaptureComplete
+				summary.NVMeControllerReadSucceededCount = capture.ReadSucceededCount
+				summary.NVMeControllerReadFailedCount = capture.ReadFailedCount
+				summary.NVMeControllerMalformedCount = capture.MalformedCount
+				summary.NVMeControllerIdentityAvailableCount = capture.IdentityAvailableCount
+				summary.NVMeControllerIdentityObservations = capture.Observations
+				rootInstanceID := darwinRegistryInstanceID(rootRegistryID)
+				for index := range summary.NVMeControllerIdentityObservations {
+					observation := summary.NVMeControllerIdentityObservations[index]
+					for _, mediaID := range observation.deviceInstanceIDs {
+						if mediaID == rootInstanceID {
+							rootObservation := observation
+							summary.RootNVMeControllerIdentityObservation = &rootObservation
+							break
+						}
+					}
+				}
+			}
+		}
+	} else if errors.Is(nvmeTargetErr, context.Canceled) || errors.Is(nvmeTargetErr, context.DeadlineExceeded) {
+		return darwinSourceMediaGraphSummary{}, nvmeTargetErr
 	}
 	summary.Complete = summary.GraphComplete && summary.RootMediaPropertiesValid &&
 		summary.StorageProjectionComplete && summary.ProvidersResolved
