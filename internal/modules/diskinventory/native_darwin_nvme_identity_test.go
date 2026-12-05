@@ -346,6 +346,39 @@ func TestCaptureDarwinNVMeNamespaceIdentityUsesOnlyObservedNonzeroNSID(t *testin
 	}
 }
 
+func TestCaptureDarwinNVMeNamespaceIdentityAllowsMaximumNNBound(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media: []darwinNVMeMediaReference{{
+			RegistryID: 30, BSDName: "disk2", CapacityBytes: 2 << 40,
+			NamespaceID: darwinNVMeNamespaceIDObservation{Present: true, Valid: true, value: 0xfffffffd},
+		}},
+	}
+	calls := 0
+	var gotNamespaceID uint32
+	summary, err := captureDarwinNVMeNamespaceIdentityObservations(
+		context.Background(),
+		[]darwinNVMeIdentifyTarget{target},
+		[]darwinNVMeControllerIdentityObservation{{providerRegistryID: 50, MaximumValidNamespaceID: 0xfffffffe}},
+		func(_ context.Context, _ string, _ uint64, namespaceID uint32) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
+			calls++
+			gotNamespaceID = namespaceID
+			return validDarwinNVMeNamespaceIdentify(), nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || gotNamespaceID != 0xfffffffd {
+		t.Fatalf("maximum NN bound rejected a valid non-special NSID: calls=%d NSID=%#x", calls, gotNamespaceID)
+	}
+	if !summary.CaptureComplete || summary.CandidateCount != 1 ||
+		summary.ReadSucceededCount != 1 || summary.ReadFailedCount != 0 ||
+		summary.NamespaceIDRejectedCount != 0 {
+		t.Fatalf("unexpected namespace identity summary at NN maximum: %#v", summary)
+	}
+}
+
 func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *testing.T) {
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
@@ -376,13 +409,6 @@ func TestCaptureDarwinNVMeNamespaceIdentityRejectsIDsOutsideControllerNN(t *test
 			namespaceID: 8,
 			controllers: []darwinNVMeControllerIdentityObservation{{
 				providerRegistryID: 50, MaximumValidNamespaceID: 0,
-			}},
-		},
-		{
-			name:        "controller NN is reserved FFFFFFFE value",
-			namespaceID: 8,
-			controllers: []darwinNVMeControllerIdentityObservation{{
-				providerRegistryID: 50, MaximumValidNamespaceID: 0xfffffffe,
 			}},
 		},
 		{

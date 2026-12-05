@@ -459,8 +459,10 @@ func captureDarwinNVMeNamespaceIdentityObservations(
 		// NN is only an upper bound. Never treat the reserved NSID range
 		// (including broadcast and the FFFFFFFE special-purpose value) as
 		// an individual namespace or derive IDs from the bound.
+		// NN is a numeric upper bound, not an NSID. 0xFFFFFFFE is the
+		// maximum permitted NN value, but is reserved when supplied as an NSID.
 		if !controllerObserved || maximumValidNamespaceID == 0 ||
-			maximumValidNamespaceID >= darwinNVMeFirstSpecialNamespaceID ||
+			maximumValidNamespaceID > darwinNVMeFirstSpecialNamespaceID ||
 			target.Media[0].NamespaceID.value >= darwinNVMeFirstSpecialNamespaceID ||
 			target.Media[0].NamespaceID.value > maximumValidNamespaceID {
 			summary.NamespaceIDRejectedCount++

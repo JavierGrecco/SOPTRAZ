@@ -154,7 +154,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `device-errors-report` | Investigar errores de dispositivos | Códigos PnP de Windows. Un código orienta la investigación; no demuestra causa raíz ni instala controladores. |
 | `event-log-report` | Revisar fallos y eventos del sistema | Windows Event Log, macOS Unified Logging/Diagnostic Reports e informes Linux systemd journal. Cobertura parcial; no interpreta todos los formatos históricos. |
 | `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
-| `disk-inventory` | Comprobar topología de origen y destino | Linux/Windows: inventario read-only con gates conservadores. macOS: parcial/bloqueado; PR #142 añade Identify Controller (`NSID=0`) y un probe experimental Identify Namespace limitado al NSID observado en `IOEmbeddedNVMeBlockDevice` con un IOMedia único. No enumera namespaces ni identifica el SSD; ninguna plataforma autoriza rescate automáticamente. |
+| `disk-inventory` | Comprobar topología de origen y destino | Linux/Windows: inventario read-only con gates conservadores. macOS: parcial/bloqueado; PR #142 añade Identify Controller (`NSID=0`) y un probe experimental read-only solo en Physical Stores APFS del destino, para NSID observado bajo `IOEmbeddedNVMeBlockDevice`, una IOMedia completa única y rango `1..NN` del mismo provider. Rechaza `0`, `0xFFFFFFFE` y `0xFFFFFFFF` como NSID individuales; `NN=0xFFFFFFFE` sí es una cota válida. No enumera namespaces ni identifica el SSD; ninguna plataforma autoriza rescate automáticamente. |
 | `recovery-plan` | Revisar un plan de preservación/rescate | Comprueba datos declarados, rutas, colisiones y precondiciones. No consulta discos, mide espacio real, abre dispositivos ni ejecuta GNU ddrescue. |
 | `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
 | `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
@@ -164,7 +164,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | Plataforma | Inventario físico | Estado |
 |---|---|---|
 | Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
-| macOS | Montajes, APFS Physical Stores, capas AppleRAID, Identify Controller (`NSID=0`) y probe experimental Identify Namespace con NSID observado y IOMedia único | `partial/blocked`: buffer validado por geometría/LBA, pero no demuestra cobertura completa ni identidad de SSD; falta laboratorio físico, reconexión y backing físico verificado |
+| macOS | Montajes, APFS Physical Stores, capas AppleRAID, Identify Controller (`NSID=0`) y probe Identify Namespace experimental en Physical Stores APFS del destino, con NSID observado, única IOMedia completa y cota NN del mismo provider | `partial/blocked`: rechaza NSID especiales `0`, `0xFFFFFFFE`, `0xFFFFFFFF`; permite `NN=0xFFFFFFFE` como cota. No demuestra cobertura completa ni identidad de SSD; faltan laboratorio físico, reconexión y backing verificado |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge 7/7 + Desktop 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD estricta, cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 
 La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
@@ -270,7 +270,7 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 - Rama principal: `main`; no se modificó durante este trabajo.
 - Única rama activa: `feat/macos-nvme-controller-identify`.
 - PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
-- CI #1388: **7/7 aprobados** · Desktop #59: **4/4 aprobados**, sobre la cabeza `377a745235dc2a251ba67ec67e1b14e27303ed85`.
+- CI #1398: **7/7 aprobados** · Desktop #69: **4/4 aprobados**, sobre la cabeza previa `7559cc51247d8b1d73602ef4dba0369a2b3e0aab`. La nueva prueba positiva del límite `NN=0xFFFFFFFE` se valida en la cabeza actual.
 - Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.
