@@ -83,7 +83,7 @@ El reporte deja siempre `execution_enabled=false`, `tool_invoked=false` y `mutat
 | Plataforma | Estado |
 |---|---|
 | Linux | Implementación read-only disponible en `main`; siguen pendientes ensayos con discos físicos y desconexión/reconexión |
-| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, AppleRAID, Identify Controller (`NSID=0`) y probe experimental Identify Namespace solo para NSID observado, en `IOEmbeddedNVMeBlockDevice` con IOMedia único. Parser valida geometría/LBA; no demuestra cobertura completa ni identifica SSD. Requiere CI completa y laboratorio físico. Sigue `partial/blocked` |
+| macOS | Provider parcial read-only: `getfsstat`, ascendencia IOKit, APFS Physical Stores, AppleRAID, Identify Controller (`NSID=0`) y probe experimental Identify Namespace solo para NSID observado, en `IOEmbeddedNVMeBlockDevice` con una IOMedia completa única. Parser valida geometría/LBA; no demuestra cobertura completa ni identifica SSD. CI #1388 7/7 y Desktop #59 4/4 aprobados; falta laboratorio físico. Sigue `partial/blocked` |
 | Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1349 7/7 y Desktop #20 4/4; smoke de volumen/extents/IOCTL en runner. Siempre `partial/blocked`; cancelación best-effort, ACL/creación de archivo no comprobada. USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 | GNU ddrescue | No incorporado al Tool Pack y no invocado |
 
