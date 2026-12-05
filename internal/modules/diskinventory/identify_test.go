@@ -102,6 +102,97 @@ func TestParseATAIdentifyDeviceRejectsWrongLength(t *testing.T) {
 	}
 }
 
+func validNVMeIdentifyNamespaceResponse() []byte {
+	raw := make([]byte, nvmeIdentifyDataSize)
+	binary.LittleEndian.PutUint64(raw[0:8], 1<<32)
+	binary.LittleEndian.PutUint64(raw[8:16], 1<<32)
+	binary.LittleEndian.PutUint64(raw[16:24], 0)
+	raw[25] = 0 // one LBA format (zero-based NLBAF)
+	raw[26] = 0 // active LBA format index 0
+	raw[130] = 9 // 512-byte logical blocks (2^9)
+	return raw
+}
+
+func TestParseNVMeIdentifyNamespaceResponseValidatesNamespaceLayout(t *testing.T) {
+	raw := validNVMeIdentifyNamespaceResponse()
+	copy(raw[104:120], []byte{
+		0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+		0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe,
+	})
+	identifier, available, err := parseNVMeIdentifyNamespaceResponse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !available || identifier.Kind != "nguid" {
+		t.Fatalf("valid namespace response did not yield NGUID: %#v available=%t", identifier, available)
+	}
+	if _, ok := identifier.correlationFingerprint(); !ok {
+		t.Fatal("valid namespace response did not produce a namespace-scope fingerprint")
+	}
+}
+
+func TestParseNVMeIdentifyNamespaceResponseRejectsControllerAndMalformedLayouts(t *testing.T) {
+	controller := make([]byte, nvmeIdentifyDataSize)
+	binary.LittleEndian.PutUint16(controller[0:2], 0x8086)
+	binary.LittleEndian.PutUint16(controller[2:4], 0x1234)
+	copy(controller[24:64], []byte("EXAMPLE CONTROLLER MODEL"))
+	copy(controller[104:120], []byte("CONTROLLERBYTES!"))
+	if _, _, err := parseNVMeIdentifyNamespaceResponse(controller); err == nil {
+		t.Fatal("controller Identify buffer was accepted as a namespace response")
+	}
+
+	tests := []struct {
+		name   string
+		mutate func([]byte)
+	}{
+		{name: "zero namespace size", mutate: func(data []byte) {
+			binary.LittleEndian.PutUint64(data[0:8], 0)
+		}},
+		{name: "capacity exceeds size", mutate: func(data []byte) {
+			binary.LittleEndian.PutUint64(data[8:16], 1<<33)
+		}},
+		{name: "used exceeds capacity", mutate: func(data []byte) {
+			binary.LittleEndian.PutUint64(data[16:24], 1<<33)
+		}},
+		{name: "LBA format index exceeds NLBAF", mutate: func(data []byte) {
+			data[26] = 1
+		}},
+		{name: "invalid LBA format count", mutate: func(data []byte) {
+			data[25] = 0xff
+		}},
+		{name: "invalid active LBA data size", mutate: func(data []byte) {
+			data[130] = 0
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			raw := validNVMeIdentifyNamespaceResponse()
+			test.mutate(raw)
+			if _, _, err := parseNVMeIdentifyNamespaceResponse(raw); err == nil {
+				t.Fatal("malformed namespace layout was accepted")
+			}
+		})
+	}
+}
+
+func FuzzParseNVMeIdentifyNamespaceResponse(f *testing.F) {
+	f.Add(validNVMeIdentifyNamespaceResponse())
+	f.Add(make([]byte, nvmeIdentifyDataSize))
+	f.Add(make([]byte, nvmeIdentifyDataSize-1))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		identifier, available, err := parseNVMeIdentifyNamespaceResponse(data)
+		if err != nil || !available {
+			return
+		}
+		if identifier.Kind != "nguid" && identifier.Kind != "eui" {
+			t.Fatalf("namespace response returned invalid identifier kind %q", identifier.Kind)
+		}
+		if _, ok := identifier.correlationFingerprint(); !ok {
+			t.Fatal("validated namespace response returned an invalid fingerprint")
+		}
+	})
+}
+
 func TestParseNVMeIdentifyNamespacePrefersNGUIDAndKeepsNamespaceScope(t *testing.T) {
 	raw := make([]byte, nvmeIdentifyDataSize)
 	copy(raw[104:120], []byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe})

@@ -185,6 +185,37 @@ func (identity nvmeNamespaceIdentifier) correlationFingerprint() (string, bool) 
 // fields from a 4 KiB Identify Namespace response. The bytes are big-endian
 // identifiers. NGUID is preferred because it is 128 bits; EUI-64 is fallback.
 // Neither value proves that two namespaces belong to different physical SSDs.
+// parseNVMeIdentifyNamespaceResponse first checks fields that distinguish a
+// plausible Identify Namespace structure from a 4 KiB buffer of another type.
+// It is used only on native GetIdentifyData responses; the lower-level parser
+// remains available for offline inspection of the identity fields alone.
+func parseNVMeIdentifyNamespaceResponse(data []byte) (nvmeNamespaceIdentifier, bool, error) {
+	if len(data) != nvmeIdentifyDataSize {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace data must be exactly %d bytes", nvmeIdentifyDataSize,
+		)
+	}
+	nsze := binary.LittleEndian.Uint64(data[0:8])
+	ncap := binary.LittleEndian.Uint64(data[8:16])
+	nuse := binary.LittleEndian.Uint64(data[16:24])
+	nlbaf := data[25]
+	lbaFormat := data[26] & 0x0f
+	if nsze == 0 || ncap == 0 || ncap > nsze || nuse > ncap ||
+		nlbaf > 63 || lbaFormat > nlbaf {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace geometry or active LBA format is invalid",
+		)
+	}
+	lbaFormatOffset := 128 + int(lbaFormat)*4
+	lbaDataSizeExponent := data[lbaFormatOffset+2]
+	if lbaDataSizeExponent == 0 || lbaDataSizeExponent > 63 {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace active LBA data-size exponent is invalid",
+		)
+	}
+	return parseNVMeIdentifyNamespace(data)
+}
+
 func parseNVMeIdentifyNamespace(data []byte) (nvmeNamespaceIdentifier, bool, error) {
 	if len(data) != nvmeIdentifyDataSize {
 		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
