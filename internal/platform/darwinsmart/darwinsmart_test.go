@@ -118,8 +118,8 @@ func TestNVMeControllerIdentifyCaptureRedactsRawControllerIdentity(t *testing.T)
 	copy(capture.Data[4:24], []byte("PRIVATE-NVME-SERIAL"))
 	copy(capture.Data[24:64], []byte("PRIVATE-NVME-CONTROLLER-MODEL"))
 	for name, formatted := range map[string]string{
-		"string": fmt.Sprint(capture),
-		"detail": fmt.Sprintf("%+v", capture),
+		"string":    fmt.Sprint(capture),
+		"detail":    fmt.Sprintf("%+v", capture),
 		"go-syntax": fmt.Sprintf("%#v", capture),
 	} {
 		t.Run(name, func(t *testing.T) {
