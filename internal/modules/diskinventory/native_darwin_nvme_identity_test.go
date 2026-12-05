@@ -263,7 +263,7 @@ func TestCaptureDarwinNVMeControllerIdentityKeepsMissingFingerprintUnknown(t *te
 	}
 }
 
-func TestCaptureDarwinNVMeControllerIdentityReadFailureAndMalformedResponseStayIncomplete(t *testing.T) {
+func TestCaptureDarwinNVMeControllerIdentityReadFailureStaysIncomplete(t *testing.T) {
 	target := darwinNVMeIdentifyTarget{
 		ProviderRegistryID: 50,
 		Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
@@ -277,16 +277,30 @@ func TestCaptureDarwinNVMeControllerIdentityReadFailureAndMalformedResponseStayI
 	if err != nil || failed.CaptureComplete || failed.ReadFailedCount != 1 || len(failed.Observations) != 0 {
 		t.Fatalf("failed read summary = %#v, %v", failed, err)
 	}
-	malformed, err := captureDarwinNVMeControllerIdentityObservations(
+}
+
+func TestCaptureDarwinNVMeControllerIdentityKeepsInvalidTextUnknown(t *testing.T) {
+	target := darwinNVMeIdentifyTarget{
+		ProviderRegistryID: 50,
+		Media:              []darwinNVMeMediaReference{{RegistryID: 30, BSDName: "disk2", CapacityBytes: 1 << 40}},
+	}
+	data := validDarwinNVMeControllerIdentify()
+	data[9] = 0x01 // Control byte inside the controller serial field.
+	unknown, err := captureDarwinNVMeControllerIdentityObservations(
 		context.Background(), []darwinNVMeIdentifyTarget{target},
 		func(context.Context, string, uint64) ([darwinsmart.NVMeIdentifyDataSize]byte, error) {
-			var invalid [darwinsmart.NVMeIdentifyDataSize]byte
-			invalid[4] = 0x01
-			return invalid, nil
+			return data, nil
 		},
 	)
-	if err != nil || malformed.CaptureComplete || malformed.MalformedCount != 1 {
-		t.Fatalf("malformed response summary = %#v, %v", malformed, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !unknown.CaptureComplete || unknown.ReadSucceededCount != 1 ||
+		unknown.ReadFailedCount != 0 || unknown.MalformedCount != 0 ||
+		unknown.IdentityAvailableCount != 0 || len(unknown.Observations) != 1 ||
+		unknown.Observations[0].IdentityAvailable ||
+		unknown.Observations[0].fingerprintValue() != "" {
+		t.Fatalf("unusable controller text was not kept unknown: %#v", unknown)
 	}
 }
 
