@@ -95,14 +95,14 @@ func TestSummarizeDarwinRAIDRosterFailsClosedForIncompleteOrAmbiguousMetadata(t 
 			{RegistryID: 1, Class: "AppleRAIDMirrorSet", RAIDProperties: darwinIOKitRAIDProperties{
 				ExpectedMemberUUIDs: darwinIOKitStringArrayField{
 					Present: true, Valid: true, Values: []string{"00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000002"},
-				}},
+				},
 			}},
 		}},
 		"missing member sentinel": {Nodes: []darwinIOKitClassNode{
 			{RegistryID: 1, Class: "AppleRAIDMirrorSet", RAIDProperties: darwinIOKitRAIDProperties{
 				ExpectedMemberUUIDs: darwinIOKitStringArrayField{
 					Present: true, Valid: true, Values: []string{darwinAppleRAIDMissingUUID},
-				}},
+				},
 			}},
 		}},
 	}

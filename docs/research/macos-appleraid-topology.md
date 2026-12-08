@@ -40,23 +40,33 @@ En PR #142 se añadió esta familia de clases al whitelist estructural de macOS.
 
 La inspección del código fuente de Apple añade dos límites semánticos que el árbol de padres IOKit no puede resolver por sí solo:
 
-- **AppleRAID:** `AppleRAIDSet::addMember` y `AppleRAIDSet::addSpare` ejecutan ambos `this->attach(member)`. El recorrido de padres del set contiene miembros de datos y spares, sin una etiqueta de rol en esa arista. Un árbol capturado tampoco demuestra por sí solo que todos los miembros esperados estén presentes. `getSetProperties` publica listas separadas de miembros y spares, pero la ruta consultable de AppleRAIDUserClient puede abrir el controlador en forma exclusiva; SOPTRAZ no utiliza esa ruta.
+- **AppleRAID:** `AppleRAIDSet::addMember` y `AppleRAIDSet::addSpare` ejecutan ambos `this->attach(member)`; el enlace de padres no codifica el rol. Hay una fuente parcial de evidencia sin UserClient: para sets con cabecera v2, `AppleRAIDSet::initWithHeader` publica `AppleRAID-Members` en el propio servicio, y `AppleRAIDMember::readRAIDHeader` publica `AppleRAID-MemberUUID` y `AppleRAID-SetUUID`. El colector compara el roster CFArray<CFString> contra los UUID de los servicios miembro y conserva solo contadores (rosters completos, slots esperados/contrastados y padres adicionales sin clasificar). No presupone que esos padres extra sean spares, y los sets legacy, UUID ausentes/duplicados o roster incompleto siguen sin verificarse. `AppleRAID-MemberStatus` no se usa para clasificar spares: Apple puede fijar el estado inicial antes de activar el indicador interno de miembro RAID.
 - **AppleLVM:** `AppleLVMVolume::addExtent` conserva `lvMemberIndex` en cada extent, y `hasExtentsOnMember` comprueba qué extents pertenecen a un miembro. La ascendencia `AppleLVMVolume → AppleLVMGroup` solo muestra el grupo y sus miembros, no el mapa de extents de cada volumen. Contar todos los miembros del grupo como backing de cada volumen lógico puede sobreestimar los medios realmente usados.
 
 Por ello, esas ramas son **candidatos posibles de backing**, no una atribución exacta. El runtime informa `darwin_appleraid_member_roles_unresolved` y/o `darwin_applelvm_extent_mapping_unavailable` y conserva `TopologyComplete=false`. No consulta el UserClient exclusivo, no desmonta ni pausa ningún set y no habilita rescate ni GNU ddrescue.
 
 Fuentes de Apple: [AppleRAIDSet.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleRAIDSet.cpp) (`addMember`, `addSpare`, `getSetProperties`), [AppleLVMVolume.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMVolume.cpp) (`addExtent`, `hasExtentsOnMember`) y [AppleLVMGroup.cpp](https://github.com/apple-opensource/AppleRAID/blob/master/AppleLVMGroup.cpp) (`publishVolume`).
 
+## Qué puede observarse sin AppleRAIDUserClient
+
+La inspección del código fuente de Apple permite leer, mediante `IORegistryEntryCreateCFProperty`, el roster v2 `AppleRAID-Members` y los UUID publicados en los servicios miembro. SOPTRAZ añade esa captura read-only con validación estricta de `CFArray<CFString>` y `CFString`. El reporte conserva exclusivamente cantidades: listas presentes/válidas, rosters completos, miembros esperados/contrastados y padres adicionales no clasificados. Los UUID crudos permanecen en memoria y se redactan en `String`/`GoString` y logs.
+
+Esta evidencia no convierte un padre adicional en spare, no repara un roster legacy sin lista v2 y no acredita identidad de hardware. Los findings siguen bloqueando el backing exacto hasta que la proyección trate con seguridad las ramas no pertenecientes a datos y exista validación física de laboratorio.
+
 ## Por qué no se consulta AppleRAIDUserClient en el diagnóstico rutinario
 
-El código abierto contiene una biblioteca de usuario y declara AppleRAIDGetListOfSets, AppleRAIDGetSetProperties y AppleRAIDGetMemberProperties, además de la propiedad AppleRAID-Members. Sin embargo, la biblioteca abre el servicio AppleRAID con IOServiceOpen y después invoca kAppleRAIDClientOpen. En el kernel, openController() llama a ucController->open(this) y devuelve kIOReturnExclusiveAccess cuando no puede obtener la apertura. El helper de Apple reintenta hasta 60 segundos ante ese estado.
+El código abierto contiene una biblioteca de usuario que declara AppleRAIDGetListOfSets, AppleRAIDGetSetProperties, AppleRAIDGetMemberProperties y AppleLVMGetVolumeExtents. Sin embargo, su ruta de consulta abre el servicio AppleRAID con IOServiceOpen y después invoca kAppleRAIDClientOpen. En el kernel, openController() llama a ucController->open(this) y devuelve kIOReturnExclusiveAccess cuando no puede obtener la apertura; el helper de Apple reintenta hasta 60 segundos.
 
-Aunque las operaciones GetListOfSets/GetSetProperties/GetMemberProperties devuelven propiedades, el camino completo adquiere una apertura exclusiva del controlador y puede esperar. Además, que las declaraciones estén en el código fuente de Apple no garantiza que formen una API pública estable del SDK de macOS. SOPTRAZ no invoca actualmente esa biblioteca ni el UserClient.
+AppleLVMGetVolumeExtents también usa ese UserClient y no ofrece una ruta read-only independiente. Devuelve los extents por volumen, pero acceder a ellos requiere la misma apertura del controlador que SOPTRAZ evita en el diagnóstico rutinario. Apple además documenta el estado de miembros, pero el estado inicial de spare puede no quedar reflejado en la propiedad de servicio porque se asigna antes de marcar el objeto como miembro RAID.
+
+Que las declaraciones existan en el código fuente de Apple tampoco garantiza que sean una API pública estable del SDK de macOS.
 
 Fuentes:
-- [AppleRAIDUserLib.h](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserLib.h): claves y declaraciones de consulta.
-- [AppleRAIDUserLib.c](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserLib.c): apertura del controlador, reintento y llamadas de lectura.
-- [AppleRAIDUserClient.cpp](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserClient.cpp): openController() y métodos externos de consulta.
+- [AppleRAIDSet.cpp](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDSet.cpp): publicación del roster v2 `AppleRAID-Members`.
+- [AppleRAIDMember.cpp](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDMember.cpp): UUID y estado publicados por el servicio miembro.
+- [AppleRAIDUserLib.h](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserLib.h): claves y declaraciones RAID/LVM.
+- [AppleRAIDUserLib.c](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserLib.c): apertura del controlador y llamadas de consulta.
+- [AppleRAIDUserClient.cpp](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserClient.cpp): apertura exclusiva y selector de extents LVM.
 - [AppleRAIDUserClient.h](https://github.com/apple-oss-distributions/AppleRAID/blob/main/AppleRAIDUserClient.h): tabla de métodos del UserClient.
 
 ## Pruebas requeridas antes de declarar soporte RAID macOS

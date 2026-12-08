@@ -147,6 +147,7 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 func TestCollectDarwinIOKitClassGraphReadsPublishedRAIDPropertiesOnlyOnRAIDServices(t *testing.T) {
 	reader := validFakeDarwinIOKitClassGraphReader()
 	reader.classes[4] = "AppleRAIDMember"
+	reader.conformsToBlockStorageDevice[4] = false
 	reader.raidProperties[2] = darwinIOKitRAIDProperties{
 		SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
 		ExpectedMemberUUIDs: darwinIOKitStringArrayField{
