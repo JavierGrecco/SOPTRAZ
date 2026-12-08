@@ -11,6 +11,7 @@ type darwinAPFSStoreGraphSummary struct {
 	AppleRAIDSetCount                      int
 	AppleLVMGroupCount                     int
 	AppleLVMVolumeCount                    int
+	RAIDRoster                             darwinRAIDRosterSummary
 	GraphComplete                          bool
 	RootMediaPropertiesValid               bool
 	ProvidersResolved                      bool

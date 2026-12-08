@@ -267,6 +267,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 					var inspected, inspectionComplete, graphComplete, rootPropertiesValid, providersResolved int
 					var nodeCount, mediaNodeCount, driverCount, resolvedDriverCount, providerCount int
 					var appleRAIDSetCount, appleLVMGroupCount, appleLVMVolumeCount int
+					var raidRosterSummary darwinRAIDRosterSummary
 					var projectedStores, projectedNodeCount, projectedEdgeCount int
 					var ataTargetDiscoveryStores, ataIdentifyTargetCount int
 					var discoveredATAIdentifyTargets []darwinATAIdentifyTarget
@@ -295,6 +296,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						appleRAIDSetCount += observation.AppleRAIDSetCount
 						appleLVMGroupCount += observation.AppleLVMGroupCount
 						appleLVMVolumeCount += observation.AppleLVMVolumeCount
+						raidRosterSummary.add(observation.RAIDRoster)
 						if observation.Complete {
 							inspectionComplete++
 						}
@@ -468,6 +470,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							AppleRAIDSetCount:   appleRAIDSetCount,
 							AppleLVMGroupCount:  appleLVMGroupCount,
 							AppleLVMVolumeCount: appleLVMVolumeCount,
+							RAIDRoster: raidRosterSummary,
 						}, "destino APFS",
 					)...)
 					message = fmt.Sprintf(
@@ -523,6 +526,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						AppleRAIDSetCount:   observation.AppleRAIDSetCount,
 						AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 						AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
+						RAIDRoster:           observation.RAIDRoster,
 					}, "destino local no-APFS",
 				)...)
 				destinationATAIdentityObservations = append(
@@ -597,6 +601,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							AppleRAIDSetCount:   observation.AppleRAIDSetCount,
 							AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 							AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
+							RAIDRoster:           observation.RAIDRoster,
 						}, "origen",
 					)...)
 					message := fmt.Sprintf(

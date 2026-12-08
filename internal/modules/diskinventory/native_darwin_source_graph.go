@@ -37,6 +37,7 @@ type darwinSourceMediaGraphSummary struct {
 	AppleRAIDSetCount                      int
 	AppleLVMGroupCount                     int
 	AppleLVMVolumeCount                    int
+	RAIDRoster                             darwinRAIDRosterSummary
 	ProvidersResolved                      bool
 	GraphComplete                          bool
 	RootMediaPropertiesValid               bool
@@ -141,6 +142,7 @@ func summarizeDarwinSourceMediaGraph(
 	summary.AppleRAIDSetCount = aggregateEvidence.AppleRAIDSetCount
 	summary.AppleLVMGroupCount = aggregateEvidence.AppleLVMGroupCount
 	summary.AppleLVMVolumeCount = aggregateEvidence.AppleLVMVolumeCount
+	summary.RAIDRoster = aggregateEvidence.RAIDRoster
 	summary.GraphComplete = !graph.CycleDetected
 	var rootFound bool
 	for _, node := range graph.Nodes {

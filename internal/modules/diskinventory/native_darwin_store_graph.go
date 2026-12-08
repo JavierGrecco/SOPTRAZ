@@ -62,6 +62,7 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	summary.AppleRAIDSetCount = aggregateEvidence.AppleRAIDSetCount
 	summary.AppleLVMGroupCount = aggregateEvidence.AppleLVMGroupCount
 	summary.AppleLVMVolumeCount = aggregateEvidence.AppleLVMVolumeCount
+	summary.RAIDRoster = aggregateEvidence.RAIDRoster
 	summary.GraphComplete = len(graph.Nodes) > 0 && !graph.CycleDetected
 	var rootFound bool
 	for _, node := range graph.Nodes {

@@ -3,6 +3,7 @@
 package diskinventory
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -19,6 +20,99 @@ func TestSummarizeDarwinAggregateBackingEvidenceCountsAppleStorageLayers(t *test
 	got := summarizeDarwinAggregateBackingEvidence(graph)
 	if got.AppleRAIDSetCount != 2 || got.AppleLVMGroupCount != 1 || got.AppleLVMVolumeCount != 1 {
 		t.Fatalf("aggregate backing evidence = %#v", got)
+	}
+}
+
+func TestSummarizeDarwinRAIDRosterMatchesDeclaredMembersWithoutClassifyingExtraParents(t *testing.T) {
+	const setUUID = "00000000-0000-4000-8000-000000000001"
+	const memberA = "00000000-0000-4000-8000-000000000002"
+	const memberB = "00000000-0000-4000-8000-000000000003"
+	const extraParent = "00000000-0000-4000-8000-000000000004"
+	graph := darwinIOKitClassGraph{Nodes: []darwinIOKitClassNode{
+		{
+			RegistryID: 1, Class: "AppleRAIDMirrorSet", ParentIDs: []uint64{2, 3, 4},
+			RAIDProperties: darwinIOKitRAIDProperties{
+				SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: setUUID},
+				ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+					Present: true, Valid: true, Values: []string{memberA, memberB},
+				},
+			},
+		},
+		{RegistryID: 2, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+			MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: memberA},
+		}},
+		{RegistryID: 3, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+			MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: memberB},
+		}},
+		{RegistryID: 4, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+			MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: extraParent},
+		}},
+	}}
+	got := summarizeDarwinRAIDRoster(graph)
+	if got.SetCount != 1 || got.ValidRosterCount != 1 || got.CompleteRosterCount != 1 ||
+		got.UnresolvedRosterCount != 0 || got.ExpectedMemberCount != 2 ||
+		got.MatchedMemberCount != 2 || got.UnclassifiedParentCount != 1 {
+		t.Fatalf("RAID roster summary = %#v", got)
+	}
+	encoded := fmt.Sprint(got)
+	for _, secret := range []string{setUUID, memberA, memberB, extraParent} {
+		if strings.Contains(encoded, secret) {
+			t.Fatalf("private RAID UUID %q leaked into summary: %q", secret, encoded)
+		}
+	}
+}
+
+func TestSummarizeDarwinRAIDRosterFailsClosedForIncompleteOrAmbiguousMetadata(t *testing.T) {
+	tests := map[string]darwinIOKitClassGraph{
+		"legacy set without v2 roster": {Nodes: []darwinIOKitClassNode{
+			{RegistryID: 1, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{2}},
+			{RegistryID: 2, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+				MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+			}},
+		}},
+		"missing expected member": {Nodes: []darwinIOKitClassNode{
+			{RegistryID: 1, Class: "AppleRAIDConcatSet", ParentIDs: []uint64{2},
+				RAIDProperties: darwinIOKitRAIDProperties{ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+					Present: true, Valid: true, Values: []string{"00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"},
+				}}},
+			{RegistryID: 2, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+				MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+			}},
+		}},
+		"duplicate member services": {Nodes: []darwinIOKitClassNode{
+			{RegistryID: 1, Class: "AppleRAIDStripeSet", ParentIDs: []uint64{2, 3},
+				RAIDProperties: darwinIOKitRAIDProperties{ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+					Present: true, Valid: true, Values: []string{"00000000-0000-4000-8000-000000000002"},
+				}}},
+			{RegistryID: 2, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+				MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+			}},
+			{RegistryID: 3, Class: "AppleRAIDMember", RAIDProperties: darwinIOKitRAIDProperties{
+				MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+			}},
+		}},
+		"duplicate roster UUID": {Nodes: []darwinIOKitClassNode{
+			{RegistryID: 1, Class: "AppleRAIDMirrorSet", RAIDProperties: darwinIOKitRAIDProperties{
+				ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+					Present: true, Valid: true, Values: []string{"00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000002"},
+				}},
+			}},
+		}},
+		"missing member sentinel": {Nodes: []darwinIOKitClassNode{
+			{RegistryID: 1, Class: "AppleRAIDMirrorSet", RAIDProperties: darwinIOKitRAIDProperties{
+				ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+					Present: true, Valid: true, Values: []string{darwinAppleRAIDMissingUUID},
+				}},
+			}},
+		}},
+	}
+	for name, graph := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := summarizeDarwinRAIDRoster(graph)
+			if got.SetCount != 1 || got.CompleteRosterCount != 0 || got.UnresolvedRosterCount != 1 {
+				t.Fatalf("incomplete RAID roster was accepted: %#v", got)
+			}
+		})
 	}
 }
 
