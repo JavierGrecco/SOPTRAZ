@@ -10,16 +10,16 @@ import (
 )
 
 type fakeDarwinRAIDArrayCFAPI struct {
-	keyID            uintptr
-	propertyID       uintptr
-	arrayTypeID      uintptr
-	stringTypeID     uintptr
-	propertyPresent  bool
-	propertyTypeID   uintptr
-	count            int64
-	elementIDs       []uintptr
-	values            map[uintptr]string
-	types             map[uintptr]uintptr
+	keyID              uintptr
+	propertyID         uintptr
+	arrayTypeID        uintptr
+	stringTypeID       uintptr
+	propertyPresent    bool
+	propertyTypeID     uintptr
+	count              int64
+	elementIDs         []uintptr
+	values             map[uintptr]string
+	types              map[uintptr]uintptr
 	conversionFailures map[uintptr]bool
 	releases           map[uintptr]int
 	arrayValueReads    int
