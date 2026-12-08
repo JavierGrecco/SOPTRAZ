@@ -43,9 +43,12 @@ type darwinStorageAPI struct {
 	cfStringGetCString    func(uintptr, *byte, int64, uint32) uint8
 	cfGetTypeID           func(uintptr) uintptr
 	cfStringGetTypeID     func() uintptr
-	cfDictionaryGetTypeID func() uintptr
-	cfDictionaryGetValue  func(uintptr, uintptr) uintptr
-	cfNumberGetTypeID     func() uintptr
+	cfDictionaryGetTypeID  func() uintptr
+	cfDictionaryGetValue   func(uintptr, uintptr) uintptr
+	cfArrayGetTypeID       func() uintptr
+	cfArrayGetCount        func(uintptr) int64
+	cfArrayGetValueAtIndex func(uintptr, int64) uintptr
+	cfNumberGetTypeID      func() uintptr
 	cfNumberGetValue      func(uintptr, int64, *int64) uint8
 	cfBooleanGetTypeID    func() uintptr
 	cfBooleanGetValue     func(uintptr) uint8
@@ -91,7 +94,7 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			}
 			return symbol, nil
 		}
-		symbols := make(map[string]uintptr, 22)
+		symbols := make(map[string]uintptr, 25)
 		for _, item := range []struct {
 			handle uintptr
 			name   string
@@ -114,6 +117,9 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 			{coreFoundationHandle, "CFStringGetTypeID"},
 			{coreFoundationHandle, "CFDictionaryGetTypeID"},
 			{coreFoundationHandle, "CFDictionaryGetValue"},
+			{coreFoundationHandle, "CFArrayGetTypeID"},
+			{coreFoundationHandle, "CFArrayGetCount"},
+			{coreFoundationHandle, "CFArrayGetValueAtIndex"},
 			{coreFoundationHandle, "CFNumberGetTypeID"},
 			{coreFoundationHandle, "CFNumberGetValue"},
 			{coreFoundationHandle, "CFBooleanGetTypeID"},
@@ -146,6 +152,9 @@ func loadDarwinStorageAPI() (*darwinStorageAPI, error) {
 		purego.RegisterFunc(&api.cfStringGetTypeID, symbols["CFStringGetTypeID"])
 		purego.RegisterFunc(&api.cfDictionaryGetTypeID, symbols["CFDictionaryGetTypeID"])
 		purego.RegisterFunc(&api.cfDictionaryGetValue, symbols["CFDictionaryGetValue"])
+		purego.RegisterFunc(&api.cfArrayGetTypeID, symbols["CFArrayGetTypeID"])
+		purego.RegisterFunc(&api.cfArrayGetCount, symbols["CFArrayGetCount"])
+		purego.RegisterFunc(&api.cfArrayGetValueAtIndex, symbols["CFArrayGetValueAtIndex"])
 		purego.RegisterFunc(&api.cfNumberGetTypeID, symbols["CFNumberGetTypeID"])
 		purego.RegisterFunc(&api.cfNumberGetValue, symbols["CFNumberGetValue"])
 		purego.RegisterFunc(&api.cfBooleanGetTypeID, symbols["CFBooleanGetTypeID"])

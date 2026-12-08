@@ -19,6 +19,7 @@ type darwinIOKitClassNode struct {
 	ParentIDs              []uint64
 	IsMedia                bool
 	MediaProperties        darwinIOKitMediaProperties
+	RAIDProperties         darwinIOKitRAIDProperties
 	IsBlockStorageDevice   bool
 	StorageCharacteristics darwinIOKitStorageCharacteristics
 }
@@ -33,6 +34,7 @@ type darwinIOKitClassGraphReader interface {
 	ClassName(uint32) (string, error)
 	ConformsTo(uint32, string) (bool, error)
 	MediaProperties(uint32) (darwinIOKitMediaProperties, error)
+	RAIDProperties(uint32, string) (darwinIOKitRAIDProperties, error)
 	StorageCharacteristics(uint32) (darwinIOKitStorageCharacteristics, error)
 	Parents(context.Context, uint32) ([]uint32, error)
 	Release(uint32) error
@@ -127,11 +129,19 @@ func collectDarwinIOKitClassGraph(
 				return 0, conformsErr
 			}
 		}
+		var raidProperties darwinIOKitRAIDProperties
+		if isDarwinAppleRAIDServiceClass(className) {
+			raidProperties, conformsErr = reader.RAIDProperties(entry, className)
+			if conformsErr != nil {
+				return 0, conformsErr
+			}
+		}
 
 		node := &darwinIOKitClassNode{
 			RegistryID: nodeID, Class: className,
 			IsMedia:                isMedia,
 			MediaProperties:        mediaProperties,
+			RAIDProperties:         raidProperties,
 			IsBlockStorageDevice:   isBlockStorageDevice,
 			StorageCharacteristics: characteristics,
 		}

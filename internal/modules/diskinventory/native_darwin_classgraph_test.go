@@ -25,6 +25,9 @@ type fakeDarwinIOKitClassGraphReader struct {
 	mediaProperties              map[uint32]darwinIOKitMediaProperties
 	mediaPropertiesErr           map[uint32]error
 	mediaPropertiesReads         map[uint32]int
+	raidProperties               map[uint32]darwinIOKitRAIDProperties
+	raidPropertiesErr            map[uint32]error
+	raidPropertiesReads          map[uint32]int
 	characteristics              map[uint32]darwinIOKitStorageCharacteristics
 	characteristicsErr           map[uint32]error
 	characteristicsReads         map[uint32]int
@@ -75,6 +78,14 @@ func (reader *fakeDarwinIOKitClassGraphReader) MediaProperties(entry uint32) (da
 	return reader.mediaProperties[entry], nil
 }
 
+func (reader *fakeDarwinIOKitClassGraphReader) RAIDProperties(entry uint32, _ string) (darwinIOKitRAIDProperties, error) {
+	reader.raidPropertiesReads[entry]++
+	if err := reader.raidPropertiesErr[entry]; err != nil {
+		return darwinIOKitRAIDProperties{}, err
+	}
+	return reader.raidProperties[entry], nil
+}
+
 func (reader *fakeDarwinIOKitClassGraphReader) StorageCharacteristics(entry uint32) (darwinIOKitStorageCharacteristics, error) {
 	reader.characteristicsReads[entry]++
 	if err := reader.characteristicsErr[entry]; err != nil {
@@ -122,11 +133,68 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 		mediaProperties:              map[uint32]darwinIOKitMediaProperties{},
 		mediaPropertiesErr:           map[uint32]error{},
 		mediaPropertiesReads:         map[uint32]int{},
+		raidProperties:               map[uint32]darwinIOKitRAIDProperties{},
+		raidPropertiesErr:            map[uint32]error{},
+		raidPropertiesReads:          map[uint32]int{},
 		characteristics:              map[uint32]darwinIOKitStorageCharacteristics{},
 		characteristicsErr:           map[uint32]error{},
 		characteristicsReads:         map[uint32]int{},
 		releaseErr:                   map[uint32]error{},
 		releases:                     map[uint32]int{},
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphReadsPublishedRAIDPropertiesOnlyOnRAIDServices(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.classes[4] = "AppleRAIDMember"
+	reader.raidProperties[2] = darwinIOKitRAIDProperties{
+		SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
+		ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+			Present: true, Valid: true, Values: []string{
+				"00000000-0000-4000-8000-000000000002",
+				"00000000-0000-4000-8000-000000000003",
+			},
+		},
+	}
+	reader.raidProperties[4] = darwinIOKitRAIDProperties{
+		MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+		SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
+		MemberStatus: darwinIOKitStringField{Present: true, Valid: true, Value: "Online"},
+	}
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[uint64]darwinIOKitClassNode, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		byID[node.RegistryID] = node
+	}
+	set := byID[20]
+	member := byID[40]
+	if !set.RAIDProperties.ExpectedMemberUUIDs.Present ||
+		!set.RAIDProperties.ExpectedMemberUUIDs.Valid ||
+		len(set.RAIDProperties.ExpectedMemberUUIDs.Values) != 2 {
+		t.Fatalf("set member roster was not retained: %#v", set.RAIDProperties.ExpectedMemberUUIDs)
+	}
+	if !member.RAIDProperties.MemberUUID.Valid ||
+		member.RAIDProperties.MemberStatus.Value != "Online" {
+		t.Fatalf("member properties were not retained: %#v", member.RAIDProperties)
+	}
+	if reader.raidPropertiesReads[2] != 1 || reader.raidPropertiesReads[4] != 1 ||
+		reader.raidPropertiesReads[1] != 0 || reader.raidPropertiesReads[3] != 0 {
+		t.Fatalf("RAID properties were read outside the AppleRAID service family: %#v", reader.raidPropertiesReads)
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphFailsClosedWhenRAIDPropertyReadFails(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	wantErr := errors.New("IOKit RAID property read failed")
+	reader.raidPropertiesErr[2] = wantErr
+	if _, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); !errors.Is(err, wantErr) {
+		t.Fatalf("RAID property read error was ignored: %v", err)
+	}
+	if reader.releases[2] != 1 {
+		t.Fatalf("RAID service reference was not released after read failure: %#v", reader.releases)
 	}
 }
 
