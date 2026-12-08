@@ -470,7 +470,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							AppleRAIDSetCount:   appleRAIDSetCount,
 							AppleLVMGroupCount:  appleLVMGroupCount,
 							AppleLVMVolumeCount: appleLVMVolumeCount,
-							RAIDRoster: raidRosterSummary,
+							RAIDRoster:          raidRosterSummary,
 						}, "destino APFS",
 					)...)
 					message = fmt.Sprintf(
@@ -526,7 +526,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 						AppleRAIDSetCount:   observation.AppleRAIDSetCount,
 						AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 						AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
-						RAIDRoster:           observation.RAIDRoster,
+						RAIDRoster:          observation.RAIDRoster,
 					}, "destino local no-APFS",
 				)...)
 				destinationATAIdentityObservations = append(
@@ -601,7 +601,7 @@ func (source darwinSource) Inspect(ctx context.Context, sourcePath, destinationP
 							AppleRAIDSetCount:   observation.AppleRAIDSetCount,
 							AppleLVMGroupCount:  observation.AppleLVMGroupCount,
 							AppleLVMVolumeCount: observation.AppleLVMVolumeCount,
-							RAIDRoster:           observation.RAIDRoster,
+							RAIDRoster:          observation.RAIDRoster,
 						}, "origen",
 					)...)
 					message := fmt.Sprintf(

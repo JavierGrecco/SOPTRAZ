@@ -158,8 +158,8 @@ func TestCollectDarwinIOKitClassGraphReadsPublishedRAIDPropertiesOnlyOnRAIDServi
 		},
 	}
 	reader.raidProperties[4] = darwinIOKitRAIDProperties{
-		MemberUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
-		SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
+		MemberUUID:   darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+		SetUUID:      darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
 		MemberStatus: darwinIOKitStringField{Present: true, Valid: true, Value: "Online"},
 	}
 	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)

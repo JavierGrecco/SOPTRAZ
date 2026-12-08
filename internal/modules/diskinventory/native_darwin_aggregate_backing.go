@@ -11,12 +11,12 @@ import (
 // IORegistry ancestry is not, by itself, an exact map of the media used by
 // the mounted volume.
 type darwinRAIDRosterSummary struct {
-	SetCount int
-	ValidRosterCount int
-	CompleteRosterCount int
-	UnresolvedRosterCount int
-	ExpectedMemberCount int
-	MatchedMemberCount int
+	SetCount                int
+	ValidRosterCount        int
+	CompleteRosterCount     int
+	UnresolvedRosterCount   int
+	ExpectedMemberCount     int
+	MatchedMemberCount      int
 	UnclassifiedParentCount int
 }
 
@@ -34,7 +34,7 @@ type darwinAggregateBackingEvidence struct {
 	AppleRAIDSetCount   int
 	AppleLVMGroupCount  int
 	AppleLVMVolumeCount int
-	RAIDRoster darwinRAIDRosterSummary
+	RAIDRoster          darwinRAIDRosterSummary
 }
 
 func summarizeDarwinAggregateBackingEvidence(graph darwinIOKitClassGraph) darwinAggregateBackingEvidence {

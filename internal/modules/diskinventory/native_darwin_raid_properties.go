@@ -9,18 +9,18 @@ import (
 )
 
 const (
-	darwinAppleRAIDMemberUUIDKey = "AppleRAID-MemberUUID"
-	darwinAppleRAIDSetUUIDKey = "AppleRAID-SetUUID"
-	darwinAppleRAIDMembersKey = "AppleRAID-Members"
+	darwinAppleRAIDMemberUUIDKey   = "AppleRAID-MemberUUID"
+	darwinAppleRAIDSetUUIDKey      = "AppleRAID-SetUUID"
+	darwinAppleRAIDMembersKey      = "AppleRAID-Members"
 	darwinAppleRAIDMemberStatusKey = "AppleRAID-MemberStatus"
-	darwinAppleRAIDMissingUUID = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"
-	darwinAppleRAIDDeletedUUID = "00000000-0000-0000-0000-000000000000"
+	darwinAppleRAIDMissingUUID     = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"
+	darwinAppleRAIDDeletedUUID     = "00000000-0000-0000-0000-000000000000"
 )
 
 type darwinIOKitStringArrayField struct {
 	Present bool
-	Valid bool
-	Values []string `json:"-"`
+	Valid   bool
+	Values  []string `json:"-"`
 }
 
 func (field darwinIOKitStringArrayField) String() string {
@@ -32,9 +32,9 @@ func (field darwinIOKitStringArrayField) GoString() string {
 }
 
 type darwinIOKitRAIDProperties struct {
-	MemberUUID darwinIOKitStringField
-	SetUUID darwinIOKitStringField
-	MemberStatus darwinIOKitStringField
+	MemberUUID          darwinIOKitStringField
+	SetUUID             darwinIOKitStringField
+	MemberStatus        darwinIOKitStringField
 	ExpectedMemberUUIDs darwinIOKitStringArrayField
 }
 
@@ -95,9 +95,9 @@ func (api *darwinStorageAPI) RAIDProperties(entry uint32, class string) (darwinI
 		}
 	}
 	return darwinIOKitRAIDProperties{
-		MemberUUID: memberUUID,
-		SetUUID: setUUID,
-		MemberStatus: memberStatus,
+		MemberUUID:          memberUUID,
+		SetUUID:             setUUID,
+		MemberStatus:        memberStatus,
 		ExpectedMemberUUIDs: expectedMembers,
 	}, nil
 }

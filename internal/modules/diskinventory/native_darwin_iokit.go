@@ -26,32 +26,32 @@ type darwinRegistryMountInspector interface {
 type darwinNativeRegistryInspector struct{}
 
 type darwinStorageAPI struct {
-	handles               []uintptr
-	sessionCreate         func(uintptr) uintptr
-	diskCreateFromBSDName func(uintptr, uintptr, *byte) uintptr
-	diskCopyIOMedia       func(uintptr) uint32
-	cfRelease             func(uintptr)
-	objectRelease         func(uint32) int32
-	registryEntryID       func(uint32, *uint64) int32
-	parentIterator        func(uint32, *byte, *uint32) int32
-	iteratorNext          func(uint32) uint32
-	objectConformsTo      func(uint32, *byte) uint32
-	objectGetClass        func(uint32, *byte) int32
-	registryCreateCFProp  func(uint32, uintptr, uintptr, uint32) uintptr
-	registrySearchCFProp  func(uint32, *byte, uintptr, uintptr, uint32) uintptr
-	cfStringCreate        func(uintptr, *byte, uint32) uintptr
-	cfStringGetCString    func(uintptr, *byte, int64, uint32) uint8
-	cfGetTypeID           func(uintptr) uintptr
-	cfStringGetTypeID     func() uintptr
+	handles                []uintptr
+	sessionCreate          func(uintptr) uintptr
+	diskCreateFromBSDName  func(uintptr, uintptr, *byte) uintptr
+	diskCopyIOMedia        func(uintptr) uint32
+	cfRelease              func(uintptr)
+	objectRelease          func(uint32) int32
+	registryEntryID        func(uint32, *uint64) int32
+	parentIterator         func(uint32, *byte, *uint32) int32
+	iteratorNext           func(uint32) uint32
+	objectConformsTo       func(uint32, *byte) uint32
+	objectGetClass         func(uint32, *byte) int32
+	registryCreateCFProp   func(uint32, uintptr, uintptr, uint32) uintptr
+	registrySearchCFProp   func(uint32, *byte, uintptr, uintptr, uint32) uintptr
+	cfStringCreate         func(uintptr, *byte, uint32) uintptr
+	cfStringGetCString     func(uintptr, *byte, int64, uint32) uint8
+	cfGetTypeID            func(uintptr) uintptr
+	cfStringGetTypeID      func() uintptr
 	cfDictionaryGetTypeID  func() uintptr
 	cfDictionaryGetValue   func(uintptr, uintptr) uintptr
 	cfArrayGetTypeID       func() uintptr
 	cfArrayGetCount        func(uintptr) int64
 	cfArrayGetValueAtIndex func(uintptr, int64) uintptr
 	cfNumberGetTypeID      func() uintptr
-	cfNumberGetValue      func(uintptr, int64, *int64) uint8
-	cfBooleanGetTypeID    func() uintptr
-	cfBooleanGetValue     func(uintptr) uint8
+	cfNumberGetValue       func(uintptr, int64, *int64) uint8
+	cfBooleanGetTypeID     func() uintptr
+	cfBooleanGetValue      func(uintptr) uint8
 }
 
 var (
