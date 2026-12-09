@@ -92,7 +92,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "No hay un porcentaje general. Reducir el alcance del índice puede bajar CPU y actividad de disco solo cuando la indexación sea el cuello de botella observado.",
 		consequences: "Deshabilitarlo degrada o elimina la búsqueda indexada del menú Inicio, Explorador y Outlook; la reconstrucción del índice puede tardar horas.",
 		when:         "Solo revisar cuando SearchIndexer/SearchProtocolHost muestran uso sostenido de CPU o disco y el técnico confirma que la indexación es la causa.",
-		risk: "medio", profiles: []string{"equilibrado", "gaming", "bateria"},
+		risk:         "medio", profiles: []string{"equilibrado", "gaming", "bateria"},
 	},
 	{
 		id: "sysmain", name: "SysMain", display: "SysMain (Superfetch)",
@@ -101,7 +101,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "No existe una mejora universal. En algunos HDD con saturación atribuible al servicio podría reducirse la contención; en otros equipos deshabilitarlo puede empeorar los tiempos de apertura.",
 		consequences: "Puede aumentar el tiempo de apertura de aplicaciones y perderse la precarga adaptativa. Una prueba aislada o el porcentaje de disco de un único instante no basta.",
 		when:         "HDD confirmado, latencia/cola de disco persistente y comparación repetible antes/después; detener la prueba si empeora la experiencia.",
-		risk: "medio", profiles: []string{"equilibrado", "gaming", "bateria"},
+		risk:         "medio", profiles: []string{"equilibrado", "gaming", "bateria"},
 	},
 	{
 		id: "print-spooler", name: "Spooler", display: "Cola de impresión",
@@ -110,7 +110,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "Normalmente insignificante. Solo podría evitar una pequeña carga de fondo cuando el servicio se inicia automáticamente y permanece activo sin necesidad.",
 		consequences: "No se podrá imprimir ni usar aplicaciones que dependan del servicio; pueden fallar impresoras USB/red, PDF y flujos de escaneo asociados.",
 		when:         "Equipo de uso dedicado sin impresoras, sin Print to PDF y sin aplicaciones que dependan de impresión.",
-		risk: "medio", profiles: []string{"minimo", "equilibrado"},
+		risk:         "medio", profiles: []string{"minimo", "equilibrado"},
 	},
 	{
 		id: "fax", name: "Fax", display: "Fax",
@@ -119,7 +119,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "Prácticamente nulo en la mayoría de equipos: suele estar detenido o bajo demanda. No se promete una mejora medible.",
 		consequences: "Las aplicaciones y dispositivos que dependen de fax dejarán de enviar o recibir documentos.",
 		when:         "Solo en equipos administrados que confirmen que no tienen módem, flujo de fax ni software corporativo dependiente.",
-		risk: "bajo", profiles: []string{"minimo", "equilibrado"},
+		risk:         "bajo", profiles: []string{"minimo", "equilibrado"},
 	},
 	{
 		id: "offline-maps", name: "MapsBroker", display: "Administrador de mapas descargados",
@@ -128,7 +128,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "Nulo cuando está detenido o bajo demanda; como máximo una reducción marginal de actividad en el caso específico observado.",
 		consequences: "Puede dejar de funcionar el acceso y mantenimiento de mapas sin conexión en aplicaciones compatibles.",
 		when:         "Solo después de confirmar que el usuario no utiliza mapas offline ni una aplicación empresarial dependiente.",
-		risk: "bajo", profiles: []string{"minimo", "equilibrado"},
+		risk:         "bajo", profiles: []string{"minimo", "equilibrado"},
 	},
 	{
 		id: "xbox-auth", name: "XblAuthManager", display: "Xbox Live Auth Manager",
@@ -137,7 +137,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "Normalmente nulo: el inicio manual o por activación ya evita mantener el servicio trabajando continuamente.",
 		consequences: "Puede fallar el inicio de sesión Xbox, Game Pass, sincronización y funciones asociadas.",
 		when:         "Solo en equipos sin Xbox, Game Pass, juegos Microsoft Store ni aplicaciones dependientes, y si no existe activación bajo demanda.",
-		risk: "medio", profiles: []string{"minimo", "equilibrado"},
+		risk:         "medio", profiles: []string{"minimo", "equilibrado"},
 	},
 	{
 		id: "xbox-save", name: "XblGameSave", display: "Xbox Live Game Save",
@@ -146,7 +146,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "No se espera una mejora si el servicio ya permanece detenido o bajo demanda.",
 		consequences: "Los guardados en la nube y la sincronización de juegos compatibles pueden dejar de funcionar.",
 		when:         "Solo si se confirma que no se ejecutan juegos ni aplicaciones que utilicen Xbox Game Save.",
-		risk: "alto", profiles: []string{"gaming", "minimo"},
+		risk:         "alto", profiles: []string{"gaming", "minimo"},
 	},
 	{
 		id: "xbox-network", name: "XboxNetApiSvc", display: "Xbox Live Networking",
@@ -155,7 +155,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "No se espera una mejora general de red o FPS.",
 		consequences: "Pueden fallar funciones de red, multijugador o integración Xbox en juegos compatibles.",
 		when:         "Solo si no se utilizan títulos ni servicios que dependan de Xbox Live Networking.",
-		risk: "medio", profiles: []string{"gaming", "minimo"},
+		risk:         "medio", profiles: []string{"gaming", "minimo"},
 	},
 	{
 		id: "windows-hello", name: "WbioSrvc", display: "Servicio biométrico de Windows",
@@ -164,7 +164,7 @@ var serviceCatalog = []serviceRule{
 		gain:         "No se espera una mejora medible en un equipo inactivo.",
 		consequences: "Puede dejar de funcionar el inicio de sesión por huella o reconocimiento facial y las aplicaciones que usan Windows Biometric Framework.",
 		when:         "Solo revisar en equipos sin hardware biométrico ni políticas de autenticación que lo requieran.",
-		risk: "alto", profiles: []string{"equilibrado", "bateria"},
+		risk:         "alto", profiles: []string{"equilibrado", "bateria"},
 	},
 }
 
@@ -227,7 +227,7 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 		ServiceConfigWarnings: uniqueSorted(configWarnings),
 		Recommendations:       []Recommendation{},
 		DoNotDisable:          append([]ProtectedComponent{}, protectedServices...),
-		ProfileGuidance:       []string{
+		ProfileGuidance: []string{
 			"Mínimo: conservar servicios y reducir primero aplicaciones de inicio no esenciales, después de medir su impacto.",
 			"Equilibrado: mantener servicios automáticos y por activación según Windows; revisar solo candidatos que estén activos sin necesidad confirmada.",
 			"Gaming: no desactivar servicios de Xbox, audio, HID, GPU, red, seguridad o actualización para perseguir FPS; medir antes y después por juego.",
@@ -235,10 +235,10 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 			"Privacidad: tratar telemetría y permisos como una categoría separada; no presentarlos como mejoras de rendimiento.",
 			"Personalizado: cada cambio debe mostrarse individualmente, con estado previo, efecto, riesgo, verificación y restauración.",
 		},
-		ExecutionEnabled:      false,
-		MutationsApplied:      false,
-		ScopeNote:             "Informe local read-only. Consulta configuración de inicio de un conjunto acotado de servicios conocidos; no inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
-		PerformanceNote:       "No existen porcentajes universales de mejora por deshabilitar servicios. Windows utiliza inicio manual y por activación para ejecutar muchos componentes solo cuando se necesitan. SOPTRAZ solo puede recomendar una prueba cuando existe una hipótesis y una medición repetible; un servicio en ejecución no demuestra que sea innecesario.",
+		ExecutionEnabled: false,
+		MutationsApplied: false,
+		ScopeNote: "Informe local read-only. Consulta configuración de inicio de un conjunto acotado de servicios conocidos; no inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
+		PerformanceNote: "No existen porcentajes universales de mejora por deshabilitar servicios. Windows utiliza inicio manual y por activación para ejecutar muchos componentes solo cuando se necesitan. SOPTRAZ solo puede recomendar una prueba cuando existe una hipótesis y una medición repetible; un servicio en ejecución no demuestra que sea innecesario.",
 	}
 	if !version.Recognized {
 		report.Status = "unsupported_build"
