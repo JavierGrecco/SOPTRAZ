@@ -1,0 +1,46 @@
+# Informe de inicio de Windows
+
+**Estado:** prototipo read-only en PR #142.  
+**Comando:** `soptraz windows-startup-report [--json]`.
+
+## Qué consulta
+
+La primera fase enumera nombres y tipos de valores de estas fuentes del registro:
+
+- `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+- `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`
+- `HKLM\Software\Microsoft\Windows\CurrentVersion\Run`
+- `HKLM\Software\Microsoft\Windows\CurrentVersion\RunOnce`
+
+En Windows x64 y ARM64, las claves de equipo se consultan en las vistas de registro de 64 y 32 bits. Las claves HKCU se tratan como compartidas. En otros targets se inspecciona la vista nativa disponible.
+
+El adaptador abre las claves con permiso `KEY_QUERY_VALUE`. Enumera nombres y usa la consulta de tipo de valor sin buffer de datos; no lee el contenido que Windows ejecutaría. Los nombres se limpian de caracteres de control y formato y se limitan. Las claves con más de 512 valores se omiten íntegramente para evitar asignaciones no acotadas; el informe pasa a `partial`.
+
+## Cómo interpretar el resultado
+
+- `Run` identifica una entrada declarada para iniciar repetidamente al iniciar sesión.
+- `RunOnce` identifica una entrada declarada de ejecución única.
+- La presencia de un valor **no demuestra** que esté habilitado efectivamente, que Windows haya llegado a ejecutarlo, ni que el programa continúe activo.
+- La enumeración no revela el orden efectivo de ejecución ni resuelve variables de entorno, aplicaciones dependientes o la política de inicio de la organización.
+- Un tipo de valor inesperado se muestra como metadato; no se interpreta como comando válido.
+- Una clave ausente no equivale a un error. Los permisos denegados, metadatos no disponibles, cancelaciones y límites se conservan como cobertura parcial o desconocida.
+
+## Privacidad y seguridad
+
+No se recopilan ni serializan comandos, argumentos, variables de entorno, rutas ejecutables, nombres de usuario, datos de valor o contenido de archivos. Los valores del registro nunca se convierten en procesos. No se usa PowerShell, `cmd.exe`, `reg.exe`, shell, ni tareas externas. No se inicia, detiene, deshabilita ni elimina nada; `execution_enabled=false` y `mutations_applied=false`.
+
+## Qué queda fuera
+
+Esta fase no cubre:
+
+- `StartupApproved` ni el estado de habilitación efectivo que muestra la interfaz de Windows.
+- Carpetas de inicio personal y común.
+- Tareas programadas (incluidos triggers de inicio de sesión/arranque).
+- Aplicaciones UWP/StartupTask, servicios por usuario ni extensiones de inicio.
+- Procesos residentes, consumo de CPU/I/O por intervalo, duración de arranque ni impacto medido.
+
+La etapa siguiente es agregar las carpetas de inicio con Known Folder API y luego las tareas programadas mediante Task Scheduler COM de solo lectura. Las recomendaciones de deshabilitación o eliminación requieren además M1.4, supervisor M1.5, estado previo y rollback verificable; este informe no habilita esas acciones.
+
+## Pruebas pendientes
+
+La CI compila y ejecuta tests en Windows y otras plataformas. Antes de declarar cobertura completa hacen falta fixtures/VM de Windows para claves ausentes, permisos limitados, valores con tipos inesperados, vistas WOW64, límites de enumeración y diferencias reales entre usuario/equipo. La CI verde no prueba una matriz de políticas corporativas ni demuestra qué programas se ejecutaron al iniciar sesión.
