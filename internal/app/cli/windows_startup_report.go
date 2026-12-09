@@ -70,4 +70,3 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
 }
-

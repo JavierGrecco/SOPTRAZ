@@ -27,7 +27,7 @@ El adaptador abre las claves con permiso `KEY_QUERY_VALUE`. Enumera nombres y us
 
 ## Privacidad y seguridad
 
-No se recopilan ni serializan comandos, argumentos, variables de entorno, rutas ejecutables, nombres de usuario, datos de valor o contenido de archivos. Los valores del registro nunca se convierten en procesos. No se usa PowerShell, `cmd.exe`, `reg.exe`, shell, ni tareas externas. No se inicia, detiene, deshabilita ni elimina nada; `execution_enabled=false` y `mutations_applied=false`.
+No se consulta la identidad de la cuenta ni se leen comandos, argumentos, variables de entorno, rutas ejecutables, datos de valor o contenido de archivos. Los nombres de las entradas del registro son texto arbitrario definido por aplicaciones o usuarios y podrían incluir información personal; se muestran saneados y limitados a 128 caracteres. Revisar el informe antes de compartirlo. Los valores del registro nunca se convierten en procesos. No se usa PowerShell, `cmd.exe`, `reg.exe`, shell, ni tareas externas. No se inicia, detiene, deshabilita ni elimina nada; `execution_enabled=false` y `mutations_applied=false`.
 
 ## Qué queda fuera
 

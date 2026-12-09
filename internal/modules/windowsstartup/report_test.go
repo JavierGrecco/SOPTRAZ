@@ -48,7 +48,7 @@ func TestCollectRedactsControlAndFormatCharactersFromEntryNames(t *testing.T) {
 	source := &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
 		Entries: []Entry{{
-			Name: "Up\u202edater\nService",
+			Name:         "Up\u202edater\nService",
 			Kind:         "run",
 			Scope:        "current_user",
 			RegistryView: "shared",
@@ -58,6 +58,9 @@ func TestCollectRedactsControlAndFormatCharactersFromEntryNames(t *testing.T) {
 	report := Collect(context.Background(), source)
 	if report.EntryCount != 1 || report.Entries[0].Name != "UpdaterService" {
 		t.Fatalf("entry name was not sanitized: %#v", report.Entries)
+	}
+	if !strings.Contains(report.PrivacyNotice, "información personal") {
+		t.Fatal("privacy notice must warn that registry value names can contain personal information")
 	}
 }
 

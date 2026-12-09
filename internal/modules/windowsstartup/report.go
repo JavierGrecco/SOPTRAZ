@@ -72,7 +72,7 @@ func Collect(ctx context.Context, source Source) Report {
 		Warnings:         []Warning{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		PrivacyNotice:    "Se muestran nombres de entradas y tipos de valor. No se recopilan comandos, argumentos, variables de entorno, rutas ejecutables ni nombres de usuario. Revisar el informe antes de compartirlo.",
+		PrivacyNotice:    "Se muestran nombres de entradas del registro y tipos de valor; esos nombres son texto arbitrario y podrían incluir información personal. No se consulta la identidad de la cuenta ni se leen comandos, argumentos, variables de entorno, rutas ejecutables o datos de valor. Revisar antes de compartir el informe.",
 		ScopeNote:        "Consulta local de solo lectura de las claves Run y RunOnce de HKCU y HKLM (vistas de registro de 64 y 32 bits cuando están disponibles). La presencia de una entrada solo indica configuración declarada: no demuestra que Windows la haya habilitado, ejecutado o que la aplicación siga activa. RunOnce es una entrada de ejecución de una sola vez. No se consultan StartupApproved, carpetas de inicio, tareas programadas, StartupTask/UWP ni servicios por usuario.",
 	}
 	if ctx == nil {
