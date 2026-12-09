@@ -303,7 +303,7 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 			DisplayName        : rule.display,
 			Presence           : presence,
 			CurrentState       : normalizeServiceState(state),
-			CurrentStartMode   : normalizeStartMode(config.StartMode),
+			CurrentStartMode: currentStartMode,
 			ConfigurationStatus: configStatus,
 			DelayedAutoStart   : config.DelayedAutoStart,
 			TriggerStart       : config.TriggerStart,

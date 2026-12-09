@@ -38,8 +38,8 @@ func TestBuildReportNeverEnablesMutationsOrBlindServiceDisable(t *testing.T) {
 		version,
 		map[string]string{"WSearch": "running", "SysMain": "running", "XblAuthManager": "stopped"},
 		map[string]ServiceConfig{
-			"WSearch": {Observed: true, QueryStatus: "available", StartMode: "automatic", DelayedAutoStart: &delayed},
-			"SysMain": {Observed: true, QueryStatus: "available", StartMode: "automatic", TriggerStart: &trigger},
+			"WSearch":        {Observed: true, QueryStatus: "available", StartMode: "automatic", DelayedAutoStart: &delayed},
+			"SysMain":        {Observed: true, QueryStatus: "available", StartMode: "automatic", TriggerStart: &trigger},
 			"XblAuthManager": {Observed: true, QueryStatus: "available", StartMode: "manual"},
 		},
 		"partial",
@@ -153,7 +153,7 @@ func TestMissingOrUnqueryableServicesNeverBecomeDisableRecommendations(t *testin
 		nil,
 		map[string]ServiceConfig{
 			"WSearch": {Observed: false, QueryStatus: "not_found"},
-			"Fax": {Observed: false, QueryStatus: "permission_or_query_error"},
+			"Fax":     {Observed: false, QueryStatus: "permission_or_query_error"},
 		},
 		"partial",
 		nil,
