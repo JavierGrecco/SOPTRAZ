@@ -43,7 +43,10 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	for _, spec := range startupRegistryKeys() {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = "partial"
-			snapshot.Warnings = append(snapshot.Warnings, Warning{Code:    "startup_collection_interrupted", Message: "La consulta se interrumpió; el resultado contiene solo claves inspeccionadas."})
+			snapshot.Warnings = append(snapshot.Warnings, Warning{
+				Code:    "startup_collection_interrupted",
+				Message: "La consulta se interrumpió; el resultado contiene solo claves inspeccionadas.",
+			})
 			break
 		}
 		entries, found, missing, warnings, truncated := inspectRegistryKey(ctx, spec)
