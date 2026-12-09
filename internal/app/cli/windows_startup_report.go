@@ -39,8 +39,8 @@ func runWindowsStartupReport(args []string, stdout, stderr io.Writer) int {
 
 func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w, "INFORME DE INICIO WINDOWS")
-	fmt.Fprintf(w, "Estado de recolección: %s | claves inspeccionadas: %d | claves ausentes: %d\n",
-		report.Status, report.InspectedKeys, report.MissingKeys)
+	fmt.Fprintf(w, "Estado de recolección: %s | claves inspeccionadas: %d | claves ausentes: %d | carpetas de inicio inspeccionadas: %d | ausentes: %d\n",
+		report.Status, report.InspectedKeys, report.MissingKeys, report.InspectedFolders, report.MissingFolders)
 	fmt.Fprintf(w, "Entradas configuradas observadas: %d", report.EntryCount)
 	if report.Truncated {
 		fmt.Fprint(w, " | inventario truncado")
@@ -48,12 +48,25 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w)
 	for _, entry := range report.Entries {
 		kind := "Run (inicio recurrente)"
-		if entry.Kind == "run_once" {
+		switch entry.Kind {
+		case "run_once":
 			kind = "RunOnce (una sola vez)"
+		case "startup_shortcut":
+			kind = "Carpeta de inicio (acceso directo; destino no resuelto)"
+		case "startup_script":
+			kind = "Carpeta de inicio (script; contenido no leído)"
+		case "startup_executable":
+			kind = "Carpeta de inicio (ejecutable; no lanzado)"
+		case "startup_file":
+			kind = "Carpeta de inicio (archivo; tipo no inferido)"
 		}
 		scope := "equipo"
 		if entry.Scope == "current_user" {
 			scope = "usuario actual"
+		}
+		if entry.Source == "startup_folder" {
+			fmt.Fprintf(w, "  %s | %s | %s\n", entry.Name, kind, scope)
+			continue
 		}
 		fmt.Fprintf(w, "  %s | %s | %s | vista %s | %s\n",
 			entry.Name, kind, scope, entry.RegistryView, entry.ValueType)

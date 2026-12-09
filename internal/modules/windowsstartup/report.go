@@ -16,6 +16,7 @@ const (
 )
 
 type Entry struct {
+	Source       string `json:"source"`
 	Name         string `json:"name"`
 	Kind         string `json:"kind"`
 	Scope        string `json:"scope"`
@@ -32,6 +33,8 @@ type Snapshot struct {
 	CollectionStatus string
 	InspectedKeys    int
 	MissingKeys      int
+	InspectedFolders int
+	MissingFolders   int
 	Entries          []Entry
 	Warnings         []Warning
 	Truncated        bool
@@ -49,6 +52,8 @@ type Report struct {
 	Status           string    `json:"status"`
 	InspectedKeys    int       `json:"inspected_keys"`
 	MissingKeys      int       `json:"missing_keys"`
+	InspectedFolders int       `json:"inspected_folders"`
+	MissingFolders   int       `json:"missing_folders"`
 	EntryCount       int       `json:"entry_count"`
 	Truncated        bool      `json:"truncated"`
 	Entries          []Entry   `json:"entries"`
@@ -72,8 +77,8 @@ func Collect(ctx context.Context, source Source) Report {
 		Warnings:         []Warning{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		PrivacyNotice:    "Se muestran nombres de entradas del registro y tipos de valor; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables o datos de valor, y tampoco se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
-		ScopeNote:        "Consulta local de solo lectura de las claves Run y RunOnce de HKCU y HKLM (vistas de registro de 64 y 32 bits cuando están disponibles). La presencia de una entrada solo indica configuración declarada: no demuestra que Windows la haya habilitado, ejecutado o que la aplicación siga activa. RunOnce es una entrada de ejecución de una sola vez. No se consultan StartupApproved, carpetas de inicio, tareas programadas, StartupTask/UWP ni servicios por usuario.",
+		PrivacyNotice:    "Se muestran nombres de entradas del registro y nombres de archivos de las carpetas de inicio; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables o datos de valor, no se resuelven accesos directos y tampoco se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
+		ScopeNote:        "Consulta local de solo lectura de Run y RunOnce en HKCU/HKLM y del primer nivel de FOLDERID_Startup (usuario actual) y FOLDERID_CommonStartup (equipo). Las carpetas se resuelven con Known Folder API, sin crear carpetas ni publicar sus rutas. Solo se inspeccionan rutas locales; las carpetas remotas se bloquean para evitar actividad de red inesperada. No se recorren subdirectorios, no se resuelven accesos directos ni se determina si Windows ejecutó los elementos. RunOnce es transitoria. No se consultan StartupApproved, tareas programadas, StartupTask/UWP ni servicios por usuario.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -103,6 +108,8 @@ func Collect(ctx context.Context, source Source) Report {
 	}
 	report.InspectedKeys = nonNegative(snapshot.InspectedKeys)
 	report.MissingKeys = nonNegative(snapshot.MissingKeys)
+	report.InspectedFolders = nonNegative(snapshot.InspectedFolders)
+	report.MissingFolders = nonNegative(snapshot.MissingFolders)
 	report.Truncated = snapshot.Truncated
 	report.Status = normalizeStatus(snapshot.CollectionStatus)
 
@@ -133,6 +140,9 @@ func Collect(ctx context.Context, source Source) Report {
 	}
 	sort.Slice(report.Entries, func(i, j int) bool {
 		left, right := report.Entries[i], report.Entries[j]
+		if left.Source != right.Source {
+			return left.Source < right.Source
+		}
 		if left.Scope != right.Scope {
 			return left.Scope < right.Scope
 		}
@@ -181,25 +191,47 @@ func normalizeEntry(entry Entry) (Entry, bool) {
 	if entry.Name == "" {
 		return Entry{}, false
 	}
-	switch entry.Kind {
-	case "run", "run_once":
-	default:
-		return Entry{}, false
+	if entry.Source == "" {
+		switch entry.Kind {
+		case "run", "run_once":
+			entry.Source = "registry"
+		case "startup_shortcut", "startup_script", "startup_executable", "startup_file":
+			entry.Source = "startup_folder"
+		}
 	}
 	switch entry.Scope {
 	case "current_user", "machine":
 	default:
 		return Entry{}, false
 	}
-	switch entry.RegistryView {
-	case "shared", "64_bit", "32_bit", "native":
+	switch entry.Source {
+	case "registry":
+		switch entry.Kind {
+		case "run", "run_once":
+		default:
+			return Entry{}, false
+		}
+		switch entry.RegistryView {
+		case "shared", "64_bit", "32_bit", "native":
+		default:
+			return Entry{}, false
+		}
+		switch entry.ValueType {
+		case "REG_SZ", "REG_EXPAND_SZ", "REG_BINARY", "REG_DWORD", "REG_DWORD_BIG_ENDIAN", "REG_QWORD", "REG_MULTI_SZ", "REG_NONE", "REG_OTHER", "unknown":
+		default:
+			entry.ValueType = "unknown"
+		}
+	case "startup_folder":
+		switch entry.Kind {
+		case "startup_shortcut", "startup_script", "startup_executable", "startup_file":
+		default:
+			return Entry{}, false
+		}
+		if entry.RegistryView != "not_applicable" || entry.ValueType != "not_applicable" {
+			return Entry{}, false
+		}
 	default:
 		return Entry{}, false
-	}
-	switch entry.ValueType {
-	case "REG_SZ", "REG_EXPAND_SZ", "REG_BINARY", "REG_DWORD", "REG_DWORD_BIG_ENDIAN", "REG_QWORD", "REG_MULTI_SZ", "REG_NONE", "REG_OTHER", "unknown":
-	default:
-		entry.ValueType = "unknown"
 	}
 	return entry, true
 }

@@ -163,7 +163,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 
 El PR incorpora prototipos read-only de `windows-optimization-report` y `windows-startup-report`: el primero identifica build/edición e inspecciona servicios conocidos; el segundo enumera nombres y tipos de valores en Run/RunOnce para HKCU/HKLM, con vistas de registro de 64/32 bits cuando están disponibles. Ambos explican cobertura y límites y no aplican ajustes ni cierran procesos. **Todavía no forman parte de `main`**; ver [optimización Windows](docs/product/field-windows-optimization.md) e [inventario de inicio](docs/product/field-windows-startup-report.md).
 
-La primera entrega no promete FPS ni ahorro porcentual por apagar servicios. El inventario de inicio tampoco lee comandos ni determina si una entrada se ejecutó: la presencia en Run/RunOnce solo indica configuración declarada y RunOnce es transitoria. Todavía faltan carpetas de inicio, tareas programadas, StartupTask/UWP, procesos residentes, medición por intervalos y comparaciones antes/después.
+La primera entrega no promete FPS ni ahorro porcentual por apagar servicios. El inventario de inicio tampoco lee comandos ni determina si una entrada se ejecutó: la presencia en Run/RunOnce solo indica configuración declarada y RunOnce es transitoria. Ahora también inspecciona el primer nivel de las carpetas Startup personal y común mediante Known Folder API; bloquea rutas remotas y no resuelve accesos directos ni lee archivos. Todavía faltan tareas programadas, StartupTask/UWP, procesos residentes, medición por intervalos y comparaciones antes/después.
 
 La Toolbox propia de SOPTRAZ se diseñará como un catálogo agrupado por tareas, con navegación nativa y accesos a diagnósticos. La integración en Explorer será opcional y posterior: el menú solo abrirá Field y enviará IDs de acciones registradas; no contendrá scripts ni lógica mutante. La GUI completa y el menú contextual todavía no están implementados.
 
@@ -278,7 +278,7 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 - Rama principal: `main`; no se modificó durante este trabajo.
 - Única rama activa: `feat/macos-nvme-controller-identify`.
 - PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
-- CI #48335239534: **7/7 aprobados** · Desktop #48335239569: **4/4 aprobados** sobre la cabeza anterior `c68332deaffdfca5a73cfbc0a69b0bb699985c39`, incluidos Apple Silicon, Windows, Linux e Intel. El commit que añade el inventario Run/RunOnce se publicó después de esa matriz y requiere su propia ejecución CI; no se confunde la validación anterior con la del código nuevo. Los sets legacy/incompletos y los extents LVM por volumen siguen bloqueados; macOS continúa `partial/blocked`.
+- CI #48363304017: **7/7 aprobados** · Desktop #48363304102: **4/4 aprobados** sobre `fdd1289d6a06bed98f132388be9cc53c85a121bc`, incluidos Apple Silicon, Windows, Ubuntu e Intel. La matriz valida la primera entrega Run/RunOnce; la ampliación posterior a las carpetas Startup todavía necesita su propia ejecución. Los sets legacy/incompletos y los extents LVM por volumen siguen bloqueados; macOS continúa `partial/blocked`.
 - Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.

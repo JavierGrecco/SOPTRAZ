@@ -45,6 +45,8 @@ func TestWindowsStartupTextExplainsLimits(t *testing.T) {
 		"no se leen comandos",
 		"no demuestra que Windows la haya habilitado",
 		"RunOnce",
+		"carpetas de inicio inspeccionadas",
+		"no se resuelven accesos directos",
 		"Cambios aplicados: no",
 	} {
 		if !strings.Contains(strings.ToLower(output.String()), strings.ToLower(expected)) {

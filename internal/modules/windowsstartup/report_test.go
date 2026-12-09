@@ -24,22 +24,25 @@ func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 		CollectionStatus: "available",
 		InspectedKeys:    4,
 		MissingKeys:      2,
+		InspectedFolders: 2,
+		MissingFolders:   0,
 		Entries: []Entry{
 			{Name: "Updater", Kind: "run", Scope: "machine", RegistryView: "64_bit", ValueType: "REG_EXPAND_SZ"},
 			{Name: "Cleaner", Kind: "run_once", Scope: "current_user", RegistryView: "shared", ValueType: "REG_SZ"},
+			{Name: "Browser.lnk", Source: "startup_folder", Kind: "startup_shortcut", Scope: "current_user", RegistryView: "not_applicable", ValueType: "not_applicable"},
 		},
 	}}
 	report := Collect(context.Background(), source)
 	if !source.called {
 		t.Fatal("source was not queried")
 	}
-	if report.Status != "available" || report.EntryCount != 2 || report.InspectedKeys != 4 || report.MissingKeys != 2 {
+	if report.Status != "available" || report.EntryCount != 3 || report.InspectedKeys != 4 || report.MissingKeys != 2 || report.InspectedFolders != 2 {
 		t.Fatalf("unexpected report: %#v", report)
 	}
 	if report.ExecutionEnabled || report.MutationsApplied {
 		t.Fatal("startup report must never execute or mutate")
 	}
-	if report.Entries[0].Kind != "run_once" || report.Entries[1].Scope != "machine" {
+	if report.Entries[0].Kind != "run_once" || report.Entries[1].Scope != "machine" || report.Entries[2].Source != "startup_folder" {
 		t.Fatalf("entries were not normalized/sorted: %#v", report.Entries)
 	}
 }
