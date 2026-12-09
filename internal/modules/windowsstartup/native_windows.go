@@ -81,7 +81,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = "partial"
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "startup_collection_interrupted",
+				Code:    "startup_collection_interrupted",
 				Message: "La consulta se interrumpió antes de inspeccionar todas las carpetas de inicio.",
 			})
 			break
