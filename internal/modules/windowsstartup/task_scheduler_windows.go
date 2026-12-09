@@ -294,7 +294,7 @@ func inspectScheduledTask(task *ole.IDispatch) (ScheduledTask, bool, bool, []War
 		entry.TaskEnabled = enabled
 		entry.TaskEnabledKnown = true
 	} else {
-		addWarning(Warning{
+		warnings = append(warnings, Warning{
 			Code:    "startup_task_enabled_unavailable",
 			Message: "No se pudo consultar el estado habilitado de una o más tareas.",
 		})
@@ -331,7 +331,7 @@ func inspectScheduledTask(task *ole.IDispatch) (ScheduledTask, bool, bool, []War
 	if count > maxTriggersPerTask {
 		count = maxTriggersPerTask
 		entry.TriggersComplete = false
-		addWarning(Warning{
+		warnings = append(warnings, Warning{
 			Code:    "startup_task_trigger_limit",
 			Message: "Una tarea supera el límite de triggers inspeccionados; sus contadores son parciales.",
 		})
@@ -341,7 +341,7 @@ func inspectScheduledTask(task *ole.IDispatch) (ScheduledTask, bool, bool, []War
 		trigger, itemErr := taskSchedulerIndexedObject(triggers, index)
 		if itemErr != nil {
 			entry.TriggersComplete = false
-			addWarning(Warning{
+			warnings = append(warnings, Warning{
 				Code:    "startup_task_trigger_unavailable",
 				Message: "No se pudo consultar uno o más triggers de una tarea.",
 			})
@@ -351,7 +351,7 @@ func inspectScheduledTask(task *ole.IDispatch) (ScheduledTask, bool, bool, []War
 		triggerType, typeErr := taskSchedulerIntProperty(trigger, "Type")
 		if typeErr != nil {
 			entry.TriggersComplete = false
-			addWarning(Warning{
+			warnings = append(warnings, Warning{
 				Code:    "startup_task_trigger_type_unavailable",
 				Message: "No se pudo identificar el tipo de uno o más triggers.",
 			})
@@ -372,7 +372,7 @@ func inspectScheduledTask(task *ole.IDispatch) (ScheduledTask, bool, bool, []War
 		triggerEnabled, triggerEnabledErr := taskSchedulerBoolProperty(trigger, "Enabled")
 		if triggerEnabledErr != nil {
 			entry.TriggersComplete = false
-			addWarning(Warning{
+			warnings = append(warnings, Warning{
 				Code:    "startup_task_trigger_enabled_unavailable",
 				Message: "No se pudo consultar si uno o más triggers de inicio están habilitados.",
 			})

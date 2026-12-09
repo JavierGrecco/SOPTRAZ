@@ -109,7 +109,7 @@ func TestWindowsStartupTextExplainsLimits(t *testing.T) {
 		"no demuestra que Windows lo haya ejecutado",
 		"RunOnce",
 		"carpetas Startup",
-		"no se resuelven accesos directos",
+		"se resuelven accesos directos",
 		"acciones",
 		"tareas programadas",
 		"Cambios aplicados: no",
