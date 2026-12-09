@@ -11,7 +11,6 @@ var ErrWindowsOnly = errors.New("windows startup inventory is only available on 
 
 type nativeSource struct{}
 
-
 func (nativeSource) Snapshot(context.Context) (Snapshot, error) {
 	return Snapshot{}, ErrWindowsOnly
 }

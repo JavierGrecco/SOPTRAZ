@@ -42,20 +42,28 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintf(w, "Estado de recolección: %s | claves inspeccionadas: %d | claves ausentes: %d\n",
 		report.Status, report.InspectedKeys, report.MissingKeys)
 	fmt.Fprintf(w, "Entradas configuradas observadas: %d", report.EntryCount)
-	if report.Truncated { fmt.Fprint(w, " | inventario truncado") }
+	if report.Truncated {
+		fmt.Fprint(w, " | inventario truncado")
+	}
 	fmt.Fprintln(w)
 	for _, entry := range report.Entries {
 		kind := "Run (inicio recurrente)"
-		if entry.Kind == "run_once" { kind = "RunOnce (una sola vez)" }
+		if entry.Kind == "run_once" {
+			kind = "RunOnce (una sola vez)"
+		}
 		scope := "equipo"
-		if entry.Scope == "current_user" { scope = "usuario actual" }
+		if entry.Scope == "current_user" {
+			scope = "usuario actual"
+		}
 		fmt.Fprintf(w, "  %s | %s | %s | vista %s | %s\n",
 			entry.Name, kind, scope, entry.RegistryView, entry.ValueType)
 	}
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "COBERTURA Y ADVERTENCIAS")
-		for _, warning := range report.Warnings { fmt.Fprintf(w, "  %s\n", warning.Message) }
+		for _, warning := range report.Warnings {
+			fmt.Fprintf(w, "  %s\n", warning.Message)
+		}
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, report.PrivacyNotice)

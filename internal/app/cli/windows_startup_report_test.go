@@ -24,7 +24,9 @@ func TestWindowsStartupReportRejectsInvalidArguments(t *testing.T) {
 }
 
 func TestWindowsStartupReportIsWindowsOnly(t *testing.T) {
-	if runtime.GOOS == "windows" { t.Skip("native registry source is exercised by Windows CI") }
+	if runtime.GOOS == "windows" {
+		t.Skip("native registry source is exercised by Windows CI")
+	}
 	var stdout, stderr bytes.Buffer
 	if code := runWindowsStartupReport([]string{"windows-startup-report"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("non-Windows code = %d, want 2", code)

@@ -11,27 +11,31 @@ import (
 )
 
 const (
-	runPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-	runOncePath = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"
+	runPath         = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+	runOncePath     = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"
 	maxValuesPerKey = 512
 )
 
 type nativeSource struct{}
 
 type registryKeySpec struct {
-	root registry.Key
-	path string
-	kind string
-	scope string
-	view string
+	root     registry.Key
+	path     string
+	kind     string
+	scope    string
+	view     string
 	viewFlag uint32
 }
 
 // Snapshot reads only value names and registry value types. GetValue receives
 // a nil buffer, so the data that Windows would execute is never retrieved.
 func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
-	if ctx == nil { ctx = context.Background() }
-	if err := ctx.Err(); err != nil { return Snapshot{}, err }
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
 	snapshot := Snapshot{CollectionStatus: "available", Entries: []Entry{}, Warnings: []Warning{}}
 	for _, spec := range startupRegistryKeys() {
 		if err := ctx.Err(); err != nil {
@@ -40,7 +44,11 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			break
 		}
 		entries, found, missing, warnings, truncated := inspectRegistryKey(ctx, spec)
-		if found { snapshot.InspectedKeys++ } else if missing { snapshot.MissingKeys++ }
+		if found {
+			snapshot.InspectedKeys++
+		} else if missing {
+			snapshot.MissingKeys++
+		}
 		remaining := MaxEntries - len(snapshot.Entries)
 		if len(entries) > remaining {
 			entries = entries[:remaining]
@@ -53,9 +61,13 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Truncated = true
 			snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "startup_registry_key_limit", Message: "Se alcanzó un límite de enumeración y parte de las entradas no pudo incluirse; la cobertura es parcial."})
 		}
-		if snapshot.Truncated && len(snapshot.Entries) >= MaxEntries { break }
+		if snapshot.Truncated && len(snapshot.Entries) >= MaxEntries {
+			break
+		}
 	}
-	if len(snapshot.Warnings) > 0 || snapshot.Truncated { snapshot.CollectionStatus = "partial" }
+	if len(snapshot.Warnings) > 0 || snapshot.Truncated {
+		snapshot.CollectionStatus = "partial"
+	}
 	return snapshot, nil
 }
 
@@ -85,7 +97,9 @@ func startupRegistryKeys() []registryKeySpec {
 func inspectRegistryKey(ctx context.Context, spec registryKeySpec) ([]Entry, bool, bool, []Warning, bool) {
 	access := uint32(registry.QUERY_VALUE) | spec.viewFlag
 	key, err := registry.OpenKey(spec.root, spec.path, access)
-	if errors.Is(err, registry.ErrNotExist) { return nil, false, true, nil, false }
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil, false, true, nil, false
+	}
 	if err != nil {
 		return nil, false, false, []Warning{{Code: "startup_registry_query_denied", Message: "Windows no permitió consultar una o más claves de inicio; esas fuentes permanecen desconocidas."}}, false
 	}
@@ -94,7 +108,9 @@ func inspectRegistryKey(ctx context.Context, spec registryKeySpec) ([]Entry, boo
 	if err != nil {
 		return nil, true, false, []Warning{{Code: "startup_registry_metadata_unavailable", Message: "No se pudieron consultar los metadatos de una clave de inicio; no se infiere que esté vacía."}}, false
 	}
-	if info.ValueCount > maxValuesPerKey { return nil, true, false, nil, true }
+	if info.ValueCount > maxValuesPerKey {
+		return nil, true, false, nil, true
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, true, false, []Warning{{Code: "startup_collection_interrupted", Message: "La consulta de una clave de inicio se interrumpió."}}, false
 	}
@@ -126,15 +142,25 @@ func inspectRegistryKey(ctx context.Context, spec registryKeySpec) ([]Entry, boo
 
 func registryValueType(value uint32) string {
 	switch value {
-	case registry.SZ: return "REG_SZ"
-	case registry.EXPAND_SZ: return "REG_EXPAND_SZ"
-	case registry.BINARY: return "REG_BINARY"
-	case registry.DWORD: return "REG_DWORD"
-	case registry.DWORD_BIG_ENDIAN: return "REG_DWORD_BIG_ENDIAN"
-	case registry.QWORD: return "REG_QWORD"
-	case registry.MULTI_SZ: return "REG_MULTI_SZ"
-	case registry.NONE: return "REG_NONE"
-	case registry.LINK, registry.RESOURCE_LIST, registry.FULL_RESOURCE_DESCRIPTOR, registry.RESOURCE_REQUIREMENTS_LIST: return "REG_OTHER"
-	default: return "unknown"
+	case registry.SZ:
+		return "REG_SZ"
+	case registry.EXPAND_SZ:
+		return "REG_EXPAND_SZ"
+	case registry.BINARY:
+		return "REG_BINARY"
+	case registry.DWORD:
+		return "REG_DWORD"
+	case registry.DWORD_BIG_ENDIAN:
+		return "REG_DWORD_BIG_ENDIAN"
+	case registry.QWORD:
+		return "REG_QWORD"
+	case registry.MULTI_SZ:
+		return "REG_MULTI_SZ"
+	case registry.NONE:
+		return "REG_NONE"
+	case registry.LINK, registry.RESOURCE_LIST, registry.FULL_RESOURCE_DESCRIPTOR, registry.RESOURCE_REQUIREMENTS_LIST:
+		return "REG_OTHER"
+	default:
+		return "unknown"
 	}
 }

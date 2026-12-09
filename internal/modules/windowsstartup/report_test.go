@@ -10,8 +10,8 @@ import (
 
 type fakeSource struct {
 	snapshot Snapshot
-	err error
-	called bool
+	err      error
+	called   bool
 }
 
 func (source *fakeSource) Snapshot(context.Context) (Snapshot, error) {
@@ -22,15 +22,17 @@ func (source *fakeSource) Snapshot(context.Context) (Snapshot, error) {
 func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 	source := &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
-		InspectedKeys: 4,
-		MissingKeys: 2,
+		InspectedKeys:    4,
+		MissingKeys:      2,
 		Entries: []Entry{
 			{Name: "Updater", Kind: "run", Scope: "machine", RegistryView: "64_bit", ValueType: "REG_EXPAND_SZ"},
 			{Name: "Cleaner", Kind: "run_once", Scope: "current_user", RegistryView: "shared", ValueType: "REG_SZ"},
 		},
 	}}
 	report := Collect(context.Background(), source)
-	if !source.called { t.Fatal("source was not queried") }
+	if !source.called {
+		t.Fatal("source was not queried")
+	}
 	if report.Status != "available" || report.EntryCount != 2 || report.InspectedKeys != 4 || report.MissingKeys != 2 {
 		t.Fatalf("unexpected report: %#v", report)
 	}
@@ -47,10 +49,10 @@ func TestCollectRedactsControlAndFormatCharactersFromEntryNames(t *testing.T) {
 		CollectionStatus: "available",
 		Entries: []Entry{{
 			Name: "Up\u202edater\nService",
-			Kind: "run",
-			Scope: "current_user",
+			Kind:         "run",
+			Scope:        "current_user",
 			RegistryView: "shared",
-			ValueType: "REG_SZ",
+			ValueType:    "REG_SZ",
 		}},
 	}}
 	report := Collect(context.Background(), source)
@@ -73,7 +75,7 @@ func TestCollectRejectsUnknownEntryMetadataAndBoundsOutput(t *testing.T) {
 	}
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
-		Entries: entries,
+		Entries:          entries,
 	}})
 	if report.EntryCount != MaxEntries || !report.Truncated || report.Status != "partial" {
 		t.Fatalf("output cap not enforced: status=%s count=%d truncated=%v", report.Status, report.EntryCount, report.Truncated)
@@ -94,15 +96,17 @@ func TestJSONDoesNotContainCommandDataFields(t *testing.T) {
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
 		Entries: []Entry{{
-			Name: "CloudSync",
-			Kind: "run",
-			Scope: "current_user",
+			Name:         "CloudSync",
+			Kind:         "run",
+			Scope:        "current_user",
 			RegistryView: "shared",
-			ValueType: "REG_EXPAND_SZ",
+			ValueType:    "REG_EXPAND_SZ",
 		}},
 	}})
 	raw, err := json.Marshal(report)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	text := strings.ToLower(string(raw))
 	for _, forbidden := range []string{"command_line", "commandline", "arguments", "executable_path", "environment", "user_name", "value_data"} {
 		if strings.Contains(text, forbidden) {

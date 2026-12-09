@@ -30,11 +30,11 @@ type Warning struct {
 
 type Snapshot struct {
 	CollectionStatus string
-	InspectedKeys     int
-	MissingKeys       int
-	Entries           []Entry
-	Warnings          []Warning
-	Truncated         bool
+	InspectedKeys    int
+	MissingKeys      int
+	Entries          []Entry
+	Warnings         []Warning
+	Truncated        bool
 }
 
 // Source is injectable so normalization can be tested without reading the
@@ -44,19 +44,19 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion   string    `json:"schema_version"`
-	GeneratedAt     time.Time `json:"generated_at"`
-	Status          string    `json:"status"`
-	InspectedKeys   int       `json:"inspected_keys"`
-	MissingKeys     int       `json:"missing_keys"`
-	EntryCount      int       `json:"entry_count"`
-	Truncated       bool      `json:"truncated"`
-	Entries         []Entry   `json:"entries"`
-	Warnings        []Warning `json:"warnings"`
-	ExecutionEnabled bool     `json:"execution_enabled"`
-	MutationsApplied bool     `json:"mutations_applied"`
-	PrivacyNotice   string    `json:"privacy_notice"`
-	ScopeNote       string    `json:"scope_note"`
+	SchemaVersion    string    `json:"schema_version"`
+	GeneratedAt      time.Time `json:"generated_at"`
+	Status           string    `json:"status"`
+	InspectedKeys    int       `json:"inspected_keys"`
+	MissingKeys      int       `json:"missing_keys"`
+	EntryCount       int       `json:"entry_count"`
+	Truncated        bool      `json:"truncated"`
+	Entries          []Entry   `json:"entries"`
+	Warnings         []Warning `json:"warnings"`
+	ExecutionEnabled bool      `json:"execution_enabled"`
+	MutationsApplied bool      `json:"mutations_applied"`
+	PrivacyNotice    string    `json:"privacy_notice"`
+	ScopeNote        string    `json:"scope_note"`
 }
 
 func NewNativeSource() Source { return nativeSource{} }
@@ -65,29 +65,29 @@ func NewNativeSource() Source { return nativeSource{} }
 // normal on Windows editions that do not use every startup source.
 func Collect(ctx context.Context, source Source) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		Status: "unavailable",
-		Entries: []Entry{},
-		Warnings: []Warning{},
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC().Round(0),
+		Status:           "unavailable",
+		Entries:          []Entry{},
+		Warnings:         []Warning{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		PrivacyNotice: "Se muestran nombres de entradas y tipos de valor. No se recopilan comandos, argumentos, variables de entorno, rutas ejecutables ni nombres de usuario. Revisar el informe antes de compartirlo.",
-		ScopeNote: "Consulta local de solo lectura de las claves Run y RunOnce de HKCU y HKLM (vistas de registro de 64 y 32 bits cuando están disponibles). La presencia de una entrada solo indica configuración declarada: no demuestra que Windows la haya habilitado, ejecutado o que la aplicación siga activa. RunOnce es una entrada de ejecución de una sola vez. No se consultan StartupApproved, carpetas de inicio, tareas programadas, StartupTask/UWP ni servicios por usuario.",
+		PrivacyNotice:    "Se muestran nombres de entradas y tipos de valor. No se recopilan comandos, argumentos, variables de entorno, rutas ejecutables ni nombres de usuario. Revisar el informe antes de compartirlo.",
+		ScopeNote:        "Consulta local de solo lectura de las claves Run y RunOnce de HKCU y HKLM (vistas de registro de 64 y 32 bits cuando están disponibles). La presencia de una entrada solo indica configuración declarada: no demuestra que Windows la haya habilitado, ejecutado o que la aplicación siga activa. RunOnce es una entrada de ejecución de una sola vez. No se consultan StartupApproved, carpetas de inicio, tareas programadas, StartupTask/UWP ni servicios por usuario.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if source == nil {
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "startup_source_unavailable",
+			Code:    "startup_source_unavailable",
 			Message: "No está disponible la fuente del inventario de inicio.",
 		})
 		return report
 	}
 	if err := ctx.Err(); err != nil {
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "startup_collection_interrupted",
+			Code:    "startup_collection_interrupted",
 			Message: "La consulta del inventario de inicio se interrumpió antes de comenzar.",
 		})
 		return report
@@ -96,7 +96,7 @@ func Collect(ctx context.Context, source Source) Report {
 	snapshot, err := source.Snapshot(ctx)
 	if err != nil {
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "startup_collection_failed",
+			Code:    "startup_collection_failed",
 			Message: "No se pudo completar la consulta del registro de inicio; no se infieren entradas ausentes.",
 		})
 		return report
@@ -115,7 +115,7 @@ func Collect(ctx context.Context, source Source) Report {
 		entry, ok := normalizeEntry(item)
 		if !ok {
 			report.Warnings = append(report.Warnings, Warning{
-				Code: "startup_entry_rejected",
+				Code:    "startup_entry_rejected",
 				Message: "Se omitió una entrada cuyo nombre o metadatos no pudieron normalizarse.",
 			})
 			continue
@@ -133,9 +133,15 @@ func Collect(ctx context.Context, source Source) Report {
 	}
 	sort.Slice(report.Entries, func(i, j int) bool {
 		left, right := report.Entries[i], report.Entries[j]
-		if left.Scope != right.Scope { return left.Scope < right.Scope }
-		if left.RegistryView != right.RegistryView { return left.RegistryView < right.RegistryView }
-		if left.Kind != right.Kind { return left.Kind < right.Kind }
+		if left.Scope != right.Scope {
+			return left.Scope < right.Scope
+		}
+		if left.RegistryView != right.RegistryView {
+			return left.RegistryView < right.RegistryView
+		}
+		if left.Kind != right.Kind {
+			return left.Kind < right.Kind
+		}
 		return strings.ToLower(left.Name) < strings.ToLower(right.Name)
 	})
 
@@ -147,8 +153,12 @@ func Collect(ctx context.Context, source Source) Report {
 	for _, item := range allWarnings {
 		code := safeText(item.Code, 64)
 		message := safeText(item.Message, 240)
-		if code == "" || message == "" { continue }
-		if _, exists := warningSeen[code]; exists { continue }
+		if code == "" || message == "" {
+			continue
+		}
+		if _, exists := warningSeen[code]; exists {
+			continue
+		}
 		warningSeen[code] = struct{}{}
 		report.Warnings = append(report.Warnings, Warning{Code: code, Message: message})
 	}
@@ -168,7 +178,9 @@ func Collect(ctx context.Context, source Source) Report {
 
 func normalizeEntry(entry Entry) (Entry, bool) {
 	entry.Name = safeText(entry.Name, 128)
-	if entry.Name == "" { return Entry{}, false }
+	if entry.Name == "" {
+		return Entry{}, false
+	}
 	switch entry.Kind {
 	case "run", "run_once":
 	default:
@@ -210,7 +222,9 @@ func safeText(value string, maxRunes int) string {
 		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) {
 			continue
 		}
-		if count >= maxRunes { break }
+		if count >= maxRunes {
+			break
+		}
 		builder.WriteRune(character)
 		count++
 	}
@@ -218,6 +232,8 @@ func safeText(value string, maxRunes int) string {
 }
 
 func nonNegative(value int) int {
-	if value < 0 { return 0 }
+	if value < 0 {
+		return 0
+	}
 	return value
 }
