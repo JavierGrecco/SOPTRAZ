@@ -24,8 +24,22 @@ func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 		CollectionStatus: "available",
 		InspectedKeys:    4,
 		MissingKeys:      2,
-		InspectedFolders: 2,
-		MissingFolders:   0,
+		InspectedFolders:     2,
+		MissingFolders:       0,
+		InspectedTaskFolders: 1,
+		InspectedTasks:       8,
+		ScheduledTasks: []ScheduledTask{{
+			Name:                     "SystemStartup",
+			TaskEnabled:              true,
+			TaskEnabledKnown:         true,
+			BootTriggerCount:         1,
+			EnabledBootTriggerCount:  1,
+			LogonTriggerCount:        1,
+			EnabledLogonTriggerCount: 0,
+			BootTriggerEnabledKnown:  true,
+			LogonTriggerEnabledKnown: true,
+			TriggersComplete:         true,
+		}},
 		Entries: []Entry{
 			{Name: "Updater", Kind: "run", Scope: "machine", RegistryView: "64_bit", ValueType: "REG_EXPAND_SZ"},
 			{Name: "Cleaner", Kind: "run_once", Scope: "current_user", RegistryView: "shared", ValueType: "REG_SZ"},
@@ -36,7 +50,7 @@ func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 	if !source.called {
 		t.Fatal("source was not queried")
 	}
-	if report.Status != "available" || report.EntryCount != 3 || report.InspectedKeys != 4 || report.MissingKeys != 2 || report.InspectedFolders != 2 {
+	if report.Status != "available" || report.EntryCount != 3 || report.ScheduledTaskCount != 1 || report.InspectedTasks != 8 || report.InspectedTaskFolders != 1 || report.InspectedKeys != 4 || report.MissingKeys != 2 || report.InspectedFolders != 2 {
 		t.Fatalf("unexpected report: %#v", report)
 	}
 	if report.ExecutionEnabled || report.MutationsApplied {
@@ -98,6 +112,112 @@ func TestCollectUnavailableSourceFailsClosed(t *testing.T) {
 	}
 }
 
+func TestCollectNormalizesScheduledTaskMetadata(t *testing.T) {
+	source := &fakeSource{snapshot: Snapshot{
+		CollectionStatus: "available",
+		ScheduledTasks: []ScheduledTask{{
+			Name:                     "Updater\u202eTask",
+			TaskEnabled:              true,
+			TaskEnabledKnown:         true,
+			BootTriggerCount:         2,
+			EnabledBootTriggerCount:  1,
+			LogonTriggerCount:        1,
+			EnabledLogonTriggerCount: 1,
+			BootTriggerEnabledKnown:  true,
+			LogonTriggerEnabledKnown: true,
+			TriggersComplete:         true,
+		}},
+	}}
+	report := Collect(context.Background(), source)
+	if report.ScheduledTaskCount != 1 || report.ScheduledTasks[0].Name != "UpdaterTask" {
+		t.Fatalf("scheduled task name was not normalized: %#v", report.ScheduledTasks)
+	}
+	task := report.ScheduledTasks[0]
+	if !task.TaskEnabledKnown || !task.TaskEnabled || !task.BootTriggerEnabledKnown || !task.LogonTriggerEnabledKnown || task.BootTriggerCount != 2 || task.EnabledBootTriggerCount != 1 || task.LogonTriggerCount != 1 || task.EnabledLogonTriggerCount != 1 {
+		t.Fatalf("scheduled task flags/counts were not preserved: %#v", task)
+	}
+}
+
+func TestCollectRejectsContradictoryScheduledTaskCounts(t *testing.T) {
+	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: "available",
+		ScheduledTasks: []ScheduledTask{{
+			Name:                    "Invalid",
+			TaskEnabledKnown:        true,
+			BootTriggerCount:        1,
+			EnabledBootTriggerCount: 2,
+			BootTriggerEnabledKnown: true,
+			LogonTriggerEnabledKnown: true,
+			TriggersComplete:        true,
+		}},
+	}})
+	if report.ScheduledTaskCount != 0 || report.Status != "partial" || len(report.Warnings) == 0 {
+		t.Fatalf("invalid task counts were not rejected: %#v", report)
+	}
+}
+
+func TestCollectNormalizesScheduledTaskMetadata(t *testing.T) {
+	source := &fakeSource{snapshot: Snapshot{
+		CollectionStatus: "available",
+		ScheduledTasks: []ScheduledTask{{
+			Name:                     "Updater\u202eTask",
+			TaskEnabled:              true,
+			TaskEnabledKnown:         true,
+			BootTriggerCount:         2,
+			EnabledBootTriggerCount:  1,
+			LogonTriggerCount:        1,
+			EnabledLogonTriggerCount: 1,
+			BootTriggerEnabledKnown:  true,
+			LogonTriggerEnabledKnown: true,
+			TriggersComplete:         true,
+		}},
+	}}
+	report := Collect(context.Background(), source)
+	if report.ScheduledTaskCount != 1 || report.ScheduledTasks[0].Name != "UpdaterTask" {
+		t.Fatalf("scheduled task name was not normalized: %#v", report.ScheduledTasks)
+	}
+	task := report.ScheduledTasks[0]
+	if !task.TaskEnabledKnown || !task.TaskEnabled || !task.BootTriggerEnabledKnown || !task.LogonTriggerEnabledKnown || task.BootTriggerCount != 2 || task.EnabledBootTriggerCount != 1 || task.LogonTriggerCount != 1 || task.EnabledLogonTriggerCount != 1 {
+		t.Fatalf("scheduled task flags/counts were not preserved: %#v", task)
+	}
+}
+
+func TestCollectPreservesUnknownTaskAndTriggerStates(t *testing.T) {
+	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus:  "partial",
+		UnclassifiedTasks: 2,
+		ScheduledTasks: []ScheduledTask{{
+			Name:             "PartiallyReadable",
+			BootTriggerCount: 1,
+			TriggersComplete: false,
+		}},
+	}})
+	if report.UnclassifiedTasks != 2 || report.ScheduledTaskCount != 1 || report.Status != "partial" {
+		t.Fatalf("unknown task coverage was not preserved: %#v", report)
+	}
+	if report.ScheduledTasks[0].BootTriggerEnabledKnown || report.ScheduledTasks[0].LogonTriggerEnabledKnown {
+		t.Fatalf("unknown trigger state was converted to known: %#v", report.ScheduledTasks[0])
+	}
+}
+
+func TestCollectRejectsContradictoryScheduledTaskCounts(t *testing.T) {
+	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: "available",
+		ScheduledTasks: []ScheduledTask{{
+			Name:                    "Invalid",
+			TaskEnabledKnown:        true,
+			BootTriggerCount:        1,
+			EnabledBootTriggerCount: 2,
+			BootTriggerEnabledKnown: true,
+			LogonTriggerEnabledKnown: true,
+			TriggersComplete:        true,
+		}},
+	}})
+	if report.ScheduledTaskCount != 0 || report.Status != "partial" || len(report.Warnings) == 0 {
+		t.Fatalf("invalid task counts were not rejected: %#v", report)
+	}
+}
+
 func TestJSONDoesNotContainCommandDataFields(t *testing.T) {
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
@@ -114,7 +234,7 @@ func TestJSONDoesNotContainCommandDataFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.ToLower(string(raw))
-	for _, forbidden := range []string{"command_line", "commandline", "arguments", "executable_path", "environment", "user_name", "value_data"} {
+	for _, forbidden := range []string{"command_line", "commandline", "arguments", "executable_path", "environment", "user_name", "value_data", "task_xml", "task_actions", "principal_name"} {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("report exposes forbidden field %q", forbidden)
 		}

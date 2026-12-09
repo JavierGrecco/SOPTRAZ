@@ -122,6 +122,15 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Truncated = true
 		}
 	}
+	tasks, taskFolders, inspectedTasks, unclassifiedTasks, taskTruncated, taskWarnings := inspectTaskScheduler(ctx)
+	snapshot.ScheduledTasks = append(snapshot.ScheduledTasks, tasks...)
+	snapshot.InspectedTaskFolders = taskFolders
+	snapshot.InspectedTasks = inspectedTasks
+	snapshot.UnclassifiedTasks = unclassifiedTasks
+	snapshot.Warnings = append(snapshot.Warnings, taskWarnings...)
+	if taskTruncated {
+		snapshot.Truncated = true
+	}
 	if len(snapshot.Warnings) > 0 || snapshot.Truncated {
 		snapshot.CollectionStatus = "partial"
 	}

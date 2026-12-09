@@ -39,13 +39,15 @@ func runWindowsStartupReport(args []string, stdout, stderr io.Writer) int {
 
 func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w, "INFORME DE INICIO WINDOWS")
-	fmt.Fprintf(w, "Estado de recolección: %s | claves inspeccionadas: %d | claves ausentes: %d | carpetas de inicio inspeccionadas: %d | ausentes: %d\n",
-		report.Status, report.InspectedKeys, report.MissingKeys, report.InspectedFolders, report.MissingFolders)
-	fmt.Fprintf(w, "Entradas configuradas observadas: %d", report.EntryCount)
+	fmt.Fprintf(w, "Estado: %s | claves: %d (ausentes %d) | carpetas Startup: %d (ausentes %d) | carpetas de tareas: %d | tareas inspeccionadas: %d | no clasificadas: %d\n",
+		report.Status, report.InspectedKeys, report.MissingKeys, report.InspectedFolders, report.MissingFolders,
+		report.InspectedTaskFolders, report.InspectedTasks, report.UnclassifiedTasks)
+	fmt.Fprintf(w, "Entradas Run/Startup observadas: %d", report.EntryCount)
 	if report.Truncated {
 		fmt.Fprint(w, " | inventario truncado")
 	}
 	fmt.Fprintln(w)
+	fmt.Fprintf(w, "Tareas con triggers BOOT/LOGON: %d\n", report.ScheduledTaskCount)
 	for _, entry := range report.Entries {
 		kind := "Run (inicio recurrente)"
 		switch entry.Kind {
@@ -70,6 +72,30 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 		}
 		fmt.Fprintf(w, "  %s | %s | %s | vista %s | %s\n",
 			entry.Name, kind, scope, entry.RegistryView, entry.ValueType)
+	}
+	for _, task := range report.ScheduledTasks {
+		taskState := "desconocido"
+		if task.TaskEnabledKnown {
+			if task.TaskEnabled {
+				taskState = "habilitada"
+			} else {
+				taskState = "deshabilitada"
+			}
+		}
+		bootState := fmt.Sprintf("desconocido (%d identificados)", task.BootTriggerCount)
+		if task.BootTriggerEnabledKnown {
+			bootState = fmt.Sprintf("habilitados %d/%d", task.EnabledBootTriggerCount, task.BootTriggerCount)
+		}
+		logonState := fmt.Sprintf("desconocido (%d identificados)", task.LogonTriggerCount)
+		if task.LogonTriggerEnabledKnown {
+			logonState = fmt.Sprintf("habilitados %d/%d", task.EnabledLogonTriggerCount, task.LogonTriggerCount)
+		}
+		completeness := ""
+		if !task.TriggersComplete {
+			completeness = " | triggers incompletos"
+		}
+		fmt.Fprintf(w, "  %s | tarea %s | BOOT %s | LOGON %s%s\n",
+			task.Name, taskState, bootState, logonState, completeness)
 	}
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "")

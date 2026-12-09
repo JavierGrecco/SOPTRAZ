@@ -11,8 +11,11 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	MaxEntries    = 512
+	SchemaVersion           = "1.1.0"
+	MaxEntries              = 512
+	MaxScheduledTasks       = 512
+	MaxTaskSchedulerFolders = 128
+	MaxTaskSchedulerItems   = 4096
 )
 
 type Entry struct {
@@ -24,20 +27,37 @@ type Entry struct {
 	ValueType    string `json:"value_type"`
 }
 
+type ScheduledTask struct {
+	Name                      string `json:"name"`
+	TaskEnabled               bool   `json:"task_enabled"`
+	TaskEnabledKnown          bool   `json:"task_enabled_known"`
+	BootTriggerCount          int    `json:"boot_trigger_count"`
+	EnabledBootTriggerCount   int    `json:"enabled_boot_trigger_count"`
+	LogonTriggerCount         int    `json:"logon_trigger_count"`
+	EnabledLogonTriggerCount  int    `json:"enabled_logon_trigger_count"`
+	BootTriggerEnabledKnown   bool   `json:"boot_trigger_enabled_known"`
+	LogonTriggerEnabledKnown  bool   `json:"logon_trigger_enabled_known"`
+	TriggersComplete          bool   `json:"triggers_complete"`
+}
+
 type Warning struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	CollectionStatus string
-	InspectedKeys    int
-	MissingKeys      int
-	InspectedFolders int
-	MissingFolders   int
-	Entries          []Entry
-	Warnings         []Warning
-	Truncated        bool
+	CollectionStatus     string
+	InspectedKeys        int
+	MissingKeys          int
+	InspectedFolders     int
+	MissingFolders       int
+	InspectedTaskFolders int
+	InspectedTasks       int
+	UnclassifiedTasks    int
+	Entries              []Entry
+	ScheduledTasks       []ScheduledTask
+	Warnings             []Warning
+	Truncated            bool
 }
 
 // Source is injectable so normalization can be tested without reading the
@@ -47,21 +67,26 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion    string    `json:"schema_version"`
-	GeneratedAt      time.Time `json:"generated_at"`
-	Status           string    `json:"status"`
-	InspectedKeys    int       `json:"inspected_keys"`
-	MissingKeys      int       `json:"missing_keys"`
-	InspectedFolders int       `json:"inspected_folders"`
-	MissingFolders   int       `json:"missing_folders"`
-	EntryCount       int       `json:"entry_count"`
-	Truncated        bool      `json:"truncated"`
-	Entries          []Entry   `json:"entries"`
-	Warnings         []Warning `json:"warnings"`
-	ExecutionEnabled bool      `json:"execution_enabled"`
-	MutationsApplied bool      `json:"mutations_applied"`
-	PrivacyNotice    string    `json:"privacy_notice"`
-	ScopeNote        string    `json:"scope_note"`
+	SchemaVersion        string          `json:"schema_version"`
+	GeneratedAt          time.Time       `json:"generated_at"`
+	Status               string          `json:"status"`
+	InspectedKeys        int             `json:"inspected_keys"`
+	MissingKeys          int             `json:"missing_keys"`
+	InspectedFolders     int             `json:"inspected_folders"`
+	MissingFolders       int             `json:"missing_folders"`
+	InspectedTaskFolders int             `json:"inspected_task_folders"`
+	InspectedTasks       int             `json:"inspected_tasks"`
+	UnclassifiedTasks    int             `json:"unclassified_tasks"`
+	EntryCount           int             `json:"entry_count"`
+	ScheduledTaskCount   int             `json:"scheduled_task_count"`
+	Truncated            bool            `json:"truncated"`
+	Entries              []Entry         `json:"entries"`
+	ScheduledTasks       []ScheduledTask `json:"scheduled_tasks"`
+	Warnings             []Warning       `json:"warnings"`
+	ExecutionEnabled     bool            `json:"execution_enabled"`
+	MutationsApplied     bool            `json:"mutations_applied"`
+	PrivacyNotice        string          `json:"privacy_notice"`
+	ScopeNote            string          `json:"scope_note"`
 }
 
 func NewNativeSource() Source { return nativeSource{} }
@@ -74,11 +99,12 @@ func Collect(ctx context.Context, source Source) Report {
 		GeneratedAt:      time.Now().UTC().Round(0),
 		Status:           "unavailable",
 		Entries:          []Entry{},
+		ScheduledTasks:   []ScheduledTask{},
 		Warnings:         []Warning{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		PrivacyNotice:    "Se muestran nombres de entradas del registro y nombres de archivos de las carpetas de inicio; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables o datos de valor, no se resuelven accesos directos y tampoco se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
-		ScopeNote:        "Consulta local de solo lectura de Run y RunOnce en HKCU/HKLM y del primer nivel de FOLDERID_Startup (usuario actual) y FOLDERID_CommonStartup (equipo). Las carpetas se resuelven con Known Folder API, sin crear carpetas ni publicar sus rutas. Solo se inspeccionan rutas locales; las carpetas remotas se bloquean para evitar actividad de red inesperada. No se recorren subdirectorios ni se resuelven accesos directos. La presencia de una entrada en Run, RunOnce o las carpetas de inicio no demuestra que Windows la haya habilitado, intentado ejecutar o que siga activa. RunOnce es transitoria. No se consultan StartupApproved, tareas programadas, StartupTask/UWP ni servicios por usuario.",
+		PrivacyNotice:    "Se muestran nombres de entradas del registro, archivos de carpetas de inicio y tareas programadas; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables, acciones, XML de tareas, principal/usuario configurado, historial o datos de valor; tampoco se resuelven accesos directos ni se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
+		ScopeNote:        "Consulta local de solo lectura de Run/RunOnce, primer nivel de FOLDERID_Startup y FOLDERID_CommonStartup, y tareas programadas con triggers BOOT/LOGON mediante Task Scheduler COM. Las carpetas remotas se bloquean. No se recorren directorios de inicio ni se resuelven accesos directos. Para tareas se inspeccionan carpetas/tareas hasta límites fijos y se leen solo nombre, Enabled de tarea, tipo y Enabled de trigger. Si no se puede identificar algún trigger, la tarea se cuenta como no clasificada y la cobertura queda parcial. La presencia de un elemento no demuestra que Windows lo haya ejecutado. RunOnce es transitoria. No se consultan StartupApproved, acciones, argumentos, XML, principal, historial, StartupTask/UWP ni servicios por usuario.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -110,6 +136,9 @@ func Collect(ctx context.Context, source Source) Report {
 	report.MissingKeys = nonNegative(snapshot.MissingKeys)
 	report.InspectedFolders = nonNegative(snapshot.InspectedFolders)
 	report.MissingFolders = nonNegative(snapshot.MissingFolders)
+	report.InspectedTaskFolders = nonNegative(snapshot.InspectedTaskFolders)
+	report.InspectedTasks = nonNegative(snapshot.InspectedTasks)
+	report.UnclassifiedTasks = nonNegative(snapshot.UnclassifiedTasks)
 	report.Truncated = snapshot.Truncated
 	report.Status = normalizeStatus(snapshot.CollectionStatus)
 
@@ -173,8 +202,71 @@ func Collect(ctx context.Context, source Source) Report {
 		report.Warnings = append(report.Warnings, Warning{Code: code, Message: message})
 	}
 	sort.Slice(report.Warnings, func(i, j int) bool { return report.Warnings[i].Code < report.Warnings[j].Code })
+	rejectedTask := false
+	for index, item := range snapshot.ScheduledTasks {
+		if index >= MaxScheduledTasks {
+			report.Truncated = true
+			break
+		}
+		task, ok := normalizeScheduledTask(item)
+		if !ok {
+			if !rejectedTask {
+				report.Warnings = append(report.Warnings, Warning{
+					Code:    "startup_task_rejected",
+					Message: "Se omitió una tarea cuyo nombre o metadatos no pudieron normalizarse.",
+				})
+				rejectedTask = true
+			}
+			continue
+		}
+		report.ScheduledTasks = append(report.ScheduledTasks, task)
+	}
+	sort.Slice(report.ScheduledTasks, func(i, j int) bool {
+		left, right := report.ScheduledTasks[i], report.ScheduledTasks[j]
+		if strings.ToLower(left.Name) != strings.ToLower(right.Name) {
+			return strings.ToLower(left.Name) < strings.ToLower(right.Name)
+		}
+		if left.BootTriggerCount != right.BootTriggerCount {
+			return left.BootTriggerCount < right.BootTriggerCount
+		}
+		return left.LogonTriggerCount < right.LogonTriggerCount
+	})
 	report.EntryCount = len(report.Entries)
-	if report.Status == "unavailable" && len(report.Entries) > 0 {
+	report.ScheduledTaskCount = len(report.ScheduledTasks)
+	if report.UnclassifiedTasks > 0 {
+		hasUnclassifiedWarning := false
+		for _, warning := range report.Warnings {
+			if warning.Code == "startup_task_unclassified" {
+				hasUnclassifiedWarning = true
+				break
+			}
+		}
+		if !hasUnclassifiedWarning {
+			report.Warnings = append(report.Warnings, Warning{
+				Code:    "startup_task_unclassified",
+				Message: "Una o más tareas no pudieron clasificarse por sus triggers; la cobertura es parcial.",
+			})
+		}
+	}
+	warningSeen = make(map[string]struct{}, len(report.Warnings))
+	normalizedWarnings := make([]Warning, 0, len(report.Warnings))
+	for _, warning := range report.Warnings {
+		code := safeText(warning.Code, 64)
+		message := safeText(warning.Message, 240)
+		if code == "" || message == "" {
+			continue
+		}
+		if _, exists := warningSeen[code]; exists {
+			continue
+		}
+		warningSeen[code] = struct{}{}
+		normalizedWarnings = append(normalizedWarnings, Warning{Code: code, Message: message})
+	}
+	report.Warnings = normalizedWarnings
+	sort.Slice(report.Warnings, func(i, j int) bool {
+		return report.Warnings[i].Code < report.Warnings[j].Code
+	})
+	if report.Status == "unavailable" && len(report.Entries)+len(report.ScheduledTasks) > 0 {
 		report.Status = "partial"
 	}
 	if report.Truncated || len(report.Warnings) > 0 || report.Status == "partial" {
@@ -184,6 +276,30 @@ func Collect(ctx context.Context, source Source) Report {
 		report.Status = "unavailable"
 	}
 	return report
+}
+
+func normalizeScheduledTask(task ScheduledTask) (ScheduledTask, bool) {
+	task.Name = safeText(task.Name, 128)
+	if task.Name == "" {
+		return ScheduledTask{}, false
+	}
+	task.BootTriggerCount = nonNegative(task.BootTriggerCount)
+	task.EnabledBootTriggerCount = nonNegative(task.EnabledBootTriggerCount)
+	task.LogonTriggerCount = nonNegative(task.LogonTriggerCount)
+	task.EnabledLogonTriggerCount = nonNegative(task.EnabledLogonTriggerCount)
+	if task.EnabledBootTriggerCount > task.BootTriggerCount || task.EnabledLogonTriggerCount > task.LogonTriggerCount {
+		return ScheduledTask{}, false
+	}
+	if task.BootTriggerCount+task.LogonTriggerCount == 0 {
+		return ScheduledTask{}, false
+	}
+	if !task.TaskEnabledKnown {
+		task.TaskEnabled = false
+	}
+	if task.TriggersComplete && (!task.BootTriggerEnabledKnown || !task.LogonTriggerEnabledKnown) {
+		return ScheduledTask{}, false
+	}
+	return task, true
 }
 
 func normalizeEntry(entry Entry) (Entry, bool) {
