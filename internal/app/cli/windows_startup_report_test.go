@@ -42,7 +42,7 @@ func TestWindowsStartupTextExplainsLimits(t *testing.T) {
 	writeWindowsStartupReportText(&output, report)
 	for _, expected := range []string{
 		"INFORME DE INICIO WINDOWS",
-		"no se recopilan comandos",
+		"no se leen comandos",
 		"no demuestra que Windows la haya habilitado",
 		"RunOnce",
 		"Cambios aplicados: no",
