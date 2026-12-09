@@ -43,7 +43,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	for _, spec := range startupRegistryKeys() {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = "partial"
-			snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "startup_collection_interrupted", Message: "La consulta se interrumpió; el resultado contiene solo claves inspeccionadas."})
+			snapshot.Warnings = append(snapshot.Warnings, Warning{Code:    "startup_collection_interrupted", Message: "La consulta se interrumpió; el resultado contiene solo claves inspeccionadas."})
 			break
 		}
 		entries, found, missing, warnings, truncated := inspectRegistryKey(ctx, spec)
@@ -87,7 +87,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if remaining <= 0 {
 			snapshot.Truncated = true
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "startup_folder_report_limit",
+				Code:    "startup_folder_report_limit",
 				Message: "Se alcanzó el límite global de entradas antes de inspeccionar todas las carpetas de inicio.",
 			})
 			break
@@ -95,14 +95,14 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		folderPath, err := windows.KnownFolderPath(folder.id, 0)
 		if err != nil {
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "startup_known_folder_unavailable",
+				Code:    "startup_known_folder_unavailable",
 				Message: "Windows no permitió resolver una carpeta de inicio conocida; su contenido permanece desconocido.",
 			})
 			continue
 		}
 		if !startupFolderPathIsLocal(folderPath) {
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "startup_folder_remote_or_unknown",
+				Code:    "startup_folder_remote_or_unknown",
 				Message: "Una carpeta de inicio está redirigida a una unidad remota o no identificable; se omitió para evitar actividad de red.",
 			})
 			continue
