@@ -7,9 +7,9 @@ import (
 
 func TestIdentifyReleaseUsesBuildNotDisplayLabel(t *testing.T) {
 	cases := []struct {
-		build uint32
-		family string
-		release string
+		build      uint32
+		family     string
+		release    string
 		recognized bool
 	}{
 		{19044, "Windows 10", "21H2", true},
