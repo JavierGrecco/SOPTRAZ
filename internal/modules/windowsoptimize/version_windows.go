@@ -43,12 +43,12 @@ func CurrentWindowsVersion() (WindowsVersion, error) {
 
 	family, release, recognized := IdentifyRelease(uint32(buildValue))
 	return WindowsVersion{
-		Family      : family,
-		Release     : release,
-		Edition     : edition,
+		Family:       family,
+		Release:      release,
+		Edition:      edition,
 		Architecture: runtime.GOARCH,
-		Build       : uint32(buildValue),
-		Revision    : revision,
-		Recognized  : recognized,
+		Build:        uint32(buildValue),
+		Revision:     revision,
+		Recognized:   recognized,
 	}, nil
 }
