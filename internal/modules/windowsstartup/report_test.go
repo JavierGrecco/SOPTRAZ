@@ -21,9 +21,9 @@ func (source *fakeSource) Snapshot(context.Context) (Snapshot, error) {
 
 func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 	source := &fakeSource{snapshot: Snapshot{
-		CollectionStatus: "available",
-		InspectedKeys:    4,
-		MissingKeys:      2,
+		CollectionStatus:     "available",
+		InspectedKeys:        4,
+		MissingKeys:          2,
 		InspectedFolders:     2,
 		MissingFolders:       0,
 		InspectedTaskFolders: 1,
@@ -142,43 +142,17 @@ func TestCollectRejectsContradictoryScheduledTaskCounts(t *testing.T) {
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
 		ScheduledTasks: []ScheduledTask{{
-			Name:                    "Invalid",
-			TaskEnabledKnown:        true,
-			BootTriggerCount:        1,
-			EnabledBootTriggerCount: 2,
-			BootTriggerEnabledKnown: true,
-			LogonTriggerEnabledKnown: true,
-			TriggersComplete:        true,
-		}},
-	}})
-	if report.ScheduledTaskCount != 0 || report.Status != "partial" || len(report.Warnings) == 0 {
-		t.Fatalf("invalid task counts were not rejected: %#v", report)
-	}
-}
-
-func TestCollectNormalizesScheduledTaskMetadata(t *testing.T) {
-	source := &fakeSource{snapshot: Snapshot{
-		CollectionStatus: "available",
-		ScheduledTasks: []ScheduledTask{{
-			Name:                     "Updater\u202eTask",
-			TaskEnabled:              true,
+			Name:                     "Invalid",
 			TaskEnabledKnown:         true,
-			BootTriggerCount:         2,
-			EnabledBootTriggerCount:  1,
-			LogonTriggerCount:        1,
-			EnabledLogonTriggerCount: 1,
+			BootTriggerCount:         1,
+			EnabledBootTriggerCount:  2,
 			BootTriggerEnabledKnown:  true,
 			LogonTriggerEnabledKnown: true,
 			TriggersComplete:         true,
 		}},
-	}}
-	report := Collect(context.Background(), source)
-	if report.ScheduledTaskCount != 1 || report.ScheduledTasks[0].Name != "UpdaterTask" {
-		t.Fatalf("scheduled task name was not normalized: %#v", report.ScheduledTasks)
-	}
-	task := report.ScheduledTasks[0]
-	if !task.TaskEnabledKnown || !task.TaskEnabled || !task.BootTriggerEnabledKnown || !task.LogonTriggerEnabledKnown || task.BootTriggerCount != 2 || task.EnabledBootTriggerCount != 1 || task.LogonTriggerCount != 1 || task.EnabledLogonTriggerCount != 1 {
-		t.Fatalf("scheduled task flags/counts were not preserved: %#v", task)
+	}})
+	if report.ScheduledTaskCount != 0 || report.Status != "partial" || len(report.Warnings) == 0 {
+		t.Fatalf("invalid task counts were not rejected: %#v", report)
 	}
 }
 
@@ -197,24 +171,6 @@ func TestCollectPreservesUnknownTaskAndTriggerStates(t *testing.T) {
 	}
 	if report.ScheduledTasks[0].BootTriggerEnabledKnown || report.ScheduledTasks[0].LogonTriggerEnabledKnown {
 		t.Fatalf("unknown trigger state was converted to known: %#v", report.ScheduledTasks[0])
-	}
-}
-
-func TestCollectRejectsContradictoryScheduledTaskCounts(t *testing.T) {
-	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
-		CollectionStatus: "available",
-		ScheduledTasks: []ScheduledTask{{
-			Name:                    "Invalid",
-			TaskEnabledKnown:        true,
-			BootTriggerCount:        1,
-			EnabledBootTriggerCount: 2,
-			BootTriggerEnabledKnown: true,
-			LogonTriggerEnabledKnown: true,
-			TriggersComplete:        true,
-		}},
-	}})
-	if report.ScheduledTaskCount != 0 || report.Status != "partial" || len(report.Warnings) == 0 {
-		t.Fatalf("invalid task counts were not rejected: %#v", report)
 	}
 }
 

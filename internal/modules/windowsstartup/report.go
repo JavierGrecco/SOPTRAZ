@@ -28,16 +28,16 @@ type Entry struct {
 }
 
 type ScheduledTask struct {
-	Name                      string `json:"name"`
-	TaskEnabled               bool   `json:"task_enabled"`
-	TaskEnabledKnown          bool   `json:"task_enabled_known"`
-	BootTriggerCount          int    `json:"boot_trigger_count"`
-	EnabledBootTriggerCount   int    `json:"enabled_boot_trigger_count"`
-	LogonTriggerCount         int    `json:"logon_trigger_count"`
-	EnabledLogonTriggerCount  int    `json:"enabled_logon_trigger_count"`
-	BootTriggerEnabledKnown   bool   `json:"boot_trigger_enabled_known"`
-	LogonTriggerEnabledKnown  bool   `json:"logon_trigger_enabled_known"`
-	TriggersComplete          bool   `json:"triggers_complete"`
+	Name                     string `json:"name"`
+	TaskEnabled              bool   `json:"task_enabled"`
+	TaskEnabledKnown         bool   `json:"task_enabled_known"`
+	BootTriggerCount         int    `json:"boot_trigger_count"`
+	EnabledBootTriggerCount  int    `json:"enabled_boot_trigger_count"`
+	LogonTriggerCount        int    `json:"logon_trigger_count"`
+	EnabledLogonTriggerCount int    `json:"enabled_logon_trigger_count"`
+	BootTriggerEnabledKnown  bool   `json:"boot_trigger_enabled_known"`
+	LogonTriggerEnabledKnown bool   `json:"logon_trigger_enabled_known"`
+	TriggersComplete         bool   `json:"triggers_complete"`
 }
 
 type Warning struct {

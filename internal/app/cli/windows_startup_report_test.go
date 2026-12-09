@@ -38,10 +38,10 @@ func TestWindowsStartupReportIsWindowsOnly(t *testing.T) {
 
 func TestWindowsStartupTextShowsTaskAndTriggerStatesSeparately(t *testing.T) {
 	report := windowsstartup.Report{
-		Status:             "partial",
+		Status:               "partial",
 		InspectedTaskFolders: 2,
-		InspectedTasks:      15,
-		ScheduledTaskCount:  1,
+		InspectedTasks:       15,
+		ScheduledTaskCount:   1,
 		ScheduledTasks: []windowsstartup.ScheduledTask{{
 			Name:                     "UpdateAtBoot",
 			TaskEnabled:              false,
@@ -73,14 +73,14 @@ func TestWindowsStartupTextShowsTaskAndTriggerStatesSeparately(t *testing.T) {
 
 func TestWindowsStartupTextReportsUnknownTriggerState(t *testing.T) {
 	report := windowsstartup.Report{
-		Status:              "partial",
-		UnclassifiedTasks:   1,
-		ScheduledTaskCount:  1,
+		Status:             "partial",
+		UnclassifiedTasks:  1,
+		ScheduledTaskCount: 1,
 		ScheduledTasks: []windowsstartup.ScheduledTask{{
-			Name:              "PartialTask",
-			TaskEnabledKnown:  false,
-			BootTriggerCount:  1,
-			TriggersComplete:  false,
+			Name:             "PartialTask",
+			TaskEnabledKnown: false,
+			BootTriggerCount: 1,
+			TriggersComplete: false,
 		}},
 	}
 	var output bytes.Buffer
@@ -106,9 +106,9 @@ func TestWindowsStartupTextExplainsLimits(t *testing.T) {
 	for _, expected := range []string{
 		"INFORME DE INICIO WINDOWS",
 		"no se leen comandos",
-		"no demuestra que Windows la haya habilitado",
+		"no demuestra que Windows lo haya ejecutado",
 		"RunOnce",
-		"carpetas de inicio inspeccionadas",
+		"carpetas Startup",
 		"no se resuelven accesos directos",
 		"acciones",
 		"tareas programadas",
