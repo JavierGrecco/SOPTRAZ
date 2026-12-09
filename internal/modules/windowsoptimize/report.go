@@ -237,8 +237,8 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 		},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		ScopeNote: "Informe local read-only. Consulta configuración de inicio de un conjunto acotado de servicios conocidos; no inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
-		PerformanceNote: "No existen porcentajes universales de mejora por deshabilitar servicios. Windows utiliza inicio manual y por activación para ejecutar muchos componentes solo cuando se necesitan. SOPTRAZ solo puede recomendar una prueba cuando existe una hipótesis y una medición repetible; un servicio en ejecución no demuestra que sea innecesario.",
+		ScopeNote:        "Informe local read-only. Consulta configuración de inicio de un conjunto acotado de servicios conocidos; no inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
+		PerformanceNote:  "No existen porcentajes universales de mejora por deshabilitar servicios. Windows utiliza inicio manual y por activación para ejecutar muchos componentes solo cuando se necesitan. SOPTRAZ solo puede recomendar una prueba cuando existe una hipótesis y una medición repetible; un servicio en ejecución no demuestra que sea innecesario.",
 	}
 	if !version.Recognized {
 		report.Status = "unsupported_build"
