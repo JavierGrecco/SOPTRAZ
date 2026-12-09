@@ -63,6 +63,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runProcessReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
+	case "windows-optimization-report":
+		return runWindowsOptimizationReport(args, stdout, stderr)
 	case "battery-report":
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":
@@ -278,6 +280,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
+	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
@@ -291,5 +294,5 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
 	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

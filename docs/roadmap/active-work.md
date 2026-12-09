@@ -1,6 +1,6 @@
 # Trabajo activo y guía de continuidad
 
-**Actualizado:** 2026-12-08  
+**Actualizado:** 2026-12-09  
 **Estado global:** `main` permanece en `93ca478ff01a09da00d65f573c28d194f6484872`; PR #133, #137, #138, #139, #140 y #141 están integrados. El único carril activo es PR #142 (Draft), rama `feat/macos-nvme-controller-identify`; solo existen `main` y esa rama. Cabeza funcional validada `e0d2c4b5e236e8d24f2426bc4ebcfd197cef86d3`: CI #47979337610 aprobó 7/7 y Desktop #47979337751 aprobó 4/4. El colector observa el roster v2 AppleRAID publicado por IOKit, lo contrasta con UUID de servicios miembro y conserva solo contadores redactados; padres adicionales quedan sin clasificar y los sets legacy/incompletos siguen bloqueados. El parser `CFArray<CFString>` tiene pruebas directas para tipos, límites, errores de conversión, redacción y liberación de referencias prestadas. AppleLVM no publica extents por volumen en IOKit; sus handlers de consulta están en el código Apple bajo `RADAR23262902` y el flujo de UserClient, sin que SOPTRAZ dependa de esa API. macOS continúa `partial/blocked`: faltan ensayos físicos, estabilidad en reconexión, cobertura APFS/AppleRAID/LVM y revisión independiente. Windows sigue `partial/blocked`; no se habilitan herramientas externas, reparaciones ni GNU ddrescue.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
@@ -229,6 +229,26 @@ El proveedor Windows no va a simular Linux ni a recurrir a PowerShell, WSL o Cyg
 - `CancelIoEx` solo solicita cancelación y depende del soporte del driver. El drenaje usa `GetOverlappedResult(wait=true)` para esperar la finalización antes de liberar buffers; un controlador no cooperativo puede exceder el deadline.
 - CI post-merge #1349 aprobó 7/7 y Desktop #20 4/4 sobre `ef22379`. Windows pasó smoke tests nativos de volumen/extents y metadata IOCTL en el volumen temporal del runner. Siguen pendientes ensayos con discos físicos reales, revisión independiente y soporte de otros designadores VPD.
 - [Diseño Windows](../research/windows-disk-inventory-design.md).
+
+### 1.2.12. Recomendaciones de optimización Windows — prototipo read-only en PR #142
+
+La vertical M1.6 empieza con un informe de servicios contextual, sin modificar Windows:
+
+- Nuevo paquete `internal/modules/windowsoptimize`: identifica Windows 10 21H2/22H2 y Windows 11 21H2–26H2 a partir del build. Build no reconocido = sin recomendaciones. Lee EditionID y UBR para mostrar soporte/canal.
+- El adaptador consulta una allowlist de servicios con permisos `SERVICE_QUERY_CONFIG` y `SC_MANAGER_CONNECT`; no solicita permisos de cambiar, iniciar o detener. Obtiene start type, delayed auto-start y señal de trigger-start cuando Windows la expone.
+- El informe cruza esa configuración con el inventario read-only de SCM. Distingue servicio presente, ausente y configuración desconocida. Si falla la consulta, no lo convierte en candidato.
+- Catálogo inicial: WSearch, SysMain, Spooler, Fax, MapsBroker, Xbox Live Auth/GameSave/Networking y WbioSrvc. Explica función, decisión recomendada, rendimiento esperado sin porcentajes inventados, consecuencias, cuándo revisar y riesgo.
+- Lista preventiva de servicios y componentes que no se deben deshabilitar como optimización (Defender, Firewall, Windows Update/BITS, RPC/DCOM, Plug and Play, energía, DHCP/DNS, WMI, Event Log, Task Scheduler y TrustedInstaller).
+- `windows-optimization-report [--json]` solo funciona en Windows. No detiene servicios, no cambia inicio, no termina procesos, no modifica registro/tareas/apps y declara `execution_enabled=false` y `mutations_applied=false`.
+- Build 19044 se reconoce como Windows 10 21H2 para separar Enterprise LTSC 2021 (fin de actualizaciones 12-01-2027) e IoT Enterprise LTSC 2021 (13-01-2032). Windows 10 22H2, ESU y ediciones regulares muestran la advertencia de soporte correspondiente; no se confunde optimización con soporte de seguridad.
+- Los servicios de activación se conservan bajo demanda. WSearch prioriza recortar ubicaciones/tipos indexados; SysMain requiere medición A/B reproducible antes de considerar un cambio; servicios Xbox, Spooler, Fax y MapsBroker solo se pueden revisar si son automáticos y se confirma que la función no se utiliza. El ahorro puede ser nulo.
+- Las recomendaciones se mantienen informativas; las acciones mutantes siguen bloqueadas por M1.4/M1.5. No se integra PowerShell ni se invocan comandos externos.
+
+**No cubre todavía:** inicio automático de aplicaciones, tareas programadas, servicios por usuario/UWP, procesos en background, medición temporal de CPU/I/O/latencia, perfiles que se puedan aplicar ni rollback. El informe de procesos no inspecciona actualmente autoruns/rutas y no puede recomendar terminar procesos.
+
+**Toolbox / menú técnico extendido:** se formaliza el catálogo propio por categorías Sistema, Mantenimiento, Discos, Red, Gaming, Drivers, Seguridad, Recuperación y Herramientas. La primera UI será un panel de Field Desktop; después se evaluará una entrada liviana opcional en Explorer. El handler de Explorer solo abrirá Field y enviará un ID registrado; no alojará PowerShell, scripts ni lógica mutante. La GUI y el menú contextual siguen pendientes, y no se redistribuyen ejecutables de MiniOS/DELTA.
+
+Documentación: [informe de recomendaciones Windows](../product/field-windows-optimization.md), [ADR-0016](../decisions/ADR-0016-windows-optimization.md), [investigación MiniOS/MENU Extendido](../research/minios-and-context-menu.md). La matriz de builds y fechas de soporte se basa en las tablas oficiales de [versiones compatibles de Windows](https://learn.microsoft.com/es-es/windows/release-health/supported-versions-windows-client); la cobertura de cada servicio debe seguir comprobándose por edición y máquina.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

@@ -159,6 +159,14 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
 | `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
 
+### En desarrollo: recomendaciones de optimización Windows (PR #142)
+
+El PR incorpora un prototipo read-only de `windows-optimization-report`: identifica build/edición, inspecciona el estado y el tipo de inicio de un conjunto acotado de servicios, y explica función, posibles beneficios, consecuencias y condiciones para revisarlos. No aplica ajustes ni cierra procesos. **Todavía no forma parte de `main`**; ver [informe de optimización Windows](docs/product/field-windows-optimization.md).
+
+La primera entrega no promete FPS ni ahorro porcentual por apagar servicios. Comprueba instalación/configuración y deja los casos sin evidencia como desconocidos. La siguiente fase cubrirá aplicaciones de inicio, tareas programadas, procesos residentes, medición por intervalos y comparaciones antes/después.
+
+La Toolbox propia de SOPTRAZ se diseñará como un catálogo agrupado por tareas, con navegación nativa y accesos a diagnósticos. La integración en Explorer será opcional y posterior: el menú solo abrirá Field y enviará IDs de acciones registradas; no contendrá scripts ni lógica mutante. La GUI completa y el menú contextual todavía no están implementados.
+
 ### Cobertura de almacenamiento por plataforma
 
 | Plataforma | Inventario físico | Estado |
@@ -289,6 +297,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Errores de dispositivos](docs/product/field-device-errors.md)
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
+- [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
 
 ### Arquitectura y seguridad
