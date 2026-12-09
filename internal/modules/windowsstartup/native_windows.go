@@ -51,7 +51,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		snapshot.Warnings = append(snapshot.Warnings, warnings...)
 		if truncated {
 			snapshot.Truncated = true
-			snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "startup_registry_key_limit", Message: "Una clave supera el límite seguro de valores y se omitió íntegramente; la cobertura es parcial."})
+			snapshot.Warnings = append(snapshot.Warnings, Warning{Code: "startup_registry_key_limit", Message: "Se alcanzó un límite de enumeración y parte de las entradas no pudo incluirse; la cobertura es parcial."})
 		}
 		if snapshot.Truncated && len(snapshot.Entries) >= MaxEntries { break }
 	}

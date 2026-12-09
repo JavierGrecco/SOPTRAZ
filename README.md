@@ -278,7 +278,7 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 - Rama principal: `main`; no se modificó durante este trabajo.
 - Única rama activa: `feat/macos-nvme-controller-identify`.
 - PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
-- CI #47979337610: **7/7 aprobados** · Desktop #47979337751: **4/4 aprobados**, sobre la cabeza funcional `e0d2c4b5e236e8d24f2426bc4ebcfd197cef86d3`. Incluye captura read-only del roster v2 AppleRAID, contraste UUID sin exposición, validación del parser `CFArray<CFString>`, tipos, límites, errores de conversión, redacción y liberación de referencias prestadas. Los sets legacy/incompletos y los extents LVM por volumen siguen bloqueados; macOS continúa `partial/blocked`.
+- CI #48335239534: **7/7 aprobados** · Desktop #48335239569: **4/4 aprobados** sobre la cabeza anterior `c68332deaffdfca5a73cfbc0a69b0bb699985c39`, incluidos Apple Silicon, Windows, Linux e Intel. El commit que añade el inventario Run/RunOnce se publicó después de esa matriz y requiere su propia ejecución CI; no se confunde la validación anterior con la del código nuevo. Los sets legacy/incompletos y los extents LVM por volumen siguen bloqueados; macOS continúa `partial/blocked`.
 - Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.
