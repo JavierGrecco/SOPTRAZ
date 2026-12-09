@@ -65,6 +65,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runServiceReport(args, stdout, stderr)
 	case "windows-optimization-report":
 		return runWindowsOptimizationReport(args, stdout, stderr)
+	case "windows-startup-report":
+		return runWindowsStartupReport(args, stdout, stderr)
 	case "battery-report":
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":

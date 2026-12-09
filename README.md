@@ -297,7 +297,8 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Errores de dispositivos](docs/product/field-device-errors.md)
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
-- [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)\n- [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
+- [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
+- [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
 
 ### Arquitectura y seguridad

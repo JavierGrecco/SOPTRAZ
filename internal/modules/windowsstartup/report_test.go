@@ -3,6 +3,7 @@ package windowsstartup
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -69,7 +70,7 @@ func TestCollectRejectsUnknownEntryMetadataAndBoundsOutput(t *testing.T) {
 			ValueType: "REG_SZ",
 		}
 		if index < MaxEntries {
-			entries[index].Name = "Entry-" + string(rune('A'+index%26)) + "-" + string(rune('a'+index/26))
+			entries[index].Name = fmt.Sprintf("Entry-%04d", index)
 		}
 	}
 	entries = append(entries, Entry{Name: "Bad", Kind: "process", Scope: "machine", RegistryView: "native", ValueType: "REG_SZ"})

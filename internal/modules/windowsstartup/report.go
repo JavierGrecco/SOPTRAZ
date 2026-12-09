@@ -106,8 +106,12 @@ func Collect(ctx context.Context, source Source) Report {
 	report.Truncated = snapshot.Truncated
 	report.Status = normalizeStatus(snapshot.CollectionStatus)
 
-	seen := make(map[string]struct{}, len(snapshot.Entries))
-	for _, item := range snapshot.Entries {
+	seen := make(map[string]struct{}, MaxEntries)
+	for index, item := range snapshot.Entries {
+		if index > MaxEntries {
+			report.Truncated = true
+			break
+		}
 		entry, ok := normalizeEntry(item)
 		if !ok {
 			report.Warnings = append(report.Warnings, Warning{
@@ -136,7 +140,11 @@ func Collect(ctx context.Context, source Source) Report {
 	})
 
 	warningSeen := make(map[string]struct{}, len(snapshot.Warnings)+len(report.Warnings))
-	for _, item := range append(report.Warnings, snapshot.Warnings...) {
+	allWarnings := make([]Warning, 0, len(report.Warnings)+len(snapshot.Warnings))
+	allWarnings = append(allWarnings, report.Warnings...)
+	allWarnings = append(allWarnings, snapshot.Warnings...)
+	report.Warnings = []Warning{}
+	for _, item := range allWarnings {
 		code := safeText(item.Code, 64)
 		message := safeText(item.Message, 240)
 		if code == "" || message == "" { continue }
@@ -146,6 +154,9 @@ func Collect(ctx context.Context, source Source) Report {
 	}
 	sort.Slice(report.Warnings, func(i, j int) bool { return report.Warnings[i].Code < report.Warnings[j].Code })
 	report.EntryCount = len(report.Entries)
+	if report.Status == "unavailable" && len(report.Entries) > 0 {
+		report.Status = "partial"
+	}
 	if report.Truncated || len(report.Warnings) > 0 || report.Status == "partial" {
 		report.Status = "partial"
 	}
@@ -174,7 +185,7 @@ func normalizeEntry(entry Entry) (Entry, bool) {
 		return Entry{}, false
 	}
 	switch entry.ValueType {
-	case "REG_SZ", "REG_EXPAND_SZ", "REG_BINARY", "REG_DWORD", "REG_QWORD", "REG_MULTI_SZ", "REG_NONE", "REG_OTHER", "unknown":
+	case "REG_SZ", "REG_EXPAND_SZ", "REG_BINARY", "REG_DWORD", "REG_DWORD_BIG_ENDIAN", "REG_QWORD", "REG_MULTI_SZ", "REG_NONE", "REG_OTHER", "unknown":
 	default:
 		entry.ValueType = "unknown"
 	}

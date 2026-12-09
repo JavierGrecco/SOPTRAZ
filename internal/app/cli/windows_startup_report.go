@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -64,6 +63,3 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
 }
 
-// Keep bytes imported in this file available for compile-time validation that
-// the text writer never aliases or mutates the report's backing entries.
-var _ = bytes.MinRead
