@@ -60,20 +60,17 @@ func TestCollectRedactsControlAndFormatCharactersFromEntryNames(t *testing.T) {
 }
 
 func TestCollectRejectsUnknownEntryMetadataAndBoundsOutput(t *testing.T) {
-	entries := make([]Entry, MaxEntries+3)
-	for index := range entries {
+	entries := make([]Entry, MaxEntries+2)
+	entries[0] = Entry{Name: "Bad", Kind: "process", Scope: "machine", RegistryView: "native", ValueType: "REG_SZ"}
+	for index := 1; index < len(entries); index++ {
 		entries[index] = Entry{
-			Name: "Entry",
-			Kind: "run",
-			Scope: "machine",
+			Name:         fmt.Sprintf("Entry-%04d", index),
+			Kind:         "run",
+			Scope:        "machine",
 			RegistryView: "native",
-			ValueType: "REG_SZ",
-		}
-		if index < MaxEntries {
-			entries[index].Name = fmt.Sprintf("Entry-%04d", index)
+			ValueType:    "REG_SZ",
 		}
 	}
-	entries = append(entries, Entry{Name: "Bad", Kind: "process", Scope: "machine", RegistryView: "native", ValueType: "REG_SZ"})
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: "available",
 		Entries: entries,
