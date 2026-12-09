@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	SchemaVersion           = "1.1.0"
+	SchemaVersion           = "1.2.0"
 	MaxEntries              = 512
 	MaxScheduledTasks       = 512
 	MaxTaskSchedulerFolders = 128
@@ -19,12 +19,13 @@ const (
 )
 
 type Entry struct {
-	Source       string `json:"source"`
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	Scope        string `json:"scope"`
-	RegistryView string `json:"registry_view"`
-	ValueType    string `json:"value_type"`
+	Source        string `json:"source"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`
+	Scope         string `json:"scope"`
+	RegistryView  string `json:"registry_view"`
+	ValueType     string `json:"value_type"`
+	ApprovalState string `json:"approval_state"`
 }
 
 type ScheduledTask struct {
@@ -103,8 +104,8 @@ func Collect(ctx context.Context, source Source) Report {
 		Warnings:         []Warning{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		PrivacyNotice:    "Se muestran nombres de entradas del registro, archivos de carpetas de inicio y tareas programadas; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables, acciones, XML de tareas, principal/usuario configurado, historial o datos de valor; tampoco se resuelven accesos directos ni se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
-		ScopeNote:        "Consulta local de solo lectura de Run/RunOnce, primer nivel de FOLDERID_Startup y FOLDERID_CommonStartup, y tareas programadas con triggers BOOT/LOGON mediante Task Scheduler COM. Las carpetas remotas se bloquean. No se recorren directorios de inicio ni se resuelven accesos directos. Para tareas se inspeccionan carpetas/tareas hasta límites fijos y se leen solo nombre, Enabled de tarea, tipo y Enabled de trigger. Si no se puede identificar algún trigger, la tarea se cuenta como no clasificada y la cobertura queda parcial. La presencia de un elemento no demuestra que Windows lo haya ejecutado. RunOnce es transitoria. No se consultan StartupApproved, acciones, argumentos, XML, principal, historial, StartupTask/UWP ni servicios por usuario.",
+		PrivacyNotice:    "Se muestran nombres de entradas del registro, archivos de carpetas de inicio y tareas programadas; esos nombres son texto arbitrario y podrían incluir información personal. No se leen comandos, argumentos, variables de entorno, rutas ejecutables, acciones, XML de tareas, principal/usuario configurado, historial o datos de valor de Run/RunOnce; solo se consulta el estado acotado de StartupApproved y se descartan sus bytes, sin exponer marcas temporales ni contenido binario; tampoco se resuelven accesos directos ni se consulta la identidad de la cuenta. Revisar antes de compartir el informe.",
+		ScopeNote:        "Consulta local de solo lectura de Run/RunOnce, primer nivel de FOLDERID_Startup y FOLDERID_CommonStartup, y tareas programadas con triggers BOOT/LOGON mediante Task Scheduler COM. Las carpetas remotas se bloquean. No se recorren directorios de inicio ni se resuelven accesos directos. Para tareas se inspeccionan carpetas/tareas hasta límites fijos y se leen solo nombre, Enabled de tarea, tipo y Enabled de trigger. Si no se puede identificar algún trigger, la tarea se cuenta como no clasificada y la cobertura queda parcial. La presencia de un elemento no demuestra que Windows lo haya ejecutado. RunOnce es transitoria. StartupApproved se consulta solo para correlacionar el estado registrado de Run y StartupFolder; no demuestra ejecución efectiva. Se leen únicamente valores binarios de 12 bytes con patrones conocidos y se descartan; no se interpreta el timestamp. Su formato no tiene un contrato público de Microsoft y todo patrón no reconocido queda unknown. No se consultan acciones, argumentos, XML, principal, historial, StartupTask/UWP ni servicios por usuario.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -348,6 +349,11 @@ func normalizeEntry(entry Entry) (Entry, bool) {
 		}
 	default:
 		return Entry{}, false
+	}
+	if entry.ApprovalState == "" {
+		entry.ApprovalState = StartupApprovalNotApplicable
+	} else {
+		entry.ApprovalState = normalizeStartupApprovalState(entry.ApprovalState)
 	}
 	return entry, true
 }

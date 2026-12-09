@@ -49,6 +49,7 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "Tareas con triggers BOOT/LOGON: %d\n", report.ScheduledTaskCount)
 	for _, entry := range report.Entries {
+		approval := startupApprovalLabel(entry.ApprovalState)
 		kind := "Run (inicio recurrente)"
 		switch entry.Kind {
 		case "run_once":
@@ -67,11 +68,11 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 			scope = "usuario actual"
 		}
 		if entry.Source == "startup_folder" {
-			fmt.Fprintf(w, "  %s | %s | %s\n", entry.Name, kind, scope)
+			fmt.Fprintf(w, "  %s | %s | %s | habilitación registrada: %s\n", entry.Name, kind, scope, approval)
 			continue
 		}
-		fmt.Fprintf(w, "  %s | %s | %s | vista %s | %s\n",
-			entry.Name, kind, scope, entry.RegistryView, entry.ValueType)
+		fmt.Fprintf(w, "  %s | %s | %s | vista %s | %s | habilitación registrada: %s\n",
+			entry.Name, kind, scope, entry.RegistryView, entry.ValueType, approval)
 	}
 	for _, task := range report.ScheduledTasks {
 		taskState := "desconocido"
@@ -108,4 +109,19 @@ func writeWindowsStartupReportText(w io.Writer, report windowsstartup.Report) {
 	fmt.Fprintln(w, report.PrivacyNotice)
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
+}
+
+func startupApprovalLabel(state string) string {
+	switch state {
+	case windowsstartup.StartupApprovalEnabled:
+		return "habilitada (registro observado)"
+	case windowsstartup.StartupApprovalDisabled:
+		return "deshabilitada (registro observado)"
+	case windowsstartup.StartupApprovalNotRecorded:
+		return "sin registro de aprobación"
+	case windowsstartup.StartupApprovalUnknown:
+		return "desconocida"
+	default:
+		return "no aplicable"
+	}
 }

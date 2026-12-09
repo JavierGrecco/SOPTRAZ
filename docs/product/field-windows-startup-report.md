@@ -1,6 +1,6 @@
 # Informe de inicio de Windows
 
-**Estado:** prototipo read-only en PR #142.  
+**Estado:** prototipo read-only en PR #142; incluye correlación conservadora con StartupApproved.  
 **Comando:** `soptraz windows-startup-report [--json]`.
 
 ## Qué consulta
@@ -13,6 +13,16 @@ La primera y segunda fase enumeran nombres y metadatos de las siguientes fuentes
 - `HKLM\Software\Microsoft\Windows\CurrentVersion\RunOnce`
 
 En Windows x64 y ARM64, las claves de equipo se consultan en las vistas de registro de 64 y 32 bits. Las claves HKCU se tratan como compartidas. En otros targets se inspecciona la vista nativa disponible.
+
+## Estado registrado en StartupApproved
+
+Para entradas `Run` y elementos de las carpetas Startup, el informe intenta correlacionar el nombre con `Explorer\\StartupApproved\\Run`, `Run32` o `StartupFolder`, según hive, alcance y vista. No lo interpreta como prueba de que Windows haya ejecutado el elemento ni como una evaluación completa de todas las políticas del usuario.
+
+El formato binario no está publicado como contrato estable por Microsoft. Solo acepta `REG_BINARY` de exactamente 12 bytes, con los tres bytes reservados conocidos en cero y un primer byte observado reconocido: `0x02` o `0x06` significa habilitado; `0x03` o `0x07`, deshabilitado. Esos marcadores se admiten para las fuentes `Run` y `StartupFolder`/`Run32`; no se asignan códigos diferentes según el tipo de entrada. Cualquier otro tamaño, tipo, byte reservado o código queda como `unknown`. El resto del valor, incluida la marca temporal FILETIME, se descarta y nunca se incluye en el JSON. La interpretación está contrastada con observaciones comunitarias/forenses, no con un contrato binario publicado por Microsoft.
+
+El campo `approval_state` puede ser `enabled`, `disabled`, `not_recorded`, `unknown` o `not_applicable`. `not_recorded` significa que la clave consultada no contiene un valor con ese nombre; **no equivale a habilitado**. La correlación HKLM/vistas de 32 bits requiere fixtures reales adicionales, por lo que se presenta como observación de registro y no como verdad universal de inicio.
+
+Referencias: [Microsoft Learn — Run and RunOnce Registry Keys](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys) (documenta Run/RunOnce, no StartupApproved); [Electron issue #20122](https://github.com/electron/electron/issues/20122) (observación del estado en Windows 10); [unknownutility — decisiones sobre StartupApproved](https://github.com/unknownaimer/unknownutility/blob/main/docs/DECISIONS.md#10-startup-entries-and-debloat), [Windows Incident Response — StartupApproved Run](https://windowsir.blogspot.com/2022/07/startupapprovedrun-pt-ii.html) y [Windows Forensics — Startup Programs](https://www.windowsforensics.app/en/artifacts/run-keys-startup-folders) (referencias comunitarias, no contratos de Microsoft).
 
 El adaptador abre las claves con permiso `KEY_QUERY_VALUE`. Enumera nombres y usa la consulta de tipo de valor sin buffer de datos; no lee el contenido que Windows ejecutaría. Las claves con más de 512 valores se omiten y el informe pasa a `partial`.
 
@@ -37,19 +47,19 @@ La inicialización COM queda restringida a un hilo de SO bloqueado y balancea ca
 
 ## Privacidad y seguridad
 
-No se consulta la identidad de la cuenta ni se leen comandos, argumentos, variables de entorno, rutas ejecutables, acciones, XML de tareas, principal/usuario configurado, historial, datos de valor o contenido de archivos. La llamada COM se realiza localmente con el contexto actual; no se establecen credenciales ni servidor remoto. Los nombres de entradas, archivos y tareas son texto arbitrario y podrían incluir información personal; se muestran saneados y limitados a 128 caracteres. No se publican las rutas internas de tareas ni rutas completas de archivos. Revisar el informe antes de compartirlo. No se usa PowerShell, `cmd.exe`, `reg.exe`, shell ni ejecutables de tareas. El adaptador no llama a `Run`, `RegisterTask`, `DeleteTask`, `Stop` ni a setters de estado; no inicia, detiene, deshabilita ni elimina tareas. `execution_enabled=false` y `mutations_applied=false`.
+No se consulta la identidad de la cuenta ni se leen comandos, argumentos, variables de entorno, rutas ejecutables, acciones, XML de tareas, principal/usuario configurado, historial, datos de valor de Run/RunOnce o contenido de archivos. Solo se leen y descartan 12 bytes de estado de StartupApproved cuando el tamaño y tipo coinciden exactamente. La llamada COM se realiza localmente con el contexto actual; no se establecen credenciales ni servidor remoto. Los nombres de entradas, archivos y tareas son texto arbitrario y podrían incluir información personal; se muestran saneados y limitados a 128 caracteres. No se publican las rutas internas de tareas ni rutas completas de archivos. Revisar el informe antes de compartirlo. No se usa PowerShell, `cmd.exe`, `reg.exe`, shell ni ejecutables de tareas. El adaptador no llama a `Run`, `RegisterTask`, `DeleteTask`, `Stop` ni a setters de estado; no inicia, detiene, deshabilita ni elimina tareas. `execution_enabled=false` y `mutations_applied=false`.
 
 ## Qué queda fuera
 
 Esta fase no cubre:
 
-- `StartupApproved` ni el estado de habilitación efectivo que muestra la interfaz de Windows.
+- El estado efectivo cuando intervienen otras cuentas, políticas de dominio/MDM, paquetes o fuentes que no se correlacionan con estas claves.
 - Tareas programadas con triggers que no sean `BOOT` o `LOGON`.
 - El estado de ejecución, la última ejecución, la próxima ejecución y los resultados de tareas.
 - Aplicaciones UWP/StartupTask, servicios por usuario ni extensiones de inicio.
 - Procesos residentes, consumo de CPU/I/O por intervalo, duración de arranque ni impacto medido.
 
-La siguiente fase será el inventario específico de aplicaciones UWP/StartupTask y luego los procesos residentes y las mediciones por intervalo. Las recomendaciones de deshabilitación o eliminación requieren además M1.4, supervisor M1.5, estado previo y rollback verificable; este informe no habilita esas acciones.
+La siguiente fase será el inventario específico de aplicaciones empaquetadas UWP/StartupTask (sin asumir que la API por aplicación permite enumerar todas las tareas del equipo), y luego los procesos residentes y las mediciones por intervalo. Las recomendaciones de deshabilitación o eliminación requieren además M1.4, supervisor M1.5, estado previo y rollback verificable; este informe no habilita esas acciones.
 
 ## Pruebas pendientes
 

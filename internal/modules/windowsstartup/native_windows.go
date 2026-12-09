@@ -122,6 +122,8 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Truncated = true
 		}
 	}
+	approvalWarnings := applyStartupApprovalStates(ctx, snapshot.Entries)
+	snapshot.Warnings = append(snapshot.Warnings, approvalWarnings...)
 	tasks, taskFolders, inspectedTasks, unclassifiedTasks, taskTruncated, taskWarnings := inspectTaskScheduler(ctx)
 	snapshot.ScheduledTasks = append(snapshot.ScheduledTasks, tasks...)
 	snapshot.InspectedTaskFolders = taskFolders

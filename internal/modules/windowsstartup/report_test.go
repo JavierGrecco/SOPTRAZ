@@ -41,7 +41,7 @@ func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 			TriggersComplete:         true,
 		}},
 		Entries: []Entry{
-			{Name: "Updater", Kind: "run", Scope: "machine", RegistryView: "64_bit", ValueType: "REG_EXPAND_SZ"},
+			{Name: "Updater", Kind: "run", Scope: "machine", RegistryView: "64_bit", ValueType: "REG_EXPAND_SZ", ApprovalState: StartupApprovalDisabled},
 			{Name: "Cleaner", Kind: "run_once", Scope: "current_user", RegistryView: "shared", ValueType: "REG_SZ"},
 			{Name: "Browser.lnk", Source: "startup_folder", Kind: "startup_shortcut", Scope: "current_user", RegistryView: "not_applicable", ValueType: "not_applicable"},
 		},
@@ -56,7 +56,7 @@ func TestCollectNormalizesEntriesAndPreservesReadOnlyContract(t *testing.T) {
 	if report.ExecutionEnabled || report.MutationsApplied {
 		t.Fatal("startup report must never execute or mutate")
 	}
-	if report.Entries[0].Kind != "run_once" || report.Entries[1].Scope != "machine" || report.Entries[2].Source != "startup_folder" {
+	if report.Entries[0].Kind != "run_once" || report.Entries[1].Scope != "machine" || report.Entries[1].ApprovalState != StartupApprovalDisabled || report.Entries[2].Source != "startup_folder" {
 		t.Fatalf("entries were not normalized/sorted: %#v", report.Entries)
 	}
 }
