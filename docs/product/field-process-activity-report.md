@@ -29,6 +29,18 @@ Una tasa ausente no es cero. Los contadores que disminuyen, las tasas incompatib
 
 La variación de RSS informa cuánto cambió la memoria residente entre dos instantes. Un aumento aislado no demuestra una fuga de memoria ni identifica la causa.
 
+
+## Conversión de CPU en macOS
+
+`PROC_PIDTASKINFO` entrega `pti_total_user` y `pti_total_system` en ticks de la base temporal Mach del sistema, no en nanosegundos fijos. SOPTRAZ obtiene los ticks por segundo de `hw.tbfrequency` y divide los contadores por esa frecuencia. No usa `mach_timebase_info` para esta conversión: en Apple Silicon, un proceso x86_64 bajo Rosetta puede recibir una razón `1/1` del traductor mientras los contadores del kernel conservan la base temporal nativa, subestimando el CPU aproximadamente 41,7 veces. `hw.tbfrequency` es la frecuencia de la base temporal del sistema y no depende de la arquitectura del proceso. Si el valor no está disponible, es cero o tiene un tamaño inesperado, la fuente macOS queda no disponible para esas métricas en vez de publicar un porcentaje engañoso.
+
+La prueba unitaria cubre valores representativos de Apple Silicon, Intel y ejecución traducida por Rosetta. La prueba nativa de CI confirma que el adaptador puede leer la clave en los runners macOS; todavía falta validación con carga controlada en equipos físicos Intel/Apple Silicon y una ejecución explícita del binario x86_64 bajo Rosetta.
+
+### Referencias técnicas
+
+- [XNU: descripción de `hw.tbfrequency`](https://github.com/apple-oss-distributions/xnu/blob/main/libkern/libkern/sysctl.h): frecuencia de la base temporal usada por el sistema.
+- [psutil: conversión de `pti_total_user/system` mediante `hw.tbfrequency`](https://chromium.googlesource.com/external/github.com/giampaolo/psutil/+/437466875753ca2a91e70d593b1f863760c2d1b8/psutil/arch/osx/proc.c): evita que la virtualización de `mach_timebase_info` bajo Rosetta aplique una escala incorrecta.
+
 ## Privacidad y seguridad
 
 Se recopilan PID, nombre, memoria residente y tiempos acumulados de CPU. El tiempo de inicio solo se usa para correlación interna. No se leen argumentos, líneas de comandos, variables de entorno, propietarios, rutas ejecutables, archivos abiertos, sockets ni conexiones.

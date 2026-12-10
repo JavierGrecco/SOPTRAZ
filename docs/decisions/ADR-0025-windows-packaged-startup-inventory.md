@@ -43,7 +43,7 @@ Microsoft documenta que `StartupTask.GetForCurrentPackageAsync()` devuelve las t
 
 ## Primer resultado observado en CI Windows
 
-En la primera ejecución del probe sobre el runner Windows hospedado por GitHub, el proceso confirmó `package identity absent`, activó `PackageManager` sin error y obtuvo 48 paquetes en la enumeración sin filtro y 40 paquetes `Main`. Son conteos de esa imagen de CI, no una expectativa universal ni un valor para el informe de usuario. La consulta por familia de esa primera versión del probe devolvió cero porque había tomado la primera familia del listado sin filtrar; ese resultado es inconcluso, no evidencia de que el overload por familia falle. El probe se corrigió para obtener una familia del listado `Main` antes de consultar el overload por familia. La nueva cabeza debe volver a ejecutar CI antes de usar ese tercer resultado.
+En la cabeza `09e253805f1416fff6899ba1e7256855ae327540`, el CI general #1457 ejecutó el probe sobre el runner Windows hospedado por GitHub. El proceso confirmó `package identity absent` y `PackageManager` se activó sin elevación. Las tres consultas terminaron en `ok`: 46 paquetes en la enumeración sin filtro del usuario actual, 40 de tipo `Main` y 1 resultado al filtrar la primera familia observada en la enumeración `Main`. La salida confirma `mutations_applied: false`. Son conteos de esa imagen Windows x64 de CI, no una expectativa universal ni valores para el informe de usuario. En esa misma cabeza se aprobaron CI general 7/7 y Desktop CI 4/4. La prueba aún no sustituye la matriz Windows 10/11 cliente, ARM64, distintas builds y usuario estándar.
 
 ## Entregas y aceptación
 
