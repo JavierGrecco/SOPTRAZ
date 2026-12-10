@@ -47,8 +47,10 @@ jobs:
           DOTNET_NOLOGO: "true"
           DOTNET_CLI_TELEMETRY_OPTOUT: "1"
         run: |
-          dotnet run --configuration Release --no-launch-profile |
-            Tee-Object -FilePath "$env:RUNNER_TEMP\\soptraz-packagemanager-csharp.json"
+          dotnet build --configuration Release --no-launch-profile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --configuration Release --no-build --no-launch-profile |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\soptraz-packagemanager-csharp.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Probe PackageManager through the pinned Go WinRT binding (Windows AMD64)
         if: runner.os == 'Windows' && runner.arch == 'X64'
@@ -58,12 +60,23 @@ jobs:
           go mod tidy
           go mod download all
           go mod verify
-          go run . | Tee-Object -FilePath "$env:RUNNER_TEMP\\soptraz-packagemanager-go.json"
+          $goProbe = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go.exe"
+          go build -trimpath -o $goProbe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $goProbe | Tee-Object -FilePath "$env:RUNNER_TEMP\soptraz-packagemanager-go.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compare Go and C# PackageManager probes
         if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: pwsh
         run: ./scripts/ci/compare-windows-packagemanager-probes.ps1
+      - name: Probe PackageManager with a temporary standard user (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/run-windows-packagemanager-standard-user.ps1
+      - name: Compare PackageManager probes under a standard user (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/compare-windows-packagemanager-probes.ps1 -Context standard_user
       - name: Verify local development environment (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash

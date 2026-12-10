@@ -1,7 +1,13 @@
+param(
+    [ValidateSet("elevated", "standard_user")]
+    [string]$Context = "elevated"
+)
+
 $ErrorActionPreference = "Stop"
 
-$csharpPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-csharp.json"
-$goPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go.json"
+$suffix = if ($Context -eq "standard_user") { "-standard-user" } else { "" }
+$csharpPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-csharp$suffix.json"
+$goPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go$suffix.json"
 
 if (-not (Test-Path -LiteralPath $csharpPath)) {
     throw "No existe la salida del probe C#."
@@ -18,6 +24,9 @@ if ($csharp.process_package_identity -ne "absent") {
 }
 if ($csharp.process_token_elevation -notin @("elevated", "not_elevated")) {
     throw "El probe C# no pudo determinar la elevación del token."
+}
+if ($Context -eq "standard_user" -and $csharp.process_token_elevation -ne "not_elevated") {
+    throw "La prueba estándar no se ejecutó con un token no elevado."
 }
 if ($go.architecture -ne "amd64" -or $go.mutations_applied -ne $false) {
     throw "El probe Go informó un contexto inesperado o posibles mutaciones."
@@ -51,4 +60,4 @@ foreach ($queryName in $queries) {
     }
 }
 
-Write-Output "PackageManager C# y Go coinciden en estado, conteo y truncamiento (solo Windows AMD64)."
+Write-Output "PackageManager C# y Go coinciden en estado, conteo y truncamiento (Windows AMD64; contexto: $Context)."
