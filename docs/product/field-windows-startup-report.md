@@ -84,3 +84,8 @@ Esta prueba cubre un proceso unpackaged con token estándar en una única imagen
 La nueva matriz CI debe compilar el adaptador COM en Windows y ejecutar una prueba de humo local de solo lectura; los tests portables cubren normalización, saneamiento y estados desconocidos. Antes de declarar cobertura completa hacen falta VM/fixtures Windows reales para servicio Task Scheduler detenido, permisos parciales en carpetas/tareas, tareas ocultas, tareas con múltiples triggers, estados de habilitación mixtos, tipos desconocidos, colecciones grandes y cambios durante la enumeración. La cancelación se comprueba entre llamadas COM, pero una llamada COM nativa individual no puede interrumpirse a mitad de ejecución. La matriz automatizada no sustituye esas pruebas de instalación ni demuestra qué programas se ejecutaron al iniciar sesión.
 
 La aceptación de proceso no elevado ya pasó en el runner Windows Server 2025 x64 descrito arriba. Sigue pendiente la matriz de cliente Windows 10/11 y ARM64, con paquetes reales y comparación del estado efectivo StartupTask.
+
+
+## Robustez del parser
+
+El parser se valida además con `FuzzParseStartupTaskDeclarations`, que usa fixtures UWP/desktop, DTD, XML malformado, namespaces ajenos y bytes no UTF-8. Las salidas aceptadas se vuelven a verificar contra el namespace permitido y los límites de TaskId/DisplayName. Este control prueba la robustez del parser sobre bytes de entrada, no el origen ni la seguridad de la ruta desde la que se obtendría un manifiesto.

@@ -74,6 +74,10 @@ En la sesión elevada del runner, la comparación independiente siguió coincidi
 
 **Qué no valida:** Windows 10/11 cliente, otras builds, Windows ARM64, cuentas de dominio/MDM, estado efectivo `StartupTask`, paquetes no presentes en esa imagen ni una enumeración global de todos los usuarios. El probe sigue siendo CI-only y no está conectado a Field.
 
+## Robustez del parser de manifiestos
+
+El parser portable también se ejecuta bajo `FuzzParseStartupTaskDeclarations`. La campaña parte de fixtures UWP, desktop, namespaces de ancestros ajenos, DTD, XML malformado y bytes no UTF-8. Cada entrada aceptada debe respetar el límite de declaraciones, namespace permitido y longitudes/caracteres del TaskId y DisplayName. El fuzzing complementa las pruebas deterministas de tamaño, profundidad, DTD y atributos; no valida la procedencia del archivo ni habilita la lectura de manifiestos desde ubicaciones no verificadas.
+
 ## Entregas y aceptación
 
 1. **Parser portable:** cubre AppxManifest UWP y desktop, extensiones ajenas, XML malformado, DTD, atributos inválidos, TaskId/DisplayName desproporcionados y límites. Implementado como preparación interna en PR #142; todavía no está conectado al CLI.

@@ -137,3 +137,39 @@ func TestParseStartupTaskDeclarationsLimitsDepthAndCount(t *testing.T) {
 		t.Fatalf("declaration limit error = %v, want ErrStartupManifestTooMany", err)
 	}
 }
+
+func FuzzParseStartupTaskDeclarations(f *testing.F) {
+	validUWP := `<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap5="` + uap5Namespace + `"><Applications><Application Id="App"><Extensions><uap5:Extension Category="windows.startupTask"><uap5:StartupTask TaskId="LaunchOnLogin" Enabled="false" DisplayName="Demo App" /></uap5:Extension></Extensions></Application></Applications></Package>`
+	validDesktop := `<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:desktop="` + desktopNamespace + `"><Applications><Application Id="App"><Extensions><desktop:Extension Category="windows.startupTask"><desktop:StartupTask TaskId="DesktopStartup" Enabled="1" /></desktop:Extension></Extensions></Application></Applications></Package>`
+	foreignAncestor := `<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Applications xmlns=""><Application><Extensions><u:Extension xmlns:u="` + uap5Namespace + `" Category="windows.startupTask"><u:StartupTask TaskId="spoofed" /></u:Extension></Extensions></Application></Applications></Package>`
+
+	f.Add([]byte(validUWP))
+	f.Add([]byte(validDesktop))
+	f.Add([]byte(foreignAncestor))
+	f.Add([]byte(`<!DOCTYPE Package [<!ENTITY x "y">]><Package />`))
+	f.Add([]byte(`<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Applications></Package>`))
+	f.Add([]byte{0xff, 0xfe, 0x00, 0x80})
+
+	f.Fuzz(func(t *testing.T, manifest []byte) {
+		declarations, err := ParseStartupTaskDeclarations(manifest)
+		if err != nil {
+			return
+		}
+		if len(declarations) > MaxStartupManifestDeclarations {
+			t.Fatalf("parser returned %d declarations, limit is %d", len(declarations), MaxStartupManifestDeclarations)
+		}
+		for index, declaration := range declarations {
+			if !isSupportedStartupNamespace(declaration.Namespace) {
+				t.Fatalf("declaration %d returned unsupported namespace %q", index, declaration.Namespace)
+			}
+			if err := validateManifestAttribute(declaration.TaskID, 32767, true); err != nil {
+				t.Fatalf("declaration %d returned invalid TaskId: %v", index, err)
+			}
+			if declaration.DisplayName != "" {
+				if err := validateManifestAttribute(declaration.DisplayName, 256, false); err != nil {
+					t.Fatalf("declaration %d returned invalid DisplayName: %v", index, err)
+				}
+			}
+		}
+	})
+}
