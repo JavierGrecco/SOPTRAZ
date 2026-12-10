@@ -81,7 +81,7 @@ Los perfiles todavía son guía declarativa. No modifican el equipo.
 ## Lo que falta en M1.6
 
 1. **Procesos y aplicaciones de inicio:** identificar StartupApproved, carpetas Startup, claves Run/RunOnce, tareas programadas, servicios por usuario, apps Store/UWP y procesos residentes. El informe de procesos actual no lee rutas ni autoruns, por lo que todavía no puede recomendar con seguridad qué ejecutables cerrar o quitar del inicio.
-2. **Medición de rendimiento:** baseline por intervalos de CPU, memoria, I/O, latencia, tiempo de arranque y estado de energía. El informe deberá medir antes/después y atribuir cambios al componente observado.
+2. **Medición de rendimiento:** el primer baseline temporal read-only está en PR #142 mediante `system-activity-report`: CPU agregada, RAM/memoria virtual y tasas por dispositivo/interfaz. Separa alcances por plataforma y no suma capas o adaptadores virtuales. Restan mediciones de latencia/colas, energía/arranque, presión sostenida, correlación causal y comparaciones A/B persistentes antes/después.
 3. **Compatibilidad precisa:** topología transitiva de dependencias, vínculos de servicios con aplicaciones y características opcionales, políticas de dominio/MDM, builds/revisiones, hardware y software instalado. La primera versión solo consulta dependencias directas del conjunto explícito de nueve servicios; no pretende resolver el grafo completo del sistema.
 4. **Catálogo de acciones reversible:** captura del estado real previo, verificación posterior, rollback condicionado y conflictos con cambios externos.
 5. **Supervisor M1.5 + confianza M1.4:** ninguna acción mutante se activa hasta superar esas puertas, pruebas en VM/snapshot y revisión independiente.

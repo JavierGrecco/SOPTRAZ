@@ -250,6 +250,20 @@ La vertical M1.6 empieza con un informe de servicios contextual, sin modificar W
 
 Documentación: [informe de recomendaciones Windows](../product/field-windows-optimization.md), [ADR-0016](../decisions/ADR-0016-windows-optimization.md), [investigación MiniOS/MENU Extendido](../research/minios-and-context-menu.md). La matriz de builds y fechas de soporte se basa en las tablas oficiales de [versiones compatibles de Windows](https://learn.microsoft.com/es-es/windows/release-health/supported-versions-windows-client); la cobertura de cada servicio debe seguir comprobándose por edición y máquina.
 
+### 1.2.13. Baseline temporal de actividad del equipo — primera versión read-only en PR #142
+
+Se agrega `soptraz system-activity-report [--interval 1s..30s] [--json]` con intervalo predeterminado de tres segundos. Toma dos snapshots locales y calcula tasas con el tiempo real transcurrido.
+
+- **CPU:** porcentaje agregado del host y desglose de usuario/kernel/espera de E/S cuando los contadores acumulados permiten una comparación monotónica. Contador que retrocede o tiempo inválido = porcentaje desconocido.
+- **RAM y memoria virtual:** valores actuales, porcentaje informado y variación de bytes/porcentaje entre capturas. Cambios en la capacidad total impiden comparar la variación correspondiente.
+- **Discos:** lectura/escritura y operaciones por segundo por objeto que reporta el adaptador. No se suman filas: Linux puede devolver capas superpuestas, Windows expone rutas de volumen y macOS medios IOMedia completos. El JSON marca el alcance de cada plataforma.
+- **Red:** recepción/envío y paquetes por segundo por interfaz; errores/descartes como deltas. No suma interfaces, porque bridges, VPN, loopback y adaptadores virtuales pueden superponerse.
+- Los contadores de lectura y escritura se validan por separado. Un reset en una dirección no invalida la otra; nuevos dispositivos/interfaces no reciben tasas inferidas.
+- La captura no lee IP/MAC, rutas, nombres de archivos, procesos o conexiones; no ejecuta comandos externos, no abre conexiones y no modifica configuración. El comando aún no guarda historial ni ejecuta comparación A/B entre perfiles.
+- **Pendiente tras esta primera entrega:** latencia/colas de almacenamiento, presión sostenida, energía/arranque, atribución causal, mediciones controladas antes/después y correlación con procesos. No se habilitan optimizaciones.
+
+La implementación se encuentra en `internal/modules/systemactivity`; su fuente nativa usa contadores gopsutil. El contrato y los límites están en [informe de actividad del equipo](../product/field-system-activity-report.md). La cabeza anterior `ddd715d` quedó validada por CI #1483 7/7 y Desktop #154 4/4; el commit que agrega este módulo requiere una nueva matriz antes de declararlo aprobado.
+
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 
 El comando de build es:

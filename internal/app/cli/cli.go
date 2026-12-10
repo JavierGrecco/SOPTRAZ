@@ -13,6 +13,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/systemactivity"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/host"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 )
@@ -63,6 +64,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runProcessReport(args, stdout, stderr)
 	case "process-activity-report":
 		return runProcessActivityReport(args, stdout, stderr)
+	case "system-activity-report":
+		return runSystemActivityReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
 	case "windows-optimization-report":
@@ -284,6 +287,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz system-activity-report [--interval 1s..30s] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
