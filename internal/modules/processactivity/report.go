@@ -568,6 +568,19 @@ func merge(target, source map[string]int) {
 
 func warning(code string, count int) Warning {
 	messages := map[string]string{
+		"invalid_configuration": "El intervalo, la cantidad de CPU o el límite están fuera del rango permitido.",
+		"source_unavailable":    "No está disponible la fuente de inventario de procesos.",
+	}
+	return Warning{Code: code, Count: count, Message: messages[code]}
+}
+
+func warnings(counts map[string]int) []Warning {
+	keys := make([]string, 0, len(counts))
+	for key := range counts {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	messages := map[string]string{
 		"interrupted":              "La captura o la espera entre muestras se interrumpió.",
 		"enumeration_failed":       "No se pudo enumerar los procesos del sistema.",
 		"enumeration_limited":      "La enumeración nativa alcanzó su límite de procesos.",
@@ -585,8 +598,8 @@ func warning(code string, count int) Warning {
 		"io_counters_unsupported":  "La fuente de procesos no ofrece contadores de E/S para algunos procesos.",
 		"io_baseline_unavailable":  "No se obtuvo una primera muestra de E/S para algunos procesos; no se calculó su tasa.",
 		"io_elapsed_invalid":       "El intervalo real no permitió calcular tasas de E/S.",
-		"process_io_counter_reset": "Un contador de E/S del proceso disminuyó; se dejó su tasa desconocida.",
-		"disk_io_counter_reset":    "Un contador de disco disminuyó; se dejó su tasa desconocida.",
+		"process_io_counter_reset": "Un contador de E/S del proceso disminuyó; se dejó la tasa desconocida.",
+		"disk_io_counter_reset":    "Un contador de disco disminuyó; se dejó la tasa desconocida.",
 		"rows_limited":             "Se alcanzó el límite de filas solicitado.",
 	}
 	result := make([]Warning, 0, len(keys))
