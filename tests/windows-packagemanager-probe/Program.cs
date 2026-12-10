@@ -7,9 +7,34 @@ internal static class Program
 {
     private const int AppModelErrorNoPackage = 15700;
     private const int MaxPackagesToEnumerate = 4096;
+    private const uint TokenQuery = 0x0008;
+    private const int TokenElevationInformation = 20;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TokenElevation
+    {
+        public uint TokenIsElevated;
+    }
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     private static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, IntPtr packageFullName);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(
+        IntPtr tokenHandle,
+        int tokenInformationClass,
+        out TokenElevation tokenInformation,
+        uint tokenInformationLength,
+        out uint returnLength);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
 
     private static int Main()
     {
@@ -148,6 +173,7 @@ internal static class Program
             "1.0.0",
             status,
             packageIdentity,
+            ReadProcessTokenElevation(),
             "current_user_only",
             "not_attempted",
             queries,
@@ -162,6 +188,35 @@ internal static class Program
             }));
     }
 
+    private static string ReadProcessTokenElevation()
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out IntPtr tokenHandle))
+        {
+            return "unknown";
+        }
+
+        try
+        {
+            uint expectedLength = (uint)Marshal.SizeOf<TokenElevation>();
+            if (!GetTokenInformation(
+                    tokenHandle,
+                    TokenElevationInformation,
+                    out TokenElevation elevation,
+                    expectedLength,
+                    out uint returnedLength) ||
+                returnedLength < expectedLength)
+            {
+                return "unknown";
+            }
+
+            return elevation.TokenIsElevated == 0 ? "not_elevated" : "elevated";
+        }
+        finally
+        {
+            _ = CloseHandle(tokenHandle);
+        }
+    }
+
     private static string FormatHResult(int hresult) =>
         $"0x{unchecked((uint)hresult):X8}";
 
@@ -169,6 +224,7 @@ internal static class Program
         string SchemaVersion,
         string Status,
         string ProcessPackageIdentity,
+        string ProcessTokenElevation,
         string UserScope,
         string AllUsersQuery,
         IReadOnlyList<QueryResult> Queries,
