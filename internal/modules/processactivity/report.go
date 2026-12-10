@@ -13,57 +13,57 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	DefaultInterval = 3 * time.Second
-	MinInterval = time.Second
-	MaxInterval = 30 * time.Second
-	CollectionOK = "ok"
-	CollectionPartial = "partial"
-	CollectionUnavailable = "unavailable"
-	StateObserved = "observed_in_both"
-	StateStarted = "started_during_interval"
-	StateFinished = "finished_during_interval"
+	SchemaVersion          = "1.0.0"
+	DefaultInterval        = 3 * time.Second
+	MinInterval            = time.Second
+	MaxInterval            = 30 * time.Second
+	CollectionOK           = "ok"
+	CollectionPartial      = "partial"
+	CollectionUnavailable  = "unavailable"
+	StateObserved          = "observed_in_both"
+	StateStarted           = "started_during_interval"
+	StateFinished          = "finished_during_interval"
 	maxConcurrentProcesses = 8
 )
 
 type Report struct {
-	SchemaVersion string "json:\"schema_version\""
-	GeneratedAt time.Time "json:\"generated_at\""
-	CollectionStatus string "json:\"collection_status\""
-	RequestedIntervalSeconds float64 "json:\"requested_interval_seconds\""
-	ElapsedSeconds float64 "json:\"elapsed_seconds\""
-	LogicalCPUCount int "json:\"logical_cpu_count\""
-	FirstProcessCount int "json:\"first_process_count\""
-	SecondProcessCount int "json:\"second_process_count\""
-	FirstInspectedCount int "json:\"first_inspected_count\""
-	SecondInspectedCount int "json:\"second_inspected_count\""
-	StartedProcessCount int "json:\"started_process_count\""
-	FinishedProcessCount int "json:\"finished_process_count\""
-	PIDReuseCount int "json:\"pid_reuse_count\""
-	ReturnedCount int "json:\"returned_count\""
-	Limit int "json:\"limit\""
-	Truncated bool "json:\"truncated\""
-	Processes []ProcessActivity "json:\"processes\""
-	Warnings []Warning "json:\"warnings\""
-	MutationsApplied bool "json:\"mutations_applied\""
-	PrivacyNotice string "json:\"privacy_notice\""
-	ScopeNote string "json:\"scope_note\""
+	SchemaVersion            string            "json:\"schema_version\""
+	GeneratedAt              time.Time         "json:\"generated_at\""
+	CollectionStatus         string            "json:\"collection_status\""
+	RequestedIntervalSeconds float64           "json:\"requested_interval_seconds\""
+	ElapsedSeconds           float64           "json:\"elapsed_seconds\""
+	LogicalCPUCount          int               "json:\"logical_cpu_count\""
+	FirstProcessCount        int               "json:\"first_process_count\""
+	SecondProcessCount       int               "json:\"second_process_count\""
+	FirstInspectedCount      int               "json:\"first_inspected_count\""
+	SecondInspectedCount     int               "json:\"second_inspected_count\""
+	StartedProcessCount      int               "json:\"started_process_count\""
+	FinishedProcessCount     int               "json:\"finished_process_count\""
+	PIDReuseCount            int               "json:\"pid_reuse_count\""
+	ReturnedCount            int               "json:\"returned_count\""
+	Limit                    int               "json:\"limit\""
+	Truncated                bool              "json:\"truncated\""
+	Processes                []ProcessActivity "json:\"processes\""
+	Warnings                 []Warning         "json:\"warnings\""
+	MutationsApplied         bool              "json:\"mutations_applied\""
+	PrivacyNotice            string            "json:\"privacy_notice\""
+	ScopeNote                string            "json:\"scope_note\""
 }
 
 type ProcessActivity struct {
-	PID int32 "json:\"pid\""
-	Name string "json:\"name\""
-	IntervalState string "json:\"interval_state\""
+	PID                     int32    "json:\"pid\""
+	Name                    string   "json:\"name\""
+	IntervalState           string   "json:\"interval_state\""
 	CPUPercentTotalCapacity *float64 "json:\"cpu_percent_total_capacity,omitempty\""
-	CPUUserDeltaSeconds *float64 "json:\"cpu_user_delta_seconds,omitempty\""
-	CPUSystemDeltaSeconds *float64 "json:\"cpu_system_delta_seconds,omitempty\""
-	RSSBytes *uint64 "json:\"rss_bytes,omitempty\""
-	RSSDeltaBytes *int64 "json:\"rss_delta_bytes,omitempty\""
+	CPUUserDeltaSeconds     *float64 "json:\"cpu_user_delta_seconds,omitempty\""
+	CPUSystemDeltaSeconds   *float64 "json:\"cpu_system_delta_seconds,omitempty\""
+	RSSBytes                *uint64  "json:\"rss_bytes,omitempty\""
+	RSSDeltaBytes           *int64   "json:\"rss_delta_bytes,omitempty\""
 }
 
 type Warning struct {
-	Code string "json:\"code\""
-	Count int "json:\"count\""
+	Code    string "json:\"code\""
+	Count   int    "json:\"count\""
 	Message string "json:\"message\""
 }
 
@@ -76,30 +76,30 @@ type detailedSource interface {
 }
 
 type processSample struct {
-	pid int32
-	name string
+	pid       int32    
+	name      string   
 	startedAt time.Time
-	rss uint64
-	hasRSS bool
-	user float64
-	system float64
-	hasCPU bool
+	rss       uint64   
+	hasRSS    bool     
+	user      float64  
+	system    float64  
+	hasCPU    bool     
 }
 
 type snapshot struct {
-	capturedAt time.Time
-	total int
-	inspected int
-	truncated bool
-	unavailable bool
-	processes map[int32]processSample
-	warnings map[string]int
+	capturedAt  time.Time              
+	total       int                    
+	inspected   int                    
+	truncated   bool                   
+	unavailable bool                   
+	processes   map[int32]processSample
+	warnings    map[string]int         
 }
 
 type sampleResult struct {
-	item processSample
-	included bool
-	warnings []string
+	item     processSample
+	included bool         
+	warnings []string     
 }
 
 // Collect compares two bounded read-only snapshots. CPU percentages are
@@ -151,25 +151,25 @@ func Collect(ctx context.Context, source processinventory.Source, interval time.
 
 func baseReport(interval time.Duration, logicalCPUs, limit int) Report {
 	return Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		CollectionStatus: CollectionUnavailable,
+		SchemaVersion           : SchemaVersion,
+		GeneratedAt             : time.Now().UTC(),
+		CollectionStatus        : CollectionUnavailable,
 		RequestedIntervalSeconds: interval.Seconds(),
-		LogicalCPUCount: logicalCPUs,
-		Limit: limit,
-		Processes: []ProcessActivity{},
-		Warnings: []Warning{},
-		MutationsApplied: false,
-		PrivacyNotice: "Se recopilan PID, nombre, RSS y tiempos acumulados de CPU. El tiempo de inicio solo se utiliza para correlación interna. No se recopilan argumentos, usuarios, variables de entorno ni rutas.",
-		ScopeNote: "Compara dos capturas locales de solo lectura. CPU se normaliza contra la capacidad lógica total; los procesos nuevos o finalizados no reciben una tasa inferida. No modifica ni finaliza procesos.",
+		LogicalCPUCount         : logicalCPUs,
+		Limit                   : limit,
+		Processes               : []ProcessActivity{},
+		Warnings                : []Warning{},
+		MutationsApplied        : false,
+		PrivacyNotice           : "Se recopilan PID, nombre, RSS y tiempos acumulados de CPU. El tiempo de inicio solo se utiliza para correlación interna. No se recopilan argumentos, usuarios, variables de entorno ni rutas.",
+		ScopeNote               : "Compara dos capturas locales de solo lectura. CPU se normaliza contra la capacidad lógica total; los procesos nuevos o finalizados no reciben una tasa inferida. No modifica ni finaliza procesos.",
 	}
 }
 
 func capture(ctx context.Context, source processinventory.Source) snapshot {
 	result := snapshot{
 		capturedAt: time.Now().UTC(),
-		processes: map[int32]processSample{},
-		warnings: map[string]int{},
+		processes : map[int32]processSample{},
+		warnings  : map[string]int{},
 	}
 	if ctx.Err() != nil {
 		result.unavailable = true
@@ -480,7 +480,7 @@ func merge(target, source map[string]int) {
 func warning(code string, count int) Warning {
 	messages := map[string]string{
 		"invalid_configuration": "El intervalo, la cantidad de CPU o el límite están fuera del rango permitido.",
-		"source_unavailable": "No está disponible la fuente de inventario de procesos.",
+		"source_unavailable"   : "No está disponible la fuente de inventario de procesos.",
 	}
 	return Warning{Code: code, Count: count, Message: messages[code]}
 }
@@ -492,20 +492,20 @@ func warnings(counts map[string]int) []Warning {
 	}
 	sort.Strings(keys)
 	messages := map[string]string{
-		"interrupted": "La captura o la espera entre muestras se interrumpió.",
-		"enumeration_failed": "No se pudo enumerar los procesos del sistema.",
-		"enumeration_limited": "La enumeración nativa alcanzó su límite de procesos.",
+		"interrupted"           : "La captura o la espera entre muestras se interrumpió.",
+		"enumeration_failed"    : "No se pudo enumerar los procesos del sistema.",
+		"enumeration_limited"   : "La enumeración nativa alcanzó su límite de procesos.",
 		"start_time_unavailable": "No se pudo obtener la identidad temporal de algunos procesos; se omitieron del cálculo.",
-		"name_unavailable": "No se pudo obtener el nombre de algunos procesos.",
-		"memory_unavailable": "No se pudo obtener la memoria residente de algunos procesos.",
-		"cpu_time_unavailable": "No se pudieron obtener tiempos CPU de algunos procesos.",
-		"elapsed_invalid": "El tiempo real entre muestras no fue válido.",
-		"pid_reused": "Un PID cambió de identidad; se separó el proceso anterior del nuevo.",
-		"cpu_counter_reset": "Un contador CPU disminuyó; se dejó la tasa desconocida.",
+		"name_unavailable"      : "No se pudo obtener el nombre de algunos procesos.",
+		"memory_unavailable"    : "No se pudo obtener la memoria residente de algunos procesos.",
+		"cpu_time_unavailable"  : "No se pudieron obtener tiempos CPU de algunos procesos.",
+		"elapsed_invalid"       : "El tiempo real entre muestras no fue válido.",
+		"pid_reused"            : "Un PID cambió de identidad; se separó el proceso anterior del nuevo.",
+		"cpu_counter_reset"     : "Un contador CPU disminuyó; se dejó la tasa desconocida.",
 		"cpu_delta_out_of_range": "El delta CPU superó la capacidad lógica posible; se dejó la tasa desconocida.",
 		"cpu_percentage_invalid": "El porcentaje CPU no fue válido.",
-		"rss_delta_invalid": "La variación de RAM excedió el rango numérico permitido.",
-		"rows_limited": "Se alcanzó el límite de filas solicitado.",
+		"rss_delta_invalid"     : "La variación de RAM excedió el rango numérico permitido.",
+		"rows_limited"          : "Se alcanzó el límite de filas solicitado.",
 	}
 	result := make([]Warning, 0, len(keys))
 	for _, key := range keys {
