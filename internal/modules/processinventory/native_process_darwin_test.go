@@ -87,7 +87,6 @@ func TestNativeDarwinProcessSourceReadsCurrentProcessWithoutShell(t *testing.T) 
 	}
 }
 
-
 func TestDarwinTicksToSecondsUsesSystemTimebaseFrequency(t *testing.T) {
 	// PROC_PIDTASKINFO keeps system Mach ticks. On Apple Silicon, an x86_64
 	// process under Rosetta may see mach_timebase_info() as 1/1 even though
