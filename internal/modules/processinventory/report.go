@@ -80,12 +80,12 @@ type Process interface {
 // IOCounters keeps general process I/O distinct from storage-device I/O.
 // Availability flags distinguish an observed zero from an unsupported metric.
 type IOCounters struct {
-	ProcessReadBytes    uint64
-	ProcessWriteBytes   uint64
-	DiskReadBytes       uint64
-	DiskWriteBytes      uint64
-	ProcessIOAvailable  bool
-	DiskIOAvailable     bool
+	ProcessReadBytes   uint64
+	ProcessWriteBytes  uint64
+	DiskReadBytes      uint64
+	DiskWriteBytes     uint64
+	ProcessIOAvailable bool
+	DiskIOAvailable    bool
 }
 
 type nativeSource struct{}

@@ -78,7 +78,6 @@ func (p nativeProcess) CPUTimes(ctx context.Context) (float64, float64, error) {
 	return value.User, value.System, nil
 }
 
-
 // IOCounters returns cumulative process I/O and, on Linux, separate disk I/O.
 // Windows exposes transfer bytes for the process, not disk-only I/O.
 func (p nativeProcess) IOCounters(ctx context.Context) (IOCounters, error) {
@@ -95,12 +94,12 @@ func (p nativeProcess) IOCounters(ctx context.Context) (IOCounters, error) {
 	switch runtime.GOOS {
 	case "linux":
 		return IOCounters{
-			ProcessReadBytes:    value.ReadBytes,
-			ProcessWriteBytes:   value.WriteBytes,
-			DiskReadBytes:       value.DiskReadBytes,
-			DiskWriteBytes:      value.DiskWriteBytes,
-			ProcessIOAvailable:  true,
-			DiskIOAvailable:     true,
+			ProcessReadBytes:   value.ReadBytes,
+			ProcessWriteBytes:  value.WriteBytes,
+			DiskReadBytes:      value.DiskReadBytes,
+			DiskWriteBytes:     value.DiskWriteBytes,
+			ProcessIOAvailable: true,
+			DiskIOAvailable:    true,
 		}, nil
 	case "windows":
 		return IOCounters{
