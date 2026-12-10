@@ -23,7 +23,7 @@ Se conservan dos familias: `process_io_*` para E/S general contabilizada por pro
 | Linux | `/proc/[pid]/io` vía gopsutil | `rchar/wchar` para E/S general y `read_bytes/write_bytes` para E/S de almacenamiento contabilizada por el kernel. |
 | macOS | `proc_pid_rusage(RUSAGE_INFO_V2)` vía gopsutil | Solo bytes de disco leídos/escritos; no se fabrican contadores generales para igualar a otras plataformas. |
 
-Las tasas requieren dos contadores monotónicos de la misma instancia PID + tiempo de inicio. Contadores decrecientes, permisos denegados o muestras ausentes dejan la métrica desconocida y añaden advertencias; nunca se sustituyen por cero. Los procesos nuevos/finalizados no reciben tasas inferidas.
+Las tasas requieren dos contadores monotónicos de la misma instancia PID + tiempo de inicio. Contadores decrecientes, permisos denegados o muestras ausentes dejan la métrica afectada desconocida y añaden advertencias. La lectura y la escritura se validan por separado: un contador reiniciado no descarta la dirección válida opuesta. Nunca se sustituyen valores ausentes por cero. Los procesos nuevos/finalizados no reciben tasas inferidas.
 
 No se recopilan nombres de archivos, rutas, handles, volúmenes ni destinos de red. Las métricas agregadas no prueban que un disco físico sea el cuello de botella.
 

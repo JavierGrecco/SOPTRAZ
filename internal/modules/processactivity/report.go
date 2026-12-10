@@ -453,29 +453,46 @@ func applyIOCounterActivity(item *ProcessActivity, previous, current processSamp
 		return
 	}
 	if previous.ioCounters.ProcessIOAvailable && current.ioCounters.ProcessIOAvailable {
-		readDelta, readOK := counterDelta(previous.ioCounters.ProcessReadBytes, current.ioCounters.ProcessReadBytes)
-		writeDelta, writeOK := counterDelta(previous.ioCounters.ProcessWriteBytes, current.ioCounters.ProcessWriteBytes)
-		if readOK && writeOK {
-			item.ProcessIOReadBytesDelta = &readDelta
-			item.ProcessIOWriteBytesDelta = &writeDelta
-			item.ProcessIOReadBytesPerSecond = ratePerSecond(readDelta, elapsed)
-			item.ProcessIOWriteBytesPerSecond = ratePerSecond(writeDelta, elapsed)
-		} else {
+		if applyCounterPair(
+			previous.ioCounters.ProcessReadBytes, current.ioCounters.ProcessReadBytes,
+			previous.ioCounters.ProcessWriteBytes, current.ioCounters.ProcessWriteBytes,
+			elapsed,
+			&item.ProcessIOReadBytesDelta, &item.ProcessIOWriteBytesDelta,
+			&item.ProcessIOReadBytesPerSecond, &item.ProcessIOWriteBytesPerSecond,
+		) {
 			counts["process_io_counter_reset"]++
 		}
 	}
 	if previous.ioCounters.DiskIOAvailable && current.ioCounters.DiskIOAvailable {
-		readDelta, readOK := counterDelta(previous.ioCounters.DiskReadBytes, current.ioCounters.DiskReadBytes)
-		writeDelta, writeOK := counterDelta(previous.ioCounters.DiskWriteBytes, current.ioCounters.DiskWriteBytes)
-		if readOK && writeOK {
-			item.DiskIOReadBytesDelta = &readDelta
-			item.DiskIOWriteBytesDelta = &writeDelta
-			item.DiskIOReadBytesPerSecond = ratePerSecond(readDelta, elapsed)
-			item.DiskIOWriteBytesPerSecond = ratePerSecond(writeDelta, elapsed)
-		} else {
+		if applyCounterPair(
+			previous.ioCounters.DiskReadBytes, current.ioCounters.DiskReadBytes,
+			previous.ioCounters.DiskWriteBytes, current.ioCounters.DiskWriteBytes,
+			elapsed,
+			&item.DiskIOReadBytesDelta, &item.DiskIOWriteBytesDelta,
+			&item.DiskIOReadBytesPerSecond, &item.DiskIOWriteBytesPerSecond,
+		) {
 			counts["disk_io_counter_reset"]++
 		}
 	}
+}
+
+func applyCounterPair(
+	previousRead, currentRead, previousWrite, currentWrite uint64,
+	elapsed float64,
+	readDeltaTarget, writeDeltaTarget **uint64,
+	readRateTarget, writeRateTarget **float64,
+) bool {
+	readDelta, readOK := counterDelta(previousRead, currentRead)
+	if readOK {
+		*readDeltaTarget = &readDelta
+		*readRateTarget = ratePerSecond(readDelta, elapsed)
+	}
+	writeDelta, writeOK := counterDelta(previousWrite, currentWrite)
+	if writeOK {
+		*writeDeltaTarget = &writeDelta
+		*writeRateTarget = ratePerSecond(writeDelta, elapsed)
+	}
+	return !readOK || !writeOK
 }
 
 func counterDelta(previous, current uint64) (uint64, bool) {

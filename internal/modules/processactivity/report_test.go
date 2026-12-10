@@ -72,8 +72,15 @@ func TestCompareRejectsDecreasingIOCounters(t *testing.T) {
 	counts := map[string]int{}
 	item := ProcessActivity{}
 	applyIOCounterActivity(&item, previous, current, 1, counts)
-	if item.ProcessIOReadBytesDelta != nil || item.DiskIOWriteBytesDelta != nil {
-		t.Fatalf("decreasing counters yielded values: %#v", item)
+	if item.ProcessIOReadBytesDelta != nil ||
+		item.ProcessIOWriteBytesDelta == nil || *item.ProcessIOWriteBytesDelta != 1 ||
+		item.DiskIOReadBytesDelta == nil || *item.DiskIOReadBytesDelta != 1 ||
+		item.DiskIOWriteBytesDelta != nil {
+		t.Fatalf("valid directions must survive an independent counter reset: %#v", item)
+	}
+	if item.ProcessIOWriteBytesPerSecond == nil || *item.ProcessIOWriteBytesPerSecond != 1 ||
+		item.DiskIOReadBytesPerSecond == nil || *item.DiskIOReadBytesPerSecond != 1 {
+		t.Fatalf("valid direction rates were not retained: %#v", item)
 	}
 	if counts["process_io_counter_reset"] != 1 || counts["disk_io_counter_reset"] != 1 {
 		t.Fatalf("reset warnings: %#v", counts)
