@@ -10,7 +10,7 @@ import (
 	"unicode"
 )
 
-const SchemaVersion = "1.0.0"
+const SchemaVersion = "1.1.0"
 
 type WindowsVersion struct {
 	Family       string `json:"family"`
@@ -247,7 +247,7 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 		},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		ScopeNote:        "Informe local read-only. Consulta configuración de inicio de un conjunto acotado de servicios conocidos; no inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
+		ScopeNote:        "Informe local read-only. Consulta configuración de inicio, dependencias directas declaradas y cantidad de servicios que dependen de los candidatos consultados. No reconstruye el grafo transitivo ni vínculos con aplicaciones/características. No inicia, detiene, pausa, deshabilita ni reconfigura servicios. No termina procesos ni modifica registro, tareas, aplicaciones o funciones de Windows.",
 		PerformanceNote:  "No existen porcentajes universales de mejora por deshabilitar servicios. Windows utiliza inicio manual y por activación para ejecutar muchos componentes solo cuando se necesitan. SOPTRAZ solo puede recomendar una prueba cuando existe una hipótesis y una medición repetible; un servicio en ejecución no demuestra que sea innecesario.",
 	}
 	if !version.Recognized {
@@ -326,13 +326,13 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 		}
 
 		report.Recommendations = append(report.Recommendations, Recommendation{
-			ID:                  rule.id,
-			ServiceName:         rule.name,
-			DisplayName:         rule.display,
-			Presence:            presence,
-			CurrentState:        normalizeServiceState(state),
-			CurrentStartMode:    currentStartMode,
-			ConfigurationStatus: configStatus,
+			ID:                     rule.id,
+			ServiceName:            rule.name,
+			DisplayName:            rule.display,
+			Presence:               presence,
+			CurrentState:           normalizeServiceState(state),
+			CurrentStartMode:       currentStartMode,
+			ConfigurationStatus:    configStatus,
 			DelayedAutoStart:       config.DelayedAutoStart,
 			TriggerStart:           config.TriggerStart,
 			Dependencies:           dependencies,

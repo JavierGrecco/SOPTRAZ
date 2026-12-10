@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	serviceQueryBufferSize       = 8 * 1024
-	maxTriggerEntries            = 128
-	maxDependentServiceBuffer    = 64_000
-	maxDependentServices         = 512
+	serviceQueryBufferSize    = 8 * 1024
+	maxTriggerEntries         = 128
+	maxDependentServiceBuffer = 64_000
+	maxDependentServices      = 512
 )
 
 var candidateServiceNames = []string{

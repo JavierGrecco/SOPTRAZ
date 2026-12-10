@@ -70,6 +70,14 @@ func FuzzParseServiceDependencyMultiSZ(f *testing.F) {
 	f.Add([]byte{0, 0, 0, 0})
 	f.Add([]byte{0, 0xD8, 0, 0, 0, 0})
 	f.Add([]byte{'A', 0, 0, 0, 'B', 0})
+	groupUnits := utf16.Encode([]rune("RpcSs\x00+NetworkProvider\x00"))
+	groupUnits = append(groupUnits, 0)
+	groupSeed := make([]byte, len(groupUnits)*2)
+	for index, unit := range groupUnits {
+		groupSeed[index*2] = byte(unit)
+		groupSeed[index*2+1] = byte(unit >> 8)
+	}
+	f.Add(groupSeed)
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if len(raw) > maxServiceDependencyUnits*2 || len(raw)%2 != 0 {
