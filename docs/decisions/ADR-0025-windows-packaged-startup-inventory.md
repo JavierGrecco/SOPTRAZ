@@ -1,6 +1,6 @@
 # ADR-0025: Inventario de inicio de aplicaciones empaquetadas de Windows
 
-- Estado: aceptada como límite de arquitectura y secuencia de entrega; parser de manifiestos y probes C#/Go implementados en PR #142; CI #1465 aprobó la comparación Go/C# para PackageManager en Windows AMD64; inventario de producción, validación en cuenta estándar y estado efectivo pendientes.
+- Estado: aceptada como límite de arquitectura y secuencia de entrega; parser de manifiestos y probes C#/Go implementados en PR #142; CI #1469 validó la comparación Go/C# elevada y bajo cuenta estándar en Windows Server 2025 x64; inventario de producción, matriz Windows 10/11/ARM64 y estado efectivo pendientes.
 - Fecha: 2026-12-09.
 - Relacionada: ADR-0016, ADR-0024, PR #142.
 
@@ -63,6 +63,16 @@ En la cabeza `09e253805f1416fff6899ba1e7256855ae327540`, el CI general #1457 eje
 La ejecución general #1465 aprobó **7/7** y Desktop #136 aprobó **4/4** sobre `97e13aa0cd28ee31629f97795a317f9abf9a1b3f`. En el job Windows x64, el probe C# registró `process_token_elevation=elevated`; la proyección Go v0.6.1 y el control C# coincidieron en estado, conteo y truncamiento para `current_user_all_types` (46), `current_user_main_packages` (40) y `current_user_first_main_family_main` (1). Las tres consultas quedaron `ok`, `truncated=false` y `mutations_applied=false`. El submódulo aislado pasó `go mod verify`, cross-build Windows AMD64 desde Linux, `gofmt`, `vet` y `go test` del repositorio en las matrices disponibles.
 
 **Alcance no cubierto:** el token observado fue elevado, por lo que esto no constituye aceptación bajo usuario estándar. Tampoco valida el namespace PackageManager en ARM64; el tag v0.6.1 sigue limitado a AMD64 para ese namespace. No se conecta el probe a Field ni se publica un inventario de paquetes en el informe de usuario.
+
+## Validación con cuenta estándar (CI #1469)
+
+La cabeza funcional `f305166f9cd1f660b908778cb83c3e1e1a884515` aprobó **CI #1469 (7/7)** y **Desktop #140 (4/4)**. El job Windows usó Windows Server 2025 x64 y creó una cuenta local temporal añadida al grupo integrado `Users`, sin agregarla a Administrators. C# y Go se lanzaron con las mismas credenciales; el probe C# confirmó `process_token_elevation=not_elevated`. Bajo esa cuenta, las consultas C# y Go coincidieron en estado, conteo y truncamiento: `current_user_all_types` = **36**, `current_user_main_packages` = **33**, `current_user_first_main_family_main` = **1**. Las tres fueron `ok`, `truncated=false` y ambos reportaron `mutations_applied=false`.
+
+En la sesión elevada del runner, la comparación independiente siguió coincidiendo en **46/40/1**. La diferencia confirma que el conteo depende del usuario y de la imagen Windows; no es una constante ni debe convertirse en un valor esperado del producto. El script elimina la cuenta temporal en `finally`; la revisión actual agrega además una comprobación explícita de que la cuenta ya no figure en SAM antes de declarar la limpieza aprobada.
+
+**Qué valida:** el overload del PackageManager observado funciona en un proceso unpackaged con token estándar en esa imagen Windows Server 2025 x64, además de coincidir entre proyección Go v0.6.1 y control C#.
+
+**Qué no valida:** Windows 10/11 cliente, otras builds, Windows ARM64, cuentas de dominio/MDM, estado efectivo `StartupTask`, paquetes no presentes en esa imagen ni una enumeración global de todos los usuarios. El probe sigue siendo CI-only y no está conectado a Field.
 
 ## Entregas y aceptación
 

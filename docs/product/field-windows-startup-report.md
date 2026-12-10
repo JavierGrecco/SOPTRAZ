@@ -73,8 +73,14 @@ Este probe **no forma parte de Field ni agrega una dependencia .NET/WinRT al pro
 
 La validación cruzada se completó en CI general #1465 (7/7) y Desktop #136 (4/4), sobre `97e13aa0cd28ee31629f97795a317f9abf9a1b3f`. C# registró `process_token_elevation=elevated`; Go y C# coincidieron: todos los tipos 46, `Main` 40 y familia 1, sin truncamiento ni mutaciones. El resultado demuestra que la proyección Go coincide con la API nativa en el runner Windows AMD64 de CI, no bajo un usuario estándar. La prueba con cuenta estándar en una VM Windows 10/11 sigue pendiente. Windows ARM64 permanece no soportado para este namespace en `v0.6.1`.
 
+## Validación en cuenta estándar (CI #1469)
+
+CI general #1469 (7/7) y Desktop #140 (4/4) aprobaron sobre la cabeza funcional `f305166f9cd1f660b908778cb83c3e1e1a884515`. En Windows Server 2025 x64, el job creó una cuenta local temporal no administrativa (grupo `Users`) y ejecutó ambos probes desde esa cuenta. C# confirmó `process_token_elevation=not_elevated`; la consulta Go y la C# coincidieron en las tres consultas: 36 paquetes de todos los tipos, 33 `Main` y 1 al filtrar la familia elegida desde la lista `Main`. Estado `ok`, sin truncamiento y sin mutaciones en todos los casos. La cuenta temporal se elimina al cerrar el ensayo. En el contexto elevado del runner, los conteos fueron 46/40/1; dependen del usuario y de la imagen, por lo que no se fijan como expectativas de producción.
+
+Esta prueba cubre un proceso unpackaged con token estándar en una única imagen Windows Server 2025 x64. No sustituye Windows 10/11 cliente, otras builds, ARM64 ni entornos de dominio/MDM. El probe Go continúa aislado en su propio módulo y el namespace PackageManager de `v0.6.1` no ofrece ARM64. No se conecta al CLI ni lee el estado efectivo de StartupTask. [CI #1469](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48466757236) · [Desktop #140](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48466757240).
+
 ## Pruebas pendientes
 
 La nueva matriz CI debe compilar el adaptador COM en Windows y ejecutar una prueba de humo local de solo lectura; los tests portables cubren normalización, saneamiento y estados desconocidos. Antes de declarar cobertura completa hacen falta VM/fixtures Windows reales para servicio Task Scheduler detenido, permisos parciales en carpetas/tareas, tareas ocultas, tareas con múltiples triggers, estados de habilitación mixtos, tipos desconocidos, colecciones grandes y cambios durante la enumeración. La cancelación se comprueba entre llamadas COM, pero una llamada COM nativa individual no puede interrumpirse a mitad de ejecución. La matriz automatizada no sustituye esas pruebas de instalación ni demuestra qué programas se ejecutaron al iniciar sesión.
 
-La aceptación en usuario estándar queda pendiente de una VM Windows 10/11 o runner dedicado no administrador; el runner hospedado no puede cubrirla.
+La aceptación de proceso no elevado ya pasó en el runner Windows Server 2025 x64 descrito arriba. Sigue pendiente la matriz de cliente Windows 10/11 y ARM64, con paquetes reales y comparación del estado efectivo StartupTask.

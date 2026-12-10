@@ -92,7 +92,11 @@ try {
 }
 finally {
     if ($userCreated) {
-        Remove-LocalUser -Name $userName -ErrorAction SilentlyContinue
+        Remove-LocalUser -Name $userName -ErrorAction Stop
+        $remainingUser = Get-LocalUser -Name $userName -ErrorAction SilentlyContinue
+        if ($null -ne $remainingUser) {
+            throw "La cuenta temporal de prueba no se eliminó correctamente."
+        }
     }
     if ($null -ne $securePassword) {
         $securePassword.Dispose()
