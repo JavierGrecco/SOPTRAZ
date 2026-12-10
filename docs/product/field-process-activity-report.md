@@ -1,17 +1,31 @@
 # Informe de actividad de procesos
 
-**Estado:** implementación read-only validada por CI general #1459 (7/7) y Desktop #130 (4/4) en la cabeza `5ec79b6006ddc3fafd746ac79eff01f170559adb`; pendientes pruebas con cargas conocidas en equipos físicos y ejecución explícita del binario x86_64 bajo Rosetta.  
+**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142; requiere CI de la nueva cabeza y pruebas con cargas conocidas en equipos físicos.  
 **Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
 
 ## Qué hace
 
 Toma dos capturas locales separadas por el intervalo solicitado (3 segundos por defecto) y compara procesos que mantienen la misma identidad entre ambas. Inspecciona como máximo 1.024 procesos por muestra y muestra 25 filas por defecto (límite configurable entre 1 y 100). Cualquier truncamiento o dato no disponible se declara.
 
-Para procesos presentes en ambas capturas con el mismo PID y tiempo de inicio, calcula cuando es posible CPU de usuario/sistema, porcentaje de CPU normalizado contra la capacidad lógica total, memoria residente actual y variación firmada de RSS.
+Para procesos presentes en ambas capturas con el mismo PID y tiempo de inicio, calcula cuando es posible CPU de usuario/sistema, porcentaje de CPU normalizado contra la capacidad lógica total, memoria residente actual y variación firmada de RSS. También compara contadores acumulados de bytes de E/S y calcula tasas de lectura/escritura por segundo cuando ambas muestras están disponibles.
 
     CPU total % = delta(CPU usuario + CPU sistema) / (tiempo real x CPU lógicas) x 100
 
 Un proceso que ocupa un núcleo completo en un equipo de ocho CPU lógicas equivale aproximadamente a 12,5 % de la capacidad total. No debe confundirse con el porcentaje por núcleo.
+
+## Contadores de E/S y diferencias entre plataformas
+
+Se conservan dos familias: `process_io_*` para E/S general contabilizada por proceso y `disk_io_*` para E/S de almacenamiento. El JSON informa deltas enteros exactos, tasas por segundo e `io_counter_scope`.
+
+| Plataforma | Fuente | Qué significa |
+|---|---|---|
+| Windows | `GetProcessIoCounters` vía gopsutil | Bytes de transferencia de lectura/escritura del proceso; no son una medición exclusiva del disco físico. |
+| Linux | `/proc/[pid]/io` vía gopsutil | `rchar/wchar` para E/S general y `read_bytes/write_bytes` para E/S de almacenamiento contabilizada por el kernel. |
+| macOS | `proc_pid_rusage(RUSAGE_INFO_V2)` vía gopsutil | Solo bytes de disco leídos/escritos; no se fabrican contadores generales para igualar a otras plataformas. |
+
+Las tasas requieren dos contadores monotónicos de la misma instancia PID + tiempo de inicio. Contadores decrecientes, permisos denegados o muestras ausentes dejan la métrica desconocida y añaden advertencias; nunca se sustituyen por cero. Los procesos nuevos/finalizados no reciben tasas inferidas.
+
+No se recopilan nombres de archivos, rutas, handles, volúmenes ni destinos de red. Las métricas agregadas no prueban que un disco físico sea el cuello de botella.
 
 ## Identidad y procesos que cambian
 
@@ -42,17 +56,19 @@ La prueba unitaria cubre valores representativos de Apple Silicon, Intel y ejecu
 
 ## Privacidad y seguridad
 
-Se recopilan PID, nombre, memoria residente y tiempos acumulados de CPU. El tiempo de inicio solo se usa para correlación interna. No se leen argumentos, líneas de comandos, variables de entorno, propietarios, rutas ejecutables, archivos abiertos, sockets ni conexiones.
+Se recopilan PID, nombre, memoria residente, tiempos acumulados de CPU y contadores agregados de bytes de E/S expuestos por el sistema. El tiempo de inicio solo se usa para correlación interna. No se leen argumentos, líneas de comandos, variables de entorno, propietarios, rutas ejecutables, archivos abiertos, sockets ni conexiones.
 
 No requiere Internet ni elevación, no inicia procesos auxiliares, no termina ni suspende aplicaciones, no cambia prioridades y no modifica servicios. El campo mutations_applied permanece en false.
 
 ## Límites y validación pendiente
 
 - Son dos instantáneas, no un monitor continuo ni un historial.
+- Las cifras de E/S no son semánticamente idénticas entre sistemas: Windows expone transferencias del proceso, Linux E/S general y de disco, y macOS solo E/S de disco.
+- Los procesos protegidos pueden quedar sin tasas de E/S por permisos, sin invalidar el resto de la captura.
 - Los procesos nuevos o finalizados no reciben un porcentaje de CPU inferido.
 - La disponibilidad depende de permisos, versión del SO y APIs expuestas.
 - La normalización usa CPU lógicas informadas por Go; afinidad, cuotas de contenedor y cargas cambiantes pueden alterar la interpretación.
 - No detecta malware ni atribuye causa raíz a partir del nombre o porcentaje.
 - No reemplaza herramientas especializadas de rendimiento.
 
-Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. CI #1459 validó los tres adaptadores en Windows, Linux, macOS Intel y Apple Silicon; Desktop #130 validó sus cuatro plataformas. Antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura, además de una prueba explícita de x86_64 bajo Rosetta.
+Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. La nueva implementación debe validarse en Windows, Linux, macOS Intel y Apple Silicon; también se necesitan cargas físicas y la prueba explícita de x86_64 bajo Rosetta. Antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura, además de una prueba explícita de x86_64 bajo Rosetta.

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	SchemaVersion          = "1.0.0"
+	SchemaVersion          = "1.1.0"
 	DefaultInterval        = 3 * time.Second
 	MinInterval            = time.Second
 	MaxInterval            = 30 * time.Second
@@ -58,7 +58,16 @@ type ProcessActivity struct {
 	CPUUserDeltaSeconds     *float64 "json:\"cpu_user_delta_seconds,omitempty\""
 	CPUSystemDeltaSeconds   *float64 "json:\"cpu_system_delta_seconds,omitempty\""
 	RSSBytes                *uint64  "json:\"rss_bytes,omitempty\""
-	RSSDeltaBytes           *int64   "json:\"rss_delta_bytes,omitempty\""
+	RSSDeltaBytes                    *int64   "json:\"rss_delta_bytes,omitempty\""
+	IOCounterScope                   string   "json:\"io_counter_scope,omitempty\""
+	ProcessIOReadBytesDelta          *uint64  "json:\"process_io_read_bytes_delta,omitempty\""
+	ProcessIOWriteBytesDelta         *uint64  "json:\"process_io_write_bytes_delta,omitempty\""
+	ProcessIOReadBytesPerSecond      *float64 "json:\"process_io_read_bytes_per_second,omitempty\""
+	ProcessIOWriteBytesPerSecond     *float64 "json:\"process_io_write_bytes_per_second,omitempty\""
+	DiskIOReadBytesDelta             *uint64  "json:\"disk_io_read_bytes_delta,omitempty\""
+	DiskIOWriteBytesDelta            *uint64  "json:\"disk_io_write_bytes_delta,omitempty\""
+	DiskIOReadBytesPerSecond         *float64 "json:\"disk_io_read_bytes_per_second,omitempty\""
+	DiskIOWriteBytesPerSecond        *float64 "json:\"disk_io_write_bytes_per_second,omitempty\""
 }
 
 type Warning struct {
@@ -75,6 +84,10 @@ type detailedSource interface {
 	ProcessesWithStatus(context.Context) ([]processinventory.Process, bool, error)
 }
 
+type ioCountersProvider interface {
+	IOCounters(context.Context) (processinventory.IOCounters, error)
+}
+
 type processSample struct {
 	pid       int32
 	name      string
@@ -83,7 +96,9 @@ type processSample struct {
 	hasRSS    bool
 	user      float64
 	system    float64
-	hasCPU    bool
+	hasCPU      bool
+	ioCounters  processinventory.IOCounters
+	hasIO       bool
 }
 
 type snapshot struct {
@@ -160,8 +175,8 @@ func baseReport(interval time.Duration, logicalCPUs, limit int) Report {
 		Processes:                []ProcessActivity{},
 		Warnings:                 []Warning{},
 		MutationsApplied:         false,
-		PrivacyNotice:            "Se recopilan PID, nombre, RSS y tiempos acumulados de CPU. El tiempo de inicio solo se utiliza para correlación interna. No se recopilan argumentos, usuarios, variables de entorno ni rutas.",
-		ScopeNote:                "Compara dos capturas locales de solo lectura. CPU se normaliza contra la capacidad lógica total; los procesos nuevos o finalizados no reciben una tasa inferida. No modifica ni finaliza procesos.",
+		PrivacyNotice:            "Se recopilan PID, nombre, RSS, tiempos acumulados de CPU y contadores agregados de bytes de E/S expuestos por el sistema. El tiempo de inicio solo se utiliza para correlación interna. No se recopilan nombres de archivos, rutas, argumentos, usuarios ni variables de entorno.",
+		ScopeNote:                "Compara dos capturas locales de solo lectura. CPU se normaliza contra la capacidad lógica total. Las métricas de E/S conservan su alcance: proceso en Windows/Linux y disco en macOS; Linux puede informar ambos. Los procesos nuevos o finalizados no reciben tasas inferidas. No modifica ni finaliza procesos.",
 	}
 }
 
@@ -286,6 +301,15 @@ func captureOne(ctx context.Context, process processinventory.Process) sampleRes
 	} else {
 		outcome.warnings = append(outcome.warnings, "cpu_time_unavailable")
 	}
+	if ioSource, ok := process.(ioCountersProvider); ok {
+		if counters, ioErr := ioSource.IOCounters(ctx); ioErr == nil && (counters.ProcessIOAvailable || counters.DiskIOAvailable) {
+			item.ioCounters, item.hasIO = counters, true
+		} else {
+			outcome.warnings = append(outcome.warnings, "io_counters_unavailable")
+		}
+	} else {
+		outcome.warnings = append(outcome.warnings, "io_counters_unsupported")
+	}
 	outcome.item, outcome.included = item, true
 	return outcome
 }
@@ -382,6 +406,7 @@ func stable(previous, current processSample, elapsed float64, logicalCPUs int, c
 			counts["rss_delta_invalid"]++
 		}
 	}
+	applyIOCounterActivity(&item, previous, current, elapsed, counts)
 	if !previous.hasCPU || !current.hasCPU {
 		return item
 	}
@@ -405,6 +430,40 @@ func stable(previous, current processSample, elapsed float64, logicalCPUs int, c
 	item.CPUSystemDeltaSeconds = &systemDelta
 	item.CPUPercentTotalCapacity = &percentage
 	return item
+}
+
+func applyIOCounterActivity(item *ProcessActivity, previous, current processSample, elapsed float64, counts map[string]int) {
+	if !current.hasIO { return }
+	if elapsed <= 0 || math.IsNaN(elapsed) || math.IsInf(elapsed, 0) { counts["io_elapsed_invalid"]++; return }
+	switch {
+	case current.ioCounters.ProcessIOAvailable && current.ioCounters.DiskIOAvailable: item.IOCounterScope = "process_and_disk"
+	case current.ioCounters.ProcessIOAvailable: item.IOCounterScope = "process_io"
+	case current.ioCounters.DiskIOAvailable: item.IOCounterScope = "disk_io"
+	}
+	if !previous.hasIO { counts["io_baseline_unavailable"]++; return }
+	if previous.ioCounters.ProcessIOAvailable && current.ioCounters.ProcessIOAvailable {
+		rd, rok := counterDelta(previous.ioCounters.ProcessReadBytes, current.ioCounters.ProcessReadBytes)
+		wd, wok := counterDelta(previous.ioCounters.ProcessWriteBytes, current.ioCounters.ProcessWriteBytes)
+		if rok && wok {
+			item.ProcessIOReadBytesDelta, item.ProcessIOWriteBytesDelta = &rd, &wd
+			item.ProcessIOReadBytesPerSecond, item.ProcessIOWriteBytesPerSecond = ratePerSecond(rd,elapsed), ratePerSecond(wd,elapsed)
+		} else { counts["process_io_counter_reset"]++ }
+	}
+	if previous.ioCounters.DiskIOAvailable && current.ioCounters.DiskIOAvailable {
+		rd, rok := counterDelta(previous.ioCounters.DiskReadBytes, current.ioCounters.DiskReadBytes)
+		wd, wok := counterDelta(previous.ioCounters.DiskWriteBytes, current.ioCounters.DiskWriteBytes)
+		if rok && wok {
+			item.DiskIOReadBytesDelta, item.DiskIOWriteBytesDelta = &rd, &wd
+			item.DiskIOReadBytesPerSecond, item.DiskIOWriteBytesPerSecond = ratePerSecond(rd,elapsed), ratePerSecond(wd,elapsed)
+		} else { counts["disk_io_counter_reset"]++ }
+	}
+}
+func counterDelta(previous,current uint64)(uint64,bool){if current<previous{return 0,false};return current-previous,true}
+func ratePerSecond(delta uint64,elapsed float64)*float64{
+	if elapsed<=0||math.IsNaN(elapsed)||math.IsInf(elapsed,0){return nil}
+	value:=float64(delta)/elapsed
+	if math.IsNaN(value)||math.IsInf(value,0)||value<0{return nil}
+	return &value
 }
 
 func started(value processSample) ProcessActivity {
@@ -504,8 +563,14 @@ func warnings(counts map[string]int) []Warning {
 		"cpu_counter_reset":      "Un contador CPU disminuyó; se dejó la tasa desconocida.",
 		"cpu_delta_out_of_range": "El delta CPU superó la capacidad lógica posible; se dejó la tasa desconocida.",
 		"cpu_percentage_invalid": "El porcentaje CPU no fue válido.",
-		"rss_delta_invalid":      "La variación de RAM excedió el rango numérico permitido.",
-		"rows_limited":           "Se alcanzó el límite de filas solicitado.",
+		"rss_delta_invalid":       "La variación de RAM excedió el rango numérico permitido.",
+		"io_counters_unavailable": "El sistema no permitió consultar los contadores de E/S de algunos procesos.",
+		"io_counters_unsupported": "La fuente de procesos no ofrece contadores de E/S para algunos procesos.",
+		"io_baseline_unavailable": "No se obtuvo una primera muestra de E/S para algunos procesos; no se calculó su tasa.",
+		"io_elapsed_invalid":      "El intervalo real no permitió calcular tasas de E/S.",
+		"process_io_counter_reset": "Un contador de E/S del proceso disminuyó; se dejó su tasa desconocida.",
+		"disk_io_counter_reset":    "Un contador de disco disminuyó; se dejó su tasa desconocida.",
+		"rows_limited":            "Se alcanzó el límite de filas solicitado.",
 	}
 	result := make([]Warning, 0, len(keys))
 	for _, key := range keys {

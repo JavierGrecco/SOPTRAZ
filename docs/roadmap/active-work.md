@@ -652,3 +652,12 @@ Mantener `ErrArtifactMaterializerUnavailable`. No portar el materializador Unix 
 - Microsoft documenta que SID vacío/null refiere al usuario actual; consultar otra cuenta requiere elevación. `packageQuery` sigue enumerado como capability de la API, pero la observación real en el proceso portable de CI fue `ok`. `StartupTask.GetForCurrentPackageAsync()` sigue limitado al paquete actual; no usar el `Enabled` del manifiesto UWP como estado efectivo.
 - Luego abordar procesos residentes y mediciones por intervalo. Los servicios por usuario siguen fuera de alcance.
 - Guías: [informe de inicio de Windows](../product/field-windows-startup-report.md) y [ADR-0025](../decisions/ADR-0025-windows-packaged-startup-inventory.md).
+
+
+### Continuidad M1.6 — tasas de E/S por proceso (PR #142)
+
+- Se amplía `process-activity-report` para comparar contadores acumulados de lectura/escritura en dos capturas y calcular bytes/s solo cuando la misma instancia conserva contadores monotónicos.
+- Se separan E/S general del proceso (`process_io_*`) y E/S específica de disco (`disk_io_*`). Windows publica bytes transferidos por proceso; Linux publica ambas familias; macOS solo E/S de disco mediante `proc_pid_rusage(RUSAGE_INFO_V2)`. El CLI prioriza tasas de disco cuando existen e indica el alcance de la fuente.
+- El JSON conserva deltas enteros exactos, tasas derivadas del tiempo real e `io_counter_scope`. Un contador reiniciado, permiso denegado o captura ausente deja la métrica sin valor y añade una advertencia. Los procesos nuevos/finalizados no reciben tasas inferidas.
+- No se recopilan archivos, rutas, argumentos, handles ni destinos de red. Las tasas no identifican un disco físico ni prueban por sí solas un cuello de botella.
+- Pendiente: CI general/Desktop de esta cabeza, cargas controladas en Windows/Linux/macOS, procesos protegidos y binario x86_64 bajo Rosetta. Mantenerlo read-only; no activar terminación de procesos ni cambios en servicios.

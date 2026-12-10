@@ -90,7 +90,7 @@ func writeProcessActivityReportText(w io.Writer, report processactivity.Report) 
 		fmt.Fprintln(w, "Alcance: resultado limitado o captura parcial; no se muestran todos los procesos.")
 	}
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "PID    CPU % TOTAL   RAM ACTUAL    CAMBIO RAM   INTERVALO                 NOMBRE")
+	fmt.Fprintln(w, "PID    CPU % TOTAL   RAM ACTUAL    CAMBIO RAM   LECTURA/s      ESCRITURA/s    FUENTE E/S   INTERVALO                 NOMBRE")
 	for _, item := range report.Processes {
 		cpu, memory, delta := "no disponible", "no disponible", "no disponible"
 		if item.CPUPercentTotalCapacity != nil {
@@ -102,8 +102,9 @@ func writeProcessActivityReportText(w io.Writer, report processactivity.Report) 
 		if item.RSSDeltaBytes != nil {
 			delta = formatSignedBytes(*item.RSSDeltaBytes)
 		}
-		fmt.Fprintf(w, "%-6d %-13s %-13s %-12s %-25s %s\n",
-			item.PID, cpu, memory, delta, activityStateLabel(item.IntervalState), item.Name)
+		readRate, writeRate, ioScope := activityIORates(item)
+		fmt.Fprintf(w, "%-6d %-13s %-13s %-12s %-14s %-14s %-12s %-25s %s\n",
+			item.PID, cpu, memory, delta, readRate, writeRate, ioScope, activityStateLabel(item.IntervalState), item.Name)
 	}
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "")
@@ -138,3 +139,10 @@ func formatSignedBytes(value int64) string {
 	magnitude := uint64(-(value + 1)) + 1
 	return "-" + formatBytes(magnitude)
 }
+
+func activityIORates(item processactivity.ProcessActivity)(string,string,string){
+	if item.DiskIOReadBytesPerSecond!=nil||item.DiskIOWriteBytesPerSecond!=nil{return formatRate(item.DiskIOReadBytesPerSecond),formatRate(item.DiskIOWriteBytesPerSecond),"disco"}
+	if item.ProcessIOReadBytesPerSecond!=nil||item.ProcessIOWriteBytesPerSecond!=nil{return formatRate(item.ProcessIOReadBytesPerSecond),formatRate(item.ProcessIOWriteBytesPerSecond),"proceso"}
+	return "no disponible","no disponible","no disponible"
+}
+func formatRate(value *float64)string{if value==nil{return "no disponible"};return formatBytes(uint64(*value))+"/s"}
