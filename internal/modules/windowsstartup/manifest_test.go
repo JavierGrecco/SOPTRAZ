@@ -107,6 +107,7 @@ func TestParseStartupTaskDeclarationsRejectsMalformedAndUnboundedInput(t *testin
 		{name: "DTD", manifest: []byte("<!DOCTYPE Package [<!ENTITY x \"y\">]><Package />"), want: ErrStartupManifestDTD},
 		{name: "missing TaskId", manifest: []byte("<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application><Extensions><u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask /></u:Extension></Extensions></Application></Applications></Package>"), want: ErrStartupManifestInvalid},
 		{name: "bad Enabled", manifest: []byte("<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application><Extensions><u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"x\" Enabled=\"yes\" /></u:Extension></Extensions></Application></Applications></Package>"), want: ErrStartupManifestInvalid},
+		{name: "empty DisplayName", manifest: []byte("<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application><Extensions><u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"x\" DisplayName=\"\" /></u:Extension></Extensions></Application></Applications></Package>"), want: ErrStartupManifestInvalid},
 		{name: "oversize", manifest: []byte(strings.Repeat("x", MaxStartupManifestBytes+1)), want: ErrStartupManifestTooLarge},
 	}
 	for _, test := range cases {

@@ -170,6 +170,9 @@ func parseStartupTaskElement(element xml.StartElement, namespace string) (Startu
 
 	declaration := StartupTaskDeclaration{Namespace: namespace, TaskID: taskID}
 	if displayName, present := unqualifiedAttribute(element.Attr, "DisplayName"); present {
+		if displayName == "" {
+			return StartupTaskDeclaration{}, fmt.Errorf("%w: invalid DisplayName", ErrStartupManifestInvalid)
+		}
 		if err := validateManifestAttribute(displayName, 256, false); err != nil {
 			return StartupTaskDeclaration{}, fmt.Errorf("%w: invalid DisplayName", ErrStartupManifestInvalid)
 		}
