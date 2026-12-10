@@ -1,0 +1,184 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Windows.ApplicationModel;
+using Windows.Management.Deployment;
+
+internal static class Program
+{
+    private const int AppModelErrorNoPackage = 15700;
+    private const int MaxPackagesToEnumerate = 4096;
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, IntPtr packageFullName);
+
+    private static int Main()
+    {
+        uint packageNameLength = 0;
+        int identityResult = GetCurrentPackageFullName(ref packageNameLength, IntPtr.Zero);
+        if (identityResult != AppModelErrorNoPackage)
+        {
+            WriteReport(
+                "invalid_execution_context",
+                "not_checked",
+                [
+                    new QueryResult(
+                        "package_identity",
+                        "present_or_unexpected",
+                        null,
+                        false,
+                        FormatHResult(identityResult),
+                        null)
+                ]);
+            return 2;
+        }
+
+        PackageManager manager;
+        try
+        {
+            manager = new PackageManager();
+        }
+        catch (Exception exception)
+        {
+            WriteReport(
+                "package_manager_unavailable",
+                "absent",
+                [
+                    new QueryResult(
+                        "package_manager_activation",
+                        "unavailable",
+                        null,
+                        false,
+                        FormatHResult(exception.HResult),
+                        exception.GetType().Name)
+                ]);
+            return 0;
+        }
+
+        var queries = new List<QueryResult>();
+        var allTypes = Probe(
+            "current_user_all_types",
+            () => manager.FindPackagesForUser(string.Empty),
+            out string? firstFamilyName);
+        queries.Add(allTypes);
+
+        queries.Add(Probe(
+            "current_user_main_packages",
+            () => manager.FindPackagesForUserWithPackageTypes(string.Empty, PackageTypes.Main),
+            out _));
+
+        if (!string.IsNullOrWhiteSpace(firstFamilyName))
+        {
+            string familyName = firstFamilyName;
+            queries.Add(Probe(
+                "current_user_first_family_main",
+                () => manager.FindPackagesForUserWithPackageTypes(string.Empty, familyName, PackageTypes.Main),
+                out _));
+        }
+        else
+        {
+            queries.Add(new QueryResult(
+                "current_user_first_family_main",
+                "not_tested",
+                null,
+                false,
+                null,
+                "no_family_observed_from_unfiltered_query"));
+        }
+
+        WriteReport("probe_completed", "absent", queries);
+        return 0;
+    }
+
+    private static QueryResult Probe(
+        string queryName,
+        Func<IEnumerable<Package>> query,
+        out string? firstFamilyName)
+    {
+        firstFamilyName = null;
+        int count = 0;
+        bool truncated = false;
+
+        try
+        {
+            IEnumerable<Package> packages = query();
+            if (packages is null)
+            {
+                return new QueryResult(queryName, "unavailable", null, false, null, "null_package_collection");
+            }
+
+            foreach (Package package in packages)
+            {
+                if (package is null || package.Id is null)
+                {
+                    return new QueryResult(queryName, "partial", count, false, null, "invalid_package_entry");
+                }
+
+                string family = package.Id.FamilyName;
+                if (firstFamilyName is null && !string.IsNullOrWhiteSpace(family))
+                {
+                    firstFamilyName = family;
+                }
+
+                if (count >= MaxPackagesToEnumerate)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                count++;
+            }
+
+            return new QueryResult(queryName, "ok", count, truncated, null, null);
+        }
+        catch (Exception exception)
+        {
+            return new QueryResult(
+                queryName,
+                count > 0 ? "partial" : "unavailable",
+                count > 0 ? count : null,
+                truncated,
+                FormatHResult(exception.HResult),
+                exception.GetType().Name);
+        }
+    }
+
+    private static void WriteReport(string status, string packageIdentity, IReadOnlyList<QueryResult> queries)
+    {
+        var report = new ProbeReport(
+            "1.0.0",
+            status,
+            packageIdentity,
+            "current_user_only",
+            "not_attempted",
+            queries,
+            false);
+
+        Console.WriteLine(JsonSerializer.Serialize(
+            report,
+            new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+            }));
+    }
+
+    private static string FormatHResult(int hresult) =>
+        $"0x{unchecked((uint)hresult):X8}";
+
+    private sealed record ProbeReport(
+        string SchemaVersion,
+        string Status,
+        string ProcessPackageIdentity,
+        string UserScope,
+        string AllUsersQuery,
+        IReadOnlyList<QueryResult> Queries,
+        bool MutationsApplied);
+
+    private sealed record QueryResult(
+        string Query,
+        string Status,
+        int? PackageCount,
+        bool Truncated,
+        string? HResult,
+        string? ExceptionType);
+}

@@ -39,6 +39,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/dev/check-env.ps1
+      - name: Probe PackageManager from an unpackaged process (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: tests/windows-packagemanager-probe
+        env:
+          DOTNET_NOLOGO: "true"
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+        run: dotnet run --configuration Release --no-launch-profile
       - name: Verify local development environment (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
