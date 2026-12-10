@@ -15,7 +15,8 @@ const (
 	MaxStartupManifestDepth        = 64
 	MaxStartupManifestDeclarations = 128
 
-	uap5StartupNamespace    = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+	packageManifestNamespace = "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+	uap5StartupNamespace      = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
 	desktopStartupNamespace = "http://schemas.microsoft.com/appx/manifest/desktop/windows10"
 )
 
@@ -58,6 +59,7 @@ func ParseStartupTaskDeclarations(manifest []byte) ([]StartupTaskDeclaration, er
 	var active *startupExtensionFrame
 	rootSeen := false
 	rootClosed := false
+	rootNamespace := ""
 
 	for {
 		token, err := decoder.Token()
@@ -76,14 +78,15 @@ func ParseStartupTaskDeclarations(manifest []byte) ([]StartupTaskDeclaration, er
 			}
 			if !rootSeen {
 				rootSeen = true
-				if item.Name.Local != "Package" {
+				if item.Name.Local != "Package" || item.Name.Space != packageManifestNamespace {
 					return nil, ErrStartupManifestInvalid
 				}
+				rootNamespace = item.Name.Space
 			} else if rootClosed {
 				return nil, ErrStartupManifestInvalid
 			}
 
-			if depth == 5 && isPackageExtensionsPath(stack) && item.Name.Local == "Extension" && isSupportedStartupNamespace(item.Name.Space) {
+			if depth == 5 && isPackageExtensionsPath(stack, rootNamespace) && item.Name.Local == "Extension" && isSupportedStartupNamespace(item.Name.Space) {
 				if category, ok := unqualifiedAttribute(item.Attr, "Category"); ok && category == "windows.startupTask" {
 					active = &startupExtensionFrame{depth: depth, namespace: item.Name.Space}
 				}
@@ -135,12 +138,12 @@ func ParseStartupTaskDeclarations(manifest []byte) ([]StartupTaskDeclaration, er
 	return declarations, nil
 }
 
-func isPackageExtensionsPath(stack []xml.Name) bool {
+func isPackageExtensionsPath(stack []xml.Name, packageNamespace string) bool {
 	return len(stack) == 4 &&
-		stack[0].Local == "Package" &&
-		stack[1].Local == "Applications" &&
-		stack[2].Local == "Application" &&
-		stack[3].Local == "Extensions"
+		stack[0].Local == "Package" && stack[0].Space == packageNamespace &&
+		stack[1].Local == "Applications" && stack[1].Space == packageNamespace &&
+		stack[2].Local == "Application" && stack[2].Space == packageNamespace &&
+		stack[3].Local == "Extensions" && stack[3].Space == packageNamespace
 }
 
 func isSupportedStartupNamespace(namespace string) bool {
