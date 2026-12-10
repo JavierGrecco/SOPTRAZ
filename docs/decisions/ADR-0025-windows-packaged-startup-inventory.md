@@ -1,0 +1,57 @@
+# ADR-0025: Inventario de inicio de aplicaciones empaquetadas de Windows
+
+- Estado: aceptada como límite de arquitectura y secuencia de entrega; parser de manifiestos implementado parcialmente en PR #142; descubrimiento de paquetes y estado efectivo pendientes.
+- Fecha: 2026-12-09.
+- Relacionada: ADR-0016, ADR-0024, PR #142.
+
+## Contexto
+
+El informe de inicio de SOPTRAZ ya observa Run/RunOnce, carpetas Startup y tareas programadas BOOT/LOGON. Falta estudiar aplicaciones UWP y aplicaciones de escritorio empaquetadas (MSIX/AppX) que declaran `windows.startupTask`.
+
+No se deben confundir tres fuentes distintas:
+
+1. **Paquetes instalados:** el registro de despliegue de Windows puede enumerar paquetes, su versión y ubicación.
+2. **Declaración del manifiesto:** `AppxManifest.xml` puede declarar una extensión `windows.startupTask`, con TaskId, DisplayName y metadatos opcionales.
+3. **Estado efectivo por usuario/política:** el manifiesto no sustituye el estado vivo que administra Windows y que el usuario puede modificar desde Configuración o Administrador de tareas.
+
+Microsoft documenta que `StartupTask.GetForCurrentPackageAsync()` devuelve las tareas del paquete actual, no una colección global de todos los paquetes instalados. Para UWP, el atributo `Enabled` del manifiesto se ignora; el consentimiento del usuario es necesario. En aplicaciones de escritorio empaquetadas, `Enabled` puede establecer el estado inicial, pero el usuario conserva el control posterior. Los estados de runtime también distinguen deshabilitación por usuario y por política.
+
+## Alternativas
+
+1. **Inferir el estado a partir del manifiesto:** descartada. En UWP `Enabled` se ignora; en escritorio empaquetado solo puede representar el valor declarado/inicial, no los cambios posteriores del usuario.
+2. **Llamar `GetForCurrentPackageAsync()` desde SOPTRAZ y atribuir el resultado a otros paquetes:** descartada. La API está limitada al paquete de la aplicación llamante.
+3. **Leer ubicaciones privadas del Registro, parsear nombres de tareas internas o depender de PowerShell/Get-AppxPackage:** descartada como contrato principal. Esas vías no aportan un contrato estable de estado global y añadirían una dependencia de shell que el producto no necesita.
+4. **Separar descubrimiento público, parser de manifiestos y estado efectivo:** seleccionada. Cada etapa tendrá cobertura propia, errores explícitos y no convertirá metadatos estáticos en una afirmación de habilitación.
+
+## Decisión
+
+1. **Separación de fuentes y estados.** El modelo diferenciará `package_inventory`, `manifest_declaration` y `effective_startup_state`. La disponibilidad de una etapa nunca implica la disponibilidad de la siguiente.
+2. **Descubrimiento por alcance.**
+   - La primera prueba estudiará `PackageManager.FindPackagesForUser("")` para el usuario actual. La documentación indica que una cadena vacía selecciona al usuario actual.
+   - El modo de todos los usuarios podrá evaluar `PackageManager.FindPackages()`. Microsoft documenta que requiere privilegios administrativos y la capacidad `packageQuery`; no se elevará el proceso automáticamente.
+   - Consultar el SID de otra cuenta mediante `FindPackagesForUser` también requiere privilegios administrativos. SOPTRAZ no incluirá SIDs ni identificadores de cuenta en el informe.
+   - Antes de adoptar estas APIs se probará su disponibilidad desde el ejecutable Field portable y sin identidad de paquete. La documentación de capacidades distingue aplicaciones con identidad, AppContainer y procesos desktop de confianza completa; no se asumirá que un requisito de capability es idéntico en todos esos contextos.
+3. **Parser de manifiestos separado.** Se inspeccionará solamente el `AppxManifest.xml` de la ubicación devuelta por una fuente de paquetes que haya sido validada. El parser portable incluido en PR #142 acepta solo namespaces conocidos de `windows.startupTask`, limita el XML a 2 MiB, 64 niveles y 128 declaraciones, rechaza DTD/directivas y sanea TaskId/DisplayName. Devuelve namespace, TaskId, DisplayName y el literal `Enabled` cuando existe. No devuelve ejecutables, rutas completas, acciones ni contenido de archivos.
+4. **`Enabled` no es estado efectivo.** El campo producido por el parser se llamará `DeclaredEnabled`; solo preserva el atributo del manifiesto. Nunca se mapeará automáticamente a `enabled` o `disabled`. En UWP el atributo es ignorado por Windows; en desktop empaquetado puede expresar el valor declarado/inicial. El usuario puede cambiar la preferencia posterior.
+5. **Estado runtime.** Solo se publicarán `enabled`, `disabled`, `disabled_by_user`, `disabled_by_policy` o `enabled_by_policy` cuando una API documentada entregue ese estado para el paquete y contexto de usuario realmente consultados. `GetForCurrentPackageAsync()` sirve para el paquete actual. Para paquetes externos, si no se demuestra una API pública compatible, el resultado permanece `unknown`/`unavailable`; no se imitará el estado leyendo claves privadas.
+6. **Privilegios y cobertura.** No se solicita elevación automáticamente. El informe separa `current_user` de `all_users`, y `partial` de `unavailable`. Access denied, capability ausente, paquete retirado durante el recorrido, manifiesto inválido y límites se conservan como desconocidos/parciales; no equivalen a cero paquetes.
+7. **Solo lectura.** No se llamará `RequestEnableAsync`, `Disable`, APIs de despliegue ni setters. El descubrimiento de paquetes no habilita cambios. Cualquier recomendación futura de desactivación requiere M1.4, M1.5, estado previo y rollback verificable según ADR-0016.
+
+## Entregas y aceptación
+
+1. **Parser portable:** cubre AppxManifest UWP y desktop, extensiones ajenas, XML malformado, DTD, atributos inválidos, TaskId/DisplayName desproporcionados y límites. Implementado como preparación interna en PR #142; todavía no está conectado al CLI.
+2. **Prueba de API:** verificar PackageManager desde Windows 10/11, x64 y ARM64, con Field portable sin identidad y en modo elevado/no elevado. Registrar qué API devuelve paquetes por usuario y qué capability/identidad exige en cada variante.
+3. **Inventario:** incluir paquetes solo cuando el alcance de usuario sea conocido; validar que la ruta de manifiesto permanezca bajo la ubicación del paquete y rechazar reparse points/symlinks y rutas escapadas.
+4. **Estado efectivo:** ensayar una app UWP y una desktop MSIX con preferencias habilitadas, deshabilitadas por usuario y bloqueadas por política. Comparar el estado reportado con Windows Settings/Task Manager; no aceptar el atributo del manifiesto como sustituto.
+5. **Privacidad y límites:** no exportar SID, rutas absolutas, publisher completo ni ejecutables salvo que una decisión posterior demuestre que son imprescindibles. Limitar paquetes/manifest y declarar truncamiento.
+6. **Compatibilidad:** matriz Windows 10/11, builds declaradas, x64/ARM64 y paquetes por usuario. Una API no disponible deja ese subinventario `partial` o `unavailable`; nunca dispara PowerShell como fallback silencioso.
+
+## Fuentes oficiales
+
+- [PackageManager.FindPackages](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackages): enumeración de paquetes y requisitos de administración/capability `packageQuery`.
+- [PackageManager.FindPackagesForUser](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackagesforuser): alcance por SID; cadena vacía para usuario actual.
+- [StartupTask](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask): UWP y aplicaciones desktop empaquetadas, consentimiento y control posterior del usuario.
+- [StartupTask.GetForCurrentPackageAsync](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask.getforcurrentpackageasync): tareas del paquete actual.
+- [StartupTaskState](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptaskstate): estados Enabled, Disabled, DisabledByUser, DisabledByPolicy y EnabledByPolicy.
+- [Declaración uap5:StartupTask](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-startuptask): atributos del manifiesto.
+- [App capability declarations](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations): alcance de capabilities y diferencias entre apps con package identity, AppContainer y desktop full-trust.

@@ -1,0 +1,99 @@
+package windowsstartup
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+const uap5Namespace = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+const desktopNamespace = "http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+
+func TestParseStartupTaskDeclarationsUWP(t *testing.T) {
+	manifest := "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:uap5=\"" + uap5Namespace + "\"><Applications><Application Id=\"App\"><Extensions><uap5:Extension Category=\"windows.startupTask\"><uap5:StartupTask TaskId=\"LaunchOnLogin\" Enabled=\"false\" DisplayName=\"Demo App\" /></uap5:Extension></Extensions></Application></Applications></Package>"
+	got, err := ParseStartupTaskDeclarations([]byte(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d declarations, want 1", len(got))
+	}
+	if got[0].TaskID != "LaunchOnLogin" || got[0].DisplayName != "Demo App" || got[0].Namespace != uap5Namespace {
+		t.Fatalf("unexpected declaration: %#v", got[0])
+	}
+	if got[0].DeclaredEnabled == nil || *got[0].DeclaredEnabled {
+		t.Fatalf("declared Enabled=false not preserved: %#v", got[0].DeclaredEnabled)
+	}
+}
+
+func TestParseStartupTaskDeclarationsPackagedDesktop(t *testing.T) {
+	manifest := "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:desktop=\"" + desktopNamespace + "\"><Applications><Application Id=\"App\"><Extensions><desktop:Extension Category=\"windows.startupTask\" Executable=\"App.exe\" EntryPoint=\"Windows.FullTrustApplication\"><desktop:StartupTask TaskId=\"DesktopStartup\" Enabled=\"1\" DisplayName=\"Desktop App\" /></desktop:Extension></Extensions></Application></Applications></Package>"
+	got, err := ParseStartupTaskDeclarations([]byte(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].TaskID != "DesktopStartup" || got[0].DeclaredEnabled == nil || !*got[0].DeclaredEnabled {
+		t.Fatalf("unexpected desktop declaration: %#v", got)
+	}
+	if got[0].Namespace != desktopNamespace {
+		t.Fatalf("namespace = %q, want %q", got[0].Namespace, desktopNamespace)
+	}
+}
+
+func TestParseStartupTaskDeclarationsIgnoresOtherExtensions(t *testing.T) {
+	manifest := "<Package><Applications><Application><Extensions>" +
+		"<Extension Category=\"windows.backgroundTasks\"><StartupTask TaskId=\"No\" /></Extension>" +
+		"<Extension Category=\"windows.startupTask\"><StartupTask TaskId=\"WrongNamespace\" /></Extension>" +
+		"</Extensions></Application></Applications></Package>"
+	got, err := ParseStartupTaskDeclarations([]byte(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got declarations from unsupported namespace/category: %#v", got)
+	}
+}
+
+func TestParseStartupTaskDeclarationsRejectsMalformedAndUnboundedInput(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest []byte
+		want     error
+	}{
+		{name: "empty", manifest: nil, want: ErrStartupManifestInvalid},
+		{name: "wrong root", manifest: []byte("<NotPackage />"), want: ErrStartupManifestInvalid},
+		{name: "malformed XML", manifest: []byte("<Package><Applications></Package>"), want: ErrStartupManifestInvalid},
+		{name: "trailing text", manifest: []byte("<Package /> stray"), want: ErrStartupManifestInvalid},
+		{name: "DTD", manifest: []byte("<!DOCTYPE Package [<!ENTITY x \"y\">]><Package />"), want: ErrStartupManifestDTD},
+		{name: "missing TaskId", manifest: []byte("<Package><Applications><Application><Extensions><u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask /></u:Extension></Extensions></Application></Applications></Package>"), want: ErrStartupManifestInvalid},
+		{name: "bad Enabled", manifest: []byte("<Package><Applications><Application><Extensions><u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"x\" Enabled=\"yes\" /></u:Extension></Extensions></Application></Applications></Package>"), want: ErrStartupManifestInvalid},
+		{name: "oversize", manifest: []byte(strings.Repeat("x", MaxStartupManifestBytes+1)), want: ErrStartupManifestTooLarge},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := ParseStartupTaskDeclarations(test.manifest)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("error = %v, want %v", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseStartupTaskDeclarationsLimitsDepthAndCount(t *testing.T) {
+	deep := "<Package>" + strings.Repeat("<x>", MaxStartupManifestDepth) +
+		strings.Repeat("</x>", MaxStartupManifestDepth) + "</Package>"
+	if _, err := ParseStartupTaskDeclarations([]byte(deep)); !errors.Is(err, ErrStartupManifestTooDeep) {
+		t.Fatalf("deep manifest error = %v, want ErrStartupManifestTooDeep", err)
+	}
+
+	var builder strings.Builder
+	builder.WriteString("<Package><Applications><Application><Extensions>")
+	for index := 0; index <= MaxStartupManifestDeclarations; index++ {
+		builder.WriteString(fmt.Sprintf("<u:Extension xmlns:u=\"%s\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"task-%d\" /></u:Extension>", uap5Namespace, index))
+	}
+	builder.WriteString("</Extensions></Application></Applications></Package>")
+	if _, err := ParseStartupTaskDeclarations([]byte(builder.String())); !errors.Is(err, ErrStartupManifestTooMany) {
+		t.Fatalf("declaration limit error = %v, want ErrStartupManifestTooMany", err)
+	}
+}
