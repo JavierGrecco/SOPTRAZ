@@ -46,7 +46,23 @@ jobs:
         env:
           DOTNET_NOLOGO: "true"
           DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-        run: dotnet run --configuration Release --no-launch-profile
+        run: |
+          dotnet run --configuration Release --no-launch-profile |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\\soptraz-packagemanager-csharp.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Probe PackageManager through the pinned Go WinRT binding (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        working-directory: tests/windows-packagemanager-go-probe
+        run: |
+          go mod download all
+          go mod verify
+          go run . | Tee-Object -FilePath "$env:RUNNER_TEMP\\soptraz-packagemanager-go.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare Go and C# PackageManager probes
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/compare-windows-packagemanager-probes.ps1
       - name: Verify local development environment (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
@@ -74,6 +90,21 @@ jobs:
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build ./...
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/processinventory-darwin-amd64.test" ./internal/modules/processinventory
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/eventlogreport-darwin-amd64.test" ./internal/modules/eventlogreport
+      - name: Verify isolated AMD64-only Go PackageManager probe
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: tests/windows-packagemanager-go-probe
+        run: |
+          set -euo pipefail
+          go mod tidy
+          go mod download all
+          go mod verify
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/soptraz-packagemanager-go-amd64.exe" .
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_MOD_BEGIN"
+          cat go.mod
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_SUM_BEGIN"
+          cat go.sum
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_SUM_END"
       - name: Verify formatting
         shell: bash
         run: |

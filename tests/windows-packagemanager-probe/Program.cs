@@ -139,7 +139,8 @@ internal static class Program
                 }
 
                 string family = package.Id.FamilyName;
-                if (firstFamilyName is null && !string.IsNullOrWhiteSpace(family))
+                if (!string.IsNullOrWhiteSpace(family) &&
+                    (firstFamilyName is null || string.CompareOrdinal(family, firstFamilyName) < 0))
                 {
                     firstFamilyName = family;
                 }
