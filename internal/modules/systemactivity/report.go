@@ -59,13 +59,13 @@ type SwapCounters struct {
 // ReadTimeMilliseconds and WriteTimeMilliseconds are normalized by the native
 // adapter. Name is a local device label, not a stable physical-media identity.
 type DiskCounters struct {
-	Name                   string
-	ReadBytes              uint64
-	WriteBytes             uint64
-	ReadOperations         uint64
-	WriteOperations        uint64
-	ReadTimeMilliseconds   uint64
-	WriteTimeMilliseconds  uint64
+	Name                  string
+	ReadBytes             uint64
+	WriteBytes            uint64
+	ReadOperations        uint64
+	WriteOperations       uint64
+	ReadTimeMilliseconds  uint64
+	WriteTimeMilliseconds uint64
 }
 
 // NetworkCounters are cumulative counters for one operating-system interface.
@@ -133,15 +133,15 @@ type SwapReport struct {
 }
 
 type DiskActivity struct {
-	Name                       string   `json:"name"`
-	CounterScope               string   `json:"counter_scope"`
-	BaselineAvailable          bool     `json:"baseline_available"`
-	ReadBytesPerSecond         *float64 `json:"read_bytes_per_second,omitempty"`
-	WriteBytesPerSecond        *float64 `json:"write_bytes_per_second,omitempty"`
-	ReadOperationsPerSecond    *float64 `json:"read_operations_per_second,omitempty"`
-	WriteOperationsPerSecond   *float64 `json:"write_operations_per_second,omitempty"`
-	ReadTimeMSPerOperation     *float64 `json:"read_time_ms_per_operation,omitempty"`
-	WriteTimeMSPerOperation    *float64 `json:"write_time_ms_per_operation,omitempty"`
+	Name                     string   `json:"name"`
+	CounterScope             string   `json:"counter_scope"`
+	BaselineAvailable        bool     `json:"baseline_available"`
+	ReadBytesPerSecond       *float64 `json:"read_bytes_per_second,omitempty"`
+	WriteBytesPerSecond      *float64 `json:"write_bytes_per_second,omitempty"`
+	ReadOperationsPerSecond  *float64 `json:"read_operations_per_second,omitempty"`
+	WriteOperationsPerSecond *float64 `json:"write_operations_per_second,omitempty"`
+	ReadTimeMSPerOperation   *float64 `json:"read_time_ms_per_operation,omitempty"`
+	WriteTimeMSPerOperation  *float64 `json:"write_time_ms_per_operation,omitempty"`
 }
 
 type NetworkActivity struct {
