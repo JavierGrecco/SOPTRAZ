@@ -1,6 +1,6 @@
 # Informe de actividad de procesos
 
-**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142; requiere CI de la nueva cabeza y pruebas con cargas conocidas en equipos físicos.  
+**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1480 (7/7) y Desktop #151 (4/4) aprobaron el SHA `b59e7d9dae5aa036914421398135dccb1c2bbf64`; restan ensayos con cargas conocidas en equipos físicos y validación x86_64 bajo Rosetta.  
 **Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
 
 ## Qué hace
@@ -71,4 +71,4 @@ No requiere Internet ni elevación, no inicia procesos auxiliares, no termina ni
 - No detecta malware ni atribuye causa raíz a partir del nombre o porcentaje.
 - No reemplaza herramientas especializadas de rendimiento.
 
-Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. La nueva implementación debe validarse en Windows, Linux, macOS Intel y Apple Silicon; también se necesitan cargas físicas y la prueba explícita de x86_64 bajo Rosetta. Antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura, además de una prueba explícita de x86_64 bajo Rosetta.
+Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados por dirección, selección de fuente y validación de argumentos/salida de la CLI. La matriz CI general (Windows, Ubuntu, macOS Apple Silicon e Intel, race detector, fuzzing e higiene) aprobó 7/7 en CI #1480; Desktop aprobó 4/4 en #151, ambas sobre el SHA `b59e7d9dae5aa036914421398135dccb1c2bbf64`. Antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos protegidos que no entregan contadores, procesos que desaparecen durante la captura y una prueba explícita de x86_64 bajo Rosetta.
