@@ -1,6 +1,6 @@
 # Informe de actividad de procesos
 
-**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1480 (7/7) y Desktop #151 (4/4) aprobaron el SHA `b59e7d9dae5aa036914421398135dccb1c2bbf64`; restan ensayos con cargas conocidas en equipos físicos y validación x86_64 bajo Rosetta.  
+**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1482 (7/7) aprobó el SHA `2372823bafb9be168b66d6275b120742c0ffa1a6`. Desktop #153 aprobó 3/4; macOS Apple Silicon fue cancelado antes de adquirir runner y su reintento individual permanece en cola. Esta revisión agrega smoke tests de las APIs nativas de E/S del PID actual; la nueva cabeza debe validar en CI. Restan cargas físicas y validación x86_64 bajo Rosetta.  
 **Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
 
 ## Qué hace

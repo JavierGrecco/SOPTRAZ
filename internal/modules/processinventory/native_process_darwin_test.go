@@ -4,6 +4,7 @@ package processinventory
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os"
 	"testing"
@@ -84,6 +85,26 @@ func TestNativeDarwinProcessSourceReadsCurrentProcessWithoutShell(t *testing.T) 
 	startedAt, err := startProvider.StartTime(ctx)
 	if err != nil || startedAt.IsZero() || startedAt.After(time.Now().Add(time.Second)) {
 		t.Fatalf("current process start time = %v, error = %v", startedAt, err)
+	}
+
+	ioProvider, ok := current.(interface {
+		IOCounters(context.Context) (IOCounters, error)
+	})
+	if !ok {
+		t.Fatal("native Darwin process does not expose I/O counters")
+	}
+	ioCounters, err := ioProvider.IOCounters(ctx)
+	if err != nil {
+		t.Fatalf("current process I/O counters: %v", err)
+	}
+	if !ioCounters.DiskIOAvailable || ioCounters.ProcessIOAvailable {
+		t.Fatalf("Darwin I/O scope = %#v, want disk-only counters", ioCounters)
+	}
+
+	cancelled, cancelRequest := context.WithCancel(ctx)
+	cancelRequest()
+	if _, err := ioProvider.IOCounters(cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled I/O request error = %v, want context.Canceled", err)
 	}
 }
 
