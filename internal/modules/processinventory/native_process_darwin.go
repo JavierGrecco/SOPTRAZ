@@ -356,20 +356,36 @@ func (p *darwinProcess) CPUTimes(ctx context.Context) (float64, float64, error) 
 // Darwin exposes disk-byte counters here, not the general process-I/O byte
 // counters available on Windows and Linux.
 func (p *darwinProcess) IOCounters(ctx context.Context) (IOCounters, error) {
-	if ctx == nil { ctx = context.Background() }
-	if err := ctx.Err(); err != nil { return IOCounters{}, err }
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return IOCounters{}, err
+	}
 	probe, err := gopsutilprocess.NewProcessWithContext(ctx, p.pid)
-	if err != nil { return IOCounters{}, err }
+	if err != nil {
+		return IOCounters{}, err
+	}
 	createdAt, err := probe.CreateTimeWithContext(ctx)
-	if err != nil || createdAt <= 0 { return IOCounters{}, errProcessDetailUnavailable }
+	if err != nil || createdAt <= 0 {
+		return IOCounters{}, errProcessDetailUnavailable
+	}
 	startedAt, err := p.StartTime(ctx)
 	if err != nil || !time.UnixMilli(createdAt).Equal(startedAt.Truncate(time.Millisecond)) {
 		return IOCounters{}, errProcessDetailUnavailable
 	}
 	value, err := probe.IOCountersWithContext(ctx)
-	if err != nil { return IOCounters{}, err }
-	if err := ctx.Err(); err != nil { return IOCounters{}, err }
-	return IOCounters{DiskReadBytes:value.DiskReadBytes, DiskWriteBytes:value.DiskWriteBytes, DiskIOAvailable:true}, nil
+	if err != nil {
+		return IOCounters{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return IOCounters{}, err
+	}
+	return IOCounters{
+		DiskReadBytes:   value.DiskReadBytes,
+		DiskWriteBytes:  value.DiskWriteBytes,
+		DiskIOAvailable: true,
+	}, nil
 }
 
 func darwinCString(value []byte) string {

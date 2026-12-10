@@ -140,9 +140,19 @@ func formatSignedBytes(value int64) string {
 	return "-" + formatBytes(magnitude)
 }
 
-func activityIORates(item processactivity.ProcessActivity)(string,string,string){
-	if item.DiskIOReadBytesPerSecond!=nil||item.DiskIOWriteBytesPerSecond!=nil{return formatRate(item.DiskIOReadBytesPerSecond),formatRate(item.DiskIOWriteBytesPerSecond),"disco"}
-	if item.ProcessIOReadBytesPerSecond!=nil||item.ProcessIOWriteBytesPerSecond!=nil{return formatRate(item.ProcessIOReadBytesPerSecond),formatRate(item.ProcessIOWriteBytesPerSecond),"proceso"}
-	return "no disponible","no disponible","no disponible"
+func activityIORates(item processactivity.ProcessActivity) (string, string, string) {
+	if item.DiskIOReadBytesPerSecond != nil || item.DiskIOWriteBytesPerSecond != nil {
+		return formatRate(item.DiskIOReadBytesPerSecond), formatRate(item.DiskIOWriteBytesPerSecond), "disco"
+	}
+	if item.ProcessIOReadBytesPerSecond != nil || item.ProcessIOWriteBytesPerSecond != nil {
+		return formatRate(item.ProcessIOReadBytesPerSecond), formatRate(item.ProcessIOWriteBytesPerSecond), "proceso"
+	}
+	return "no disponible", "no disponible", "no disponible"
 }
-func formatRate(value *float64)string{if value==nil{return "no disponible"};return formatBytes(uint64(*value))+"/s"}
+
+func formatRate(value *float64) string {
+	if value == nil {
+		return "no disponible"
+	}
+	return formatBytes(uint64(*value)) + "/s"
+}

@@ -29,35 +29,66 @@ func lookup(report Report, pid int32, state string) *ProcessActivity {
 	return nil
 }
 
-func sampleWithIO(pid int32,start time.Time,pr,pw,dr,dw uint64,pa,da bool) processSample{
-	item:=sample(pid,"worker",start,1024,1,0.5)
-	item.ioCounters=processinventory.IOCounters{ProcessReadBytes:pr,ProcessWriteBytes:pw,DiskReadBytes:dr,DiskWriteBytes:dw,ProcessIOAvailable:pa,DiskIOAvailable:da}
-	item.hasIO=pa||da
+func sampleWithIO(pid int32, start time.Time, processRead, processWrite, diskRead, diskWrite uint64, processAvailable, diskAvailable bool) processSample {
+	item := sample(pid, "worker", start, 1024, 1, 0.5)
+	item.ioCounters = processinventory.IOCounters{
+		ProcessReadBytes: processRead,
+		ProcessWriteBytes: processWrite,
+		DiskReadBytes: diskRead,
+		DiskWriteBytes: diskWrite,
+		ProcessIOAvailable: processAvailable,
+		DiskIOAvailable: diskAvailable,
+	}
+	item.hasIO = processAvailable || diskAvailable
 	return item
 }
-func TestCompareComputesProcessAndDiskIODeltasAndRates(t *testing.T){
-	start:=time.Date(2026,12,1,12,0,0,0,time.UTC)
-	first:=snapshotAt(start.Add(time.Minute),sampleWithIO(10,start,1000,2000,300,400,true,true))
-	second:=snapshotAt(start.Add(time.Minute+2*time.Second),sampleWithIO(10,start,1500,2600,500,600,true,true))
-	report:=compare(first,second,2*time.Second,4,25); item:=lookup(report,10,StateObserved)
-	if item==nil||item.IOCounterScope!="process_and_disk"{t.Fatalf("scope/activity: %#v",item)}
-	if item.ProcessIOReadBytesDelta==nil||*item.ProcessIOReadBytesDelta!=500||item.ProcessIOWriteBytesDelta==nil||*item.ProcessIOWriteBytesDelta!=600{t.Fatalf("process deltas: %#v",item)}
-	if item.DiskIOReadBytesDelta==nil||*item.DiskIOReadBytesDelta!=200||item.DiskIOWriteBytesDelta==nil||*item.DiskIOWriteBytesDelta!=200{t.Fatalf("disk deltas: %#v",item)}
-	if item.ProcessIOReadBytesPerSecond==nil||*item.ProcessIOReadBytesPerSecond!=250||item.DiskIOWriteBytesPerSecond==nil||*item.DiskIOWriteBytesPerSecond!=100{t.Fatalf("rates: %#v",item)}
+
+func TestCompareComputesProcessAndDiskIODeltasAndRates(t *testing.T) {
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	first := snapshotAt(start.Add(time.Minute), sampleWithIO(10, start, 1000, 2000, 300, 400, true, true))
+	second := snapshotAt(start.Add(time.Minute+2*time.Second), sampleWithIO(10, start, 1500, 2600, 500, 600, true, true))
+	report := compare(first, second, 2*time.Second, 4, 25)
+	item := lookup(report, 10, StateObserved)
+	if item == nil || item.IOCounterScope != "process_and_disk" {
+		t.Fatalf("scope/activity: %#v", item)
+	}
+	if item.ProcessIOReadBytesDelta == nil || *item.ProcessIOReadBytesDelta != 500 ||
+		item.ProcessIOWriteBytesDelta == nil || *item.ProcessIOWriteBytesDelta != 600 {
+		t.Fatalf("process deltas: %#v", item)
+	}
+	if item.DiskIOReadBytesDelta == nil || *item.DiskIOReadBytesDelta != 200 ||
+		item.DiskIOWriteBytesDelta == nil || *item.DiskIOWriteBytesDelta != 200 {
+		t.Fatalf("disk deltas: %#v", item)
+	}
+	if item.ProcessIOReadBytesPerSecond == nil || *item.ProcessIOReadBytesPerSecond != 250 ||
+		item.DiskIOWriteBytesPerSecond == nil || *item.DiskIOWriteBytesPerSecond != 100 {
+		t.Fatalf("rates: %#v", item)
+	}
 }
-func TestCompareRejectsDecreasingIOCounters(t *testing.T){
-	start:=time.Date(2026,12,1,12,0,0,0,time.UTC)
-	prev:=sampleWithIO(5,start,10,20,30,40,true,true); curr:=sampleWithIO(5,start,9,21,31,39,true,true)
-	counts:=map[string]int{}; item:=ProcessActivity{}
-	applyIOCounterActivity(&item,prev,curr,1,counts)
-	if item.ProcessIOReadBytesDelta!=nil||item.DiskIOWriteBytesDelta!=nil{t.Fatalf("decreasing counters yielded values: %#v",item)}
-	if counts["process_io_counter_reset"]!=1||counts["disk_io_counter_reset"]!=1{t.Fatalf("reset warnings: %#v",counts)}
+func TestCompareRejectsDecreasingIOCounters(t *testing.T) {
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	previous := sampleWithIO(5, start, 10, 20, 30, 40, true, true)
+	current := sampleWithIO(5, start, 9, 21, 31, 39, true, true)
+	counts := map[string]int{}
+	item := ProcessActivity{}
+	applyIOCounterActivity(&item, previous, current, 1, counts)
+	if item.ProcessIOReadBytesDelta != nil || item.DiskIOWriteBytesDelta != nil {
+		t.Fatalf("decreasing counters yielded values: %#v", item)
+	}
+	if counts["process_io_counter_reset"] != 1 || counts["disk_io_counter_reset"] != 1 {
+		t.Fatalf("reset warnings: %#v", counts)
+	}
 }
-func TestCompareKeepsDiskOnlyCountersSeparateFromProcessIO(t *testing.T){
-	start:=time.Date(2026,12,1,12,0,0,0,time.UTC)
-	prev:=sampleWithIO(5,start,0,0,10,20,false,true); curr:=sampleWithIO(5,start,0,0,110,220,false,true)
-	item:=ProcessActivity{}; applyIOCounterActivity(&item,prev,curr,2,map[string]int{})
-	if item.IOCounterScope!="disk_io"||item.ProcessIOReadBytesPerSecond!=nil||item.DiskIOReadBytesPerSecond==nil||*item.DiskIOReadBytesPerSecond!=50{t.Fatalf("disk-only scope changed: %#v",item)}
+func TestCompareKeepsDiskOnlyCountersSeparateFromProcessIO(t *testing.T) {
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	previous := sampleWithIO(5, start, 0, 0, 10, 20, false, true)
+	current := sampleWithIO(5, start, 0, 0, 110, 220, false, true)
+	item := ProcessActivity{}
+	applyIOCounterActivity(&item, previous, current, 2, map[string]int{})
+	if item.IOCounterScope != "disk_io" || item.ProcessIOReadBytesPerSecond != nil ||
+		item.DiskIOReadBytesPerSecond == nil || *item.DiskIOReadBytesPerSecond != 50 {
+		t.Fatalf("disk-only scope changed: %#v", item)
+	}
 }
 func TestCompareComputesCPUAndRSSDeltas(t *testing.T) {
 	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

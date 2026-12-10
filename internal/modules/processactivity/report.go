@@ -433,36 +433,66 @@ func stable(previous, current processSample, elapsed float64, logicalCPUs int, c
 }
 
 func applyIOCounterActivity(item *ProcessActivity, previous, current processSample, elapsed float64, counts map[string]int) {
-	if !current.hasIO { return }
-	if elapsed <= 0 || math.IsNaN(elapsed) || math.IsInf(elapsed, 0) { counts["io_elapsed_invalid"]++; return }
-	switch {
-	case current.ioCounters.ProcessIOAvailable && current.ioCounters.DiskIOAvailable: item.IOCounterScope = "process_and_disk"
-	case current.ioCounters.ProcessIOAvailable: item.IOCounterScope = "process_io"
-	case current.ioCounters.DiskIOAvailable: item.IOCounterScope = "disk_io"
+	if !current.hasIO {
+		return
 	}
-	if !previous.hasIO { counts["io_baseline_unavailable"]++; return }
+	if elapsed <= 0 || math.IsNaN(elapsed) || math.IsInf(elapsed, 0) {
+		counts["io_elapsed_invalid"]++
+		return
+	}
+	switch {
+	case current.ioCounters.ProcessIOAvailable && current.ioCounters.DiskIOAvailable:
+		item.IOCounterScope = "process_and_disk"
+	case current.ioCounters.ProcessIOAvailable:
+		item.IOCounterScope = "process_io"
+	case current.ioCounters.DiskIOAvailable:
+		item.IOCounterScope = "disk_io"
+	}
+	if !previous.hasIO {
+		counts["io_baseline_unavailable"]++
+		return
+	}
 	if previous.ioCounters.ProcessIOAvailable && current.ioCounters.ProcessIOAvailable {
-		rd, rok := counterDelta(previous.ioCounters.ProcessReadBytes, current.ioCounters.ProcessReadBytes)
-		wd, wok := counterDelta(previous.ioCounters.ProcessWriteBytes, current.ioCounters.ProcessWriteBytes)
-		if rok && wok {
-			item.ProcessIOReadBytesDelta, item.ProcessIOWriteBytesDelta = &rd, &wd
-			item.ProcessIOReadBytesPerSecond, item.ProcessIOWriteBytesPerSecond = ratePerSecond(rd,elapsed), ratePerSecond(wd,elapsed)
-		} else { counts["process_io_counter_reset"]++ }
+		readDelta, readOK := counterDelta(previous.ioCounters.ProcessReadBytes, current.ioCounters.ProcessReadBytes)
+		writeDelta, writeOK := counterDelta(previous.ioCounters.ProcessWriteBytes, current.ioCounters.ProcessWriteBytes)
+		if readOK && writeOK {
+			item.ProcessIOReadBytesDelta = &readDelta
+			item.ProcessIOWriteBytesDelta = &writeDelta
+			item.ProcessIOReadBytesPerSecond = ratePerSecond(readDelta, elapsed)
+			item.ProcessIOWriteBytesPerSecond = ratePerSecond(writeDelta, elapsed)
+		} else {
+			counts["process_io_counter_reset"]++
+		}
 	}
 	if previous.ioCounters.DiskIOAvailable && current.ioCounters.DiskIOAvailable {
-		rd, rok := counterDelta(previous.ioCounters.DiskReadBytes, current.ioCounters.DiskReadBytes)
-		wd, wok := counterDelta(previous.ioCounters.DiskWriteBytes, current.ioCounters.DiskWriteBytes)
-		if rok && wok {
-			item.DiskIOReadBytesDelta, item.DiskIOWriteBytesDelta = &rd, &wd
-			item.DiskIOReadBytesPerSecond, item.DiskIOWriteBytesPerSecond = ratePerSecond(rd,elapsed), ratePerSecond(wd,elapsed)
-		} else { counts["disk_io_counter_reset"]++ }
+		readDelta, readOK := counterDelta(previous.ioCounters.DiskReadBytes, current.ioCounters.DiskReadBytes)
+		writeDelta, writeOK := counterDelta(previous.ioCounters.DiskWriteBytes, current.ioCounters.DiskWriteBytes)
+		if readOK && writeOK {
+			item.DiskIOReadBytesDelta = &readDelta
+			item.DiskIOWriteBytesDelta = &writeDelta
+			item.DiskIOReadBytesPerSecond = ratePerSecond(readDelta, elapsed)
+			item.DiskIOWriteBytesPerSecond = ratePerSecond(writeDelta, elapsed)
+		} else {
+			counts["disk_io_counter_reset"]++
+		}
 	}
 }
-func counterDelta(previous,current uint64)(uint64,bool){if current<previous{return 0,false};return current-previous,true}
-func ratePerSecond(delta uint64,elapsed float64)*float64{
-	if elapsed<=0||math.IsNaN(elapsed)||math.IsInf(elapsed,0){return nil}
-	value:=float64(delta)/elapsed
-	if math.IsNaN(value)||math.IsInf(value,0)||value<0{return nil}
+
+func counterDelta(previous, current uint64) (uint64, bool) {
+	if current < previous {
+		return 0, false
+	}
+	return current - previous, true
+}
+
+func ratePerSecond(delta uint64, elapsed float64) *float64 {
+	if elapsed <= 0 || math.IsNaN(elapsed) || math.IsInf(elapsed, 0) {
+		return nil
+	}
+	value := float64(delta) / elapsed
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+		return nil
+	}
 	return &value
 }
 

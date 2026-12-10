@@ -82,21 +82,31 @@ func (p nativeProcess) CPUTimes(ctx context.Context) (float64, float64, error) {
 // IOCounters returns cumulative process I/O and, on Linux, separate disk I/O.
 // Windows exposes transfer bytes for the process, not disk-only I/O.
 func (p nativeProcess) IOCounters(ctx context.Context) (IOCounters, error) {
-	if ctx == nil { ctx = context.Background() }
-	if err := ctx.Err(); err != nil { return IOCounters{}, err }
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return IOCounters{}, err
+	}
 	value, err := p.process.IOCountersWithContext(ctx)
-	if err != nil { return IOCounters{}, err }
+	if err != nil {
+		return IOCounters{}, err
+	}
 	switch runtime.GOOS {
 	case "linux":
 		return IOCounters{
-			ProcessReadBytes:value.ReadBytes, ProcessWriteBytes:value.WriteBytes,
-			DiskReadBytes:value.DiskReadBytes, DiskWriteBytes:value.DiskWriteBytes,
-			ProcessIOAvailable:true, DiskIOAvailable:true,
+			ProcessReadBytes:    value.ReadBytes,
+			ProcessWriteBytes:   value.WriteBytes,
+			DiskReadBytes:       value.DiskReadBytes,
+			DiskWriteBytes:      value.DiskWriteBytes,
+			ProcessIOAvailable:  true,
+			DiskIOAvailable:     true,
 		}, nil
 	case "windows":
 		return IOCounters{
-			ProcessReadBytes:value.ReadBytes, ProcessWriteBytes:value.WriteBytes,
-			ProcessIOAvailable:true,
+			ProcessReadBytes:   value.ReadBytes,
+			ProcessWriteBytes:  value.WriteBytes,
+			ProcessIOAvailable: true,
 		}, nil
 	default:
 		return IOCounters{}, errProcessDetailUnavailable
