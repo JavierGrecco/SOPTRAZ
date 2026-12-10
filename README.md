@@ -167,6 +167,8 @@ La primera entrega no promete FPS ni ahorro porcentual por apagar servicios. El 
 
 La Toolbox propia de SOPTRAZ se diseñará como un catálogo agrupado por tareas, con navegación nativa y accesos a diagnósticos. La integración en Explorer será opcional y posterior: el menú solo abrirá Field y enviará IDs de acciones registradas; no contendrá scripts ni lógica mutante. La GUI completa y el menú contextual todavía no están implementados.
 
+**Informe de actividad de procesos (PR #142):** se incorpora `soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]`, que compara dos capturas acotadas y de solo lectura. Calcula CPU normalizada contra CPU lógicas, variación de RAM residente y correlación PID + tiempo de inicio; marca como parciales los datos incompletos y no termina procesos ni lee argumentos, variables de entorno o rutas. En macOS usa `hw.tbfrequency` para convertir los ticks del kernel y evitar una subestimación bajo Rosetta. Validación en esta cabeza: CI #1459 7/7 y Desktop #130 4/4. **Aún no forma parte de `main`**; faltan ensayos con cargas conocidas en equipos físicos y una prueba explícita del binario x86_64 bajo Rosetta. Ver [informe de actividad de procesos](docs/product/field-process-activity-report.md).
+
 ### Cobertura de almacenamiento por plataforma
 
 | Plataforma | Inventario físico | Estado |

@@ -1,6 +1,6 @@
 # Informe de actividad de procesos
 
-**Estado:** primera implementación de solo lectura en PR #142; pendiente de validación multiplataforma y pruebas de laboratorio con cargas conocidas.  
+**Estado:** implementación read-only validada por CI general #1459 (7/7) y Desktop #130 (4/4) en la cabeza `5ec79b6006ddc3fafd746ac79eff01f170559adb`; pendientes pruebas con cargas conocidas en equipos físicos y ejecución explícita del binario x86_64 bajo Rosetta.  
 **Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
 
 ## Qué hace
@@ -29,7 +29,6 @@ Una tasa ausente no es cero. Los contadores que disminuyen, las tasas incompatib
 
 La variación de RSS informa cuánto cambió la memoria residente entre dos instantes. Un aumento aislado no demuestra una fuga de memoria ni identifica la causa.
 
-
 ## Conversión de CPU en macOS
 
 `PROC_PIDTASKINFO` entrega `pti_total_user` y `pti_total_system` en ticks de la base temporal Mach del sistema, no en nanosegundos fijos. SOPTRAZ obtiene los ticks por segundo de `hw.tbfrequency` y divide los contadores por esa frecuencia. No usa `mach_timebase_info` para esta conversión: en Apple Silicon, un proceso x86_64 bajo Rosetta puede recibir una razón `1/1` del traductor mientras los contadores del kernel conservan la base temporal nativa, subestimando el CPU aproximadamente 41,7 veces. `hw.tbfrequency` es la frecuencia de la base temporal del sistema y no depende de la arquitectura del proceso. Si el valor no está disponible, es cero o tiene un tamaño inesperado, la fuente macOS queda no disponible para esas métricas en vez de publicar un porcentaje engañoso.
@@ -56,4 +55,4 @@ No requiere Internet ni elevación, no inicia procesos auxiliares, no termina ni
 - No detecta malware ni atribuye causa raíz a partir del nombre o porcentaje.
 - No reemplaza herramientas especializadas de rendimiento.
 
-Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. La matriz CI debe validar los tres adaptadores; antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura.
+Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. CI #1459 validó los tres adaptadores en Windows, Linux, macOS Intel y Apple Silicon; Desktop #130 validó sus cuatro plataformas. Antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura, además de una prueba explícita de x86_64 bajo Rosetta.
