@@ -51,23 +51,23 @@ type Report struct {
 }
 
 type ProcessActivity struct {
-	PID                     int32    "json:\"pid\""
-	Name                    string   "json:\"name\""
-	IntervalState           string   "json:\"interval_state\""
-	CPUPercentTotalCapacity *float64 "json:\"cpu_percent_total_capacity,omitempty\""
-	CPUUserDeltaSeconds     *float64 "json:\"cpu_user_delta_seconds,omitempty\""
-	CPUSystemDeltaSeconds   *float64 "json:\"cpu_system_delta_seconds,omitempty\""
-	RSSBytes                *uint64  "json:\"rss_bytes,omitempty\""
-	RSSDeltaBytes                    *int64   "json:\"rss_delta_bytes,omitempty\""
-	IOCounterScope                   string   "json:\"io_counter_scope,omitempty\""
-	ProcessIOReadBytesDelta          *uint64  "json:\"process_io_read_bytes_delta,omitempty\""
-	ProcessIOWriteBytesDelta         *uint64  "json:\"process_io_write_bytes_delta,omitempty\""
-	ProcessIOReadBytesPerSecond      *float64 "json:\"process_io_read_bytes_per_second,omitempty\""
-	ProcessIOWriteBytesPerSecond     *float64 "json:\"process_io_write_bytes_per_second,omitempty\""
-	DiskIOReadBytesDelta             *uint64  "json:\"disk_io_read_bytes_delta,omitempty\""
-	DiskIOWriteBytesDelta            *uint64  "json:\"disk_io_write_bytes_delta,omitempty\""
-	DiskIOReadBytesPerSecond         *float64 "json:\"disk_io_read_bytes_per_second,omitempty\""
-	DiskIOWriteBytesPerSecond        *float64 "json:\"disk_io_write_bytes_per_second,omitempty\""
+	PID                          int32    "json:\"pid\""
+	Name                         string   "json:\"name\""
+	IntervalState                string   "json:\"interval_state\""
+	CPUPercentTotalCapacity      *float64 "json:\"cpu_percent_total_capacity,omitempty\""
+	CPUUserDeltaSeconds          *float64 "json:\"cpu_user_delta_seconds,omitempty\""
+	CPUSystemDeltaSeconds        *float64 "json:\"cpu_system_delta_seconds,omitempty\""
+	RSSBytes                     *uint64  "json:\"rss_bytes,omitempty\""
+	RSSDeltaBytes                *int64   "json:\"rss_delta_bytes,omitempty\""
+	IOCounterScope               string   "json:\"io_counter_scope,omitempty\""
+	ProcessIOReadBytesDelta      *uint64  "json:\"process_io_read_bytes_delta,omitempty\""
+	ProcessIOWriteBytesDelta     *uint64  "json:\"process_io_write_bytes_delta,omitempty\""
+	ProcessIOReadBytesPerSecond  *float64 "json:\"process_io_read_bytes_per_second,omitempty\""
+	ProcessIOWriteBytesPerSecond *float64 "json:\"process_io_write_bytes_per_second,omitempty\""
+	DiskIOReadBytesDelta         *uint64  "json:\"disk_io_read_bytes_delta,omitempty\""
+	DiskIOWriteBytesDelta        *uint64  "json:\"disk_io_write_bytes_delta,omitempty\""
+	DiskIOReadBytesPerSecond     *float64 "json:\"disk_io_read_bytes_per_second,omitempty\""
+	DiskIOWriteBytesPerSecond    *float64 "json:\"disk_io_write_bytes_per_second,omitempty\""
 }
 
 type Warning struct {
@@ -89,16 +89,16 @@ type ioCountersProvider interface {
 }
 
 type processSample struct {
-	pid       int32
-	name      string
-	startedAt time.Time
-	rss       uint64
-	hasRSS    bool
-	user      float64
-	system    float64
-	hasCPU      bool
-	ioCounters  processinventory.IOCounters
-	hasIO       bool
+	pid        int32
+	name       string
+	startedAt  time.Time
+	rss        uint64
+	hasRSS     bool
+	user       float64
+	system     float64
+	hasCPU     bool
+	ioCounters processinventory.IOCounters
+	hasIO      bool
 }
 
 type snapshot struct {
@@ -568,39 +568,26 @@ func merge(target, source map[string]int) {
 
 func warning(code string, count int) Warning {
 	messages := map[string]string{
-		"invalid_configuration": "El intervalo, la cantidad de CPU o el límite están fuera del rango permitido.",
-		"source_unavailable":    "No está disponible la fuente de inventario de procesos.",
-	}
-	return Warning{Code: code, Count: count, Message: messages[code]}
-}
-
-func warnings(counts map[string]int) []Warning {
-	keys := make([]string, 0, len(counts))
-	for key := range counts {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	messages := map[string]string{
-		"interrupted":            "La captura o la espera entre muestras se interrumpió.",
-		"enumeration_failed":     "No se pudo enumerar los procesos del sistema.",
-		"enumeration_limited":    "La enumeración nativa alcanzó su límite de procesos.",
-		"start_time_unavailable": "No se pudo obtener la identidad temporal de algunos procesos; se omitieron del cálculo.",
-		"name_unavailable":       "No se pudo obtener el nombre de algunos procesos.",
-		"memory_unavailable":     "No se pudo obtener la memoria residente de algunos procesos.",
-		"cpu_time_unavailable":   "No se pudieron obtener tiempos CPU de algunos procesos.",
-		"elapsed_invalid":        "El tiempo real entre muestras no fue válido.",
-		"pid_reused":             "Un PID cambió de identidad; se separó el proceso anterior del nuevo.",
-		"cpu_counter_reset":      "Un contador CPU disminuyó; se dejó la tasa desconocida.",
-		"cpu_delta_out_of_range": "El delta CPU superó la capacidad lógica posible; se dejó la tasa desconocida.",
-		"cpu_percentage_invalid": "El porcentaje CPU no fue válido.",
-		"rss_delta_invalid":       "La variación de RAM excedió el rango numérico permitido.",
-		"io_counters_unavailable": "El sistema no permitió consultar los contadores de E/S de algunos procesos.",
-		"io_counters_unsupported": "La fuente de procesos no ofrece contadores de E/S para algunos procesos.",
-		"io_baseline_unavailable": "No se obtuvo una primera muestra de E/S para algunos procesos; no se calculó su tasa.",
-		"io_elapsed_invalid":      "El intervalo real no permitió calcular tasas de E/S.",
+		"interrupted":              "La captura o la espera entre muestras se interrumpió.",
+		"enumeration_failed":       "No se pudo enumerar los procesos del sistema.",
+		"enumeration_limited":      "La enumeración nativa alcanzó su límite de procesos.",
+		"start_time_unavailable":   "No se pudo obtener la identidad temporal de algunos procesos; se omitieron del cálculo.",
+		"name_unavailable":         "No se pudo obtener el nombre de algunos procesos.",
+		"memory_unavailable":       "No se pudo obtener la memoria residente de algunos procesos.",
+		"cpu_time_unavailable":     "No se pudieron obtener tiempos CPU de algunos procesos.",
+		"elapsed_invalid":          "El tiempo real entre muestras no fue válido.",
+		"pid_reused":               "Un PID cambió de identidad; se separó el proceso anterior del nuevo.",
+		"cpu_counter_reset":        "Un contador CPU disminuyó; se dejó la tasa desconocida.",
+		"cpu_delta_out_of_range":   "El delta CPU superó la capacidad lógica posible; se dejó la tasa desconocida.",
+		"cpu_percentage_invalid":   "El porcentaje CPU no fue válido.",
+		"rss_delta_invalid":        "La variación de RAM excedió el rango numérico permitido.",
+		"io_counters_unavailable":  "El sistema no permitió consultar los contadores de E/S de algunos procesos.",
+		"io_counters_unsupported":  "La fuente de procesos no ofrece contadores de E/S para algunos procesos.",
+		"io_baseline_unavailable":  "No se obtuvo una primera muestra de E/S para algunos procesos; no se calculó su tasa.",
+		"io_elapsed_invalid":       "El intervalo real no permitió calcular tasas de E/S.",
 		"process_io_counter_reset": "Un contador de E/S del proceso disminuyó; se dejó su tasa desconocida.",
 		"disk_io_counter_reset":    "Un contador de disco disminuyó; se dejó su tasa desconocida.",
-		"rows_limited":            "Se alcanzó el límite de filas solicitado.",
+		"rows_limited":             "Se alcanzó el límite de filas solicitado.",
 	}
 	result := make([]Warning, 0, len(keys))
 	for _, key := range keys {

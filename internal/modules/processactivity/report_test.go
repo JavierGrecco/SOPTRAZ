@@ -32,12 +32,12 @@ func lookup(report Report, pid int32, state string) *ProcessActivity {
 func sampleWithIO(pid int32, start time.Time, processRead, processWrite, diskRead, diskWrite uint64, processAvailable, diskAvailable bool) processSample {
 	item := sample(pid, "worker", start, 1024, 1, 0.5)
 	item.ioCounters = processinventory.IOCounters{
-		ProcessReadBytes: processRead,
-		ProcessWriteBytes: processWrite,
-		DiskReadBytes: diskRead,
-		DiskWriteBytes: diskWrite,
-		ProcessIOAvailable: processAvailable,
-		DiskIOAvailable: diskAvailable,
+		ProcessReadBytes:    processRead,
+		ProcessWriteBytes:   processWrite,
+		DiskReadBytes:       diskRead,
+		DiskWriteBytes:      diskWrite,
+		ProcessIOAvailable:  processAvailable,
+		DiskIOAvailable:     diskAvailable,
 	}
 	item.hasIO = processAvailable || diskAvailable
 	return item
