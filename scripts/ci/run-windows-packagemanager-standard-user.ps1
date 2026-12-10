@@ -7,10 +7,10 @@ $csharpDirectory = Join-Path $workspace "tests\windows-packagemanager-probe\bin\
 $csharpExecutable = Join-Path $csharpDirectory "WindowsPackageProbe.exe"
 $goBuiltExecutable = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go.exe"
 $goExecutable = Join-Path $resultsDirectory "soptraz-packagemanager-go.exe"
-$csharpOutput = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-csharp-standard-user.json"
-$goOutput = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go-standard-user.json"
-$csharpError = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-csharp-standard-user.stderr.txt"
-$goError = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go-standard-user.stderr.txt"
+$csharpOutput = Join-Path $resultsDirectory "soptraz-packagemanager-csharp-standard-user.json"
+$goOutput = Join-Path $resultsDirectory "soptraz-packagemanager-go-standard-user.json"
+$csharpError = Join-Path $resultsDirectory "soptraz-packagemanager-csharp-standard-user.stderr.txt"
+$goError = Join-Path $resultsDirectory "soptraz-packagemanager-go-standard-user.stderr.txt"
 
 foreach ($requiredPath in @($csharpExecutable, $goBuiltExecutable)) {
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
@@ -35,7 +35,12 @@ try {
     $userCreated = $true
 
     $usersGroup = Get-LocalGroup -SID "S-1-5-32-545"
-    Add-LocalGroupMember -Group $usersGroup.Name -Member $userName
+    $createdUser = Get-LocalUser -Name $userName
+    $alreadyInUsers = Get-LocalGroupMember -Group $usersGroup.Name |
+        Where-Object { $_.SID -and $_.SID.Value -eq $createdUser.SID.Value }
+    if (-not $alreadyInUsers) {
+        Add-LocalGroupMember -Group $usersGroup.Name -Member $userName
+    }
 
     $principal = "$env:COMPUTERNAME\$userName"
     & $icacls $resultsDirectory /grant ("{0}:(OI)(CI)M" -f $principal) /T /C | Out-Null

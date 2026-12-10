@@ -6,8 +6,13 @@ param(
 $ErrorActionPreference = "Stop"
 
 $suffix = if ($Context -eq "standard_user") { "-standard-user" } else { "" }
-$csharpPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-csharp$suffix.json"
-$goPath = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go$suffix.json"
+$outputDirectory = if ($Context -eq "standard_user") {
+    Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-standard-user"
+} else {
+    $env:RUNNER_TEMP
+}
+$csharpPath = Join-Path $outputDirectory "soptraz-packagemanager-csharp$suffix.json"
+$goPath = Join-Path $outputDirectory "soptraz-packagemanager-go$suffix.json"
 
 if (-not (Test-Path -LiteralPath $csharpPath)) {
     throw "No existe la salida del probe C#."
