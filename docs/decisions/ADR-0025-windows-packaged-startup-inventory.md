@@ -76,7 +76,7 @@ En la sesión elevada del runner, la comparación independiente siguió coincidi
 
 ## Robustez del parser de manifiestos
 
-El parser portable también se ejecuta bajo `FuzzParseStartupTaskDeclarations`. La campaña parte de fixtures UWP, desktop, namespaces de ancestros ajenos, DTD, XML malformado y bytes no UTF-8. Cada entrada aceptada debe respetar el límite de declaraciones, namespace permitido y longitudes/caracteres del TaskId y DisplayName. El fuzzing complementa las pruebas deterministas de tamaño, profundidad, DTD y atributos; no valida la procedencia del archivo ni habilita la lectura de manifiestos desde ubicaciones no verificadas.
+El parser portable también se ejecuta bajo `FuzzParseStartupTaskDeclarations`. La campaña parte de fixtures UWP, desktop, namespaces de ancestros ajenos, DTD, XML malformado y bytes no UTF-8. Cada entrada aceptada debe respetar el límite de declaraciones, namespace permitido y longitudes/caracteres del TaskId y DisplayName. El fuzzing complementa las pruebas deterministas de tamaño, profundidad, DTD y atributos; no valida la procedencia del archivo ni habilita la lectura de manifiestos desde ubicaciones no verificadas. La campaña aprobó en [CI #1471](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48468532477) (7/7); la matriz Desktop #142 también aprobó 4/4.
 
 ## Entregas y aceptación
 

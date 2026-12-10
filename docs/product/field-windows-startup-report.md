@@ -88,4 +88,4 @@ La aceptación de proceso no elevado ya pasó en el runner Windows Server 2025 x
 
 ## Robustez del parser
 
-El parser se valida además con `FuzzParseStartupTaskDeclarations`, que usa fixtures UWP/desktop, DTD, XML malformado, namespaces ajenos y bytes no UTF-8. Las salidas aceptadas se vuelven a verificar contra el namespace permitido y los límites de TaskId/DisplayName. Este control prueba la robustez del parser sobre bytes de entrada, no el origen ni la seguridad de la ruta desde la que se obtendría un manifiesto.
+El parser se valida además con `FuzzParseStartupTaskDeclarations`, que usa fixtures UWP/desktop, DTD, XML malformado, namespaces ajenos y bytes no UTF-8. Las salidas aceptadas se vuelven a verificar contra el namespace permitido y los límites de TaskId/DisplayName. Este control prueba la robustez del parser sobre bytes de entrada, no el origen ni la seguridad de la ruta desde la que se obtendría un manifiesto. La campaña aprobó en [CI #1471](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48468532477) (7/7), junto con [Desktop #142](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48468532507) (4/4).
