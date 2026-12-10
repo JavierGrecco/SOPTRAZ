@@ -61,6 +61,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSystemReport(args, stdout, stderr)
 	case "process-report":
 		return runProcessReport(args, stdout, stderr)
+	case "process-activity-report":
+		return runProcessActivityReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
 	case "windows-optimization-report":
@@ -281,6 +283,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")

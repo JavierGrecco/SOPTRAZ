@@ -1,0 +1,47 @@
+# Informe de actividad de procesos
+
+**Estado:** primera implementación de solo lectura en PR #142; pendiente de validación multiplataforma y pruebas de laboratorio con cargas conocidas.  
+**Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
+
+## Qué hace
+
+Toma dos capturas locales separadas por el intervalo solicitado (3 segundos por defecto) y compara procesos que mantienen la misma identidad entre ambas. Inspecciona como máximo 1.024 procesos por muestra y muestra 25 filas por defecto (límite configurable entre 1 y 100). Cualquier truncamiento o dato no disponible se declara.
+
+Para procesos presentes en ambas capturas con el mismo PID y tiempo de inicio, calcula cuando es posible CPU de usuario/sistema, porcentaje de CPU normalizado contra la capacidad lógica total, memoria residente actual y variación firmada de RSS.
+
+    CPU total % = delta(CPU usuario + CPU sistema) / (tiempo real x CPU lógicas) x 100
+
+Un proceso que ocupa un núcleo completo en un equipo de ocho CPU lógicas equivale aproximadamente a 12,5 % de la capacidad total. No debe confundirse con el porcentaje por núcleo.
+
+## Identidad y procesos que cambian
+
+La correlación usa PID más tiempo de inicio. Linux y Windows obtienen el timestamp de creación mediante gopsutil; macOS utiliza el tiempo de inicio BSD de libproc. El timestamp se usa internamente y no se exporta.
+
+Un proceso nuevo se marca como iniciado durante el intervalo. Uno que desaparece se marca como finalizado. Si el mismo PID aparece con otro tiempo de inicio, se separa el proceso anterior del nuevo y no se mezclan sus contadores.
+
+## Interpretación
+
+- ok: ambas capturas se completaron sin advertencias ni límites.
+- partial: faltan datos, hubo cancelación, reutilización de PID, contador inválido o se alcanzó un límite.
+- unavailable: no se pudo realizar la primera enumeración.
+
+Una tasa ausente no es cero. Los contadores que disminuyen, las tasas incompatibles con la capacidad lógica y los valores no finitos se rechazan. El informe incluye el tiempo real entre capturas; el tiempo de enumeración puede producir una pequeña diferencia respecto del intervalo solicitado.
+
+La variación de RSS informa cuánto cambió la memoria residente entre dos instantes. Un aumento aislado no demuestra una fuga de memoria ni identifica la causa.
+
+## Privacidad y seguridad
+
+Se recopilan PID, nombre, memoria residente y tiempos acumulados de CPU. El tiempo de inicio solo se usa para correlación interna. No se leen argumentos, líneas de comandos, variables de entorno, propietarios, rutas ejecutables, archivos abiertos, sockets ni conexiones.
+
+No requiere Internet ni elevación, no inicia procesos auxiliares, no termina ni suspende aplicaciones, no cambia prioridades y no modifica servicios. El campo mutations_applied permanece en false.
+
+## Límites y validación pendiente
+
+- Son dos instantáneas, no un monitor continuo ni un historial.
+- Los procesos nuevos o finalizados no reciben un porcentaje de CPU inferido.
+- La disponibilidad depende de permisos, versión del SO y APIs expuestas.
+- La normalización usa CPU lógicas informadas por Go; afinidad, cuotas de contenedor y cargas cambiantes pueden alterar la interpretación.
+- No detecta malware ni atribuye causa raíz a partir del nombre o porcentaje.
+- No reemplaza herramientas especializadas de rendimiento.
+
+Las pruebas unitarias cubren tasas normalizadas, variaciones de RSS, procesos nuevos/finalizados, reutilización de PID, contadores reiniciados y valores fuera de rango. La matriz CI debe validar los tres adaptadores; antes de declarar esta capacidad lista para técnicos hacen falta cargas controladas en Windows 10/11, macOS y Linux, incluidos procesos que desaparecen durante la captura.

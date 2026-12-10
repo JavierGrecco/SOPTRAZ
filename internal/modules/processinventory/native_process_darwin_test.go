@@ -73,6 +73,17 @@ func TestNativeDarwinProcessSourceReadsCurrentProcessWithoutShell(t *testing.T) 
 	if err != nil || user < 0 || system < 0 {
 		t.Fatalf("current process CPU times = (%f, %f), error = %v", user, system, err)
 	}
+
+	startProvider, ok := current.(interface {
+		StartTime(context.Context) (time.Time, error)
+	})
+	if !ok {
+		t.Fatal("native Darwin process does not expose its creation time")
+	}
+	startedAt, err := startProvider.StartTime(ctx)
+	if err != nil || startedAt.IsZero() || startedAt.After(time.Now().Add(time.Second)) {
+		t.Fatalf("current process start time = %v, error = %v", startedAt, err)
+	}
 }
 
 func TestDarwinStatusNormalizationUsesXNUStateValues(t *testing.T) {

@@ -4,6 +4,7 @@ package processinventory
 
 import (
 	"context"
+	"time"
 
 	gopsutilprocess "github.com/shirou/gopsutil/v4/process"
 )
@@ -29,6 +30,17 @@ func nativeProcesses(ctx context.Context) ([]Process, bool, error) {
 
 func (p nativeProcess) PID() int32 {
 	return p.process.Pid
+}
+
+func (p nativeProcess) StartTime(ctx context.Context) (time.Time, error) {
+	createdAt, err := p.process.CreateTimeWithContext(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if createdAt <= 0 {
+		return time.Time{}, errProcessDetailUnavailable
+	}
+	return time.UnixMilli(createdAt).UTC(), nil
 }
 
 func (p nativeProcess) Name(ctx context.Context) (string, error) {

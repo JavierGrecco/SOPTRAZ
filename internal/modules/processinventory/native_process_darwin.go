@@ -213,6 +213,17 @@ type darwinProcess struct {
 
 func (p *darwinProcess) PID() int32 { return p.pid }
 
+func (p *darwinProcess) StartTime(ctx context.Context) (time.Time, error) {
+	info, err := p.bsd(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if info.StartSec == 0 || info.StartUsec >= 1_000_000 {
+		return time.Time{}, errProcessDetailUnavailable
+	}
+	return time.Unix(int64(info.StartSec), int64(info.StartUsec)*int64(time.Microsecond)).UTC(), nil
+}
+
 func (p *darwinProcess) bsd(ctx context.Context) (darwinProcBSDInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return darwinProcBSDInfo{}, err
