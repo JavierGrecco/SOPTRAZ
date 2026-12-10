@@ -171,3 +171,88 @@ func TestMissingOrUnqueryableServicesNeverBecomeDisableRecommendations(t *testin
 		t.Fatalf("unqueryable service was treated as eligible: %#v", got)
 	}
 }
+
+func TestConditionalServiceReviewRequiresCompleteDependencyEvidence(t *testing.T) {
+	triggerStart := false
+	report := BuildReport(
+		WindowsVersion{Build: 26100, Edition: "Professional"},
+		map[string]string{"Fax": "running"},
+		map[string]ServiceConfig{
+			"Fax": {
+				Observed: true, QueryStatus: "available", StartMode: "automatic",
+				TriggerStart: &triggerStart, Dependencies: []string{"RpcSs"},
+				DependenciesKnown: true, DependentServicesKnown: false,
+			},
+		},
+		"partial",
+		nil,
+	)
+	for _, item := range report.Recommendations {
+		if item.ServiceName == "Fax" {
+			if item.ReviewStatus != "insufficient_evidence" ||
+				!strings.Contains(item.RecommendedDecision, "topología directa") {
+				t.Fatalf("incomplete dependency evidence was treated as sufficient: %#v", item)
+			}
+			if !item.DependenciesKnown || item.DependentServicesKnown {
+				t.Fatalf("dependency coverage flags were not preserved: %#v", item)
+			}
+			return
+		}
+	}
+	t.Fatal("Fax recommendation was not found")
+}
+
+func TestDependentServicesBlockConditionalServiceReview(t *testing.T) {
+	triggerStart := false
+	report := BuildReport(
+		WindowsVersion{Build: 26100, Edition: "Professional"},
+		map[string]string{"Fax": "running"},
+		map[string]ServiceConfig{
+			"Fax": {
+				Observed: true, QueryStatus: "available", StartMode: "automatic",
+				TriggerStart: &triggerStart, Dependencies: []string{"RpcSs"},
+				DependenciesKnown: true, DependentServiceCount: 2, DependentServicesKnown: true,
+			},
+		},
+		"ok",
+		nil,
+	)
+	for _, item := range report.Recommendations {
+		if item.ServiceName == "Fax" {
+			if item.ReviewStatus != "insufficient_evidence" ||
+				!strings.Contains(item.RecommendedDecision, "2 servicio(s)") ||
+				item.DependentServiceCount != 2 {
+				t.Fatalf("dependent services did not block a conditional review: %#v", item)
+			}
+			return
+		}
+	}
+	t.Fatal("Fax recommendation was not found")
+}
+
+func TestNoDependentServicesAllowsOnlyConditionalReview(t *testing.T) {
+	triggerStart := false
+	report := BuildReport(
+		WindowsVersion{Build: 26100, Edition: "Professional"},
+		map[string]string{"Fax": "running"},
+		map[string]ServiceConfig{
+			"Fax": {
+				Observed: true, QueryStatus: "available", StartMode: "automatic",
+				TriggerStart: &triggerStart, Dependencies: []string{"RpcSs"},
+				DependenciesKnown: true, DependentServicesKnown: true,
+			},
+		},
+		"ok",
+		nil,
+	)
+	for _, item := range report.Recommendations {
+		if item.ServiceName == "Fax" {
+			if item.ReviewStatus != "conditional_review" || !item.DependenciesKnown ||
+				item.DependentServiceCount != 0 || !item.DependentServicesKnown || item.ExecutionEnabled {
+				t.Fatalf("complete empty dependency assessment was not preserved as a non-executable review: %#v", item)
+			}
+			return
+		}
+	}
+	t.Fatal("Fax recommendation was not found")
+}

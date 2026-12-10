@@ -12,8 +12,10 @@ import (
 )
 
 const (
-	serviceQueryBufferSize = 32 * 1024
-	maxTriggerEntries      = 128
+	serviceQueryBufferSize       = 8 * 1024
+	maxTriggerEntries            = 128
+	maxDependentServiceBuffer    = 64_000
+	maxDependentServices         = 512
 )
 
 var candidateServiceNames = []string{
@@ -76,6 +78,13 @@ func QueryCandidateServiceConfigs(ctx context.Context) (map[string]ServiceConfig
 		if config.TriggerStart == nil {
 			warnings = append(warnings, "Windows no permitió confirmar si uno o más servicios usan trigger-start; sus recomendaciones de inicio quedan limitadas.")
 		}
+		if !config.DependenciesKnown {
+			warnings = append(warnings, "Windows no permitió interpretar las dependencias declaradas de uno o más servicios; no se infiere una lista vacía.")
+		}
+		config.DependentServiceCount, config.DependentServicesKnown = queryDependentServiceCount(manager, name)
+		if !config.DependentServicesKnown {
+			warnings = append(warnings, "Windows no permitió enumerar todos los servicios que dependen de uno o más candidatos; las revisiones de cambio quedan bloqueadas.")
+		}
 		result[name] = config
 	}
 	return result, warnings, nil
@@ -95,6 +104,7 @@ func queryCandidateServiceConfig(service windows.Handle) (ServiceConfig, error) 
 	}
 	config := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buffer[0]))
 	result := ServiceConfig{Observed: true, QueryStatus: "available", StartMode: startMode(config.StartType)}
+	result.Dependencies, result.DependenciesKnown = readServiceDependencies(buffer, config.Dependencies)
 
 	var delayed windows.SERVICE_DELAYED_AUTO_START_INFO
 	var delayedNeeded uint32
@@ -147,4 +157,71 @@ func startMode(value uint32) string {
 	default:
 		return "unknown"
 	}
+}
+
+// readServiceDependencies accepts only a pointer returned inside the bounded
+// QueryServiceConfig buffer. The MULTI_SZ must contain a final double NUL.
+func readServiceDependencies(buffer []byte, pointer *uint16) ([]string, bool) {
+	if pointer == nil {
+		return []string{}, true
+	}
+	if len(buffer) == 0 {
+		return nil, false
+	}
+	base := uintptr(unsafe.Pointer(&buffer[0]))
+	address := uintptr(unsafe.Pointer(pointer))
+	limit := base + uintptr(len(buffer))
+	if address < base || address >= limit || (address-base)%2 != 0 {
+		return nil, false
+	}
+	units := int((limit - address) / 2)
+	if units < 2 {
+		return nil, false
+	}
+	return parseServiceDependencyMultiSZ(unsafe.Slice(pointer, units))
+}
+
+// queryDependentServiceCount returns the number of services that depend on
+// name, including stopped services. It never reads dependent service names.
+func queryDependentServiceCount(manager windows.Handle, name string) (int, bool) {
+	namePointer, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return 0, false
+	}
+	service, err := windows.OpenService(manager, namePointer, windows.SERVICE_ENUMERATE_DEPENDENTS)
+	if err != nil {
+		return 0, false
+	}
+	defer windows.CloseServiceHandle(service)
+
+	var needed uint32
+	var returned uint32
+	err = windows.EnumDependentServices(service, windows.SERVICE_STATE_ALL, nil, 0, &needed, &returned)
+	if err == nil {
+		if returned > maxDependentServices {
+			return 0, false
+		}
+		return int(returned), true
+	}
+	if !errors.Is(err, windows.ERROR_MORE_DATA) || needed == 0 || needed > maxDependentServiceBuffer {
+		return 0, false
+	}
+
+	buffer := make([]byte, int(needed))
+	err = windows.EnumDependentServices(
+		service,
+		windows.SERVICE_STATE_ALL,
+		(*windows.ENUM_SERVICE_STATUS)(unsafe.Pointer(&buffer[0])),
+		uint32(len(buffer)),
+		&needed,
+		&returned,
+	)
+	if err != nil {
+		return 0, false
+	}
+	entryBytes := uintptr(returned) * unsafe.Sizeof(windows.ENUM_SERVICE_STATUS{})
+	if returned > maxDependentServices || entryBytes > uintptr(len(buffer)) {
+		return 0, false
+	}
+	return int(returned), true
 }

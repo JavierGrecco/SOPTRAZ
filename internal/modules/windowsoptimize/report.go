@@ -3,9 +3,11 @@
 package windowsoptimize
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const SchemaVersion = "1.0.0"
@@ -22,32 +24,40 @@ type WindowsVersion struct {
 }
 
 type ServiceConfig struct {
-	Observed         bool   `json:"observed"`
-	QueryStatus      string `json:"query_status"`
-	StartMode        string `json:"start_mode,omitempty"`
-	DelayedAutoStart *bool  `json:"delayed_auto_start,omitempty"`
-	TriggerStart     *bool  `json:"trigger_start,omitempty"`
+	Observed               bool     `json:"observed"`
+	QueryStatus            string   `json:"query_status"`
+	StartMode              string   `json:"start_mode,omitempty"`
+	DelayedAutoStart       *bool    `json:"delayed_auto_start,omitempty"`
+	TriggerStart           *bool    `json:"trigger_start,omitempty"`
+	Dependencies           []string `json:"dependencies"`
+	DependenciesKnown      bool     `json:"dependencies_known"`
+	DependentServiceCount  int      `json:"dependent_service_count"`
+	DependentServicesKnown bool     `json:"dependent_services_known"`
 }
 
 type Recommendation struct {
-	ID                  string   `json:"id"`
-	ServiceName         string   `json:"service_name"`
-	DisplayName         string   `json:"display_name"`
-	Presence            string   `json:"presence"`
-	CurrentState        string   `json:"current_state"`
-	CurrentStartMode    string   `json:"current_start_mode"`
-	ConfigurationStatus string   `json:"configuration_status"`
-	DelayedAutoStart    *bool    `json:"delayed_auto_start,omitempty"`
-	TriggerStart        *bool    `json:"trigger_start,omitempty"`
-	ReviewStatus        string   `json:"review_status"`
-	WhatItDoes          string   `json:"what_it_does"`
-	RecommendedDecision string   `json:"recommended_decision"`
-	ExpectedPerformance string   `json:"expected_performance"`
-	Consequences        string   `json:"consequences"`
-	WhenToReview        string   `json:"when_to_review"`
-	Risk                string   `json:"risk"`
-	Profiles            []string `json:"profiles"`
-	ExecutionEnabled    bool     `json:"execution_enabled"`
+	ID                     string   `json:"id"`
+	ServiceName            string   `json:"service_name"`
+	DisplayName            string   `json:"display_name"`
+	Presence               string   `json:"presence"`
+	CurrentState           string   `json:"current_state"`
+	CurrentStartMode       string   `json:"current_start_mode"`
+	ConfigurationStatus    string   `json:"configuration_status"`
+	DelayedAutoStart       *bool    `json:"delayed_auto_start,omitempty"`
+	TriggerStart           *bool    `json:"trigger_start,omitempty"`
+	Dependencies           []string `json:"dependencies"`
+	DependenciesKnown      bool     `json:"dependencies_known"`
+	DependentServiceCount  int      `json:"dependent_service_count"`
+	DependentServicesKnown bool     `json:"dependent_services_known"`
+	ReviewStatus           string   `json:"review_status"`
+	WhatItDoes             string   `json:"what_it_does"`
+	RecommendedDecision    string   `json:"recommended_decision"`
+	ExpectedPerformance    string   `json:"expected_performance"`
+	Consequences           string   `json:"consequences"`
+	WhenToReview           string   `json:"when_to_review"`
+	Risk                   string   `json:"risk"`
+	Profiles               []string `json:"profiles"`
+	ExecutionEnabled       bool     `json:"execution_enabled"`
 }
 
 type ProtectedComponent struct {
@@ -297,6 +307,24 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 			currentStartMode = "automatic_delayed"
 		}
 
+		dependencies, dependenciesValid := normalizeServiceDependencies(config.Dependencies)
+		dependenciesKnown := config.DependenciesKnown && dependenciesValid
+		dependentServiceCount := config.DependentServiceCount
+		if dependentServiceCount < 0 {
+			dependentServiceCount = 0
+		}
+		dependentServicesKnown := config.DependentServicesKnown
+		if reviewStatus == "conditional_review" {
+			switch {
+			case !dependenciesKnown || !dependentServicesKnown:
+				reviewStatus = "insufficient_evidence"
+				decision = "No recomendar cambios de inicio: la topología directa de dependencias no pudo verificarse por completo."
+			case dependentServiceCount > 0:
+				reviewStatus = "insufficient_evidence"
+				decision = fmt.Sprintf("No recomendar cambios de inicio: %d servicio(s) dependen de este servicio. Revisar el impacto antes de cualquier intervención.", dependentServiceCount)
+			}
+		}
+
 		report.Recommendations = append(report.Recommendations, Recommendation{
 			ID:                  rule.id,
 			ServiceName:         rule.name,
@@ -305,17 +333,21 @@ func BuildReport(version WindowsVersion, states map[string]string, configs map[s
 			CurrentState:        normalizeServiceState(state),
 			CurrentStartMode:    currentStartMode,
 			ConfigurationStatus: configStatus,
-			DelayedAutoStart:    config.DelayedAutoStart,
-			TriggerStart:        config.TriggerStart,
-			ReviewStatus:        reviewStatus,
-			WhatItDoes:          rule.what,
-			RecommendedDecision: decision,
-			ExpectedPerformance: rule.gain,
-			Consequences:        rule.consequences,
-			WhenToReview:        rule.when,
-			Risk:                rule.risk,
-			Profiles:            append([]string{}, rule.profiles...),
-			ExecutionEnabled:    false,
+			DelayedAutoStart:       config.DelayedAutoStart,
+			TriggerStart:           config.TriggerStart,
+			Dependencies:           dependencies,
+			DependenciesKnown:      dependenciesKnown,
+			DependentServiceCount:  dependentServiceCount,
+			DependentServicesKnown: dependentServicesKnown,
+			ReviewStatus:           reviewStatus,
+			WhatItDoes:             rule.what,
+			RecommendedDecision:    decision,
+			ExpectedPerformance:    rule.gain,
+			Consequences:           rule.consequences,
+			WhenToReview:           rule.when,
+			Risk:                   rule.risk,
+			Profiles:               append([]string{}, rule.profiles...),
+			ExecutionEnabled:       false,
 		})
 	}
 	sort.Slice(report.Recommendations, func(i, j int) bool {
@@ -372,6 +404,39 @@ func normalizeServiceState(value string) string {
 	default:
 		return "unknown"
 	}
+}
+
+func normalizeServiceDependencies(values []string) ([]string, bool) {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if value == "" || strings.TrimSpace(value) != value {
+			return nil, false
+		}
+		length := 0
+		for _, character := range value {
+			if unicode.IsControl(character) {
+				return nil, false
+			}
+			length++
+			if length > 256 {
+				return nil, false
+			}
+		}
+		if value == "+" {
+			return nil, false
+		}
+		key := strings.ToLower(value)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		result = append(result, value)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return strings.ToLower(result[i]) < strings.ToLower(result[j])
+	})
+	return result, true
 }
 
 func normalizeStartMode(value string) string {

@@ -19,10 +19,11 @@
   - Windows 11 26H2: 26300.
 - Usa el build exacto como identificador primario de versión. Builds preview, builds nuevos y números no incluidos quedan `unsupported_build` y no reciben reglas hasta que se revisen.
 - Lee el estado visible de SCM, el tipo de inicio (automático, automático retrasado, manual, deshabilitado) y la configuración de trigger-start cuando Windows permite consultarla.
+- Consulta las dependencias directas declaradas de cada servicio y cuántos servicios dependen de él, incluyendo dependientes detenidos.
 - Limita la inspección de configuración a nueve servicios con función, consecuencias y regla de revisión declaradas.
 - Distingue presencia `present`, `not_present` y `unknown`. Si no se puede consultar la configuración, la salida es evidencia insuficiente y no se recomienda cambiar ese servicio.
 
-La lectura utiliza APIs locales de Windows y permisos de consulta. No solicita permisos para cambiar, iniciar o detener servicios. No inicia, detiene, deshabilita ni reconfigura servicios; no termina procesos; no escribe en el registro; no cambia tareas, aplicaciones, funciones ni políticas.
+La lectura utiliza APIs locales de Windows y permisos de consulta. La consulta de configuración respeta el máximo documentado de 8 KiB por buffer. Para la topología consulta `QueryServiceConfigW` y `EnumDependentServices` con `SERVICE_STATE_ALL`. No lee nombres de los servicios dependientes; solo su cantidad. Si la lista de dependencias declaradas o el recuento de dependientes no puede consultarse por completo, el dato queda desconocido y se bloquea la revisión condicional de cambios. No solicita permisos para cambiar, iniciar o detener servicios. No inicia, detiene, deshabilita ni reconfigura servicios; no termina procesos; no escribe en el registro; no cambia tareas, aplicaciones, funciones ni políticas.
 
 ## Cómo interpretar el rendimiento
 
@@ -81,7 +82,7 @@ Los perfiles todavía son guía declarativa. No modifican el equipo.
 
 1. **Procesos y aplicaciones de inicio:** identificar StartupApproved, carpetas Startup, claves Run/RunOnce, tareas programadas, servicios por usuario, apps Store/UWP y procesos residentes. El informe de procesos actual no lee rutas ni autoruns, por lo que todavía no puede recomendar con seguridad qué ejecutables cerrar o quitar del inicio.
 2. **Medición de rendimiento:** baseline por intervalos de CPU, memoria, I/O, latencia, tiempo de arranque y estado de energía. El informe deberá medir antes/después y atribuir cambios al componente observado.
-3. **Compatibilidad precisa:** políticas de dominio/MDM, builds/revisiones, dependencias reales de servicios, características opcionales, hardware y software instalado.
+3. **Compatibilidad precisa:** topología transitiva de dependencias, vínculos de servicios con aplicaciones y características opcionales, políticas de dominio/MDM, builds/revisiones, hardware y software instalado. La primera versión solo consulta dependencias directas del conjunto explícito de nueve servicios; no pretende resolver el grafo completo del sistema.
 4. **Catálogo de acciones reversible:** captura del estado real previo, verificación posterior, rollback condicionado y conflictos con cambios externos.
 5. **Supervisor M1.5 + confianza M1.4:** ninguna acción mutante se activa hasta superar esas puertas, pruebas en VM/snapshot y revisión independiente.
 
@@ -108,6 +109,9 @@ La experiencia que SOPTRAZ toma de MiniOS es la organización de accesos por tar
 ## Referencias
 
 - [Microsoft Learn — Eventos de desencadenador de servicio](https://learn.microsoft.com/es-es/windows/win32/services/service-trigger-events).
+- [Microsoft Learn — QUERY_SERVICE_CONFIGW / lpDependencies](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw).
+- [Microsoft Learn — EnumDependentServices](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumdependentservicesw).
+- [Microsoft Learn — Derechos de acceso a servicios](https://learn.microsoft.com/en-us/windows/desktop/Services/service-security-and-access-rights).
 - [Microsoft Learn — Rendimiento de búsqueda de Windows](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/windows-search-performance-issues).
 - [Microsoft Learn — Versiones compatibles de Windows](https://learn.microsoft.com/es-es/windows/release-health/supported-versions-windows-client).
 - [Microsoft Lifecycle — Windows 10 Enterprise LTSC 2021](https://learn.microsoft.com/en-us/lifecycle/products/windows-10-enterprise-ltsc-2021).

@@ -223,3 +223,5 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor
       - name: Fuzz bounded AppxManifest StartupTask parser
         run: go test -run=^a^ -fuzz=^FuzzParseStartupTaskDeclarations$ -fuzztime=5s -parallel=2 ./internal/modules/windowsstartup
+      - name: Fuzz bounded Windows service dependency parser
+        run: go test -run=^a^ -fuzz=^FuzzParseServiceDependencyMultiSZ$ -fuzztime=5s -parallel=2 ./internal/modules/windowsoptimize

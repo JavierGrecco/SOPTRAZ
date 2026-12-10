@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -91,6 +92,18 @@ func writeWindowsOptimizationReportText(w io.Writer, report windowsoptimize.Repo
 			startModeText(item.CurrentStartMode),
 			item.ConfigurationStatus,
 		)
+		dependencies := "desconocidas"
+		if item.DependenciesKnown {
+			dependencies = "ninguna declarada"
+			if len(item.Dependencies) > 0 {
+				dependencies = strings.Join(item.Dependencies, ", ")
+			}
+		}
+		dependentServices := "desconocidos"
+		if item.DependentServicesKnown {
+			dependentServices = fmt.Sprintf("%d", item.DependentServiceCount)
+		}
+		fmt.Fprintf(w, "  Dependencias declaradas: %s | servicios que dependen de este: %s\n", dependencies, dependentServices)
 		fmt.Fprintf(w, "  Qué hace: %s\n", item.WhatItDoes)
 		fmt.Fprintf(w, "  Recomendación: %s\n", item.RecommendedDecision)
 		fmt.Fprintf(w, "  Mejora esperable: %s\n", item.ExpectedPerformance)
