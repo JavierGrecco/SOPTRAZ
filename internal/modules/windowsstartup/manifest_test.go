@@ -50,6 +50,36 @@ func TestParseStartupTaskDeclarationsRejectsForeignPackageNamespaces(t *testing.
 	}
 }
 
+func TestParseStartupTaskDeclarationsIgnoresForeignAncestorNamespace(t *testing.T) {
+	manifest := "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">" +
+		"<Applications xmlns=\"\"><Application><Extensions>" +
+		"<u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"spoofed\" /></u:Extension>" +
+		"</Extensions></Application></Applications></Package>"
+	declarations, err := ParseStartupTaskDeclarations([]byte(manifest))
+	if err != nil {
+		t.Fatalf("foreign subtree should be ignored, got %v", err)
+	}
+	if len(declarations) != 0 {
+		t.Fatalf("foreign ancestor namespace yielded declarations: %#v", declarations)
+	}
+}
+
+func TestParseStartupTaskDeclarationsTaskIDLengthContract(t *testing.T) {
+	manifestFor := func(taskID string) []byte {
+		return []byte("<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application><Extensions>" +
+			"<u:Extension xmlns:u=\"" + uap5Namespace + "\" Category=\"windows.startupTask\"><u:StartupTask TaskId=\"" + taskID + "\" /></u:Extension>" +
+			"</Extensions></Application></Applications></Package>")
+	}
+	valid := strings.Repeat("a", 32767)
+	declarations, err := ParseStartupTaskDeclarations(manifestFor(valid))
+	if err != nil || len(declarations) != 1 {
+		t.Fatalf("maximum schema TaskId should be accepted: declarations=%d err=%v", len(declarations), err)
+	}
+	if _, err := ParseStartupTaskDeclarations(manifestFor(valid + "a")); !errors.Is(err, ErrStartupManifestInvalid) {
+		t.Fatalf("oversized TaskId error = %v, want ErrStartupManifestInvalid", err)
+	}
+}
+
 func TestParseStartupTaskDeclarationsIgnoresOtherExtensions(t *testing.T) {
 	manifest := "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application><Extensions>" +
 		"<Extension Category=\"windows.backgroundTasks\"><StartupTask TaskId=\"No\" /></Extension>" +

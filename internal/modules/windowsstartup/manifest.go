@@ -164,7 +164,7 @@ func parseStartupTaskElement(element xml.StartElement, namespace string) (Startu
 	if !ok {
 		return StartupTaskDeclaration{}, fmt.Errorf("%w: StartupTask has no TaskId", ErrStartupManifestInvalid)
 	}
-	if err := validateManifestAttribute(taskID, 256, true); err != nil {
+	if err := validateManifestAttribute(taskID, 32767, true); err != nil {
 		return StartupTaskDeclaration{}, fmt.Errorf("%w: invalid TaskId", ErrStartupManifestInvalid)
 	}
 
