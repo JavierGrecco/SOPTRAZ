@@ -41,6 +41,10 @@ Microsoft documenta que `StartupTask.GetForCurrentPackageAsync()` devuelve las t
 6. **Privilegios y cobertura.** No se solicita elevación automáticamente. El informe separa `current_user` de `all_users`, y `partial` de `unavailable`. Access denied, capability ausente, paquete retirado durante el recorrido, manifiesto inválido y límites se conservan como desconocidos/parciales; no equivalen a cero paquetes.
 7. **Solo lectura.** No se llamará `RequestEnableAsync`, `Disable`, APIs de despliegue ni setters. El descubrimiento de paquetes no habilita cambios. Cualquier recomendación futura de desactivación requiere M1.4, M1.5, estado previo y rollback verificable según ADR-0016.
 
+## Primer resultado observado en CI Windows
+
+En la primera ejecución del probe sobre el runner Windows hospedado por GitHub, el proceso confirmó `package identity absent`, activó `PackageManager` sin error y obtuvo 48 paquetes en la enumeración sin filtro y 40 paquetes `Main`. Son conteos de esa imagen de CI, no una expectativa universal ni un valor para el informe de usuario. La consulta por familia de esa primera versión del probe devolvió cero porque había tomado la primera familia del listado sin filtrar; ese resultado es inconcluso, no evidencia de que el overload por familia falle. El probe se corrigió para obtener una familia del listado `Main` antes de consultar el overload por familia. La nueva cabeza debe volver a ejecutar CI antes de usar ese tercer resultado.
+
 ## Entregas y aceptación
 
 1. **Parser portable:** cubre AppxManifest UWP y desktop, extensiones ajenas, XML malformado, DTD, atributos inválidos, TaskId/DisplayName desproporcionados y límites. Implementado como preparación interna en PR #142; todavía no está conectado al CLI.

@@ -55,34 +55,34 @@ internal static class Program
         }
 
         var queries = new List<QueryResult>();
-        var allTypes = Probe(
+        queries.Add(Probe(
             "current_user_all_types",
             () => manager.FindPackagesForUser(string.Empty),
-            out string? firstFamilyName);
-        queries.Add(allTypes);
-
-        queries.Add(Probe(
-            "current_user_main_packages",
-            () => manager.FindPackagesForUserWithPackageTypes(string.Empty, PackageTypes.Main),
             out _));
 
-        if (!string.IsNullOrWhiteSpace(firstFamilyName))
+        var mainPackages = Probe(
+            "current_user_main_packages",
+            () => manager.FindPackagesForUserWithPackageTypes(string.Empty, PackageTypes.Main),
+            out string? firstMainFamilyName);
+        queries.Add(mainPackages);
+
+        if (!string.IsNullOrWhiteSpace(firstMainFamilyName))
         {
-            string familyName = firstFamilyName;
+            string familyName = firstMainFamilyName;
             queries.Add(Probe(
-                "current_user_first_family_main",
+                "current_user_first_main_family_main",
                 () => manager.FindPackagesForUserWithPackageTypes(string.Empty, familyName, PackageTypes.Main),
                 out _));
         }
         else
         {
             queries.Add(new QueryResult(
-                "current_user_first_family_main",
+                "current_user_first_main_family_main",
                 "not_tested",
                 null,
                 false,
                 null,
-                "no_family_observed_from_unfiltered_query"));
+                "no_family_observed_from_main_query"));
         }
 
         WriteReport("probe_completed", "absent", queries);

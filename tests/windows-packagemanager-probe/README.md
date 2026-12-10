@@ -6,7 +6,7 @@ It deliberately runs as a normal unpackaged process. It confirms that the proces
 
 - `FindPackagesForUser(String.Empty)` (unfiltered);
 - `FindPackagesForUserWithPackageTypes(String.Empty, PackageTypes.Main)`;
-- the family-filtered overload for the first family observed, when available.
+- the family-filtered overload for the first family observed in the `PackageTypes.Main` query, when available.
 
 The output is a bounded JSON summary containing only query status, package counts, HRESULTs and exception types. It does not print package names, family names, publishers, SIDs, install locations or manifest contents. It does not request elevation, query other users or change system state.
 
