@@ -47,7 +47,7 @@ func TestSystemActivityReportTextShowsScopeAndMissingRates(t *testing.T) {
 		Disks:                    []systemactivity.DiskActivity{{Name: "nvme0n1", CounterScope: "kernel_block_device", BaselineAvailable: true, WriteBytesPerSecond: cliFloat(1024)}},
 		NetworkScopeNote:         "Por interfaz.",
 		NetworkInterfaces:        []systemactivity.NetworkActivity{{Name: "en0", BaselineAvailable: true, ReceiveBytesPerSecond: cliFloat(2048)}},
-		PrivacyNotice:             "sin IP/MAC",
+		PrivacyNotice:            "sin IP/MAC",
 		InterpretationNote:       "tasas observadas",
 	}
 	var output bytes.Buffer

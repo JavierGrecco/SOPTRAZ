@@ -221,12 +221,12 @@ func collectWithWait(ctx context.Context, source Source, interval time.Duration,
 
 	second, err := source.Capture(ctx)
 	appendWarnings(&report, second.Warnings)
+	setCurrentSnapshot(&report, second)
 	if err != nil {
 		addWarning(&report, Warning{Source: "collection", Code: "second_snapshot_incomplete", Message: "No se pudo completar la segunda muestra del equipo; no se calculan tasas."})
 		report.CollectionStatus = statusFor(report, false)
 		return report
 	}
-	setCurrentSnapshot(&report, second)
 	if !first.CapturedAt.IsZero() && !second.CapturedAt.IsZero() {
 		report.GeneratedAt = second.CapturedAt.UTC()
 		report.ElapsedSeconds = second.CapturedAt.Sub(first.CapturedAt).Seconds()
@@ -268,7 +268,7 @@ func newReport(interval time.Duration) Report {
 }
 
 func setCurrentSnapshot(report *Report, snapshot Snapshot) {
-	if snapshot.CapturedAt.After(report.GeneratedAt) || report.GeneratedAt.IsZero() {
+	if !snapshot.CapturedAt.IsZero() {
 		report.GeneratedAt = snapshot.CapturedAt.UTC()
 	}
 
@@ -278,11 +278,11 @@ func setCurrentSnapshot(report *Report, snapshot Snapshot) {
 	if snapshot.Memory != nil {
 		value := snapshot.Memory
 		report.Memory = MemoryReport{
-			Available:           true,
-			TotalBytes:          value.TotalBytes,
-			UsedBytes:           value.UsedBytes,
-			AvailableBytes:      value.AvailableBytes,
-			UsedPercent:         validPercentPointer(value.UsedPercent),
+			Available:      true,
+			TotalBytes:     value.TotalBytes,
+			UsedBytes:      value.UsedBytes,
+			AvailableBytes: value.AvailableBytes,
+			UsedPercent:    validPercentPointer(value.UsedPercent),
 		}
 		if report.Memory.UsedPercent == nil {
 			addWarning(report, Warning{Source: "memory", Code: "memory_percentage_invalid", Message: "La fuente de memoria devolvió un porcentaje no válido."})
@@ -293,11 +293,11 @@ func setCurrentSnapshot(report *Report, snapshot Snapshot) {
 	if snapshot.Swap != nil {
 		value := snapshot.Swap
 		report.Swap = SwapReport{
-			Available:        true,
-			TotalBytes:       value.TotalBytes,
-			UsedBytes:        value.UsedBytes,
-			FreeBytes:        value.FreeBytes,
-			UsedPercent:      validPercentPointer(value.UsedPercent),
+			Available:   true,
+			TotalBytes:  value.TotalBytes,
+			UsedBytes:   value.UsedBytes,
+			FreeBytes:   value.FreeBytes,
+			UsedPercent: validPercentPointer(value.UsedPercent),
 		}
 		if report.Swap.UsedPercent == nil {
 			addWarning(report, Warning{Source: "memory", Code: "swap_percentage_invalid", Message: "La fuente de memoria virtual devolvió un porcentaje no válido."})

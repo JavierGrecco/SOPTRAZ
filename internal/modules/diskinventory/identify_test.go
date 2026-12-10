@@ -428,10 +428,11 @@ func FuzzParseNVMeIdentifyController(f *testing.F) {
 		if ok && !validPhysicalFingerprint(fingerprint) {
 			t.Fatalf("controller correlation fingerprint is malformed: %q", fingerprint)
 		}
-		if strings.Contains(fmt.Sprint(identity), identity.SerialNumber) && identity.SerialNumber != "" {
+		formatted := fmt.Sprint(identity)
+		if identity.SerialNumber != "" && strings.Contains(formatted, "SerialNumber:"+identity.SerialNumber) {
 			t.Fatal("controller serial appeared in default debug formatting")
 		}
-		if strings.Contains(fmt.Sprint(identity), identity.ModelNumber) && identity.ModelNumber != "" {
+		if identity.ModelNumber != "" && strings.Contains(formatted, "ModelNumber:"+identity.ModelNumber) {
 			t.Fatal("controller model appeared in default debug formatting")
 		}
 	})

@@ -13,7 +13,6 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/diagnostics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/systemactivity"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/host"
 	"github.com/JavierGrecco/SOPTRAZ/internal/platform/trustedtime"
 )
