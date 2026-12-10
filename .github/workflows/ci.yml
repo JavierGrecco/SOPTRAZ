@@ -55,6 +55,7 @@ jobs:
         shell: pwsh
         working-directory: tests/windows-packagemanager-go-probe
         run: |
+          go mod tidy
           go mod download all
           go mod verify
           go run . | Tee-Object -FilePath "$env:RUNNER_TEMP\\soptraz-packagemanager-go.json"
