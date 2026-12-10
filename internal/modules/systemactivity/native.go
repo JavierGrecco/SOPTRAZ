@@ -26,10 +26,10 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		ctx = context.Background()
 	}
 	snapshot := Snapshot{
-		CapturedAt: time.Now(),
-		Disks: []DiskCounters{},
+		CapturedAt:        time.Now(),
+		Disks:             []DiskCounters{},
 		NetworkInterfaces: []NetworkCounters{},
-		Warnings: []Warning{},
+		Warnings:          []Warning{},
 	}
 	if err := ctx.Err(); err != nil {
 		return snapshot, err
@@ -53,10 +53,10 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		addNativeWarning(&snapshot, "memory", "memory_counters_unavailable", "El sistema no permitió consultar los contadores de memoria RAM.")
 	} else {
 		snapshot.Memory = &MemoryCounters{
-			TotalBytes: memory.Total,
+			TotalBytes:     memory.Total,
 			AvailableBytes: memory.Available,
-			UsedBytes: memory.Used,
-			UsedPercent: memory.UsedPercent,
+			UsedBytes:      memory.Used,
+			UsedPercent:    memory.UsedPercent,
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -69,9 +69,9 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		addNativeWarning(&snapshot, "memory", "swap_counters_unavailable", "El sistema no permitió consultar los contadores de memoria virtual.")
 	} else {
 		snapshot.Swap = &SwapCounters{
-			TotalBytes: swap.Total,
-			FreeBytes: swap.Free,
-			UsedBytes: swap.Used,
+			TotalBytes:  swap.Total,
+			FreeBytes:   swap.Free,
+			UsedBytes:   swap.Used,
 			UsedPercent: swap.UsedPercent,
 		}
 	}
@@ -102,10 +102,10 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 				name = strings.TrimSpace(key)
 			}
 			snapshot.Disks = append(snapshot.Disks, DiskCounters{
-				Name: name,
-				ReadBytes: item.ReadBytes,
-				WriteBytes: item.WriteBytes,
-				ReadOperations: item.ReadCount,
+				Name:            name,
+				ReadBytes:       item.ReadBytes,
+				WriteBytes:      item.WriteBytes,
+				ReadOperations:  item.ReadCount,
 				WriteOperations: item.WriteCount,
 			})
 		}
@@ -128,15 +128,15 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		}
 		for _, item := range network {
 			snapshot.NetworkInterfaces = append(snapshot.NetworkInterfaces, NetworkCounters{
-				Name: item.Name,
-				BytesReceived: item.BytesRecv,
-				BytesSent: item.BytesSent,
+				Name:            item.Name,
+				BytesReceived:   item.BytesRecv,
+				BytesSent:       item.BytesSent,
 				PacketsReceived: item.PacketsRecv,
-				PacketsSent: item.PacketsSent,
-				ReceiveErrors: item.Errin,
-				SendErrors: item.Errout,
-				ReceiveDrops: item.Dropin,
-				SendDrops: item.Dropout,
+				PacketsSent:     item.PacketsSent,
+				ReceiveErrors:   item.Errin,
+				SendErrors:      item.Errout,
+				ReceiveDrops:    item.Dropin,
+				SendDrops:       item.Dropout,
 			})
 		}
 	}
@@ -166,9 +166,9 @@ func aggregateCPUTimes(values []gopsutilcpu.TimesStat) *CPUCounters {
 
 func addNativeWarning(snapshot *Snapshot, source, code, message string) {
 	snapshot.Warnings = append(snapshot.Warnings, Warning{
-		Source: source,
-		Code: code,
-		Count: 1,
+		Source:  source,
+		Code:    code,
+		Count:   1,
 		Message: message,
 	})
 }

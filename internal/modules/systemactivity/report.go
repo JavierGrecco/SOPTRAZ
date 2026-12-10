@@ -12,88 +12,88 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	DefaultInterval = 3 * time.Second
-	MinInterval = time.Second
-	MaxInterval = 30 * time.Second
-	MaxDiskDevices = 16
+	SchemaVersion        = "1.0.0"
+	DefaultInterval      = 3 * time.Second
+	MinInterval          = time.Second
+	MaxInterval          = 30 * time.Second
+	MaxDiskDevices       = 16
 	MaxNetworkInterfaces = 32
 )
 
 const (
-	CollectionOK = "ok"
-	CollectionPartial = "partial"
+	CollectionOK          = "ok"
+	CollectionPartial     = "partial"
 	CollectionUnavailable = "unavailable"
 )
 
 // CPUCounters contains cumulative seconds returned by the operating system.
 // The values are counters, not percentages.
 type CPUCounters struct {
-	User float64
-	System float64
-	Idle float64
-	Nice float64
-	IOWait float64
-	IRQ float64
-	SoftIRQ float64
-	Steal float64
-	Guest float64
+	User      float64
+	System    float64
+	Idle      float64
+	Nice      float64
+	IOWait    float64
+	IRQ       float64
+	SoftIRQ   float64
+	Steal     float64
+	Guest     float64
 	GuestNice float64
 }
 
 type MemoryCounters struct {
-	TotalBytes uint64
+	TotalBytes     uint64
 	AvailableBytes uint64
-	UsedBytes uint64
-	UsedPercent float64
+	UsedBytes      uint64
+	UsedPercent    float64
 }
 
 type SwapCounters struct {
-	TotalBytes uint64
-	FreeBytes uint64
-	UsedBytes uint64
+	TotalBytes  uint64
+	FreeBytes   uint64
+	UsedBytes   uint64
 	UsedPercent float64
 }
 
 // DiskCounters are cumulative counters for one operating-system disk object.
 // Name is a local device label, not a stable physical-media identity.
 type DiskCounters struct {
-	Name string
-	ReadBytes uint64
-	WriteBytes uint64
-	ReadOperations uint64
+	Name            string
+	ReadBytes       uint64
+	WriteBytes      uint64
+	ReadOperations  uint64
 	WriteOperations uint64
 }
 
 // NetworkCounters are cumulative counters for one operating-system interface.
 // Interface names are included; addresses and hardware addresses are not.
 type NetworkCounters struct {
-	Name string
-	BytesReceived uint64
-	BytesSent uint64
+	Name            string
+	BytesReceived   uint64
+	BytesSent       uint64
 	PacketsReceived uint64
-	PacketsSent uint64
-	ReceiveErrors uint64
-	SendErrors uint64
-	ReceiveDrops uint64
-	SendDrops uint64
+	PacketsSent     uint64
+	ReceiveErrors   uint64
+	SendErrors      uint64
+	ReceiveDrops    uint64
+	SendDrops       uint64
 }
 
 type Warning struct {
-	Source string `json:"source"`
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Source  string `json:"source"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	CapturedAt time.Time
-	CPU *CPUCounters
-	Memory *MemoryCounters
-	Swap *SwapCounters
-	Disks []DiskCounters
+	CapturedAt        time.Time
+	CPU               *CPUCounters
+	Memory            *MemoryCounters
+	Swap              *SwapCounters
+	Disks             []DiskCounters
 	NetworkInterfaces []NetworkCounters
-	Warnings []Warning
+	Warnings          []Warning
 }
 
 type Source interface {
@@ -101,75 +101,75 @@ type Source interface {
 }
 
 type CPUReport struct {
-	Available bool `json:"available"`
+	Available          bool     `json:"available"`
 	UtilizationPercent *float64 `json:"utilization_percent,omitempty"`
-	UserPercent *float64 `json:"user_percent,omitempty"`
-	SystemPercent *float64 `json:"system_percent,omitempty"`
-	IOWaitPercent *float64 `json:"io_wait_percent,omitempty"`
+	UserPercent        *float64 `json:"user_percent,omitempty"`
+	SystemPercent      *float64 `json:"system_percent,omitempty"`
+	IOWaitPercent      *float64 `json:"io_wait_percent,omitempty"`
 }
 
 type MemoryReport struct {
-	Available bool `json:"available"`
-	TotalBytes uint64 `json:"total_bytes,omitempty"`
-	UsedBytes uint64 `json:"used_bytes,omitempty"`
-	AvailableBytes uint64 `json:"available_bytes,omitempty"`
-	UsedPercent *float64 `json:"used_percent,omitempty"`
-	AvailableDeltaBytes *int64 `json:"available_delta_bytes,omitempty"`
-	UsedDeltaBytes *int64 `json:"used_delta_bytes,omitempty"`
-	UsedPercentDelta *float64 `json:"used_percent_delta,omitempty"`
+	Available           bool     `json:"available"`
+	TotalBytes          uint64   `json:"total_bytes,omitempty"`
+	UsedBytes           uint64   `json:"used_bytes,omitempty"`
+	AvailableBytes      uint64   `json:"available_bytes,omitempty"`
+	UsedPercent         *float64 `json:"used_percent,omitempty"`
+	AvailableDeltaBytes *int64   `json:"available_delta_bytes,omitempty"`
+	UsedDeltaBytes      *int64   `json:"used_delta_bytes,omitempty"`
+	UsedPercentDelta    *float64 `json:"used_percent_delta,omitempty"`
 }
 
 type SwapReport struct {
-	Available bool `json:"available"`
-	TotalBytes uint64 `json:"total_bytes,omitempty"`
-	UsedBytes uint64 `json:"used_bytes,omitempty"`
-	FreeBytes uint64 `json:"free_bytes,omitempty"`
-	UsedPercent *float64 `json:"used_percent,omitempty"`
-	UsedDeltaBytes *int64 `json:"used_delta_bytes,omitempty"`
+	Available        bool     `json:"available"`
+	TotalBytes       uint64   `json:"total_bytes,omitempty"`
+	UsedBytes        uint64   `json:"used_bytes,omitempty"`
+	FreeBytes        uint64   `json:"free_bytes,omitempty"`
+	UsedPercent      *float64 `json:"used_percent,omitempty"`
+	UsedDeltaBytes   *int64   `json:"used_delta_bytes,omitempty"`
 	UsedPercentDelta *float64 `json:"used_percent_delta,omitempty"`
 }
 
 type DiskActivity struct {
-	Name string `json:"name"`
-	CounterScope string `json:"counter_scope"`
-	BaselineAvailable bool `json:"baseline_available"`
-	ReadBytesPerSecond *float64 `json:"read_bytes_per_second,omitempty"`
-	WriteBytesPerSecond *float64 `json:"write_bytes_per_second,omitempty"`
-	ReadOperationsPerSecond *float64 `json:"read_operations_per_second,omitempty"`
+	Name                     string   `json:"name"`
+	CounterScope             string   `json:"counter_scope"`
+	BaselineAvailable        bool     `json:"baseline_available"`
+	ReadBytesPerSecond       *float64 `json:"read_bytes_per_second,omitempty"`
+	WriteBytesPerSecond      *float64 `json:"write_bytes_per_second,omitempty"`
+	ReadOperationsPerSecond  *float64 `json:"read_operations_per_second,omitempty"`
 	WriteOperationsPerSecond *float64 `json:"write_operations_per_second,omitempty"`
 }
 
 type NetworkActivity struct {
-	Name string `json:"name"`
-	BaselineAvailable bool `json:"baseline_available"`
-	ReceiveBytesPerSecond *float64 `json:"receive_bytes_per_second,omitempty"`
-	SendBytesPerSecond *float64 `json:"send_bytes_per_second,omitempty"`
+	Name                    string   `json:"name"`
+	BaselineAvailable       bool     `json:"baseline_available"`
+	ReceiveBytesPerSecond   *float64 `json:"receive_bytes_per_second,omitempty"`
+	SendBytesPerSecond      *float64 `json:"send_bytes_per_second,omitempty"`
 	ReceivePacketsPerSecond *float64 `json:"receive_packets_per_second,omitempty"`
-	SendPacketsPerSecond *float64 `json:"send_packets_per_second,omitempty"`
-	ReceiveErrorsDelta *uint64 `json:"receive_errors_delta,omitempty"`
-	SendErrorsDelta *uint64 `json:"send_errors_delta,omitempty"`
-	ReceiveDropsDelta *uint64 `json:"receive_drops_delta,omitempty"`
-	SendDropsDelta *uint64 `json:"send_drops_delta,omitempty"`
+	SendPacketsPerSecond    *float64 `json:"send_packets_per_second,omitempty"`
+	ReceiveErrorsDelta      *uint64  `json:"receive_errors_delta,omitempty"`
+	SendErrorsDelta         *uint64  `json:"send_errors_delta,omitempty"`
+	ReceiveDropsDelta       *uint64  `json:"receive_drops_delta,omitempty"`
+	SendDropsDelta          *uint64  `json:"send_drops_delta,omitempty"`
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	CollectionStatus string `json:"collection_status"`
-	RequestedIntervalSeconds float64 `json:"requested_interval_seconds"`
-	ElapsedSeconds float64 `json:"elapsed_seconds"`
-	CPU CPUReport `json:"cpu"`
-	Memory MemoryReport `json:"memory"`
-	Swap SwapReport `json:"swap"`
-	DiskCounterScope string `json:"disk_counter_scope"`
-	DiskScopeNote string `json:"disk_scope_note"`
-	Disks []DiskActivity `json:"disks"`
-	NetworkScopeNote string `json:"network_scope_note"`
-	NetworkInterfaces []NetworkActivity `json:"network_interfaces"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	PrivacyNotice string `json:"privacy_notice"`
-	InterpretationNote string `json:"interpretation_note"`
+	SchemaVersion            string            `json:"schema_version"`
+	GeneratedAt              time.Time         `json:"generated_at"`
+	CollectionStatus         string            `json:"collection_status"`
+	RequestedIntervalSeconds float64           `json:"requested_interval_seconds"`
+	ElapsedSeconds           float64           `json:"elapsed_seconds"`
+	CPU                      CPUReport         `json:"cpu"`
+	Memory                   MemoryReport      `json:"memory"`
+	Swap                     SwapReport        `json:"swap"`
+	DiskCounterScope         string            `json:"disk_counter_scope"`
+	DiskScopeNote            string            `json:"disk_scope_note"`
+	Disks                    []DiskActivity    `json:"disks"`
+	NetworkScopeNote         string            `json:"network_scope_note"`
+	NetworkInterfaces        []NetworkActivity `json:"network_interfaces"`
+	Warnings                 []Warning         `json:"warnings"`
+	MutationsApplied         bool              `json:"mutations_applied"`
+	PrivacyNotice            string            `json:"privacy_notice"`
+	InterpretationNote       string            `json:"interpretation_note"`
 }
 
 type waitFunc func(context.Context, time.Duration) error
@@ -248,22 +248,22 @@ func collectWithWait(ctx context.Context, source Source, interval time.Duration,
 
 func newReport(interval time.Duration) Report {
 	return Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		CollectionStatus: CollectionUnavailable,
+		SchemaVersion:            SchemaVersion,
+		GeneratedAt:              time.Now().UTC(),
+		CollectionStatus:         CollectionUnavailable,
 		RequestedIntervalSeconds: interval.Seconds(),
-		CPU: CPUReport{},
-		Memory: MemoryReport{},
-		Swap: SwapReport{},
-		DiskCounterScope: diskCounterScope(),
-		DiskScopeNote: diskScopeNote(),
-		Disks: []DiskActivity{},
-		NetworkScopeNote: "Las métricas se presentan por interfaz. Pueden incluir loopback, VPN, bridge, túneles y adaptadores virtuales; no sumar filas como si fueran tráfico físico independiente.",
-		NetworkInterfaces: []NetworkActivity{},
-		Warnings: []Warning{},
-		MutationsApplied: false,
-		PrivacyNotice: "No se leen direcciones IP, MAC, nombres de archivos, conexiones ni destinos. Se muestran nombres locales de dispositivos e interfaces; revisar el informe antes de compartirlo.",
-		InterpretationNote: "Las tasas son diferencias de contadores divididas por el tiempo real entre capturas. Una tasa ausente no es cero. No diagnostica causa raíz ni demuestra que un componente sea defectuoso.",
+		CPU:                      CPUReport{},
+		Memory:                   MemoryReport{},
+		Swap:                     SwapReport{},
+		DiskCounterScope:         diskCounterScope(),
+		DiskScopeNote:            diskScopeNote(),
+		Disks:                    []DiskActivity{},
+		NetworkScopeNote:         "Las métricas se presentan por interfaz. Pueden incluir loopback, VPN, bridge, túneles y adaptadores virtuales; no sumar filas como si fueran tráfico físico independiente.",
+		NetworkInterfaces:        []NetworkActivity{},
+		Warnings:                 []Warning{},
+		MutationsApplied:         false,
+		PrivacyNotice:            "No se leen direcciones IP, MAC, nombres de archivos, conexiones ni destinos. Se muestran nombres locales de dispositivos e interfaces; revisar el informe antes de compartirlo.",
+		InterpretationNote:       "Las tasas son diferencias de contadores divididas por el tiempo real entre capturas. Una tasa ausente no es cero. No diagnostica causa raíz ni demuestra que un componente sea defectuoso.",
 	}
 }
 
@@ -271,21 +271,33 @@ func setCurrentSnapshot(report *Report, snapshot Snapshot) {
 	if snapshot.CapturedAt.After(report.GeneratedAt) || report.GeneratedAt.IsZero() {
 		report.GeneratedAt = snapshot.CapturedAt.UTC()
 	}
+
+	// Clear the prior sample first. Missing data in the latest snapshot must
+	// never be presented as if it were the current state.
+	report.Memory = MemoryReport{}
 	if snapshot.Memory != nil {
 		value := snapshot.Memory
 		report.Memory = MemoryReport{
-			Available: true, TotalBytes: value.TotalBytes, UsedBytes: value.UsedBytes,
-			AvailableBytes: value.AvailableBytes, UsedPercent: validPercentPointer(value.UsedPercent),
+			Available:           true,
+			TotalBytes:          value.TotalBytes,
+			UsedBytes:           value.UsedBytes,
+			AvailableBytes:      value.AvailableBytes,
+			UsedPercent:         validPercentPointer(value.UsedPercent),
 		}
 		if report.Memory.UsedPercent == nil {
 			addWarning(report, Warning{Source: "memory", Code: "memory_percentage_invalid", Message: "La fuente de memoria devolvió un porcentaje no válido."})
 		}
 	}
+
+	report.Swap = SwapReport{}
 	if snapshot.Swap != nil {
 		value := snapshot.Swap
 		report.Swap = SwapReport{
-			Available: true, TotalBytes: value.TotalBytes, UsedBytes: value.UsedBytes,
-			FreeBytes: value.FreeBytes, UsedPercent: validPercentPointer(value.UsedPercent),
+			Available:        true,
+			TotalBytes:       value.TotalBytes,
+			UsedBytes:        value.UsedBytes,
+			FreeBytes:        value.FreeBytes,
+			UsedPercent:      validPercentPointer(value.UsedPercent),
 		}
 		if report.Swap.UsedPercent == nil {
 			addWarning(report, Warning{Source: "memory", Code: "swap_percentage_invalid", Message: "La fuente de memoria virtual devolvió un porcentaje no válido."})
@@ -325,11 +337,11 @@ func compareCPU(report *Report, first, second *CPUCounters) {
 		return
 	}
 	report.CPU = CPUReport{
-		Available: true,
+		Available:          true,
 		UtilizationPercent: floatPointer(busyDelta / totalDelta * 100),
-		UserPercent: floatPointer(userDelta / totalDelta * 100),
-		SystemPercent: floatPointer(systemDelta / totalDelta * 100),
-		IOWaitPercent: floatPointer(waitDelta / totalDelta * 100),
+		UserPercent:        floatPointer(userDelta / totalDelta * 100),
+		SystemPercent:      floatPointer(systemDelta / totalDelta * 100),
+		IOWaitPercent:      floatPointer(waitDelta / totalDelta * 100),
 	}
 }
 
@@ -643,5 +655,5 @@ func floatPointer(value float64) *float64 {
 	return &value
 }
 
-func int64Pointer(value int64) *int64 { return &value }
+func int64Pointer(value int64) *int64    { return &value }
 func uint64Pointer(value uint64) *uint64 { return &value }

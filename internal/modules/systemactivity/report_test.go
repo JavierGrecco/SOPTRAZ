@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -12,8 +13,8 @@ import (
 
 type sequenceSource struct {
 	snapshots []Snapshot
-	errors []error
-	calls int
+	errors    []error
+	calls     int
 }
 
 func (source *sequenceSource) Capture(context.Context) (Snapshot, error) {
@@ -31,13 +32,13 @@ func (source *sequenceSource) Capture(context.Context) (Snapshot, error) {
 
 func testSnapshot(at time.Time, cpu *CPUCounters) Snapshot {
 	return Snapshot{
-		CapturedAt: at,
-		CPU: cpu,
-		Memory: &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
-		Swap: &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
-		Disks: []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20}},
+		CapturedAt:        at,
+		CPU:               cpu,
+		Memory:            &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
+		Swap:              &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
+		Disks:             []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20}},
 		NetworkInterfaces: []NetworkCounters{{Name: "eth0", BytesReceived: 10000, BytesSent: 5000, PacketsReceived: 100, PacketsSent: 50}},
-		Warnings: []Warning{},
+		Warnings:          []Warning{},
 	}
 }
 
@@ -153,6 +154,26 @@ func TestCollectRejectsDecreasingCPUTimeWithoutDiscardingMemory(t *testing.T) {
 	}
 }
 
+func TestCollectDoesNotRetainStaleMemoryWhenLatestSnapshotIsUnavailable(t *testing.T) {
+	start := time.Unix(450, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Memory = nil
+	second.Swap = nil
+	source := &sequenceSource{snapshots: []Snapshot{first, second}}
+
+	report := collectWithWait(context.Background(), source, 2*time.Second, noWait)
+	if report.Memory.Available || report.Swap.Available {
+		t.Fatalf("stale memory snapshot was exposed as current: memory=%#v swap=%#v", report.Memory, report.Swap)
+	}
+	if report.Memory.AvailableDeltaBytes != nil || report.Swap.UsedDeltaBytes != nil {
+		t.Fatalf("deltas should be unavailable without both samples: memory=%#v swap=%#v", report.Memory, report.Swap)
+	}
+	if report.CollectionStatus != CollectionPartial {
+		t.Fatalf("status = %q, want partial", report.CollectionStatus)
+	}
+}
+
 func TestCollectDoesNotInferRatesForNewNetworkInterface(t *testing.T) {
 	start := time.Unix(400, 0)
 	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
@@ -210,7 +231,7 @@ func TestCollectBoundsOutputAndSortsDeviceNames(t *testing.T) {
 	}
 	second.NetworkInterfaces = make([]NetworkCounters, 0, MaxNetworkInterfaces+1)
 	for index := MaxNetworkInterfaces; index >= 0; index-- {
-		second.NetworkInterfaces = append(second.NetworkInterfaces, NetworkCounters{Name: "if" + string(rune('a'+index))})
+		second.NetworkInterfaces = append(second.NetworkInterfaces, NetworkCounters{Name: fmt.Sprintf("if-%02d", index)})
 	}
 	source := &sequenceSource{snapshots: []Snapshot{first, second}}
 	report := collectWithWait(context.Background(), source, 2*time.Second, noWait)

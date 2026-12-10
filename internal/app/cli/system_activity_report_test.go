@@ -36,19 +36,19 @@ func TestRunSystemActivityReportRejectsInvalidArguments(t *testing.T) {
 
 func TestSystemActivityReportTextShowsScopeAndMissingRates(t *testing.T) {
 	report := systemactivity.Report{
-		CollectionStatus: "partial",
+		CollectionStatus:         "partial",
 		RequestedIntervalSeconds: 3,
-		ElapsedSeconds: 3.1,
-		CPU: systemactivity.CPUReport{Available: true, UtilizationPercent: cliFloat(25), UserPercent: cliFloat(10), SystemPercent: cliFloat(15)},
-		Memory: systemactivity.MemoryReport{Available: true, TotalBytes: 4096, UsedBytes: 2048, AvailableBytes: 2048, UsedPercent: cliFloat(50), AvailableDeltaBytes: cliSigned(-128)},
-		Swap: systemactivity.SwapReport{Available: true, TotalBytes: 1024, UsedBytes: 256, FreeBytes: 768, UsedPercent: cliFloat(25)},
-		DiskCounterScope: "kernel_block_device",
-		DiskScopeNote: "No sumar capas.",
-		Disks: []systemactivity.DiskActivity{{Name: "nvme0n1", CounterScope: "kernel_block_device", BaselineAvailable: true, WriteBytesPerSecond: cliFloat(1024)}},
-		NetworkScopeNote: "Por interfaz.",
-		NetworkInterfaces: []systemactivity.NetworkActivity{{Name: "en0", BaselineAvailable: true, ReceiveBytesPerSecond: cliFloat(2048)}},
-		PrivacyNotice: "sin IP/MAC",
-		InterpretationNote: "tasas observadas",
+		ElapsedSeconds:           3.1,
+		CPU:                      systemactivity.CPUReport{Available: true, UtilizationPercent: cliFloat(25), UserPercent: cliFloat(10), SystemPercent: cliFloat(15)},
+		Memory:                   systemactivity.MemoryReport{Available: true, TotalBytes: 4096, UsedBytes: 2048, AvailableBytes: 2048, UsedPercent: cliFloat(50), AvailableDeltaBytes: cliSigned(-128)},
+		Swap:                     systemactivity.SwapReport{Available: true, TotalBytes: 1024, UsedBytes: 256, FreeBytes: 768, UsedPercent: cliFloat(25)},
+		DiskCounterScope:         "kernel_block_device",
+		DiskScopeNote:            "No sumar capas.",
+		Disks:                    []systemactivity.DiskActivity{{Name: "nvme0n1", CounterScope: "kernel_block_device", BaselineAvailable: true, WriteBytesPerSecond: cliFloat(1024)}},
+		NetworkScopeNote:         "Por interfaz.",
+		NetworkInterfaces:        []systemactivity.NetworkActivity{{Name: "en0", BaselineAvailable: true, ReceiveBytesPerSecond: cliFloat(2048)}},
+		PrivacyNotice:             "sin IP/MAC",
+		InterpretationNote:       "tasas observadas",
 	}
 	var output bytes.Buffer
 	writeSystemActivityReportText(&output, report)
@@ -72,4 +72,4 @@ func TestSystemActivityReportTextShowsScopeAndMissingRates(t *testing.T) {
 }
 
 func cliFloat(value float64) *float64 { return &value }
-func cliSigned(value int64) *int64 { return &value }
+func cliSigned(value int64) *int64    { return &value }
