@@ -13,18 +13,18 @@ func uintPointer(value uint64) *uint64    { return &value }
 
 func TestActivityIORatesKeepsOneSourceScope(t *testing.T) {
 	cases := []struct {
-		name      string
-		item      processactivity.ProcessActivity
-		read      string
-		write     string
-		source    string
+		name   string
+		item   processactivity.ProcessActivity
+		read   string
+		write  string
+		source string
 	}{
 		{
 			name: "disk counters take precedence",
 			item: processactivity.ProcessActivity{
-				DiskIOReadBytesPerSecond:    floatPointer(4096),
-				DiskIOWriteBytesPerSecond:   floatPointer(1024),
-				ProcessIOReadBytesPerSecond: floatPointer(9000),
+				DiskIOReadBytesPerSecond:     floatPointer(4096),
+				DiskIOWriteBytesPerSecond:    floatPointer(1024),
+				ProcessIOReadBytesPerSecond:  floatPointer(9000),
 				ProcessIOWriteBytesPerSecond: floatPointer(8000),
 			},
 			read: "4.0 KiB/s", write: "1.0 KiB/s", source: "disco",
@@ -73,13 +73,13 @@ func TestProcessActivityReportTextShowsScopeAndWarnings(t *testing.T) {
 		ReturnedCount:            1,
 		Limit:                    25,
 		Processes: []processactivity.ProcessActivity{{
-			PID:                     42,
-			Name:                    "worker",
-			IntervalState:           processactivity.StateObserved,
-			CPUPercentTotalCapacity: floatPointer(12.5),
-			RSSBytes:                uintPointer(2048),
-			RSSDeltaBytes:           signedInt64Pointer(512),
-			DiskIOReadBytesPerSecond: floatPointer(4096),
+			PID:                       42,
+			Name:                      "worker",
+			IntervalState:             processactivity.StateObserved,
+			CPUPercentTotalCapacity:   floatPointer(12.5),
+			RSSBytes:                  uintPointer(2048),
+			RSSDeltaBytes:             signedInt64Pointer(512),
+			DiskIOReadBytesPerSecond:  floatPointer(4096),
 			DiskIOWriteBytesPerSecond: floatPointer(512),
 		}},
 		Warnings: []processactivity.Warning{{
