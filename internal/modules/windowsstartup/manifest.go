@@ -16,8 +16,8 @@ const (
 	MaxStartupManifestDeclarations = 128
 
 	packageManifestNamespace = "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-	uap5StartupNamespace      = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
-	desktopStartupNamespace = "http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+	uap5StartupNamespace     = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+	desktopStartupNamespace  = "http://schemas.microsoft.com/appx/manifest/desktop/windows10"
 )
 
 var (
