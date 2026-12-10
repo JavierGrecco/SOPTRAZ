@@ -13,7 +13,7 @@ Medir la actividad general del equipo entre dos capturas. Complementa `system-re
 - **CPU:** porcentaje de capacidad total ocupada durante el intervalo, con desglose de tiempo de usuario, kernel y espera de E/S cuando los contadores lo permiten. Es una medida agregada del host, no el porcentaje de un núcleo ni la frecuencia del procesador.
 - **RAM:** total, usado, disponible y porcentaje reportado por el adaptador. Incluye la variación de bytes usados/disponibles entre muestras.
 - **Memoria virtual:** total, libre, usada y variación de uso.
-- **Almacenamiento:** tasas de lectura/escritura y operaciones por segundo para cada objeto de almacenamiento que expone el adaptador.
+- **Almacenamiento:** tasas de lectura/escritura y operaciones por segundo, más tiempo medio acumulado por operación en milisegundos cuando la fuente dispone de contadores compatibles.
 - **Red:** tasas de recepción/envío y paquetes por segundo por interfaz. También muestra incrementos de errores y descartes cuando están disponibles.
 
 Las tasas usan el tiempo real entre las marcas temporales de las capturas, no el intervalo solicitado como divisor fijo. Si falta la primera muestra de un dispositivo o interfaz, se presenta sin tasa: no se inventa un cero. Los contadores que retroceden invalidan solo la dirección afectada y generan una advertencia.
@@ -27,6 +27,8 @@ Las tasas usan el tiempo real entre las marcas temporales de las capturas, no el
 | Linux | Contadores del kernel en `/proc/diskstats` | `kernel_block_device`; puede incluir discos, particiones y capas apiladas |
 
 **No sumar filas de almacenamiento.** En Linux una misma E/S puede aparecer en más de una capa. En Windows, las unidades lógicas no son necesariamente discos físicos independientes. El informe conserva cada fila y explica su alcance para evitar falsos totales.
+
+El tiempo por operación es la diferencia del tiempo acumulado informado por el sistema dividida por las operaciones completadas durante el intervalo. Es un promedio de contador, no latencia end-to-end, espera de cola ni tiempo de respuesta de una aplicación. Se omite cuando el contador retrocede, no hubo operaciones o la resolución no registró ni un milisegundo. En Windows se opta por milisegundos en la versión fijada de gopsutil; la opción temporal de upstream debe retirarse cuando su valor predeterminado cambie (previsto para febrero de 2027).
 
 La red también se presenta por interfaz y no como un total único: pueden aparecer loopback, VPN, bridge, túneles y adaptadores virtuales. No se incluyen direcciones IP ni MAC.
 
@@ -52,13 +54,13 @@ El primer informe ofrece una vista del equipo; el segundo ayuda a identificar qu
 
 - Un uso alto de CPU durante una muestra es una señal de actividad, no una prueba de que el procesador esté defectuoso.
 - La memoria disponible puede cambiar por cachés y políticas del sistema. Una variación aislada no demuestra una fuga de memoria.
-- La E/S por dispositivo no identifica por sí sola un cuello de botella: no mide latencia de cola, tiempo de respuesta de una aplicación ni salud SMART.
+- El tiempo medio por operación no es latencia de aplicación ni tiempo de cola. La E/S por dispositivo tampoco identifica por sí sola un cuello de botella ni la salud SMART.
 - Las tasas por interfaz no identifican destinos, conexiones, aplicaciones ni si el tráfico es local o externo.
 - El informe no mide FPS, temperatura de cada componente, throttling, frecuencia sostenida, consumo eléctrico ni tiempo de arranque.
 - La captura no se guarda como historial persistente y todavía no hace una comparación A/B entre perfiles o cambios.
 - Un resultado parcial o sin una tasa no significa que el equipo esté sano ni que el componente esté inactivo.
 
-La siguiente ampliación será incorporar mediciones específicas de latencia y presión sostenida con fuentes verificables, además de una correlación controlada entre el baseline del equipo y la actividad de procesos. No se habilitarán cambios de configuración desde este informe.
+La siguiente ampliación será incorporar métricas de cola/pressure y energía/arranque con fuentes verificables, además de una correlación controlada entre el baseline del equipo y la actividad de procesos. No se habilitarán cambios de configuración desde este informe.
 
 ## Privacidad y seguridad
 

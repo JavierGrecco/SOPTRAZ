@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	SchemaVersion        = "1.0.0"
+	SchemaVersion        = "1.1.0"
 	DefaultInterval      = 3 * time.Second
 	MinInterval          = time.Second
 	MaxInterval          = 30 * time.Second
@@ -56,13 +56,16 @@ type SwapCounters struct {
 }
 
 // DiskCounters are cumulative counters for one operating-system disk object.
-// Name is a local device label, not a stable physical-media identity.
+// ReadTimeMilliseconds and WriteTimeMilliseconds are normalized by the native
+// adapter. Name is a local device label, not a stable physical-media identity.
 type DiskCounters struct {
-	Name            string
-	ReadBytes       uint64
-	WriteBytes      uint64
-	ReadOperations  uint64
-	WriteOperations uint64
+	Name                   string
+	ReadBytes              uint64
+	WriteBytes             uint64
+	ReadOperations         uint64
+	WriteOperations        uint64
+	ReadTimeMilliseconds   uint64
+	WriteTimeMilliseconds  uint64
 }
 
 // NetworkCounters are cumulative counters for one operating-system interface.
@@ -130,13 +133,15 @@ type SwapReport struct {
 }
 
 type DiskActivity struct {
-	Name                     string   `json:"name"`
-	CounterScope             string   `json:"counter_scope"`
-	BaselineAvailable        bool     `json:"baseline_available"`
-	ReadBytesPerSecond       *float64 `json:"read_bytes_per_second,omitempty"`
-	WriteBytesPerSecond      *float64 `json:"write_bytes_per_second,omitempty"`
-	ReadOperationsPerSecond  *float64 `json:"read_operations_per_second,omitempty"`
-	WriteOperationsPerSecond *float64 `json:"write_operations_per_second,omitempty"`
+	Name                       string   `json:"name"`
+	CounterScope               string   `json:"counter_scope"`
+	BaselineAvailable          bool     `json:"baseline_available"`
+	ReadBytesPerSecond         *float64 `json:"read_bytes_per_second,omitempty"`
+	WriteBytesPerSecond        *float64 `json:"write_bytes_per_second,omitempty"`
+	ReadOperationsPerSecond    *float64 `json:"read_operations_per_second,omitempty"`
+	WriteOperationsPerSecond   *float64 `json:"write_operations_per_second,omitempty"`
+	ReadTimeMSPerOperation     *float64 `json:"read_time_ms_per_operation,omitempty"`
+	WriteTimeMSPerOperation    *float64 `json:"write_time_ms_per_operation,omitempty"`
 }
 
 type NetworkActivity struct {
@@ -163,6 +168,7 @@ type Report struct {
 	Swap                     SwapReport        `json:"swap"`
 	DiskCounterScope         string            `json:"disk_counter_scope"`
 	DiskScopeNote            string            `json:"disk_scope_note"`
+	DiskTimingNote           string            `json:"disk_timing_note"`
 	Disks                    []DiskActivity    `json:"disks"`
 	NetworkScopeNote         string            `json:"network_scope_note"`
 	NetworkInterfaces        []NetworkActivity `json:"network_interfaces"`
@@ -257,6 +263,7 @@ func newReport(interval time.Duration) Report {
 		Swap:                     SwapReport{},
 		DiskCounterScope:         diskCounterScope(),
 		DiskScopeNote:            diskScopeNote(),
+		DiskTimingNote:           diskTimingNote(),
 		Disks:                    []DiskActivity{},
 		NetworkScopeNote:         "Las métricas se presentan por interfaz. Pueden incluir loopback, VPN, bridge, túneles y adaptadores virtuales; no sumar filas como si fueran tráfico físico independiente.",
 		NetworkInterfaces:        []NetworkActivity{},
@@ -456,6 +463,14 @@ func compareDisks(report *Report, first, second []DiskCounters, elapsed float64)
 		item.WriteBytesPerSecond = ratePointer(value.WriteBytes, previous.WriteBytes, elapsed, report, "disk", "disk_write_counter_reset")
 		item.ReadOperationsPerSecond = ratePointer(value.ReadOperations, previous.ReadOperations, elapsed, report, "disk", "disk_read_operations_reset")
 		item.WriteOperationsPerSecond = ratePointer(value.WriteOperations, previous.WriteOperations, elapsed, report, "disk", "disk_write_operations_reset")
+		item.ReadTimeMSPerOperation = averageMillisecondsPerOperation(
+			value.ReadTimeMilliseconds, previous.ReadTimeMilliseconds,
+			value.ReadOperations, previous.ReadOperations, report, "read",
+		)
+		item.WriteTimeMSPerOperation = averageMillisecondsPerOperation(
+			value.WriteTimeMilliseconds, previous.WriteTimeMilliseconds,
+			value.WriteOperations, previous.WriteOperations, report, "write",
+		)
 		report.Disks = append(report.Disks, item)
 	}
 	sort.Slice(report.Disks, func(i, j int) bool { return report.Disks[i].Name < report.Disks[j].Name })
@@ -504,6 +519,41 @@ func compareNetwork(report *Report, first, second []NetworkCounters, elapsed flo
 		report.NetworkInterfaces = append(report.NetworkInterfaces, item)
 	}
 	sort.Slice(report.NetworkInterfaces, func(i, j int) bool { return report.NetworkInterfaces[i].Name < report.NetworkInterfaces[j].Name })
+}
+
+// averageMillisecondsPerOperation compares cumulative OS time counters
+// (normalized to milliseconds by the native adapter) with operation deltas.
+// It is an average counter duration per completed operation, not end-to-end
+// application latency or queue wait time.
+func averageMillisecondsPerOperation(
+	currentTime, previousTime, currentOperations, previousOperations uint64,
+	report *Report,
+	direction string,
+) *float64 {
+	if currentTime < previousTime {
+		addWarning(report, Warning{
+			Source:  "disk",
+			Code:    "disk_" + direction + "_time_counter_reset",
+			Message: "El contador de tiempo acumulado disminuyó; se omite el promedio para esa dirección.",
+		})
+		return nil
+	}
+	if currentOperations < previousOperations {
+		// The operations-per-second calculation already reports this reset.
+		return nil
+	}
+	operations := currentOperations - previousOperations
+	if operations == 0 {
+		return nil
+	}
+	elapsedMilliseconds := currentTime - previousTime
+	if elapsedMilliseconds == 0 {
+		// The operation completed but the cumulative millisecond counter did
+		// not advance. Keep the average unknown without degrading collection
+		// status: this is a documented resolution limit, not a counter reset.
+		return nil
+	}
+	return floatPointer(float64(elapsedMilliseconds) / float64(operations))
 }
 
 func ratePointer(current, previous uint64, elapsed float64, report *Report, source, code string) *float64 {
@@ -616,6 +666,10 @@ func diskScopeNote() string {
 	default:
 		return "El alcance de los contadores depende del adaptador de esta plataforma; no se infiere identidad física."
 	}
+}
+
+func diskTimingNote() string {
+	return "Tiempo medio acumulado del contador del sistema por operación completada, en ms/op; no es latencia de aplicación ni espera de cola. Windows obtiene milisegundos mediante la opción temporal de gopsutil fijada en go.mod; revisar y retirar esa opción cuando upstream cambie el valor predeterminado (previsto para febrero de 2027). Si no hay operaciones o la resolución no alcanza, el promedio queda ausente."
 }
 
 func waitInterval(ctx context.Context, interval time.Duration) error {

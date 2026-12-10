@@ -256,13 +256,24 @@ Se agrega `soptraz system-activity-report [--interval 1s..30s] [--json]` con int
 
 - **CPU:** porcentaje agregado del host y desglose de usuario/kernel/espera de E/S cuando los contadores acumulados permiten una comparación monotónica. Contador que retrocede o tiempo inválido = porcentaje desconocido.
 - **RAM y memoria virtual:** valores actuales, porcentaje informado y variación de bytes/porcentaje entre capturas. Cambios en la capacidad total impiden comparar la variación correspondiente.
-- **Discos:** lectura/escritura y operaciones por segundo por objeto que reporta el adaptador. No se suman filas: Linux puede devolver capas superpuestas, Windows expone rutas de volumen y macOS medios IOMedia completos. El JSON marca el alcance de cada plataforma.
+- **Discos:** lectura/escritura y operaciones por segundo por objeto, más tiempo medio acumulado por operación en ms cuando el contador tiene resolución suficiente. No se suman filas: Linux puede devolver capas superpuestas, Windows expone rutas de volumen y macOS medios IOMedia completos. El JSON marca el alcance de cada plataforma.
 - **Red:** recepción/envío y paquetes por segundo por interfaz; errores/descartes como deltas. No suma interfaces, porque bridges, VPN, loopback y adaptadores virtuales pueden superponerse.
 - Los contadores de lectura y escritura se validan por separado. Un reset en una dirección no invalida la otra; nuevos dispositivos/interfaces no reciben tasas inferidas.
 - La captura no lee IP/MAC, rutas, nombres de archivos, procesos o conexiones; no ejecuta comandos externos, no abre conexiones y no modifica configuración. El comando aún no guarda historial ni ejecuta comparación A/B entre perfiles.
 - **Pendiente tras esta primera entrega:** latencia/colas de almacenamiento, presión sostenida, energía/arranque, atribución causal, mediciones controladas antes/después y correlación con procesos. No se habilitan optimizaciones.
 
-La implementación se encuentra en `internal/modules/systemactivity`; su fuente nativa usa contadores gopsutil. El contrato y los límites están en [informe de actividad del equipo](../product/field-system-activity-report.md). La cabeza anterior `ddd715d` quedó validada por CI #1483 7/7 y Desktop #154 4/4; el commit que agrega este módulo requiere una nueva matriz antes de declararlo aprobado.
+La implementación se encuentra en `internal/modules/systemactivity`; su fuente nativa usa contadores gopsutil. El contrato y los límites están en [informe de actividad del equipo](../product/field-system-activity-report.md). La cabeza `8aadc7c` quedó validada por CI #1483 7/7 y Desktop #156 4/4. El siguiente incremento incorpora tiempo medio por operación y requiere su propia matriz antes de declararse aprobado.
+
+### 1.2.14. Tiempo medio de contadores de E/S por operación — en validación en PR #142
+
+El baseline añade `read_time_ms_per_operation` y `write_time_ms_per_operation` por objeto de almacenamiento. El cálculo divide el incremento del tiempo acumulado reportado por el sistema (ms) por las operaciones completadas en la misma dirección durante el intervalo. El valor queda ausente cuando no hubo operaciones, el contador retrocedió o la resolución fue insuficiente.
+
+- La métrica expresa **tiempo medio acumulado por operación**. No se presenta como latencia de aplicación, tiempo de cola ni prueba de cuello de botella.
+- Linux obtiene tiempo de lectura/escritura en ms desde `/proc/diskstats`; macOS normaliza los contadores IOKit de ns a ms; Windows usa la opción de gopsutil para convertir el contador DISK_PERFORMANCE desde 100 ns a ms.
+- **Mantenimiento Windows:** el adaptador está fijado a gopsutil v4.26.10. La opción upstream `WillBeDeletedOptInWindowsIOTimeMs` es temporal y la documentación del propio módulo anticipa retirar la clave cuando ms sea el valor predeterminado (previsto para febrero de 2027). Este punto debe resolverse antes de actualizar gopsutil más allá de la versión que expone la clave.
+- Los resets se tratan por dirección y se conserva el promedio válido de la otra dirección. Sin operaciones completadas no se publica cero.
+
+Pruebas añadidas para deltas de tiempo/op, reset de tiempo de lectura sin descartar escritura, ausencia de operaciones y salida CLI. La nueva cabeza requiere CI/Desktop completos.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

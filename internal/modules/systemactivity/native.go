@@ -2,6 +2,7 @@ package systemactivity
 
 import (
 	"context"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		return snapshot, err
 	}
 
-	disks, err := gopsutildisk.IOCountersWithContext(ctx)
+	disks, err := gopsutildisk.IOCountersWithContext(diskCountersContext(ctx, runtime.GOOS))
 	if err != nil {
 		addNativeWarning(&snapshot, "disk", "disk_counters_unavailable", "La API de almacenamiento no permitió consultar los contadores acumulados de E/S.")
 	} else if len(disks) == 0 {
@@ -102,11 +103,13 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 				name = strings.TrimSpace(key)
 			}
 			snapshot.Disks = append(snapshot.Disks, DiskCounters{
-				Name:            name,
-				ReadBytes:       item.ReadBytes,
-				WriteBytes:      item.WriteBytes,
-				ReadOperations:  item.ReadCount,
-				WriteOperations: item.WriteCount,
+				Name:                  name,
+				ReadBytes:             item.ReadBytes,
+				WriteBytes:            item.WriteBytes,
+				ReadOperations:        item.ReadCount,
+				WriteOperations:       item.WriteCount,
+				ReadTimeMilliseconds:  item.ReadTime,
+				WriteTimeMilliseconds: item.WriteTime,
 			})
 		}
 	}
@@ -145,6 +148,16 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		return snapshot, err
 	}
 	return snapshot, nil
+}
+
+func diskCountersContext(ctx context.Context, goos string) context.Context {
+	if goos != "windows" {
+		return ctx
+	}
+	// gopsutil v4.26.10 historically returns Windows disk times in
+	// whole seconds. Opt into millisecond units until upstream makes
+	// milliseconds the default (planned removal of the key: Feb 2027).
+	return context.WithValue(ctx, gopsutildisk.WillBeDeletedOptInWindowsIOTimeMs, true)
 }
 
 func aggregateCPUTimes(values []gopsutilcpu.TimesStat) *CPUCounters {

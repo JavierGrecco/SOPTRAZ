@@ -102,10 +102,13 @@ func writeSystemActivityReportText(w io.Writer, report systemactivity.Report) {
 	for _, item := range report.Disks {
 		readRate := formatRate(item.ReadBytesPerSecond)
 		writeRate := formatRate(item.WriteBytesPerSecond)
-		fmt.Fprintf(w, "  %s (%s): lectura %s | escritura %s\n",
-			item.Name, item.CounterScope, readRate, writeRate)
+		fmt.Fprintf(w, "  %s (%s): lectura %s | escritura %s | tiempo medio/op lectura %s | escritura %s\n",
+			item.Name, item.CounterScope, readRate, writeRate,
+			optionalMillisecondsPerOperation(item.ReadTimeMSPerOperation),
+			optionalMillisecondsPerOperation(item.WriteTimeMSPerOperation))
 	}
 	fmt.Fprintf(w, "  Alcance: %s\n", report.DiskScopeNote)
+	fmt.Fprintf(w, "  Tiempo por operación: %s\n", report.DiskTimingNote)
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "ACTIVIDAD DE RED")
 	if len(report.NetworkInterfaces) == 0 {
@@ -133,6 +136,13 @@ func writeSystemActivityReportText(w io.Writer, report systemactivity.Report) {
 	fmt.Fprintf(w, "Privacidad: %s\n", report.PrivacyNotice)
 	fmt.Fprintf(w, "Interpretación: %s\n", report.InterpretationNote)
 	fmt.Fprintln(w, "Cambios aplicados: no")
+}
+
+func optionalMillisecondsPerOperation(value *float64) string {
+	if value == nil {
+		return "no disponible"
+	}
+	return strconv.FormatFloat(*value, 'f', 2, 64) + " ms/op"
 }
 
 func optionalPercent(value *float64) string {

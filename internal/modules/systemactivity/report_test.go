@@ -36,7 +36,7 @@ func testSnapshot(at time.Time, cpu *CPUCounters) Snapshot {
 		CPU:               cpu,
 		Memory:            &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
 		Swap:              &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
-		Disks:             []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20}},
+		Disks:             []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20, ReadTimeMilliseconds: 10, WriteTimeMilliseconds: 20}},
 		NetworkInterfaces: []NetworkCounters{{Name: "eth0", BytesReceived: 10000, BytesSent: 5000, PacketsReceived: 100, PacketsSent: 50}},
 		Warnings:          []Warning{},
 	}
@@ -58,6 +58,8 @@ func TestCollectComputesHostRatesFromActualElapsedTime(t *testing.T) {
 	second.Disks[0].WriteBytes = 6000
 	second.Disks[0].ReadOperations = 14
 	second.Disks[0].WriteOperations = 26
+	second.Disks[0].ReadTimeMilliseconds = 24
+	second.Disks[0].WriteTimeMilliseconds = 44
 	second.NetworkInterfaces[0].BytesReceived = 14000
 	second.NetworkInterfaces[0].BytesSent = 6000
 	second.NetworkInterfaces[0].PacketsReceived = 110
@@ -104,6 +106,78 @@ func TestCollectComputesHostRatesFromActualElapsedTime(t *testing.T) {
 	}
 	if report.MutationsApplied {
 		t.Fatal("read-only activity report must not apply mutations")
+	}
+}
+
+func TestCollectComputesAverageDiskTimePerOperationInMilliseconds(t *testing.T) {
+	start := time.Unix(250, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Disks[0].ReadOperations = 14
+	second.Disks[0].WriteOperations = 26
+	second.Disks[0].ReadTimeMilliseconds = 24
+	second.Disks[0].WriteTimeMilliseconds = 44
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+
+	if len(report.Disks) != 1 {
+		t.Fatalf("disk rows = %d, want 1", len(report.Disks))
+	}
+	if got := report.Disks[0].ReadTimeMSPerOperation; got == nil || math.Abs(*got-3.5) > 0.0001 {
+		t.Fatalf("read time per operation = %#v, want 3.5 ms", got)
+	}
+	if got := report.Disks[0].WriteTimeMSPerOperation; got == nil || math.Abs(*got-4) > 0.0001 {
+		t.Fatalf("write time per operation = %#v, want 4 ms", got)
+	}
+}
+
+func TestCollectKeepsWriteTimingWhenReadTimeCounterResets(t *testing.T) {
+	start := time.Unix(275, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Disks[0].ReadOperations = 14
+	second.Disks[0].WriteOperations = 24
+	second.Disks[0].ReadTimeMilliseconds = 2
+	second.Disks[0].WriteTimeMilliseconds = 32
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+
+	if report.Disks[0].ReadTimeMSPerOperation != nil {
+		t.Fatalf("reset read-time counter produced a mean: %#v", report.Disks[0].ReadTimeMSPerOperation)
+	}
+	if got := report.Disks[0].WriteTimeMSPerOperation; got == nil || math.Abs(*got-3) > 0.0001 {
+		t.Fatalf("valid write timing was discarded: %#v, want 3 ms", got)
+	}
+	if !hasWarning(report.Warnings, "disk_read_time_counter_reset") {
+		t.Fatalf("missing read-time reset warning: %#v", report.Warnings)
+	}
+}
+
+func TestCollectKeepsStatusOKWhenDiskTimeIsBelowMillisecondResolution(t *testing.T) {
+	start := time.Unix(295, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Disks[0].ReadOperations = 12
+	second.Disks[0].WriteOperations = 23
+	// The integer millisecond counters did not advance during these fast ops.
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+
+	if report.Disks[0].ReadTimeMSPerOperation != nil || report.Disks[0].WriteTimeMSPerOperation != nil {
+		t.Fatalf("sub-millisecond operation was reported as a zero-duration mean: %#v", report.Disks[0])
+	}
+	if report.CollectionStatus != CollectionOK {
+		t.Fatalf("resolution limit degraded an otherwise valid collection: %q (%#v)", report.CollectionStatus, report.Warnings)
+	}
+}
+
+func TestCollectOmitsAverageWhenNoDiskOperationsCompleted(t *testing.T) {
+	start := time.Unix(290, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Disks[0].ReadTimeMilliseconds = 20
+	second.Disks[0].WriteTimeMilliseconds = 30
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+
+	if report.Disks[0].ReadTimeMSPerOperation != nil || report.Disks[0].WriteTimeMSPerOperation != nil {
+		t.Fatalf("average time was published without completed operations: %#v", report.Disks[0])
 	}
 }
 
@@ -275,13 +349,21 @@ func TestReportJSONUsesExplicitScopeAndNoNetworkAddresses(t *testing.T) {
 	start := time.Unix(800, 0)
 	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
 	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	second.Disks[0].ReadOperations++
+	second.Disks[0].ReadTimeMilliseconds++
 	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
 	raw, err := json.Marshal(report)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
+	if report.SchemaVersion != "1.1.0" {
+		t.Fatalf("schema version = %q, want 1.1.0", report.SchemaVersion)
+	}
+	if report.DiskTimingNote == "" {
+		t.Fatal("disk timing scope note is empty")
+	}
 	value := string(raw)
-	for _, expected := range []string{"schema_version", "utilization_percent", "available_delta_bytes", "disk_counter_scope", "network_interfaces", "mutations_applied"} {
+	for _, expected := range []string{"schema_version", "utilization_percent", "available_delta_bytes", "disk_counter_scope", "disk_timing_note", "read_time_ms_per_operation", "network_interfaces", "mutations_applied"} {
 		if !strings.Contains(value, expected) {
 			t.Errorf("JSON missing %q: %s", expected, value)
 		}

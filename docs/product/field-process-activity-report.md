@@ -1,6 +1,6 @@
 # Informe de actividad de procesos
 
-**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1483 aprobó 7/7 y Desktop #154 aprobó 4/4 sobre la cabeza `ddd715dc6d1ac35a7daa83ab00a16d0010be8156`. Los smoke tests nativos del PID actual pasaron en Windows, Linux y macOS Intel. Restan cargas físicas controladas y validación x86_64 bajo Rosetta.  
+**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1483 aprobó 7/7 y Desktop #156 aprobó 4/4 sobre la cabeza `8aadc7cbec037d6ad8b62a2c954bcac0753a9330`. Los smoke tests nativos del PID actual pasaron en Windows, Linux y macOS Intel. Restan cargas físicas controladas y validación x86_64 bajo Rosetta.  
 **Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
 
 ## Qué hace
