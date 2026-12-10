@@ -31,7 +31,7 @@ $userCreated = $false
 $icacls = Join-Path $env:SystemRoot "System32\icacls.exe"
 
 try {
-    New-LocalUser -Name $userName -Password $securePassword -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description "Temporary standard-user PackageManager probe for SOPTRAZ CI" | Out-Null
+    New-LocalUser -Name $userName -Password $securePassword -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description "SOPTRAZ standard-user probe" | Out-Null
     $userCreated = $true
 
     $usersGroup = Get-LocalGroup -SID "S-1-5-32-545"
