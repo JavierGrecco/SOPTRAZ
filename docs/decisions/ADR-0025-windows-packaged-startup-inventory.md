@@ -1,6 +1,6 @@
 # ADR-0025: Inventario de inicio de aplicaciones empaquetadas de Windows
 
-- Estado: aceptada como límite de arquitectura y secuencia de entrega; parser de manifiestos implementado en PR #142; probe nativo de PackageManager añadido como prueba de aceptación en CI Windows; inventario de producción y estado efectivo pendientes.
+- Estado: aceptada como límite de arquitectura y secuencia de entrega; parser de manifiestos y probes C#/Go implementados en PR #142; CI #1465 aprobó la comparación Go/C# para PackageManager en Windows AMD64; inventario de producción, validación en cuenta estándar y estado efectivo pendientes.
 - Fecha: 2026-12-09.
 - Relacionada: ADR-0016, ADR-0024, PR #142.
 
@@ -31,7 +31,7 @@ La inspección del tag publicado `v0.6.1` confirma el overload filtrado, pero ta
 - La API del paquete `deployment` incluye `NewPackageManager()`, `AsPackageManager2()`, `FindPackagesByUserSecurityIdWithPackageTypes("", PackageTypesMain)` y `FindPackagesByUserSecurityIdPackageFamilyNameWithPackageTypes`. La consulta con SID vacío refiere al usuario actual; el overload permite seleccionar el tipo `Main`.
 - **El namespace no ofrece Windows ARM64 en ese tag.** `deployment_interfaces.go`, `deployment_classes.go` y `examples/packages/main.go` están limitados por `//go:build windows && amd64`. No se debe extrapolar el soporte general del proyecto (AMD64/ARM64) al subsistema PackageManager.
 - El paquete es MIT y pre-v1. El runtime documenta COM/WinRT con referencias explícitas: cada objeto/iterador/interfaz que se obtiene se libera con `Release()`. El probe usa esa disciplina para PackageManager, IPackageManager2, iterables, iteradores, Package e IPackageId.
-- Microsoft documenta que SID vacío en `FindPackagesForUser` identifica al usuario actual; otros SID requieren privilegios administrativos. El probe C# de CI #1460 obtuvo 46 paquetes sin filtro, 40 `Main` y 1 familia, pero el runner era administrador con UAC desactivado; no prueba usuario estándar.
+- Microsoft documenta que SID vacío en `FindPackagesForUser` identifica al usuario actual; otros SID requieren privilegios administrativos. En CI #1465 (head `97e13aa0cd28ee31629f97795a317f9abf9a1b3f`), el probe C# observó `process_token_elevation=elevated`; tanto C# como Go devolvieron 46 paquetes de todos los tipos, 40 `Main` y 1 para la familia seleccionada, sin truncamiento ni mutaciones. La comparación aprobó en Windows AMD64. El contexto elevado de GitHub no equivale a una prueba de usuario estándar.
 
 **Decisión de prueba:** añadir `tests/windows-packagemanager-go-probe` como módulo Go independiente fijado a `v0.6.1`, sin dependencias en el `go.mod` raíz. El CI lo cross-compila solo para `windows/amd64` y, en el runner Windows x64, compara cantidad/estado/truncamiento de la consulta de todos los tipos, `Main` y una familia con el probe C# independiente. La salida no contiene metadatos de paquetes. La comparación selecciona la familia lexicográficamente menor para no depender del orden de enumeración.
 
@@ -57,6 +57,12 @@ La inspección del tag publicado `v0.6.1` confirma el overload filtrado, pero ta
 ## Primer resultado observado en CI Windows
 
 En la cabeza `09e253805f1416fff6899ba1e7256855ae327540`, el CI general #1457 ejecutó el probe sobre el runner Windows hospedado por GitHub. El proceso confirmó `package identity absent` y `PackageManager` se activó. GitHub documenta que sus runners Windows hospedados ejecutan como administradores con UAC desactivado; el probe de esa ejecución no inspeccionaba `TokenElevation`, por lo que no permite afirmar que fuese un contexto estándar ni medir el comportamiento bajo privilegios mínimos. Las tres consultas terminaron en `ok`: 46 paquetes en la enumeración sin filtro del usuario actual, 40 de tipo `Main` y 1 resultado al filtrar la primera familia observada en la enumeración `Main`. La salida confirma `mutations_applied: false`. Son conteos de esa imagen Windows x64 de CI, no una expectativa universal ni valores para el informe de usuario. En esa misma cabeza se aprobaron CI general 7/7 y Desktop CI 4/4. La prueba aún no sustituye la matriz Windows 10/11 cliente, ARM64, distintas builds y usuario estándar. El probe ahora agrega el campo `process_token_elevation`; la aceptación de usuario estándar seguirá requiriendo una VM o runner propio no administrador.
+
+## Validación cruzada Go/C# (CI #1465)
+
+La ejecución general #1465 aprobó **7/7** y Desktop #136 aprobó **4/4** sobre `97e13aa0cd28ee31629f97795a317f9abf9a1b3f`. En el job Windows x64, el probe C# registró `process_token_elevation=elevated`; la proyección Go v0.6.1 y el control C# coincidieron en estado, conteo y truncamiento para `current_user_all_types` (46), `current_user_main_packages` (40) y `current_user_first_main_family_main` (1). Las tres consultas quedaron `ok`, `truncated=false` y `mutations_applied=false`. El submódulo aislado pasó `go mod verify`, cross-build Windows AMD64 desde Linux, `gofmt`, `vet` y `go test` del repositorio en las matrices disponibles.
+
+**Alcance no cubierto:** el token observado fue elevado, por lo que esto no constituye aceptación bajo usuario estándar. Tampoco valida el namespace PackageManager en ARM64; el tag v0.6.1 sigue limitado a AMD64 para ese namespace. No se conecta el probe a Field ni se publica un inventario de paquetes en el informe de usuario.
 
 ## Entregas y aceptación
 
