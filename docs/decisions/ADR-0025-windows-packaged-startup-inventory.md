@@ -22,7 +22,18 @@ Microsoft documenta que `StartupTask.GetForCurrentPackageAsync()` devuelve las t
 2. **Llamar `GetForCurrentPackageAsync()` desde SOPTRAZ y atribuir el resultado a otros paquetes:** descartada. La API está limitada al paquete de la aplicación llamante.
 3. **Leer ubicaciones privadas del Registro, parsear nombres de tareas internas o depender de PowerShell/Get-AppxPackage:** descartada como contrato principal. Esas vías no aportan un contrato estable de estado global y añadirían una dependencia de shell que el producto no necesita.
 4. **Separar descubrimiento público, parser de manifiestos y estado efectivo:** seleccionada. Cada etapa tendrá cobertura propia, errores explícitos y no convertirá metadatos estáticos en una afirmación de habilitación.
-5. **Adoptar de inmediato una proyección Go WinRT de terceros:** pospuesta. Se evaluó `github.com/deploymenttheory/go-bindings-winrt` (MIT, v0.6.1, pre-v1): contiene ejemplo y prueba de aceptación en vivo para `PackageManager`, pero los archivos de esa clase y su prueba están etiquetados `windows && amd64`, no ofrecen hoy cobertura ARM64 para este camino y la interfaz generada expone la consulta por SID sin el overload filtrado por `PackageTypes` que se prefiere probar. Su README anuncia ARM64, pero su CI y los archivos concretos de PackageManager mantienen la restricción AMD64. No se agrega a `go.mod`; queda como referencia de implementación hasta que soporte ambas arquitecturas y el overload requerido esté cubierto.
+5. **Adoptar inmediatamente una proyección Go WinRT de terceros:** continúa pospuesta para producción, pero se reabre como candidata a un probe aislado. La documentación publicada de `go-bindings-winrt` v0.6.1 (MIT, pre-v1) expone `NewPackageManager`, `AsPackageManager2`, `IPackageManager2.FindPackagesByUserSecurityIdWithPackageTypes`, `PackageTypesMain` e iteración de `Package`. La documentación upstream actual declara soporte Windows amd64/ARM64. Por tanto, ya no es correcto afirmar que la interfaz carece del overload o que la biblioteca es exclusivamente AMD64. La versión sigue siendo pre-v1 y la compatibilidad real de este camino debe demostrarse: no se agrega aún a `go.mod` ni al binario de Field hasta compilar el probe en ambas arquitecturas, comparar la ejecución amd64 con la prueba C# independiente y revisar la disciplina de referencias WinRT, los HRESULT y las APIs efectivamente usadas.
+
+## Reevaluación técnica de la binding Go (2026-12-09)
+
+La inspección de la documentación pública de v0.6.1 corrige dos supuestos de la primera evaluación:
+
+- `Windows.Management.Deployment.PackageManager` está proyectado como `deployment.NewPackageManager()`. La clase permite consultar `AsPackageManager2()` y llamar `FindPackagesByUserSecurityIdWithPackageTypes(userSecurityId, packageTypes)`. La enumeración devuelve `IIterableOfPackage`; `PackageTypesMain` permite probar el alcance principal sin mezclar paquetes resource/framework/optional.
+- La documentación vigente del repositorio upstream declara que las fuentes WinRT de Windows usan `//go:build windows && (amd64 || arm64)`. Esto es una declaración de soporte del proveedor, no sustituye nuestra compilación x64/ARM64 ni una ejecución en hardware ARM64.
+- `go-bindings-winrt` es MIT y sigue siendo pre-v1. El runtime documenta inicialización WinRT implícita, referencias COM con `Release()` y errores HRESULT tipados. Field debe respetar esa propiedad de memoria si la dependencia se adopta.
+- Microsoft documenta que SID vacío en `FindPackagesForUser` identifica al usuario actual; consultar otro SID requiere privilegios administrativos. `packageQuery` permanece listado como capability de la API. En CI #1460, el probe C# unpackaged, sin identidad de paquete ni elevación, obtuvo 46 resultados sin filtro, 40 `Main` y 1 para una familia `Main`; esto confirma solamente ese runner Windows x64.
+
+**Próximo gate, sin ampliar todavía la dependencia de producción:** crear un probe Go acotado y fijado a una versión exacta; compilarlo para `windows/amd64` y `windows/arm64`; ejecutar solo en el runner Windows disponible y comparar estado/cantidad con el probe C#. No imprimir nombres, family names, publisher, SID ni ubicaciones. Limitar la enumeración y liberar cada referencia WinRT propia. Mantener el probe C# como control independiente hasta que la vía Go haya pasado la misma matriz. Solo después evaluar el adaptador Field para inventario de paquetes; la lectura del manifiesto requiere además apertura confinada y rechazo de reparse points, y nunca convierte `DeclaredEnabled` en estado efectivo.
 
 ## Decisión
 
@@ -55,7 +66,7 @@ En la cabeza `09e253805f1416fff6899ba1e7256855ae327540`, el CI general #1457 eje
 6. **Privacidad y límites:** no exportar SID, rutas absolutas, publisher completo ni ejecutables salvo que una decisión posterior demuestre que son imprescindibles. Limitar paquetes/manifest y declarar truncamiento.
 7. **Compatibilidad:** matriz Windows 10/11, builds declaradas, x64/ARM64 y paquetes por usuario. Una API no disponible deja ese subinventario `partial` o `unavailable`; nunca dispara PowerShell como fallback silencioso.
 
-## Fuentes oficiales
+## Fuentes y contratos revisados
 
 - [PackageManager.FindPackages](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackages): enumeración de paquetes y requisitos de administración/capability `packageQuery`.
 - [PackageManager.FindPackagesForUser](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackagesforuser): alcance por SID; cadena vacía para usuario actual.
@@ -66,3 +77,7 @@ En la cabeza `09e253805f1416fff6899ba1e7256855ae327540`, el CI general #1457 eje
 - [StartupTaskState](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptaskstate): estados Enabled, Disabled, DisabledByUser, DisabledByPolicy y EnabledByPolicy.
 - [Declaración uap5:StartupTask](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-startuptask): atributos del manifiesto.
 - [App capability declarations](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations): alcance de capabilities y diferencias entre apps con package identity, AppContainer y desktop full-trust.
+
+- [Go binding: Windows.Management.Deployment (v0.6.1)](https://pkg.go.dev/github.com/deploymenttheory/go-bindings-winrt@v0.6.1/bindings/winrt/management/deployment): constructor `NewPackageManager`, `IPackageManager2` y overload filtrado `FindPackagesByUserSecurityIdWithPackageTypes`.
+- [Getting started de go-bindings-winrt](https://github.com/deploymenttheory/go-bindings-winrt/blob/main/docs/getting-started.md): build tags Windows amd64/ARM64, inicialización y disciplina de `Release()` documentadas por upstream.
+- [PackageManager.FindPackagesForUser](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagemanager.findpackagesforuser): SID vacío para usuario actual y elevación solo para otro usuario.
