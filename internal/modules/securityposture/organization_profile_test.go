@@ -117,10 +117,10 @@ func TestOrganizationContextConsiderationsAreSpecificAndReadOnly(t *testing.T) {
 func TestOrganizationContextConsiderationsRespectUnknownAndMissingContext(t *testing.T) {
 	profile := validOrganizationProfileForTest()
 	profile.Context = OrganizationBusinessContext{
-		DataSensitivity: DataSensitivityUnknown,
+		DataSensitivity:      DataSensitivityUnknown,
 		RemovableMediaPolicy: RemovableMediaUnknown,
-		SharedResourceRole: SharedResourcesUnknown,
-		CentralLogStrategy: CentralLogUnknown,
+		SharedResourceRole:   SharedResourcesUnknown,
+		CentralLogStrategy:   CentralLogUnknown,
 	}
 	report, err := CollectForOrganization(context.Background(), snapshotProvider{}, profile)
 	if err != nil {

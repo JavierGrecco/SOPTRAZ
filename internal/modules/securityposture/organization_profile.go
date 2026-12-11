@@ -87,6 +87,7 @@ type OrganizationContextConsideration struct {
 	ValidationSteps []string `json:"validation_steps"`
 	RelatedControls []string `json:"related_controls"`
 }
+
 func buildOrganizationContextConsiderations(profile *OrganizationProfile) []OrganizationContextConsideration {
 	if profile == nil {
 		return nil
@@ -118,7 +119,7 @@ func buildOrganizationContextConsiderations(profile *OrganizationProfile) []Orga
 				Recommendation:  "Decidir si los eventos relevantes deben enviarse a un colector o SIEM con permisos y dominio de fallo independientes del equipo.",
 				Rationale:       "Los registros locales pueden desaparecer o ser alterados junto con el equipo. La sensibilidad declarada justifica evaluar la centralización, pero no demuestra que exista un colector ni impone por sí sola un plazo legal.",
 				ValidationSteps: []string{"Definir qué fuentes y eventos necesita conservar la empresa.", "Verificar reenvío real, sincronización horaria, permisos del destino y alertas de pérdida de comunicación.", "Validar el plazo de retención con responsables de seguridad y, para datos regulados, con el área legal o de cumplimiento."},
-			RelatedControls: []string{"logon", "audit-policy-change"},
+				RelatedControls: []string{"logon", "audit-policy-change"},
 			})
 		case CentralLogCentralized:
 			if business.TargetCentralRetentionDays == 0 {
