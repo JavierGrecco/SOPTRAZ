@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
+	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 )
 
@@ -152,9 +152,6 @@ func (store *OrganizationProfileStore) Save(profile securityposture.Organization
 	if len(raw) > securityposture.MaxOrganizationProfileBytes {
 		return OrganizationProfileRecord{}, fmt.Errorf("el perfil empresarial supera el límite de %d bytes", securityposture.MaxOrganizationProfileBytes)
 	}
-	if err := contracts.ValidateDocument("organization-security-profile", raw); err != nil {
-		return OrganizationProfileRecord{}, err
-	}
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -235,12 +232,9 @@ func (store *OrganizationProfileStore) Import(raw []byte) (OrganizationProfileRe
 	if len(raw) == 0 || len(raw) > securityposture.MaxOrganizationProfileBytes {
 		return OrganizationProfileRecord{}, fmt.Errorf("el archivo debe tener entre 1 y %d bytes", securityposture.MaxOrganizationProfileBytes)
 	}
-	if err := contracts.ValidateDocument("organization-security-profile", raw); err != nil {
+	profile, err := decodeStoredOrganizationProfile(raw)
+	if err != nil {
 		return OrganizationProfileRecord{}, err
-	}
-	var profile securityposture.OrganizationProfile
-	if err := json.Unmarshal(raw, &profile); err != nil {
-		return OrganizationProfileRecord{}, fmt.Errorf("no se pudo decodificar el perfil empresarial: %w", err)
 	}
 	return store.Save(profile)
 }
@@ -296,14 +290,8 @@ func (store *OrganizationProfileStore) readLocked(id, version string) (Organizat
 	if len(raw) == 0 || len(raw) > securityposture.MaxOrganizationProfileBytes {
 		return OrganizationProfileRecord{}, nil, fmt.Errorf("el perfil guardado tiene un tamaño inválido")
 	}
-	if err := contracts.ValidateDocument("organization-security-profile", raw); err != nil {
-		return OrganizationProfileRecord{}, nil, err
-	}
-	var profile securityposture.OrganizationProfile
-	if err := json.Unmarshal(raw, &profile); err != nil {
-		return OrganizationProfileRecord{}, nil, err
-	}
-	if err := profile.Validate(); err != nil {
+	profile, err := decodeStoredOrganizationProfile(raw)
+	if err != nil {
 		return OrganizationProfileRecord{}, nil, err
 	}
 	if profile.ID != id || profile.Version != version {
@@ -322,6 +310,94 @@ func (store *OrganizationProfileStore) ensureDirectoryLocked() error {
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return fmt.Errorf("%w: la ubicación dejó de ser un directorio seguro", ErrOrganizationProfileStoreUnavailable)
+	}
+	return nil
+}
+
+
+func decodeStoredOrganizationProfile(raw []byte) (securityposture.OrganizationProfile, error) {
+	if len(raw) == 0 || len(raw) > securityposture.MaxOrganizationProfileBytes {
+		return securityposture.OrganizationProfile{}, fmt.Errorf("el perfil empresarial debe tener entre 1 y %d bytes", securityposture.MaxOrganizationProfileBytes)
+	}
+	document, err := strictjson.Decode(raw)
+	if err != nil {
+		return securityposture.OrganizationProfile{}, fmt.Errorf("JSON inválido: %w", err)
+	}
+	if err := validateStoredOrganizationProfileKeys(document); err != nil {
+		return securityposture.OrganizationProfile{}, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var profile securityposture.OrganizationProfile
+	if err := decoder.Decode(&profile); err != nil {
+		return securityposture.OrganizationProfile{}, fmt.Errorf("no se pudo decodificar el perfil empresarial: %w", err)
+	}
+	if err := profile.Validate(); err != nil {
+		return securityposture.OrganizationProfile{}, err
+	}
+	return profile, nil
+}
+
+func validateStoredOrganizationProfileKeys(document any) error {
+	root, ok := document.(map[string]any)
+	if !ok {
+		return fmt.Errorf("el perfil empresarial debe ser un objeto JSON")
+	}
+	if err := requireStoredProfileKeys(root, "schema_version", "id", "name", "version", "base_profile", "context"); err != nil {
+		return err
+	}
+	if err := rejectStoredProfileKeys(root, "schema_version", "id", "name", "version", "base_profile", "context", "controls"); err != nil {
+		return err
+	}
+	contextValue, ok := root["context"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("context debe ser un objeto JSON")
+	}
+	if err := requireStoredProfileKeys(contextValue, "data_sensitivity", "removable_media_policy", "shared_resource_role", "central_log_strategy", "target_central_retention_days"); err != nil {
+		return err
+	}
+	if err := rejectStoredProfileKeys(contextValue, "data_sensitivity", "removable_media_policy", "shared_resource_role", "central_log_strategy", "target_central_retention_days"); err != nil {
+		return err
+	}
+	if controlsValue, exists := root["controls"]; exists {
+		controls, ok := controlsValue.([]any)
+		if !ok {
+			return fmt.Errorf("controls debe ser un arreglo JSON")
+		}
+		for index, rawControl := range controls {
+			control, ok := rawControl.(map[string]any)
+			if !ok {
+				return fmt.Errorf("controls[%d] debe ser un objeto JSON", index)
+			}
+			if err := requireStoredProfileKeys(control, "control_id", "intent", "rationale"); err != nil {
+				return fmt.Errorf("controls[%d]: %w", index, err)
+			}
+			if err := rejectStoredProfileKeys(control, "control_id", "intent", "rationale", "scope_reference"); err != nil {
+				return fmt.Errorf("controls[%d]: %w", index, err)
+			}
+		}
+	}
+	return nil
+}
+
+func requireStoredProfileKeys(object map[string]any, required ...string) error {
+	for _, key := range required {
+		if _, ok := object[key]; !ok {
+			return fmt.Errorf("falta la propiedad requerida %q en el perfil empresarial", key)
+		}
+	}
+	return nil
+}
+
+func rejectStoredProfileKeys(object map[string]any, allowed ...string) error {
+	allowedKeys := make(map[string]struct{}, len(allowed))
+	for _, key := range allowed {
+		allowedKeys[key] = struct{}{}
+	}
+	for key := range object {
+		if _, ok := allowedKeys[key]; !ok {
+			return fmt.Errorf("propiedad desconocida en el perfil empresarial: %q", key)
+		}
 	}
 	return nil
 }

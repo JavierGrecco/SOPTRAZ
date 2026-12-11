@@ -125,6 +125,33 @@ func TestOrganizationProfileStoreImportUsesStrictContractValidation(t *testing.T
 	if _, err := store.Import(oversized); err == nil {
 		t.Fatal("Import accepted an oversized profile")
 	}
+
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("decode test fixture: %v", err)
+	}
+	decoded["unexpected_property"] = true
+	withUnknownProperty, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("marshal unknown-property fixture: %v", err)
+	}
+	if _, err := store.Import(withUnknownProperty); err == nil {
+		t.Fatal("Import accepted an unknown root property")
+	}
+
+	delete(decoded, "unexpected_property")
+	contextObject, ok := decoded["context"].(map[string]any)
+	if !ok {
+		t.Fatal("test fixture context is not an object")
+	}
+	delete(contextObject, "target_central_retention_days")
+	missingRequiredProperty, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("marshal missing-property fixture: %v", err)
+	}
+	if _, err := store.Import(missingRequiredProperty); err == nil {
+		t.Fatal("Import accepted a missing required context property")
+	}
 }
 
 func TestOrganizationProfileStoreDeleteRemovesOnlySelectedVersion(t *testing.T) {
@@ -247,7 +274,6 @@ func TestOrganizationProfileStoreConcurrentIdenticalSavesAreSafe(t *testing.T) {
 		t.Fatalf("concurrent saves produced %d records, want 1", len(records))
 	}
 }
-
 
 func TestOrganizationProfileStorePreventsCrossInstanceVersionOverwrite(t *testing.T) {
 	directory := t.TempDir()

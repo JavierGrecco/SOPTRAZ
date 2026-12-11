@@ -14,9 +14,9 @@ import (
 // SecurityCenterBinding exposes current audit posture, retained historical
 // evidence and the local library of reusable organization profiles.
 type SecurityCenterBinding struct {
-	mu          sync.RWMutex
-	runner      coredesktop.SecurityCenterRunner
-	service     *coredesktop.SecurityCenterService
+	mu           sync.RWMutex
+	runner       coredesktop.SecurityCenterRunner
+	service      *coredesktop.SecurityCenterService
 	profileStore *coredesktop.OrganizationProfileStore
 }
 
