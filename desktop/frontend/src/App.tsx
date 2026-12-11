@@ -114,8 +114,87 @@ function EventCard({ item }: { item: SecurityEvidenceEvent }) {
   </article>;
 }
 
+
+type WorkspaceView = "overview" | "diagnosis" | "security";
+
+function OverviewPage({ hidden, onNavigate }: { hidden: boolean; onNavigate: (view: WorkspaceView) => void }) {
+  return <div className="page-content overview-page" hidden={hidden}>
+    <section className="page-heading">
+      <div>
+        <div className="eyebrow">SOPTRAZ FIELD · ESTACIÓN TÉCNICA</div>
+        <h1>Tu estación de trabajo</h1>
+        <p>Empezá por observar el equipo. Elegí una herramienta según el trabajo que necesitás realizar.</p>
+      </div>
+      <div className="overview-local-note"><Icon name="lock" size={16}/><span>Diagnóstico local · Sin cambios automáticos</span></div>
+    </section>
+    <section className="overview-hero">
+      <div className="overview-hero-copy">
+        <div className="eyebrow">PRIMER PASO RECOMENDADO</div>
+        <h2>Antes de intervenir, conocé el estado del equipo.</h2>
+        <p>La revisión integral consulta las fuentes locales disponibles y reúne recursos, dispositivos, batería, temperatura, registros y hallazgos. No repara ni cambia la configuración.</p>
+        <button type="button" className="primary-button overview-primary-action" onClick={() => onNavigate("diagnosis")}><Icon name="play" size={16}/>Abrir diagnóstico integral</button>
+      </div>
+      <div className="overview-hero-aside">
+        <span className="overview-step">01</span><strong>Observar</strong><p>Obtener una captura con fuente, cobertura y límites explícitos.</p>
+        <span className="overview-step">02</span><strong>Investigar</strong><p>Seguir los hallazgos sin confundir señales con causas raíz.</p>
+        <span className="overview-step">03</span><strong>Intervenir con control</strong><p>Preparar un plan; las mutaciones siguen bloqueadas hasta completar las garantías.</p>
+      </div>
+    </section>
+    <section className="overview-section">
+      <div className="overview-section-heading">
+        <div><div className="panel-kicker">HERRAMIENTAS DEL TÉCNICO</div><h2>Qué podés hacer hoy</h2></div>
+        <span>Los estados distinguen Desktop, CLI y desarrollo.</span>
+      </div>
+      <div className="overview-grid">
+        <article className="overview-card overview-card-ready">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="laptop" size={18}/></span><span className="overview-status ready">Desktop disponible</span></div>
+          <h3>Diagnóstico integral</h3>
+          <p>Consulta sistema, memoria, volúmenes montados, procesos y servicios (conteos), errores PnP donde existe soporte, batería, térmica y registros disponibles.</p>
+          <button type="button" className="overview-link" onClick={() => onNavigate("diagnosis")}>Abrir diagnóstico <span aria-hidden="true">→</span></button>
+        </article>
+        <article className="overview-card">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="shield" size={18}/></span><span className="overview-status review">Desktop · Windows</span></div>
+          <h3>Seguridad y auditoría</h3>
+          <p>Consulta 13 subcategorías de auditoría y eventos históricos retenidos. Perfiles empresariales, recomendaciones y decisiones declaradas; macOS/Linux aún no tienen proveedor para estos informes.</p>
+          <button type="button" className="overview-link" onClick={() => onNavigate("security")}>Abrir centro de seguridad <span aria-hidden="true">→</span></button>
+        </article>
+        <article className="overview-card">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="hard-drive" size={18}/></span><span className="overview-status review">CLI · cobertura variable</span></div>
+          <h3>Discos y almacenamiento</h3>
+          <p>Analiza capturas SMART/NVMe/VPD y consulta inventario según plataforma. Linux dispone de inventario read-only; macOS y Windows mantienen bloqueos para identidad física y recuperación. Sin panel Desktop todavía.</p>
+        </article>
+        <article className="overview-card">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="activity" size={18}/></span><span className="overview-status review">CLI · actividad en PR</span></div>
+          <h3>Procesos y rendimiento</h3>
+          <p>El inventario de procesos y servicios permite una primera revisión. Los informes por intervalo de CPU, memoria y E/S están en el PR #142; todavía no tienen pantalla propia en Desktop.</p>
+        </article>
+        <article className="overview-card">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="settings" size={18}/></span><span className="overview-status review">CLI · solo lectura</span></div>
+          <h3>Optimización e inicio de Windows</h3>
+          <p>El PR #142 agrega informes de servicios y entradas de inicio con explicaciones y efectos secundarios. Recomienda; no desactiva servicios, tareas ni aplicaciones.</p>
+        </article>
+        <article className="overview-card">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="network" size={18}/></span><span className="overview-status ready">CLI disponible</span></div>
+          <h3>Red y conectividad</h3>
+          <p>Pruebas explícitas de DNS y un intento TCP hacia un destino elegido por el técnico. No son un escáner de red ni modifican la configuración.</p>
+        </article>
+        <article className="overview-card overview-card-muted">
+          <div className="overview-card-top"><span className="overview-icon"><Icon name="package" size={18}/></span><span className="overview-status blocked">Pendiente</span></div>
+          <h3>Toolbox y recuperación</h3>
+          <p>La biblioteca de herramientas externas, su materialización autenticada y el supervisor de ejecución todavía no están habilitados. El plan de rescate valida precondiciones, pero no ejecuta ddrescue.</p>
+        </article>
+      </div>
+    </section>
+    <section className="overview-boundary">
+      <Icon name="info" size={18}/>
+      <div><strong>Una captura no equivale a una certificación de salud.</strong><p>Los resultados parciales, desconocidos o no soportados se conservan como tales. No se ejecutan reparaciones, no se detienen procesos y no se escriben discos.</p></div>
+    </section>
+    <footer className="page-footer"><span>SOPTRAZ Field · Trabajo local y portable</span><span>Desktop en desarrollo · PR #142 · No integrado en main</span></footer>
+  </div>;
+}
+
 export default function App() {
-  const [activeView, setActiveView] = useState<"diagnosis" | "security">("diagnosis");
+  const [activeView, setActiveView] = useState<WorkspaceView>("overview");
   const [profile, setProfile] = useState("workstation-standard");
   const [includeOrganizationContext, setIncludeOrganizationContext] = useState(false);
   const [dataSensitivity, setDataSensitivity] = useState("unknown");
@@ -381,7 +460,7 @@ export default function App() {
       <div className="sidebar-caption">ESPACIO DE TRABAJO</div>
       <nav className="sidebar-nav" aria-label="Navegación principal">
         {["Resumen", "Diagnóstico", "Seguridad", "Mantenimiento", "Discos", "Red", "Herramientas"].map((name) => {
-          const view = name === "Diagnóstico" ? "diagnosis" : name === "Seguridad" ? "security" : null;
+          const view: WorkspaceView | null = name === "Resumen" ? "overview" : name === "Diagnóstico" ? "diagnosis" : name === "Seguridad" ? "security" : null;
           const active = view === activeView;
           return <button key={name} type="button" className={"nav-item " + (active ? "active" : "")} disabled={view === null} onClick={() => { if (view) setActiveView(view); }} aria-current={active ? "page" : undefined}>
             <span>{name}</span>{view ? (active ? <i className="nav-active-indicator"/> : <small>Abrir</small>) : <small>Pronto</small>}
@@ -391,7 +470,8 @@ export default function App() {
       <div className="sidebar-bottom"><div className="offline-card"><Icon name="lock" size={16}/><div><strong>Procesamiento local</strong><small>Los informes no se envían a terceros.</small></div></div><div className="sidebar-version">Módulo Desktop · Inicial</div></div>
     </aside>
     <main className="main-panel">
-      <header className="topbar"><div>Field　›　<strong>{activeView === "diagnosis" ? "Diagnóstico" : "Seguridad"}</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
+      <header className="topbar"><div>Field　›　<strong>{{ overview: "Resumen", diagnosis: "Diagnóstico", security: "Seguridad" }[activeView]}</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
+      <OverviewPage hidden={activeView !== "overview"} onNavigate={setActiveView}/>
       <div className="page-content" hidden={activeView !== "security"}>
         <section className="page-heading"><div><div className="eyebrow">CENTRO DE SEGURIDAD</div><h1>Postura y evidencia</h1><p>Conocé qué controles están configurados y qué eventos existen en el historial retenido.</p></div><div className="heading-status"><Pill status={running ? "running" : posture?.collection_status}/><span>{job ? "Última consulta: " + dateLabel(report?.generated_at) : "Todavía no se ejecutó una consulta"}</span></div></section>
         <section className="run-panel">

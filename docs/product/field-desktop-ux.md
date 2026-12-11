@@ -1,6 +1,6 @@
 # Experiencia de escritorio de SOPTRAZ Field
 
-**Estado:** dirección de producto y contrato de experiencia inicial. No implica que la aplicación de escritorio esté implementada.
+**Estado:** primer prototipo ejecutable Wails v3 + React/TypeScript en PR #142 (no integrado en `main`). Incluye Resumen, Diagnóstico integral y Centro de seguridad. Las pantallas de mantenimiento, discos, red y Toolbox, el empaquetado y los instaladores firmados siguen pendientes.
 
 ## Objetivo
 
@@ -95,14 +95,12 @@ El informe debe preservar los estados parciales y las notas interpretativas. No 
 
 ### Etapa 1 — Núcleo compartido y shell de escritorio
 
-- La orquestación compartida de `pc-check` ya está extraída en `internal/usecases/pccheck` en la rama de integración; CLI y Desktop pueden consumir la misma evaluación.
-- El servicio de escritorio mantiene el trabajo fuera del hilo de UI: inicia una captura, devuelve un ID, permite consultar el estado y cancelar la ejecución, y conserva el resultado parcial si se interrumpe.
-- Extraer la recolección de `pc-check` a un caso de uso reutilizable por CLI y Desktop.
-- Crear un entrypoint independiente `cmd/soptraz-desktop`; no reemplazar `cmd/soptraz`.
-- Añadir `frontend/` con React, TypeScript y Vite, y un host Wails separado.
-- Exponer un servicio Go de lectura para metadatos del host y diagnóstico inicial.
-- Construir navegación, estados de captura, panel de hallazgos, accesibilidad y manejo de errores.
-- Mantener los builds y comandos CLI sin dependencias del WebView.
+- **Implementado en PR #142:** entrypoint Wails independiente en `desktop/`, frontend React/TypeScript/Vite y bindings Go tipados; no reemplaza `cmd/soptraz`.
+- **Implementado en PR #142:** PC Check reutilizado por CLI/Desktop, ejecutado fuera del hilo de UI con ID de trabajo, consulta de estado, cancelación y retención acotada en memoria.
+- **Implementado en PR #142:** vistas Resumen, Diagnóstico integral y Centro de seguridad; perfiles empresariales locales versionados y consultas read-only de postura/evidencia Windows.
+- **Validado en CI:** CI #1537 7/7 y Desktop #208 4/4 sobre la cabeza `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. La matriz valida compilación y tests, no empaquetado firmado ni experiencia en hardware real.
+- **Pendiente:** vistas operativas de mantenimiento, discos, red, toolbox, informes exportables y sesiones; accesibilidad/end-to-end con usuarios y empaquetado/firmas nativas.
+- La CLI sigue funcionando sin depender de Wails, WebView o frontend.
 
 ### Etapa 2 — Herramientas diarias
 

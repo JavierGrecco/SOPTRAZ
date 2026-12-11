@@ -274,3 +274,47 @@ button:disabled { cursor: not-allowed; }
 .control-organization-declaration code { color: #4c657c; font-size: 9px; overflow-wrap: anywhere; }
 .control-organization-declaration > small { display: block; margin-top: 7px; color: #8998a7; font-size: 8px; line-height: 1.4; }
 
+.overview-page { max-width: 1480px; }
+.overview-local-note { display: flex; align-items: center; gap: 8px; color: #5d7892; font-size: 10px; white-space: nowrap; }
+.overview-local-note svg { color: #2586e8; }
+.overview-hero { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(230px,.85fr); gap: 22px; border: 1px solid #dfe9f2; border-radius: 13px; background: linear-gradient(120deg,#fff 0%,#f4f9fe 100%); padding: 26px 28px; margin-bottom: 25px; box-shadow: 0 5px 20px rgba(23,48,77,.035); }
+.overview-hero-copy h2 { max-width: 620px; color: #172f49; font-size: clamp(21px,2.2vw,29px); line-height: 1.2; letter-spacing: -.5px; margin: 0 0 10px; }
+.overview-hero-copy p { max-width: 680px; color: #687d91; font-size: 11px; line-height: 1.65; margin: 0 0 18px; }
+.overview-primary-action { margin: 0; height: 40px; }
+.overview-hero-aside { display: grid; grid-template-columns: 34px minmax(0,1fr); align-content: center; gap: 3px 10px; border-left: 1px solid #e3edf5; padding-left: 22px; }
+.overview-step { grid-column: 1; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: #eaf4fd; color: #277cc0; font-size: 9px; font-weight: 800; }
+.overview-hero-aside strong { align-self: center; color: #34516c; font-size: 10px; }
+.overview-hero-aside p { grid-column: 2; color: #7b8da0; font-size: 9px; line-height: 1.5; margin: 0 0 7px; }
+.overview-section { margin-bottom: 18px; }
+.overview-section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 15px; margin-bottom: 12px; }
+.overview-section-heading .panel-kicker { margin-bottom: 5px; }
+.overview-section-heading h2 { color: #1b334d; font-size: 17px; margin: 0; }
+.overview-section-heading > span { color: #8999a8; font-size: 9px; }
+.overview-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.overview-card { display: flex; flex-direction: column; min-width: 0; min-height: 190px; padding: 16px; background: #fff; border: 1px solid #e1e9f0; border-radius: 10px; box-shadow: 0 3px 12px rgba(23,48,77,.025); }
+.overview-card-ready { border-color: #d6e7f5; }
+.overview-card-muted { background: #fafbfd; }
+.overview-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 13px; }
+.overview-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #f0f6fb; color: #4386bb; }
+.overview-status { display: inline-flex; align-items: center; border-radius: 30px; padding: 4px 7px; font-size: 8px; font-weight: 700; white-space: nowrap; background: #f0f4f8; color: #687d91; }
+.overview-status.ready { background: #eaf4fb; color: #3f759e; }
+.overview-status.review { background: #fff7e9; color: #936b2d; }
+.overview-status.blocked { background: #f1f2f4; color: #747f8b; }
+.overview-card h3 { color: #263f58; font-size: 12px; margin: 0 0 7px; }
+.overview-card p { color: #73869a; font-size: 9px; line-height: 1.6; margin: 0 0 10px; }
+.overview-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding: 5px 0 0; border: 0; background: transparent; color: #277ec4; font-size: 9px; font-weight: 700; }
+.overview-link:hover { color: #155f9b; }
+.overview-boundary { display: flex; gap: 11px; padding: 13px 15px; border: 1px solid #e2eaf1; border-radius: 9px; background: #f7fafc; color: #4b789a; }
+.overview-boundary > svg { flex: 0 0 auto; margin-top: 1px; }
+.overview-boundary strong { color: #395d7a; font-size: 10px; }
+.overview-boundary p { color: #75899c; font-size: 9px; line-height: 1.5; margin: 4px 0 0; }
+@media (max-width: 1180px) { .overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 760px) {
+  .overview-hero { grid-template-columns: minmax(0,1fr); padding: 20px; }
+  .overview-hero-aside { border-left: 0; border-top: 1px solid #e3edf5; padding: 15px 0 0; }
+  .overview-local-note { margin-top: 12px; }
+  .overview-section-heading { display: block; }
+  .overview-section-heading > span { display: block; margin-top: 5px; }
+}
+@media (max-width: 520px) { .overview-grid { grid-template-columns: minmax(0,1fr); } .overview-card { min-height: 0; } }
+

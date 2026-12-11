@@ -187,7 +187,9 @@ La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. De
 
 ### Field Desktop
 
-El servicio de aplicación y su adaptador Wails están integrados y validados en Windows, Linux, macOS Apple Silicon e Intel. Todavía no existe un entrypoint Wails, frontend React/TypeScript, aplicación gráfica empaquetable ni instaladores firmados. La CLI portable no depende de ese módulo.
+**Primer prototipo ejecutable en PR #142 (no integrado en main):** host Wails v3 independiente, frontend React/TypeScript, navegación en español, portada Resumen, Diagnóstico integral y Centro de seguridad. Reutiliza el caso de uso PC Check del núcleo Go mediante tareas asíncronas cancelables; la captura incluye sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están disponibles, batería, térmica y registros. El Centro de seguridad consulta postura de auditoría y evidencia histórica en Windows; macOS/Linux devuelven `unsupported` hasta disponer de proveedores nativos. CI #1537 aprobó 7/7 y Desktop #208 aprobó 4/4 sobre `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. Esto valida compilación y tests multiplataforma, no instaladores firmados ni pruebas de usuario en hardware real.
+
+Las áreas Mantenimiento, Discos, Red y Toolbox todavía no tienen pantallas operativas en Desktop. La CLI portable continúa independiente de Wails.
 
 ### Todavía no habilitado
 
@@ -196,7 +198,7 @@ El servicio de aplicación y su adaptador Wails están integrados y validados en
 - Tool Packs ejecutables de osquery, smartmontools u otras herramientas externas. Los locks de origen/versiones no significan que esos binarios estén materializados o autorizados para ejecutarse.
 - Rescate con GNU ddrescue, escritura sobre discos o modificación del origen.
 - Instalación automática de controladores o uso de actualizadores genéricos.
-- Interfaz gráfica completa y sincronización operativa Field → Hub.
+- Empaquetado y firma de instaladores; vistas completas de mantenimiento, discos, red y Toolbox; sincronización operativa Field → Hub.
 
 La materialización privada de artefactos y el supervisor conservan gates separados. Integrar sus fundamentos no elimina la necesidad de revisión de seguridad independiente, pruebas físicas y una autorización de ejecución futura.
 ---
