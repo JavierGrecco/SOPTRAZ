@@ -69,6 +69,7 @@ func writeSecurityPostureReportText(w io.Writer, report securityposture.Report) 
 		fmt.Fprintf(w, "  Éxitos auditados: %s | fallos auditados: %s\n", optionalBoolText(control.SuccessAudited), optionalBoolText(control.FailureAudited))
 		fmt.Fprintf(w, "  Configuración orientativa (no aplicada): éxitos %s | fallos %s\n", optionalBoolText(control.SuggestedSuccessAudit), optionalBoolText(control.SuggestedFailureAudit))
 		fmt.Fprintf(w, "  Recomendación: %s\n", auditRecommendationText(control.Recommendation))
+		fmt.Fprintf(w, "  Prioridad de atención: %s\n", auditPriorityText(control.Priority))
 		fmt.Fprintf(w, "  Motivo: %s\n", control.Reason)
 		fmt.Fprintf(w, "  Qué registra: %s\n", control.WhatItRecords)
 		fmt.Fprintf(w, "  Impacto operativo: %s\n", control.OperationalImpact)
@@ -103,6 +104,23 @@ func recommendationCoverageText(value string) string {
 		return "no aplica al perfil"
 	default:
 		return "desconocida / no verificable"
+	}
+}
+
+func auditPriorityText(value string) string {
+	switch value {
+	case securityposture.PriorityBaseline:
+		return "base para este perfil"
+	case securityposture.PriorityRoleSpecific:
+		return "propia del rol del equipo"
+	case securityposture.PriorityScopeReview:
+		return "definir alcance con la empresa antes de proponer cambios"
+	case securityposture.PriorityOptional:
+		return "opcional; depende de la necesidad"
+	case securityposture.PriorityNotApplicable:
+		return "no aplica a este perfil"
+	default:
+		return "desconocida"
 	}
 }
 
