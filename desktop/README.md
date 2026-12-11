@@ -1,6 +1,6 @@
 # SOPTRAZ Field Desktop — aplicación Wails
 
-**Estado:** primer host ejecutable Wails y frontend React + TypeScript en construcción. La primera vista funcional está enfocada en el Centro de seguridad; las demás áreas continúan como módulos siguientes.
+**Estado:** primer host ejecutable Wails con frontend React + TypeScript. Incluye una primera pantalla de Diagnóstico integral del equipo y un Centro de seguridad; las demás áreas continúan como módulos siguientes.
 
 ## Estructura
 
@@ -10,6 +10,14 @@
 - `frontend/src`: interfaz React en español, adaptador nativo y estilos responsive.
 - `frontend/bindings`: bindings JS/TS generados por Wails en cada compilación; no se versionan.
 - `frontend/dist`: salida Vite embebida en el ejecutable; no se versiona.
+
+## Diagnóstico integral
+
+La pantalla de Diagnóstico reutiliza el caso de uso PC Check del núcleo. Presenta sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están soportados, batería, temperatura y una muestra acotada de registros. Los hallazgos conservan severidad, evidencia y recomendación.
+
+La vista no publica una lista completa de procesos o servicios porque el informe consolidado actual solo expone conteos. La carga de batería no se interpreta como salud; los sensores solo representan lo que la plataforma expone. El inventario de volúmenes montados no equivale a identidad física de discos ni a una lectura SMART. Los datos desconocidos o no soportados siguen marcados como tales.
+
+La captura es de solo lectura, sin reparación automática, terminación de procesos, cambios de servicios, pruebas activas de red ni escritura en discos. Los resultados recientes viven en memoria durante la sesión y el servicio conserva un historial acotado.
 
 ## Centro de seguridad
 
@@ -40,7 +48,7 @@ La matriz Desktop instala Node fijado, genera bindings desde los servicios Go, c
 
 ## Pendiente
 
-- Vistas operativas para diagnóstico PC, mantenimiento, discos, red y toolbox.
+- Vistas operativas para mantenimiento, discos, red y toolbox.
 - Adaptadores nativos de postura/evidencia en macOS y Linux.
 - Validación interactiva en equipos reales, accesibilidad, navegación por teclado y pruebas end-to-end.
 - Empaquetado, íconos nativos y firma de instaladores por plataforma.

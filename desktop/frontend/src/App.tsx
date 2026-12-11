@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { securityCenterAPI } from "./bridge";
+import DiagnosticPage from "./DiagnosticPage";
 import type { SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
 
 const profiles = [
@@ -82,6 +83,7 @@ function EventCard({ item }: { item: SecurityEvidenceEvent }) {
 }
 
 export default function App() {
+  const [activeView, setActiveView] = useState<"diagnosis" | "security">("diagnosis");
   const [profile, setProfile] = useState("workstation-standard");
   const [windowHours, setWindowHours] = useState(24);
   const [limit, setLimit] = useState(200);
@@ -145,17 +147,19 @@ export default function App() {
       <div className="brand-lockup"><img src="/mark.svg" alt=""/><span><strong>SOPTRAZ</strong><small>FIELD SUPPORT</small></span></div>
       <div className="sidebar-caption">ESPACIO DE TRABAJO</div>
       <nav className="sidebar-nav" aria-label="Navegación principal">
-        {["Resumen", "Diagnóstico", "Seguridad", "Mantenimiento", "Discos", "Red", "Herramientas"].map((name) =>
-          <button key={name} type="button" className={"nav-item " + (name === "Seguridad" ? "active" : "")} disabled={name !== "Seguridad"} aria-current={name === "Seguridad" ? "page" : undefined}>
-            <span>{name}</span>{name === "Seguridad" ? <i className="nav-active-indicator"/> : <small>Pronto</small>}
-          </button>
-        )}
+        {["Resumen", "Diagnóstico", "Seguridad", "Mantenimiento", "Discos", "Red", "Herramientas"].map((name) => {
+          const view = name === "Diagnóstico" ? "diagnosis" : name === "Seguridad" ? "security" : null;
+          const active = view === activeView;
+          return <button key={name} type="button" className={"nav-item " + (active ? "active" : "")} disabled={view === null} onClick={() => { if (view) setActiveView(view); }} aria-current={active ? "page" : undefined}>
+            <span>{name}</span>{view ? (active ? <i className="nav-active-indicator"/> : <small>Abrir</small>) : <small>Pronto</small>}
+          </button>;
+        })}
       </nav>
       <div className="sidebar-bottom"><div className="offline-card"><Icon name="lock" size={16}/><div><strong>Procesamiento local</strong><small>Los informes no se envían a terceros.</small></div></div><div className="sidebar-version">Módulo Desktop · Inicial</div></div>
     </aside>
     <main className="main-panel">
-      <header className="topbar"><div>Field　›　<strong>Seguridad</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
-      <div className="page-content">
+      <header className="topbar"><div>Field　›　<strong>{activeView === "diagnosis" ? "Diagnóstico" : "Seguridad"}</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
+      <div className="page-content" hidden={activeView !== "security"}>
         <section className="page-heading"><div><div className="eyebrow">CENTRO DE SEGURIDAD</div><h1>Postura y evidencia</h1><p>Conocé qué controles están configurados y qué eventos existen en el historial retenido.</p></div><div className="heading-status"><Pill status={running ? "running" : posture?.collection_status}/><span>{job ? "Última consulta: " + dateLabel(report?.generated_at) : "Todavía no se ejecutó una consulta"}</span></div></section>
         <section className="run-panel">
           <div className="run-panel-copy"><span className="run-icon"><Icon name="shield" size={19}/></span><div><strong>Evaluación local</strong><p>Lectura de solo consulta. No se activan políticas ni se cambian permisos.</p></div></div>
@@ -205,6 +209,7 @@ export default function App() {
         <section className="guidance-panel"><Icon name="alert" size={19}/><div><strong>Una recomendación no es una orden de cambio</strong><p>SOPTRAZ explica la finalidad, el posible volumen, la privacidad y los requisitos. Cualquier modificación futura necesitará autorización del responsable, respaldo de la configuración y un procedimiento de reversión.</p></div></section>
         <footer className="page-footer"><span>SOPTRAZ Field · Diagnóstico · Soporte · Recuperación</span><span>Lectura local · Sin ejecución de cambios</span></footer>
       </div>
+      <DiagnosticPage hidden={activeView !== "diagnosis"} />
     </main>
   </div>;
 }

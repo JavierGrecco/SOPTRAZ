@@ -86,3 +86,161 @@ export interface SecurityEvidenceEvent {
 }
 export interface SecurityIdentity { sid?: string; name?: string; domain?: string; }
 export interface SecurityEvidenceWarning { code: string; count: number; message: string; }
+
+export interface PCCheckJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: PCCheckReport;
+}
+export interface PCCheckReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  summary: string;
+  host: PCCheckHostSummary;
+  memory: PCCheckMemory;
+  volumes: PCCheckVolume[] | null;
+  processes: PCCheckProcessSummary;
+  services: PCCheckServiceSummary;
+  device_errors?: PCCheckDeviceErrorSummary | null;
+  battery?: PCCheckBatteryReport | null;
+  thermal?: PCCheckThermalReport | null;
+  event_logs?: PCCheckEventLogSummary | null;
+  collections: PCCheckCollectionSummary;
+  findings: PCCheckFinding[] | null;
+  mutations_applied: boolean;
+  active_network_tests: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckHostSummary {
+  os?: string;
+  platform?: string;
+  platform_version?: string;
+  architecture?: string;
+  cpu_model?: string;
+  physical_cores?: number | null;
+  logical_cores?: number | null;
+}
+export interface PCCheckMemory {
+  available: boolean;
+  total_bytes: number;
+  available_bytes: number;
+  used_bytes: number;
+  used_percent: number;
+  swap_available: boolean;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  swap_used_percent: number;
+}
+export interface PCCheckVolume {
+  mount_point: string;
+  file_system?: string;
+  total_bytes: number;
+  free_bytes: number;
+  used_bytes: number;
+  used_percent: number;
+}
+export interface PCCheckProcessSummary {
+  total: number;
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+}
+export interface PCCheckServiceSummary {
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+}
+export interface PCCheckDeviceErrorItem {
+  name: string;
+  class?: string;
+  problem_code: number;
+  problem_name: string;
+}
+export interface PCCheckDeviceErrorSummary {
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+  issues: PCCheckDeviceErrorItem[] | null;
+}
+export interface PCCheckBatteryReport {
+  collection_status: string;
+  power_source: string;
+  battery_present?: boolean | null;
+  battery_count: number;
+  batteries: PCCheckBattery[] | null;
+  warnings: PCCheckWarning[] | null;
+  mutations_applied: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckBattery {
+  name: string;
+  state: string;
+  charge_percent?: number | null;
+  is_charging?: boolean | null;
+}
+export interface PCCheckThermalReport {
+  collection_status: string;
+  system_thermal_state: string;
+  sensor_count: number;
+  sensors: PCCheckThermalSensor[] | null;
+  warnings: PCCheckWarning[] | null;
+  mutations_applied: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckThermalSensor {
+  name: string;
+  temperature_celsius: number;
+}
+export interface PCCheckEventLogSummary {
+  collection_status: string;
+  window_hours: number;
+  inspected_count: number;
+  returned_count: number;
+  truncated: boolean;
+  category_counts: Record<string, number> | null;
+  recent: PCCheckEvent[] | null;
+}
+export interface PCCheckEvent {
+  channel: string;
+  provider: string;
+  native_category?: string;
+  event_id?: number;
+  level: number;
+  severity: string;
+  record_id?: number;
+  time_created?: Date | string | null;
+  category: string;
+  summary: string;
+  recommendation: string;
+}
+export interface PCCheckCollectionSummary {
+  system: string;
+  processes: string;
+  services: string;
+  device_errors?: string;
+  battery?: string;
+  thermal?: string;
+  event_logs?: string;
+}
+export interface PCCheckFinding {
+  code: string;
+  severity: string;
+  category: string;
+  title: string;
+  evidence: string;
+  recommendation: string;
+}
+export interface PCCheckWarning {
+  code: string;
+  count: number;
+  message: string;
+}

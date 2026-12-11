@@ -1,0 +1,279 @@
+import { useEffect, useState } from "react";
+import { pcCheckAPI } from "./bridge";
+import type { PCCheckJob, PCCheckReport, PCCheckFinding } from "./types";
+import "./diagnostics.css";
+
+function dateLabel(value?: Date | string | null): string {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "Fecha no disponible";
+  return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+function statusLabel(value?: string): string {
+  const labels: Record<string, string> = {
+    running: "En ejecución", completed: "Finalizado", cancelled: "Cancelado",
+    attention: "Requiere atención", incomplete: "Cobertura incompleta",
+    no_major_findings: "Sin hallazgos importantes", ok: "Completo",
+    partial: "Parcial", available: "Disponible", unavailable: "No disponible",
+    unsupported: "No soportado", permission_denied: "Permiso denegado",
+    timed_out: "Tiempo agotado", unknown: "Desconocido", critical: "Crítico",
+    warning: "Advertencia", info: "Informativo", nominal: "Normal informado",
+    fair: "Intermedio", serious: "Elevado", charging: "Cargando",
+    discharging: "Usando batería", full: "Completa", not_charging: "No cargando",
+    ac: "Alimentación externa", battery: "Batería", ups: "UPS",
+  };
+  return labels[value ?? ""] ?? (value || "Sin datos");
+}
+function statusTone(value?: string): string {
+  if (["completed", "no_major_findings", "ok", "available", "nominal", "full"].includes(value ?? "")) return "success";
+  if (["attention", "incomplete", "partial", "warning", "serious", "fair", "timed_out", "running"].includes(value ?? "")) return "warning";
+  if (["critical", "permission_denied"].includes(value ?? "")) return "danger";
+  return "neutral";
+}
+function Pill({ value }: { value?: string }) {
+  return <span className={"diag-pill " + statusTone(value)}>{statusLabel(value)}</span>;
+}
+function formatBytes(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value < 0) return "—";
+  if (value === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
+  const amount = value / Math.pow(1024, exponent);
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: exponent >= 3 ? 1 : 0 }).format(amount) + " " + units[exponent];
+}
+function percent(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value) + "%";
+}
+function safeWidth(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return "0%";
+  return Math.min(100, Math.max(0, value)) + "%";
+}
+function FindingCard({ item }: { item: PCCheckFinding }) {
+  return <article className="diag-finding">
+    <span className={"diag-finding-mark " + item.severity}/>
+    <div className="diag-finding-content">
+      <div className="diag-finding-title"><strong>{item.title}</strong><Pill value={item.severity}/></div>
+      <p>{item.evidence}</p>
+      <div className="diag-recommendation"><b>Qué revisar</b><span>{item.recommendation}</span></div>
+    </div>
+  </article>;
+}
+function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <div className="diag-metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div>;
+}
+
+export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
+  const [job, setJob] = useState<PCCheckJob | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = job?.status === "running";
+
+  useEffect(() => {
+    if (!job || job.status !== "running") return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const next = await pcCheckAPI.GetPCCheckJob(job.id);
+        if (active) setJob(next);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "No se pudo consultar el estado del diagnóstico.");
+      }
+    }, 700);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [job]);
+
+  async function start() {
+    setError(null);
+    try {
+      setJob(await pcCheckAPI.StartPCCheck());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo iniciar el diagnóstico local.");
+    }
+  }
+  async function cancel() {
+    if (!job) return;
+    try {
+      await pcCheckAPI.CancelPCCheck(job.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo cancelar el diagnóstico.");
+    }
+  }
+
+  const report: PCCheckReport | undefined = job?.report;
+  const host = report?.host;
+  const memory = report?.memory;
+  const volumes = report?.volumes ?? [];
+  const findings = report?.findings ?? [];
+  const issues = report?.device_errors?.issues ?? [];
+  const events = report?.event_logs?.recent ?? [];
+  const battery = report?.battery;
+  const thermal = report?.thermal;
+  const collections = report?.collections;
+  const eventCounts = report?.event_logs?.category_counts ?? {};
+  const eventCategoryList = Object.entries(eventCounts).sort((a, b) => b[1] - a[1]);
+
+  const collectionItems = collections ? [
+    ["Sistema", collections.system],
+    ["Procesos", collections.processes],
+    ["Servicios", collections.services],
+    ["Dispositivos", collections.device_errors],
+    ["Batería", collections.battery],
+    ["Temperatura", collections.thermal],
+    ["Registros", collections.event_logs],
+  ] as const : [];
+
+  return <div className="page-content diag-page" hidden={hidden}>
+    <section className="page-heading">
+      <div>
+        <div className="eyebrow">DIAGNÓSTICO DEL EQUIPO</div>
+        <h1>Diagnóstico integral</h1>
+        <p>Un primer panorama del estado local: hardware reportado, recursos, dispositivos, sensores y registros disponibles.</p>
+      </div>
+      <div className="heading-status">
+        <Pill value={running ? "running" : report?.status}/>
+        <span>{report ? "Última captura: " + dateLabel(report.generated_at) : "Todavía no se ejecutó una captura"}</span>
+      </div>
+    </section>
+
+    <section className="diag-run-panel">
+      <div className="diag-run-copy">
+        <div className="diag-run-symbol">PC</div>
+        <div>
+          <strong>Revisión local de solo lectura</strong>
+          <p>Consulta fuentes nativas y construye una evaluación. No repara, no detiene procesos, no modifica servicios ni inicia pruebas de red.</p>
+        </div>
+      </div>
+      <div className="diag-run-actions">
+        <span className="diag-mode-note">Sin elevación automática · Sin cambios</span>
+        {running
+          ? <button className="primary-button cancel-button" type="button" onClick={cancel}>Cancelar diagnóstico</button>
+          : <button className="primary-button" type="button" onClick={start}><span aria-hidden="true">▶</span> Diagnosticar equipo</button>}
+      </div>
+    </section>
+
+    {error && <div className="error-banner" role="alert"><span>{error}</span><button type="button" onClick={() => setError(null)}>Cerrar</button></div>}
+    {running && <div className="progress-line"><i/><p>Revisando las fuentes locales. Cada módulo tiene un límite de tiempo propio; los datos no disponibles se informan como tales.</p></div>}
+    {job?.status === "cancelled" && <div className="info-banner">La captura se canceló. Los datos parciales que alcanzaron a recolectarse se conservan identificados como incompletos.</div>}
+
+    {!report ? <section className="diag-empty">
+      <div className="diag-empty-mark">S</div>
+      <strong>Listo para revisar este equipo</strong>
+      <p>Iniciá el diagnóstico para obtener información del sistema, memoria, volúmenes, procesos, servicios, dispositivos, batería, temperatura y registros soportados.</p>
+    </section> : <>
+      <section className="diag-summary">
+        <div className="diag-summary-copy">
+          <div className="diag-summary-head"><Pill value={report.status}/><span>Informe {report.schema_version}</span><span>{dateLabel(report.generated_at)}</span></div>
+          <h2>{report.summary}</h2>
+          <p>{host?.os || host?.platform || "Sistema operativo no identificado"} {host?.platform_version ? "· " + host.platform_version : ""} {host?.architecture ? "· " + host.architecture : ""}</p>
+        </div>
+        <div className="diag-summary-flags">
+          <span><i className={report.mutations_applied ? "is-warning" : ""}/>{report.mutations_applied ? "Se registraron cambios" : "Sin modificaciones"}</span>
+          <span><i className={report.active_network_tests ? "is-warning" : ""}/>{report.active_network_tests ? "Hubo pruebas de red activas" : "Sin pruebas de red activas"}</span>
+        </div>
+      </section>
+
+      <section className="diag-metrics">
+        <Metric label="Memoria en uso" value={memory?.available ? percent(memory.used_percent) : "—"} detail={memory?.available ? formatBytes(memory.used_bytes) + " de " + formatBytes(memory.total_bytes) : "Dato no disponible"}/>
+        <Metric label="Procesos" value={String(report.processes.total)} detail={report.processes.truncated ? "Inventario limitado / truncado" : report.processes.inspected + " inspeccionados"}/>
+        <Metric label="Servicios" value={String(report.services.returned)} detail={report.services.truncated ? "Inventario limitado / truncado" : report.services.inspected + " inspeccionados"}/>
+        <Metric label="Errores PnP" value={String(report.device_errors?.returned ?? "—")} detail={report.device_errors ? (report.device_errors.truncated ? "Consulta truncada" : "Dispositivos con código de problema") : "Fuente no disponible"}/>
+      </section>
+
+      <section className="diag-grid">
+        <article className="diag-panel">
+          <div className="diag-panel-heading"><div><div className="panel-kicker">HARDWARE Y SISTEMA</div><h2>Equipo detectado</h2></div><Pill value={report.collections.system}/></div>
+          <dl className="diag-host-list">
+            <div><dt>Sistema</dt><dd>{host?.os || host?.platform || "No informado"}</dd></div>
+            <div><dt>Versión</dt><dd>{host?.platform_version || "No informada"}</dd></div>
+            <div><dt>Arquitectura</dt><dd>{host?.architecture || "No informada"}</dd></div>
+            <div><dt>Procesador</dt><dd>{host?.cpu_model || "No informado"}</dd></div>
+            <div><dt>Núcleos físicos</dt><dd>{host?.physical_cores ?? "—"}</dd></div>
+            <div><dt>Procesadores lógicos</dt><dd>{host?.logical_cores ?? "—"}</dd></div>
+          </dl>
+          <div className="diag-memory-detail">
+            <div className="diag-meter-label"><span>Memoria RAM</span><strong>{memory?.available ? percent(memory.used_percent) : "Desconocida"}</strong></div>
+            <div className="diag-meter"><i style={{ width: safeWidth(memory?.available ? memory.used_percent : null) }}/></div>
+            <small>{memory?.available ? formatBytes(memory.available_bytes) + " disponibles de " + formatBytes(memory.total_bytes) : "La API no entregó una medición válida."}</small>
+            <div className="diag-meter-label"><span>Memoria virtual / swap</span><strong>{memory?.swap_available ? percent(memory.swap_used_percent) : "No disponible"}</strong></div>
+            {memory?.swap_available && <div className="diag-meter"><i style={{ width: safeWidth(memory.swap_used_percent) }}/></div>}
+            <small>{memory?.swap_available ? formatBytes(memory.swap_used_bytes) + " usados de " + formatBytes(memory.swap_total_bytes) : "No se infiere el estado de swap cuando el sistema no lo expone."}</small>
+          </div>
+        </article>
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading"><div><div className="panel-kicker">ALMACENAMIENTO MONTADO</div><h2>Volúmenes</h2></div><span className="diag-count">{volumes.length}</span></div>
+          {volumes.length === 0 ? <div className="diag-empty-inline">No se obtuvieron volúmenes para esta captura.</div> : <div className="diag-volume-list">
+            {volumes.map((volume, index) => <div className="diag-volume" key={volume.mount_point + "-" + index}>
+              <div className="diag-volume-title"><strong>{volume.mount_point}</strong><span>{percent(volume.used_percent)}</span></div>
+              <div className="diag-meter"><i style={{ width: safeWidth(volume.used_percent) }}/></div>
+              <small>{formatBytes(volume.used_bytes)} usados · {formatBytes(volume.free_bytes)} libres · {volume.file_system || "FS desconocido"}</small>
+            </div>)}
+          </div>}
+          <p className="diag-subnote">Esto muestra sistemas de archivos montados. No es un inventario físico certificado ni una lectura SMART.</p>
+        </article>
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading"><div><div className="panel-kicker">DISPOSITIVOS</div><h2>Problemas Plug and Play</h2></div><Pill value={report.collections.device_errors || "unavailable"}/></div>
+          {!report.device_errors ? <div className="diag-empty-inline">Esta plataforma no entregó un inventario de códigos PnP.</div> : issues.length === 0 ? <div className="diag-empty-inline">No se informaron dispositivos con códigos de problema en esta captura. Esto no certifica que todo hardware esté sano.</div> : <div className="diag-issue-list">
+            {issues.map((issue, index) => <div className="diag-issue" key={issue.name + "-" + issue.problem_code + "-" + index}>
+              <strong>{issue.name}</strong><span>{issue.class || "Clase no informada"}</span>
+              <small>{issue.problem_name} · Código {issue.problem_code}</small>
+            </div>)}
+          </div>}
+          {report.device_errors?.truncated && <p className="diag-subnote">El resultado está truncado; puede haber más dispositivos para revisar.</p>}
+        </article>
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading"><div><div className="panel-kicker">ENERGÍA Y TEMPERATURA</div><h2>Estado físico reportado</h2></div></div>
+          <div className="diag-telemetry-block">
+            <div className="diag-telemetry-head"><strong>Batería</strong><Pill value={battery?.collection_status || report.collections.battery || "unavailable"}/></div>
+            {!battery ? <p className="diag-subnote">No hay un adaptador de batería disponible para esta captura.</p> : <>
+              <div className="diag-telemetry-main">{statusLabel(battery.power_source)} · {battery.battery_present === true ? "Batería presente" : battery.battery_present === false ? "Sin batería detectada" : "Presencia desconocida"}</div>
+              {(battery.batteries ?? []).map((item, index) => <div className="diag-telemetry-row" key={item.name + index}><span>{item.name} · {statusLabel(item.state)}</span><strong>{item.charge_percent == null ? "Carga no informada" : percent(item.charge_percent)}</strong></div>)}
+              <p className="diag-subnote">La carga disponible no equivale a salud, capacidad original ni degradación de batería.</p>
+            </>}
+          </div>
+          <div className="diag-telemetry-block">
+            <div className="diag-telemetry-head"><strong>Térmica</strong><Pill value={thermal?.collection_status || report.collections.thermal || "unavailable"}/></div>
+            {!thermal ? <p className="diag-subnote">No hay un adaptador térmico disponible para esta captura.</p> : <>
+              <div className="diag-telemetry-main">Estado agregado: {statusLabel(thermal.system_thermal_state)}</div>
+              {(thermal.sensors ?? []).map((sensor, index) => <div className="diag-telemetry-row" key={sensor.name + index}><span>{sensor.name}</span><strong>{new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(sensor.temperature_celsius) + " °C"}</strong></div>)}
+              <p className="diag-subnote">Los sensores representan únicamente lo que la plataforma expone. Un estado o temperatura ausente permanece desconocido.</p>
+            </>}
+          </div>
+        </article>
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading"><div><div className="panel-kicker">REGISTROS DEL SISTEMA</div><h2>Eventos recientes</h2></div><Pill value={report.event_logs?.collection_status || report.collections.event_logs || "unavailable"}/></div>
+          {!report.event_logs ? <div className="diag-empty-inline">No se obtuvo un resumen de registros del sistema.</div> : <>
+            <div className="diag-event-summary">{report.event_logs.returned_count} eventos · últimos {report.event_logs.window_hours} h · {report.event_logs.inspected_count} inspeccionados</div>
+            {report.event_logs.truncated && <div className="diag-inline-warning">La muestra está truncada; la cronología puede estar incompleta.</div>}
+            {eventCategoryList.length > 0 && <div className="diag-category-list">{eventCategoryList.map(([category, count]) => <span key={category}>{category.replace(/_/g, " ")} <b>{count}</b></span>)}</div>}
+            {(events).length === 0 ? <div className="diag-empty-inline">No se encontraron eventos coincidentes. La ausencia de eventos no demuestra que no haya incidentes ni que el equipo esté sano.</div> : <div className="diag-event-list">
+              {events.map((event, index) => <div className="diag-event" key={event.channel + "-" + (event.record_id ?? index)}>
+                <div><strong>{event.summary}</strong><Pill value={event.severity}/></div>
+                <small>{event.channel} · {event.provider} · {dateLabel(event.time_created)}</small>
+                <p>{event.recommendation}</p>
+              </div>)}
+            </div>}
+          </>}
+        </article>
+      </section>
+
+      <section className="diag-panel diag-coverage-panel">
+        <div className="diag-panel-heading"><div><div className="panel-kicker">CALIDAD DE LA CAPTURA</div><h2>Cobertura por módulo</h2></div><span className="diag-readonly">Consulta local</span></div>
+        <div className="diag-coverage-list">
+          {collectionItems.map(([name, status]) => <div className="diag-coverage-item" key={name}><span>{name}</span><Pill value={status || "unknown"}/></div>)}
+        </div>
+        <p className="diag-subnote">{report.scope_note} {report.interpretation_note}</p>
+      </section>
+
+      <section className="diag-panel diag-findings-panel">
+        <div className="diag-panel-heading"><div><div className="panel-kicker">EVALUACIÓN EXPLICABLE</div><h2>Hallazgos y próximos pasos</h2></div><span className="diag-count">{findings.length}</span></div>
+        {findings.length === 0 ? <div className="diag-empty-inline">La evaluación no produjo hallazgos estructurados. Revisá igualmente la cobertura de las fuentes.</div> : <div className="diag-finding-list">{findings.map((finding) => <FindingCard key={finding.code} item={finding}/>)}</div>}
+      </section>
+    </>}
+
+    <footer className="page-footer"><span>SOPTRAZ Field · Diagnóstico local</span><span>Solo lectura · No repara ni aplica recomendaciones</span></footer>
+  </div>;
+}
