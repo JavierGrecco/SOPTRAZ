@@ -70,6 +70,13 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
   if (name === "alert") return <svg {...p}><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v4M12 17h.01"/></svg>;
   if (name === "lock") return <svg {...p}><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>;
   if (name === "sliders") return <svg {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>;
+  if (name === "laptop") return <svg {...p}><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M2 20h20M8 17l-1 3M16 17l1 3"/></svg>;
+  if (name === "hard-drive") return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h.01M11 15h.01M16 15h2"/></svg>;
+  if (name === "activity") return <svg {...p}><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>;
+  if (name === "settings") return <svg {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.8 1.8-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V20h-2.55v-.1a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-1.8-1.8.06-.06A1.7 1.7 0 0 0 8.1 15a1.7 1.7 0 0 0-1.56-1.03H6v-2.55h.1A1.7 1.7 0 0 0 7.66 10a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.8-1.8.06.06A1.7 1.7 0 0 0 11 6.0 1.7 1.7 0 0 0 12.03 4.4V4h2.55v.1A1.7 1.7 0 0 0 15.6 5.66a1.7 1.7 0 0 0 1.88-.34l.06-.06 1.8 1.8-.06.06A1.7 1.7 0 0 0 18.94 9a1.7 1.7 0 0 0 1.56 1.03h.1v2.55h-.1A1.7 1.7 0 0 0 19.4 15Z"/></svg>;
+  if (name === "network") return <svg {...p}><circle cx="12" cy="5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="18" r="2.3"/><path d="m10.9 7-4.8 8.9M13.1 7l4.8 8.9M7.3 18h9.4"/></svg>;
+  if (name === "package") return <svg {...p}><path d="m12 3 9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="m3.5 7.7 8.5 4.4 8.5-4.4M12 12.1V21M8 5l9 4.5"/></svg>;
+  if (name === "info") return <svg {...p}><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>;
   return <svg {...p}><circle cx="12" cy="12" r="9"/></svg>;
 }
 function Pill({ status }: { status?: string }) {
