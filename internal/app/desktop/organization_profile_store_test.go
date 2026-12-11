@@ -117,7 +117,7 @@ func TestOrganizationProfileStoreImportUsesStrictContractValidation(t *testing.T
 	if _, err := store.Import(invalidUTF8); err == nil {
 		t.Fatal("Import accepted invalid UTF-8")
 	}
-		duplicateKey := bytes.Replace(raw, []byte("\"id\":"), []byte("\"id\":\"shadow\",\"id\":"), 1)
+	duplicateKey := bytes.Replace(raw, []byte("\"id\":"), []byte("\"id\":\"shadow\",\"id\":"), 1)
 	if _, err := store.Import(duplicateKey); err == nil {
 		t.Fatal("Import accepted a duplicate JSON key")
 	}
