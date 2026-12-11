@@ -130,7 +130,7 @@ func TestSecurityEvidenceReportTextShowsClockAdjustment(t *testing.T) {
 	previous := time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)
 	next := previous.Add(1250 * time.Millisecond)
 	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{
-		Source: "fixture",
+		Source:           "fixture",
 		CollectionStatus: securityevidence.CollectionOK,
 		Events: []securityevidence.Event{{
 			EventID: 4616, TimeCreated: next, Category: "system_time_changed", Severity: "review",
