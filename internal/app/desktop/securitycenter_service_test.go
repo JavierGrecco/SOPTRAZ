@@ -163,7 +163,7 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 			CurrentPosture: securityposture.Report{
 				Controls: []securityposture.Control{{ID: "logon", SuccessAudited: &success}},
 				OrganizationContextConsiderations: []securityposture.OrganizationContextConsideration{{
-					ID: "central-retention-verification",
+					ID:              "central-retention-verification",
 					ValidationSteps: []string{"Comprobar retención efectiva."},
 					RelatedControls: []string{"logon", "audit-policy-change"},
 				}},
