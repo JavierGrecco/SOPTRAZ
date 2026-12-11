@@ -64,7 +64,8 @@ func writeSecurityPostureReportText(w io.Writer, report securityposture.Report) 
 	fmt.Fprintln(w, "")
 	for _, control := range report.Controls {
 		fmt.Fprintf(w, "%s (%s)\n", control.Name, control.ID)
-		fmt.Fprintf(w, "  Estado actual: %s\n", auditPolicyStateText(control.CurrentState))
+		fmt.Fprintf(w, "  Configuración actual: %s\n", auditPolicyStateText(control.CurrentState))
+		fmt.Fprintf(w, "  Cobertura del objetivo: %s\n", recommendationCoverageText(control.RecommendationCoverage))
 		fmt.Fprintf(w, "  Éxitos auditados: %s | fallos auditados: %s\n", optionalBoolText(control.SuccessAudited), optionalBoolText(control.FailureAudited))
 		fmt.Fprintf(w, "  Configuración orientativa (no aplicada): éxitos %s | fallos %s\n", optionalBoolText(control.SuggestedSuccessAudit), optionalBoolText(control.SuggestedFailureAudit))
 		fmt.Fprintf(w, "  Recomendación: %s\n", auditRecommendationText(control.Recommendation))
@@ -84,6 +85,26 @@ func writeSecurityPostureReportText(w io.Writer, report securityposture.Report) 
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintln(w, report.PrivacyNote)
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
+}
+
+
+func recommendationCoverageText(value string) string {
+	switch value {
+	case securityposture.CoverageMeets:
+		return "cumple la recomendación del perfil"
+	case securityposture.CoveragePartial:
+		return "cobertura parcial"
+	case securityposture.CoverageGap:
+		return "brecha: no cubre el objetivo sugerido"
+	case securityposture.CoverageReview:
+		return "requiere definir alcance con la empresa"
+	case securityposture.CoverageOptional:
+		return "opcional para este perfil"
+	case securityposture.CoverageNotApplicable:
+		return "no aplica al perfil"
+	default:
+		return "desconocida / no verificable"
+	}
 }
 
 func auditPolicyStateText(value string) string {

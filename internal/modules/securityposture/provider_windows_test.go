@@ -17,7 +17,7 @@ func TestDecodeAuditPolicyFlags(t *testing.T) {
 		wantFailure bool
 		wantKnown   bool
 	}{
-		{name: "no flags", flags: 0, wantKnown: true},
+		{name: "unchanged is unknown", flags: 0, wantKnown: false},
 		{name: "explicit none", flags: policyAuditNone, wantKnown: true},
 		{name: "success", flags: policyAuditSuccess, wantSuccess: true, wantKnown: true},
 		{name: "failure", flags: policyAuditFailure, wantFailure: true, wantKnown: true},

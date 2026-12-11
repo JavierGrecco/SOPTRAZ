@@ -162,6 +162,9 @@ func decodeAuditPolicyPointerBuffer(returned **auditPolicyInformation, requested
 }
 
 func decodeAuditPolicyFlags(flags uint32) (success bool, failure bool, known bool) {
+	if flags == 0 {
+		return false, false, false
+	}
 	if flags == policyAuditNone {
 		return false, false, true
 	}

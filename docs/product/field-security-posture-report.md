@@ -1,6 +1,6 @@
 # Informe de postura de seguridad y auditoría empresarial
 
-**Estado:** diseño de producto; no está implementado todavía en Field.  
+**Estado:** primera implementación read-only en PR #142; todavía no integrada en main y pendiente de validación en un Windows real.  
 **Decisión rectora:** [ADR-0026 — Evaluación de postura de auditoría y recomendaciones organizacionales](../decisions/ADR-0026-enterprise-audit-posture.md).  
 **Investigación técnica:** [Evidencia de accesos, actividad y posible extracción de datos](../research/security-evidence-cross-platform.md).
 
@@ -10,11 +10,31 @@ Ayudar al técnico a evaluar si una computadora está preparada para registrar l
 
 No es un antivirus, un SIEM, un sistema de vigilancia ni un sustituto de EDR/DLP. No puede demostrar retroactivamente actividades que nunca generaron registros.
 
-## Comando propuesto
+## Comando disponible en la rama de trabajo
 
 \`soptraz security-posture-report [--profile <id>] [--json]\`
 
-Este comando es una propuesta de interfaz, no una utilidad disponible en la versión actual.
+El comando está conectado al CLI en feat/macos-nvme-controller-identify. Windows tiene un adaptador nativo inicial; macOS y Linux devuelven unsupported hasta tener adaptadores revisados.
+
+
+## Implementación inicial y límites
+
+La primera entrega consulta en Windows 13 subcategorías de la política de auditoría del sistema mediante una API nativa de solo lectura. Presenta por separado los valores reales de auditoría exitosa y fallida, los valores orientativos propuestos y la cobertura respecto del perfil. Incluye cinco perfiles organizacionales.
+
+Subcategorías: Logon, Logoff, Account Lockout, Special Logon, Other Logon/Logoff, User Account Management, Security Group Management, Audit Policy Change, Process Creation, File System, Removable Storage, Filtering Platform Connection y Detailed File Share.
+
+La API requiere SeSecurityPrivilege o el permiso AUDIT_QUERY_SYSTEM_POLICY sobre el objeto de auditoría. Ejecutar como administrador no garantiza por sí solo que el token tenga el privilegio habilitado. Ante ERROR_ACCESS_DENIED el comando conserva los controles como unknown y muestra permission_denied; nunca habilita privilegios, se eleva o modifica la política. [Microsoft — AuditQuerySystemPolicy](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-auditquerysystempolicy).
+
+El buffer nativo contiene una matriz de punteros a AUDIT_POLICY_INFORMATION y las estructuras referidas; la asignación se libera con AuditFree. El parser valida punteros y GUID antes de aceptar resultados. El valor POLICY_AUDIT_EVENT_UNCHANGED (0) se representa como unknown; POLICY_AUDIT_EVENT_NONE (0x4) significa explícitamente que esa subcategoría no audita. Nunca se confunden ambos valores.
+
+El informe separa:
+- **Configuración actual:** qué banderas de éxito y fallo están activas.
+- **Objetivo sugerido:** qué combinación propone la regla para el perfil.
+- **Cobertura:** si el estado observado cumple, cumple parcialmente, deja una brecha o requiere que la empresa defina el alcance.
+
+La lectura solo cubre la política del sistema. No consulta aún políticas por usuario, procedencia GPO/MDM, historial del canal Security, configuración/retención del canal, SACL de carpetas ni evidencia centralizada. Que una política esté activa no demuestra que el evento se haya generado y conservado. File System requiere SACL por objeto; la conexión de USB no demuestra una copia.
+
+La primera versión no propone auditoría global de archivos ni conexiones WFP sin definir antes el alcance, volumen y privacidad. Creación de procesos se sugiere para puestos privilegiados, servidores y equipos de información crítica; la captura de línea de comandos permanece fuera de alcance. En macOS/Linux el comando devuelve unsupported hasta que existan adaptadores nativos.
 
 ## Flujo previsto
 

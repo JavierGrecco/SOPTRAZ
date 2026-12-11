@@ -144,6 +144,9 @@ func TestSecurityPostureReportTextShowsSuggestedSettings(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
+	if !strings.Contains(stdout.String(), "Cobertura del objetivo: brecha: no cubre el objetivo sugerido") {
+		t.Fatalf("missing recommendation coverage: %q", stdout.String())
+	}
 	if !strings.Contains(stdout.String(), "Configuración orientativa (no aplicada): éxitos sí | fallos sí") {
 		t.Fatalf("suggested settings missing: %q", stdout.String())
 	}

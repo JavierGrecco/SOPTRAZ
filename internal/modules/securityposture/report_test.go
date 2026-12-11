@@ -6,7 +6,7 @@ func boolValue(value bool) *bool { return &value }
 
 func TestSuggestedAuditFlagsAreSpecificToSubcategoryAndProfile(t *testing.T) {
 	tests := []struct {
-		id string
+		id      string
 		profile string
 		success bool
 		failure bool
@@ -49,10 +49,60 @@ func TestProfileValidation(t *testing.T) {
 
 func TestUnknownObservationStaysUnknown(t *testing.T) {
 	observation := PolicyObservation{ID: "logon", Status: ObservationUnknown}
-	if state := stateForObservation(observation); state != StateUnknown {
+	if state := currentStateForObservation(observation); state != StateUnknown {
 		t.Fatalf("state = %q, want unknown", state)
 	}
-	if state := stateForObservation(PolicyObservation{ID: "logon", Status: ObservationKnown, SuccessAudited: boolValue(false), FailureAudited: boolValue(false)}); state != StateNotConfigured {
+	if state := currentStateForObservation(PolicyObservation{ID: "logon", Status: ObservationKnown, SuccessAudited: boolValue(false), FailureAudited: boolValue(false)}); state != StateNotConfigured {
 		t.Fatalf("no audit state = %q, want not_configured", state)
+	}
+}
+
+func TestCurrentStateAndRecommendationCoverageAreSeparate(t *testing.T) {
+	enabledSuccess := PolicyObservation{
+		ID: "special-logon",
+		Status: ObservationKnown,
+		SuccessAudited: boolValue(true),
+		FailureAudited: boolValue(false),
+	}
+	if state := currentStateForObservation(enabledSuccess); state != StateConfigured {
+		t.Fatalf("success-only policy current state = %q, want configured", state)
+	}
+	rule := defaultProfileRule("special-logon", ProfileWorkstationStandard)
+	success, failure := suggestedAuditFlags("special-logon", ProfileWorkstationStandard)
+	if coverage := recommendationCoverage(enabledSuccess, rule, success, failure); coverage != CoverageMeets {
+		t.Fatalf("special-logon coverage = %q, want meets recommendation", coverage)
+	}
+
+	logon := PolicyObservation{
+		ID: "logon",
+		Status: ObservationKnown,
+		SuccessAudited: boolValue(true),
+		FailureAudited: boolValue(false),
+	}
+	rule = defaultProfileRule("logon", ProfileWorkstationStandard)
+	success, failure = suggestedAuditFlags("logon", ProfileWorkstationStandard)
+	if coverage := recommendationCoverage(logon, rule, success, failure); coverage != CoveragePartial {
+		t.Fatalf("logon coverage = %q, want partial", coverage)
+	}
+}
+
+func TestRecommendationCoverageDoesNotInventScope(t *testing.T) {
+	knownOff := PolicyObservation{
+		ID: "file-system",
+		Status: ObservationKnown,
+		SuccessAudited: boolValue(false),
+		FailureAudited: boolValue(false),
+	}
+	rule := defaultProfileRule("file-system", ProfileHighValue)
+	success, failure := suggestedAuditFlags("file-system", ProfileHighValue)
+	if coverage := recommendationCoverage(knownOff, rule, success, failure); coverage != CoverageReview {
+		t.Fatalf("file-system coverage = %q, want review_required", coverage)
+	}
+
+	unsupported := PolicyObservation{ID: "logon", Status: ObservationUnknown}
+	rule = defaultProfileRule("logon", ProfileWorkstationStandard)
+	success, failure = suggestedAuditFlags("logon", ProfileWorkstationStandard)
+	if coverage := recommendationCoverage(unsupported, rule, success, failure); coverage != CoverageUnknown {
+		t.Fatalf("unknown data coverage = %q, want unknown", coverage)
 	}
 }

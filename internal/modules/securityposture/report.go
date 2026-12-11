@@ -27,13 +27,20 @@ const (
 
 	StateConfigured    = "configured"
 	StateNotConfigured = "not_configured"
-	StatePartial       = "partial"
 	StateUnknown       = "unknown"
 
 	DecisionRecommended    = "recommended"
 	DecisionOptional       = "optional"
 	DecisionReviewRequired = "review_required"
 	DecisionNotRecommended = "not_recommended"
+
+	CoverageMeets         = "meets_recommendation"
+	CoveragePartial       = "partial"
+	CoverageGap           = "gap"
+	CoverageReview        = "review_required"
+	CoverageOptional      = "optional"
+	CoverageNotApplicable = "not_applicable"
+	CoverageUnknown       = "unknown"
 
 	ProfileWorkstationStandard   = "workstation-standard"
 	ProfileWorkstationShared     = "workstation-shared"
@@ -68,9 +75,10 @@ type Snapshot struct {
 }
 
 type Control struct {
-	ID                    string `json:"id"`
-	Name                  string `json:"name"`
-	CurrentState          string `json:"current_state"`
+	ID                     string `json:"id"`
+	Name                   string `json:"name"`
+	CurrentState           string `json:"current_state"`
+	RecommendationCoverage string `json:"recommendation_coverage"`
 	SuccessAudited        *bool  `json:"success_audited,omitempty"`
 	FailureAudited        *bool  `json:"failure_audited,omitempty"`
 	Recommendation        string `json:"recommendation"`
@@ -226,17 +234,53 @@ func suggestedAuditFlags(id, profile string) (*bool, *bool) {
 	return nil, nil
 }
 
-func stateForObservation(observation PolicyObservation) string {
+func currentStateForObservation(observation PolicyObservation) string {
 	if observation.Status != ObservationKnown || observation.SuccessAudited == nil || observation.FailureAudited == nil {
 		return StateUnknown
 	}
-	switch {
-	case *observation.SuccessAudited && *observation.FailureAudited:
+	if *observation.SuccessAudited || *observation.FailureAudited {
 		return StateConfigured
-	case *observation.SuccessAudited || *observation.FailureAudited:
-		return StatePartial
+	}
+	return StateNotConfigured
+}
+
+func recommendationCoverage(observation PolicyObservation, rule policyRule, suggestedSuccess, suggestedFailure *bool) string {
+	if observation.Status != ObservationKnown || observation.SuccessAudited == nil || observation.FailureAudited == nil {
+		return CoverageUnknown
+	}
+	if rule.decision == DecisionNotRecommended {
+		return CoverageNotApplicable
+	}
+	if suggestedSuccess == nil && suggestedFailure == nil {
+		if rule.decision == DecisionReviewRequired {
+			return CoverageReview
+		}
+		return CoverageOptional
+	}
+	required := 0
+	covered := 0
+	if suggestedSuccess != nil && *suggestedSuccess {
+		required++
+		if *observation.SuccessAudited {
+			covered++
+		}
+	}
+	if suggestedFailure != nil && *suggestedFailure {
+		required++
+		if *observation.FailureAudited {
+			covered++
+		}
+	}
+	if required == 0 {
+		return CoverageOptional
+	}
+	switch {
+	case covered == required:
+		return CoverageMeets
+	case covered > 0:
+		return CoveragePartial
 	default:
-		return StateNotConfigured
+		return CoverageGap
 	}
 }
 
@@ -255,8 +299,8 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 		Warnings:         []string{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		ScopeNote: "Primera etapa: consulta de solo lectura de la política de auditoría del sistema. No consulta el historial del canal Security, políticas específicas por usuario, SACL por archivo, configuración/retención del canal, GPO/MDM de origen ni evidencia centralizada. El estado de política no demuestra que cada evento se haya generado o conservado.",
-		PrivacyNote: "La captura de postura no lee nombres de usuario, SID, rutas, mensajes de eventos, argumentos de procesos ni contenido de archivos. Las recomendaciones explican qué datos podría generar cada política; compartir el informe requiere revisión de la organización.",
+		ScopeNote:        "Primera etapa: consulta de solo lectura de la política de auditoría del sistema. No consulta el historial del canal Security, políticas específicas por usuario, SACL por archivo, configuración/retención del canal, GPO/MDM de origen ni evidencia centralizada. El estado de política no demuestra que cada evento se haya generado o conservado.",
+		PrivacyNote:      "La captura de postura no lee nombres de usuario, SID, rutas, mensajes de eventos, argumentos de procesos ni contenido de archivos. Las recomendaciones explican qué datos podría generar cada política; compartir el informe requiere revisión de la organización.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -346,7 +390,8 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 		report.Controls = append(report.Controls, Control{
 			ID:                    definition.id,
 			Name:                  definition.name,
-			CurrentState:          stateForObservation(observation),
+			CurrentState:          currentStateForObservation(observation),
+			RecommendationCoverage: recommendationCoverage(observation, rule, suggestedSuccess, suggestedFailure),
 			SuccessAudited:        cloneBool(observation.SuccessAudited),
 			FailureAudited:        cloneBool(observation.FailureAudited),
 			Recommendation:        rule.decision,
