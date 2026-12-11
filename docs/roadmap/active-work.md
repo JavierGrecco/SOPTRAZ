@@ -1,6 +1,6 @@
 # Trabajo activo y guía de continuidad
 
-**Actualizado:** 2026-12-10
+**Actualizado:** 2026-12-11
 `main` sigue en `93ca478ff01a09da00d65f573c28d194f6484872`; PR #142 (Draft) continúa como único carril en `feat/macos-nvme-controller-identify`, con solo dos ramas. La cabeza `2372823bafb9be168b66d6275b120742c0ffa1a6` aprobó **CI #1482: 7/7**. Desktop #153 aprobó Windows, Ubuntu e Intel; macOS Apple Silicon fue cancelado sin iniciar y solo ese job se reintentó, quedando el nuevo intento en cola. La siguiente revisión agrega smoke tests nativos de contadores E/S del PID actual; deben validarse antes de cerrar el hito. La corrección de E/S conserva lectura y escritura de forma independiente cuando un contador retrocede; las pruebas de CLI también cubren presentación, selección de fuente y rechazo de parámetros. La campaña `FuzzParseStartupTaskDeclarations` terminó correctamente, junto con las campañas previas de auditoría, TUF, almacenamiento y diagnósticos. Windows AMD64 volvió a aprobar la comparación C#/Go elevada y bajo cuenta temporal estándar; la sesión estándar quedó `not_elevated`, ambas proyecciones coincidieron en estado/conteo/truncamiento y la cuenta temporal fue limpiada. Los conteos de esa imagen siguen siendo 36/33/1 estándar y 46/40/1 elevado; no son expectativas de producción. El binding v0.6.1 para PackageManager sigue limitado a AMD64; el CLI todavía no integra inventario UWP/MSIX ni estado efectivo StartupTask. El parser solo extrae declaraciones del manifiesto y no autoriza rutas no verificadas. macOS almacenamiento permanece `partial/blocked` por ensayos NVMe físicos, estabilidad de reconexión, cobertura APFS/AppleRAID/LVM y revisión independiente. Windows almacenamiento también sigue `partial/blocked` para identidad completa y pruebas físicas; no se habilitan reparaciones, ejecución automática ni GNU ddrescue.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
@@ -274,6 +274,23 @@ El baseline añade `read_time_ms_per_operation` y `write_time_ms_per_operation` 
 - Los resets se tratan por dirección y se conserva el promedio válido de la otra dirección. Sin operaciones completadas no se publica cero.
 
 Pruebas añadidas para deltas de tiempo/op, reset de tiempo de lectura sin descartar escritura, ausencia de operaciones y salida CLI. La nueva cabeza requiere CI/Desktop completos.
+
+
+### 1.2.15. Evidencia de seguridad y actividad de usuarios — investigación para PR #142
+
+Se investigó la reconstrucción read-only de accesos y actividad en Windows, macOS y Linux. La guía [Evidencia de seguridad multiplataforma](../research/security-evidence-cross-platform.md) es el diseño rector inicial.
+
+- **Gap confirmado:** el `event-log-report` consulta en Windows solo `System` y `Application`; los adaptadores macOS/Linux consultan sus fuentes operativas con proyecciones de privacidad limitadas. No hay todavía reporte de inicios 4624/4625, cuentas locales y administradores, actividad de archivos, medios USB o conexiones por proceso.
+- **Windows:** fuentes identificadas: Security 4624/4625/4634/4647/4648/4672, cuentas 4720/4722/4725/4726/4732/4740, integridad 1102/4719, procesos 4688, servicios/tareas 4697/4698, PnP 6416 y accesos 4656/4658/4663. Requieren las subcategorías de auditoría, permisos y retención correspondientes. 6005 solo señala inicio del servicio Event Log, no a una persona.
+- **macOS:** `last`/`who`, Unified Logging, usuarios/grupos Directory Services y BSM/OpenBSM (`/var/audit`, `praudit`, `auditreduce`) son fuentes posibles. Lecturas de archivos dependen de clases de auditoría que estuvieran activadas y de la retención. OSLogStore actual de SOPTRAZ solo conserva error/fault y omite identidad/mensajes; no debe reutilizarse como auditoría completa.
+- **Linux:** wtmp/btmp, journal, PAM/SSH y auditd/`ausearch` pueden mostrar logins y actividad que fue auditada. `lastb`/auditd pueden estar ausentes; el journal puede ser volátil; reglas de acceso a archivos deben existir antes del hecho.
+- **USB/archivos:** conectar un medio (6416 o mensajes PnP/kernel) no demuestra copia. La evidencia más fuerte requiere registro de lectura del origen y escritura en el destino, vinculados a usuario/sesión/proceso. Sin auditoría previa no hay reconstrucción retroactiva.
+- **Red/exfiltración:** `netstat -ano`, `Get-NetTCPConnection`, `lsof` y `ss` son instantáneas. PID, ruta, firma, hash, padre y persistencia aportan contexto, no prueban contenido enviado. Correo/WhatsApp Web requieren también logs de aplicación/proveedor, proxy, DLP, EDR u otra telemetría externa para probar la transferencia.
+- **Rendimiento:** WinSAT/Win32_WinSAT puede no estar disponible o alterarse en Windows posteriores a 8.1; D3DScore dejó de medir 3D. `perfmon /rel` permite abrir Reliability Monitor; `Win32_ReliabilityRecords` depende del proveedor/política. El score WinSAT queda como dato histórico opcional, no como nota universal.
+
+**Secuencia recomendada de implementación:** (1) módulo nuevo `securityevidence` y canal Security Windows read-only, parser XML con allowlist y campos mínimos; (2) cuentas/grupos, sesiones y cambios de privilegios; (3) USB y auditoría de medios extraíbles/archivos; (4) macOS BSM y Linux auditd/journal; (5) correlación de sesiones, proceso + hora de inicio, medios y archivos. No agregar reglas, habilitar políticas ni modificar logs durante el diagnóstico. La exportación de usuarios, rutas, IP, SID/UID y hashes debe ser explícita y local-first.
+
+**No prometer:** identidad humana a partir de un nombre de cuenta; historial completo de archivos desde timestamps; copia de datos desde un simple evento de conexión USB; exfiltración desde una conexión establecida; ni score de rendimiento universal de WinSAT.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 
