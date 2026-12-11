@@ -111,6 +111,7 @@ export default function App() {
   const evidence = report?.historical_evidence;
   const controls = posture?.controls ?? [];
   const events = evidence?.events ?? [];
+  const observed = controls.filter((item) => item.current_state !== "unknown").length;
   const configured = controls.filter((item) => item.current_state === "configured").length;
   const gaps = controls.filter((item) => ["gap", "partial"].includes(item.recommendation_coverage)).length;
   const running = job?.status === "running";
@@ -172,7 +173,7 @@ export default function App() {
         {error && <div className="error-banner" role="alert"><Icon name="alert"/><span>{error}</span><button onClick={() => setError(null)} type="button">Cerrar</button></div>}
         {running && <div className="progress-line"><i/><p>Consultando fuentes locales. La postura y el historial se procesan por separado.</p></div>}
         <section className="metrics-grid">
-          <div className="metric-card"><span>Controles observados</span><strong>{posture ? controls.length : "—"}</strong><small>{posture ? posture.profile_name : "Sin una captura todavía"}</small></div>
+          <div className="metric-card"><span>Controles observados</span><strong>{posture ? observed : "—"}</strong><small>{posture ? (controls.length - observed) + " desconocidos / sin datos" : "Sin una captura todavía"}</small></div>
           <div className="metric-card"><span>Controles configurados</span><strong>{posture ? configured : "—"}</strong><small>Configuración actual observada</small></div>
           <div className="metric-card"><span>Brechas o cobertura parcial</span><strong>{posture ? gaps : "—"}</strong><small>Contra el objetivo del perfil</small></div>
           <div className="metric-card"><span>Eventos retenidos</span><strong>{evidence ? evidence.returned_count : "—"}</strong><small>{evidence ? evidence.inspected_count + " registros inspeccionados" : "No se reconstruye historial pasado"}</small></div>
