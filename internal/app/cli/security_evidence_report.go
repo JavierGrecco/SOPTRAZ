@@ -29,11 +29,17 @@ func runSecurityEvidenceReportWithProvider(args []string, stdout, stderr io.Writ
 		option := args[index]
 		switch option {
 		case "--json":
-			if seen[option] { fmt.Fprintln(stderr, "opción repetida: --json"); return 2 }
+			if seen[option] {
+				fmt.Fprintln(stderr, "opción repetida: --json")
+				return 2
+			}
 			seen[option] = true
 			jsonOutput = true
 		case "--include-processes":
-			if seen[option] { fmt.Fprintln(stderr, "opción repetida: --include-processes"); return 2 }
+			if seen[option] {
+				fmt.Fprintln(stderr, "opción repetida: --include-processes")
+				return 2
+			}
 			seen[option] = true
 			includeProcesses = true
 		case "--hours", "--limit", "--profile":
@@ -48,14 +54,23 @@ func runSecurityEvidenceReportWithProvider(args []string, stdout, stderr io.Writ
 			switch option {
 			case "--hours":
 				parsed, err := strconv.Atoi(value)
-				if err != nil || parsed < securityevidence.MinWindowHours || parsed > securityevidence.MaxWindowHours { fmt.Fprintln(stderr, "--hours debe estar entre 1 y 168"); return 2 }
+				if err != nil || parsed < securityevidence.MinWindowHours || parsed > securityevidence.MaxWindowHours {
+					fmt.Fprintln(stderr, "--hours debe estar entre 1 y 168")
+					return 2
+				}
 				hours = parsed
 			case "--limit":
 				parsed, err := strconv.Atoi(value)
-				if err != nil || parsed < securityevidence.MinLimit || parsed > securityevidence.MaxLimit { fmt.Fprintln(stderr, "--limit debe estar entre 1 y 500"); return 2 }
+				if err != nil || parsed < securityevidence.MinLimit || parsed > securityevidence.MaxLimit {
+					fmt.Fprintln(stderr, "--limit debe estar entre 1 y 500")
+					return 2
+				}
 				limit = parsed
 			case "--profile":
-				if err := securityposture.ValidateProfile(value); err != nil { fmt.Fprintln(stderr, "perfil no válido"); return 2 }
+				if err := securityposture.ValidateProfile(value); err != nil {
+					fmt.Fprintln(stderr, "perfil no válido")
+					return 2
+				}
 				profile = value
 			}
 		default:
@@ -67,7 +82,9 @@ func runSecurityEvidenceReportWithProvider(args []string, stdout, stderr io.Writ
 	ctx, cancel := context.WithTimeout(context.Background(), securityEvidenceReportTimeout)
 	defer cancel()
 	report := securityevidence.Collect(ctx, provider, hours, limit, profile, includeProcesses)
-	if jsonOutput { return writeJSON(stdout, report) }
+	if jsonOutput {
+		return writeJSON(stdout, report)
+	}
 	writeSecurityEvidenceReportText(stdout, report)
 	return 0
 }
@@ -80,23 +97,53 @@ func writeSecurityEvidenceReportText(w io.Writer, report securityevidence.Report
 	fmt.Fprintln(w, "INFORME DE EVIDENCIA DE SEGURIDAD")
 	fmt.Fprintf(w, "Perfil: %s | período: últimas %d horas\n", report.ProfileName, report.WindowHours)
 	fmt.Fprintf(w, "Consulta: %s | inspeccionados: %d | devueltos: %d | truncado: %t\n", report.CollectionStatus, report.InspectedCount, report.ReturnedCount, report.Truncated)
-	if report.OldestEventAt != nil && report.NewestEventAt != nil { fmt.Fprintf(w, "Eventos observados: %s a %s\n", report.OldestEventAt.Format(time.RFC3339), report.NewestEventAt.Format(time.RFC3339)) }
+	if report.OldestEventAt != nil && report.NewestEventAt != nil {
+		fmt.Fprintf(w, "Eventos observados: %s a %s\n", report.OldestEventAt.Format(time.RFC3339), report.NewestEventAt.Format(time.RFC3339))
+	}
 	fmt.Fprintln(w, "")
 	for _, event := range report.Events {
 		fmt.Fprintf(w, "%s | ID %d | %s | %s\n", event.TimeCreated.Format(time.RFC3339), event.EventID, strings.ToUpper(event.Severity), event.Summary)
-		if event.Provider != "" { fmt.Fprintf(w, "  Proveedor: %s\n", event.Provider) }
-		if event.Actor != nil { fmt.Fprintf(w, "  Actor: %s\n", securityEvidenceIdentityText(event.Actor)) }
-		if event.Target != nil { fmt.Fprintf(w, "  Objetivo: %s\n", securityEvidenceIdentityText(event.Target)) }
-		if event.Member != nil { fmt.Fprintf(w, "  Miembro: %s\n", securityEvidenceIdentityText(event.Member)) }
-		if event.TargetServer != "" { fmt.Fprintf(w, "  Servidor de destino: %s\n", event.TargetServer) }
-		if event.LogonType != nil { fmt.Fprintf(w, "  Tipo de inicio: %d (%s)\n", *event.LogonType, event.LogonTypeLabel) }
-		if event.SubjectLogonID != "" || event.TargetLogonID != "" { fmt.Fprintf(w, "  Logon ID (actor/objetivo): %s / %s\n", valueOrUnknown(event.SubjectLogonID), valueOrUnknown(event.TargetLogonID)) }
-		if event.SourceAddress != "" { fmt.Fprintf(w, "  Origen de red: %s | estación: %s\n", event.SourceAddress, valueOrUnknown(event.Workstation)) }
-		if event.FailureStatus != "" || event.FailureSubStatus != "" { fmt.Fprintf(w, "  Estado de fallo: %s / %s\n", valueOrUnknown(event.FailureStatus), valueOrUnknown(event.FailureSubStatus)) }
-		if event.ProcessName != "" { fmt.Fprintf(w, "  Proceso nuevo: %s | PID: %s | PID creador: %s | padre: %s\n", event.ProcessName, valueOrUnknown(event.ProcessID), valueOrUnknown(event.CreatorProcessID), valueOrUnknown(event.ParentProcessName)) }
-		if event.TokenElevationType != "" { fmt.Fprintf(w, "  Token de elevación: %s (%s)\n", event.TokenElevationType, event.TokenElevationLabel) }
-		if event.AuditSubcategory != "" || event.AuditChanges != "" { fmt.Fprintf(w, "  Política: %s | GUID: %s | cambios: %s\n", valueOrUnknown(event.AuditSubcategory), valueOrUnknown(event.AuditSubcategoryGUID), valueOrUnknown(event.AuditChanges)) }
-		if event.BootStartedAt == nil { fmt.Fprintln(w, "  Correlación: límite de arranque desconocido; no correlacionar Logon ID entre reinicios") } else { fmt.Fprintf(w, "  Arranque: %s\n", event.BootStartedAt.Format(time.RFC3339)) }
+		if event.Provider != "" {
+			fmt.Fprintf(w, "  Proveedor: %s\n", event.Provider)
+		}
+		if event.Actor != nil {
+			fmt.Fprintf(w, "  Actor: %s\n", securityEvidenceIdentityText(event.Actor))
+		}
+		if event.Target != nil {
+			fmt.Fprintf(w, "  Objetivo: %s\n", securityEvidenceIdentityText(event.Target))
+		}
+		if event.Member != nil {
+			fmt.Fprintf(w, "  Miembro: %s\n", securityEvidenceIdentityText(event.Member))
+		}
+		if event.TargetServer != "" {
+			fmt.Fprintf(w, "  Servidor de destino: %s\n", event.TargetServer)
+		}
+		if event.LogonType != nil {
+			fmt.Fprintf(w, "  Tipo de inicio: %d (%s)\n", *event.LogonType, event.LogonTypeLabel)
+		}
+		if event.SubjectLogonID != "" || event.TargetLogonID != "" {
+			fmt.Fprintf(w, "  Logon ID (actor/objetivo): %s / %s\n", valueOrUnknown(event.SubjectLogonID), valueOrUnknown(event.TargetLogonID))
+		}
+		if event.SourceAddress != "" {
+			fmt.Fprintf(w, "  Origen de red: %s | estación: %s\n", event.SourceAddress, valueOrUnknown(event.Workstation))
+		}
+		if event.FailureStatus != "" || event.FailureSubStatus != "" {
+			fmt.Fprintf(w, "  Estado de fallo: %s / %s\n", valueOrUnknown(event.FailureStatus), valueOrUnknown(event.FailureSubStatus))
+		}
+		if event.ProcessName != "" {
+			fmt.Fprintf(w, "  Proceso nuevo: %s | PID: %s | PID creador: %s | padre: %s\n", event.ProcessName, valueOrUnknown(event.ProcessID), valueOrUnknown(event.CreatorProcessID), valueOrUnknown(event.ParentProcessName))
+		}
+		if event.TokenElevationType != "" {
+			fmt.Fprintf(w, "  Token de elevación: %s (%s)\n", event.TokenElevationType, event.TokenElevationLabel)
+		}
+		if event.AuditSubcategory != "" || event.AuditChanges != "" {
+			fmt.Fprintf(w, "  Política: %s | GUID: %s | cambios: %s\n", valueOrUnknown(event.AuditSubcategory), valueOrUnknown(event.AuditSubcategoryGUID), valueOrUnknown(event.AuditChanges))
+		}
+		if event.BootStartedAt == nil {
+			fmt.Fprintln(w, "  Correlación: límite de arranque desconocido; no correlacionar Logon ID entre reinicios")
+		} else {
+			fmt.Fprintf(w, "  Arranque: %s\n", event.BootStartedAt.Format(time.RFC3339))
+		}
 		fmt.Fprintf(w, "  Recomendación: %s\n\n", event.Recommendation)
 	}
 	if len(report.Events) == 0 {
@@ -105,7 +152,9 @@ func writeSecurityEvidenceReportText(w io.Writer, report securityevidence.Report
 	}
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "COBERTURA Y ADVERTENCIAS")
-		for _, warning := range report.Warnings { fmt.Fprintf(w, "  %s (%d): %s\n", warning.Code, warning.Count, warning.Message) }
+		for _, warning := range report.Warnings {
+			fmt.Fprintf(w, "  %s (%d): %s\n", warning.Code, warning.Count, warning.Message)
+		}
 		fmt.Fprintln(w, "")
 	}
 	fmt.Fprintln(w, report.ScopeNote)
@@ -114,13 +163,21 @@ func writeSecurityEvidenceReportText(w io.Writer, report securityevidence.Report
 }
 
 func securityEvidenceIdentityText(identity *securityevidence.Identity) string {
-	if identity == nil { return "desconocido" }
+	if identity == nil {
+		return "desconocido"
+	}
 	value := identity.Name
 	if identity.Domain != "" {
-		if value != "" { value = identity.Domain + "\\" + value } else { value = identity.Domain }
+		if value != "" {
+			value = identity.Domain + "\\" + value
+		} else {
+			value = identity.Domain
+		}
 	}
 	if identity.SID != "" {
-		if value != "" { return value + " [" + identity.SID + "]" }
+		if value != "" {
+			return value + " [" + identity.SID + "]"
+		}
 		return identity.SID
 	}
 	return valueOrUnknown(value)

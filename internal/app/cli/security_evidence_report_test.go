@@ -14,10 +14,10 @@ import (
 )
 
 type fakeSecurityEvidenceProvider struct {
-	snapshot securityevidence.Snapshot
-	err error
-	hours int
-	limit int
+	snapshot         securityevidence.Snapshot
+	err              error
+	hours            int
+	limit            int
 	includeProcesses bool
 }
 
@@ -30,9 +30,9 @@ func TestSecurityEvidenceReportJSONIsBoundedAndReadOnly(t *testing.T) {
 	created := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 	logonType := uint32(10)
 	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{
-		Source: "fixture",
+		Source:           "fixture",
 		CollectionStatus: securityevidence.CollectionOK,
-		InspectedCount: 2,
+		InspectedCount:   2,
 		Events: []securityevidence.Event{
 			{EventID: 4624, RecordID: 2, TimeCreated: created, Category: "authentication_success", Severity: "info", Summary: "Inicio correcto", Target: &securityevidence.Identity{Name: "tecnico", Domain: "EMPRESA"}, TargetLogonID: "0x1234", LogonType: &logonType},
 			{EventID: 4625, RecordID: 1, TimeCreated: created.Add(-time.Minute), Category: "authentication_failure", Severity: "warning", Summary: "Intento fallido"},
@@ -40,23 +40,43 @@ func TestSecurityEvidenceReportJSONIsBoundedAndReadOnly(t *testing.T) {
 	}}
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report", "--hours", "48", "--limit", "100", "--profile", securityposture.ProfileWorkstationShared, "--include-processes", "--json"}, &stdout, &stderr, provider)
-	if code != 0 { t.Fatalf("code=%d stderr=%q", code, stderr.String()) }
-	if provider.hours != 48 || provider.limit != 100 || !provider.includeProcesses { t.Fatalf("provider options not forwarded: %#v", provider) }
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if provider.hours != 48 || provider.limit != 100 || !provider.includeProcesses {
+		t.Fatalf("provider options not forwarded: %#v", provider)
+	}
 	var report securityevidence.Report
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatalf("invalid JSON: %v", err) }
-	if report.CollectionStatus != securityevidence.CollectionOK || report.Profile != securityposture.ProfileWorkstationShared || report.ReturnedCount != 2 { t.Fatalf("unexpected report: %#v", report) }
-	if report.MutationsApplied || report.ExecutionEnabled { t.Fatalf("report must remain read-only: %#v", report) }
-	if report.Events[0].EventID != 4625 || report.Events[1].EventID != 4624 { t.Fatalf("events not chronological: %#v", report.Events) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if report.CollectionStatus != securityevidence.CollectionOK || report.Profile != securityposture.ProfileWorkstationShared || report.ReturnedCount != 2 {
+		t.Fatalf("unexpected report: %#v", report)
+	}
+	if report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatalf("report must remain read-only: %#v", report)
+	}
+	if report.Events[0].EventID != 4625 || report.Events[1].EventID != 4624 {
+		t.Fatalf("events not chronological: %#v", report.Events)
+	}
 }
 
 func TestSecurityEvidenceReportKeepsPermissionDeniedExplicit(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report", "--json"}, &stdout, &stderr, &fakeSecurityEvidenceProvider{err: securityevidence.ErrPermissionDenied})
-	if code != 0 { t.Fatalf("code=%d stderr=%q", code, stderr.String()) }
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
 	var report securityevidence.Report
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatal(err) }
-	if report.CollectionStatus != securityevidence.CollectionPermissionDenied { t.Fatalf("status=%q", report.CollectionStatus) }
-	if len(report.Warnings) == 0 || !strings.Contains(report.Warnings[0].Message, "no elevó") { t.Fatalf("permission message is unclear: %#v", report.Warnings) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.CollectionStatus != securityevidence.CollectionPermissionDenied {
+		t.Fatalf("status=%q", report.CollectionStatus)
+	}
+	if len(report.Warnings) == 0 || !strings.Contains(report.Warnings[0].Message, "no elevó") {
+		t.Fatalf("permission message is unclear: %#v", report.Warnings)
+	}
 }
 
 func TestSecurityEvidenceReportRejectsInvalidArguments(t *testing.T) {
@@ -72,17 +92,25 @@ func TestSecurityEvidenceReportRejectsInvalidArguments(t *testing.T) {
 	}
 	for _, args := range cases {
 		var stdout, stderr bytes.Buffer
-		if code := runSecurityEvidenceReportWithProvider(args, &stdout, &stderr, &fakeSecurityEvidenceProvider{}); code != 2 { t.Errorf("args=%v code=%d, want 2", args, code) }
+		if code := runSecurityEvidenceReportWithProvider(args, &stdout, &stderr, &fakeSecurityEvidenceProvider{}); code != 2 {
+			t.Errorf("args=%v code=%d, want 2", args, code)
+		}
 	}
 }
 
 func TestSecurityEvidenceReportMapsUnsupportedProvider(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report", "--json"}, &stdout, &stderr, &fakeSecurityEvidenceProvider{err: securityevidence.ErrUnsupported})
-	if code != 0 { t.Fatalf("code=%d stderr=%q", code, stderr.String()) }
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
 	var report securityevidence.Report
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatal(err) }
-	if report.CollectionStatus != securityevidence.CollectionUnsupported { t.Fatalf("status=%q", report.CollectionStatus) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.CollectionStatus != securityevidence.CollectionUnsupported {
+		t.Fatalf("status=%q", report.CollectionStatus)
+	}
 }
 
 func TestSecurityEvidenceReportTextShowsLogonTypeAndReadOnlyState(t *testing.T) {
@@ -90,12 +118,18 @@ func TestSecurityEvidenceReportTextShowsLogonTypeAndReadOnlyState(t *testing.T) 
 	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{Source: "fixture", CollectionStatus: securityevidence.CollectionOK, Events: []securityevidence.Event{{EventID: 4624, TimeCreated: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), Category: "authentication_success", Severity: "info", Summary: "Inicio", Target: &securityevidence.Identity{Name: "tecnico"}, LogonType: &logonType, LogonTypeLabel: "RemoteInteractive"}}}}
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report"}, &stdout, &stderr, provider)
-	if code != 0 { t.Fatalf("code=%d stderr=%q", code, stderr.String()) }
-	if !strings.Contains(stdout.String(), "RemoteInteractive") || !strings.Contains(stdout.String(), "Cambios aplicados: no") { t.Fatalf("unexpected text report: %q", stdout.String()) }
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "RemoteInteractive") || !strings.Contains(stdout.String(), "Cambios aplicados: no") {
+		t.Fatalf("unexpected text report: %q", stdout.String())
+	}
 }
 
 func TestSecurityEvidenceReportDoesNotHideUnexpectedProviderErrors(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report"}, &stdout, &stderr, &fakeSecurityEvidenceProvider{err: errors.New("native failure")})
-	if code != 0 || !strings.Contains(stdout.String(), "unavailable") { t.Fatalf("code=%d out=%q err=%q", code, stdout.String(), stderr.String()) }
+	if code != 0 || !strings.Contains(stdout.String(), "unavailable") {
+		t.Fatalf("code=%d out=%q err=%q", code, stdout.String(), stderr.String())
+	}
 }

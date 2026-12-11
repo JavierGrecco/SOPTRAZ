@@ -12,9 +12,9 @@ import (
 const maxSecurityEventXMLBytes = 96 * 1024
 
 type parsedSecurityEvent struct {
-	Event Event
+	Event    Event
 	Provider string
-	Channel string
+	Channel  string
 }
 
 func parseWindowsSecurityEventXML(raw string, includeProcesses bool) (parsedSecurityEvent, error) {
@@ -166,33 +166,33 @@ func captureAllowedSecurityField(decoder *xml.Decoder, element *xml.StartElement
 func eventFromFields(eventID uint32, recordID uint64, created time.Time, fields map[string]string) Event {
 	category, severity, summary, recommendation := EventDefinition(eventID)
 	event := Event{
-		EventID: eventID,
-		RecordID: recordID,
-		TimeCreated: created.UTC().Round(0),
-		Category: category,
-		Severity: severity,
-		Summary: summary,
-		Recommendation: recommendation,
-		Actor: identityFromFields(fields, "Subject"),
-		SubjectLogonID: fields["SubjectLogonId"],
-		TargetLogonID: fields["TargetLogonId"],
-		Target: identityFromFields(fields, "Target"),
-		TargetServer: fields["TargetServerName"],
-		Member: memberIdentityFromFields(fields),
-		LogonType: parseLogonType(fields["LogonType"]),
-		SourceAddress: fields["IpAddress"],
-		Workstation: fields["WorkstationName"],
-		FailureStatus: fields["Status"],
-		FailureSubStatus: fields["SubStatus"],
-		ProcessID: fields["NewProcessId"],
-		CreatorProcessID: fields["ProcessId"],
-		ProcessName: fields["NewProcessName"],
-		ParentProcessName: fields["ParentProcessName"],
-		TokenElevationType: fields["TokenElevationType"],
-		AuditCategory: fields["CategoryId"],
-		AuditSubcategory: fields["SubcategoryName"],
+		EventID:              eventID,
+		RecordID:             recordID,
+		TimeCreated:          created.UTC().Round(0),
+		Category:             category,
+		Severity:             severity,
+		Summary:              summary,
+		Recommendation:       recommendation,
+		Actor:                identityFromFields(fields, "Subject"),
+		SubjectLogonID:       fields["SubjectLogonId"],
+		TargetLogonID:        fields["TargetLogonId"],
+		Target:               identityFromFields(fields, "Target"),
+		TargetServer:         fields["TargetServerName"],
+		Member:               memberIdentityFromFields(fields),
+		LogonType:            parseLogonType(fields["LogonType"]),
+		SourceAddress:        fields["IpAddress"],
+		Workstation:          fields["WorkstationName"],
+		FailureStatus:        fields["Status"],
+		FailureSubStatus:     fields["SubStatus"],
+		ProcessID:            fields["NewProcessId"],
+		CreatorProcessID:     fields["ProcessId"],
+		ProcessName:          fields["NewProcessName"],
+		ParentProcessName:    fields["ParentProcessName"],
+		TokenElevationType:   fields["TokenElevationType"],
+		AuditCategory:        fields["CategoryId"],
+		AuditSubcategory:     fields["SubcategoryName"],
 		AuditSubcategoryGUID: fields["SubcategoryGuid"],
-		AuditChanges: fields["AuditPolicyChanges"],
+		AuditChanges:         fields["AuditPolicyChanges"],
 	}
 	if eventID == 4688 && event.ParentProcessName == "" {
 		event.ParentProcessName = fields["CreatorProcessName"]
@@ -216,8 +216,8 @@ func eventFromFields(eventID uint32, recordID uint64, created time.Time, fields 
 
 func identityFromFields(fields map[string]string, prefix string) *Identity {
 	identity := &Identity{
-		SID: fields[prefix+"UserSid"],
-		Name: fields[prefix+"UserName"],
+		SID:    fields[prefix+"UserSid"],
+		Name:   fields[prefix+"UserName"],
 		Domain: fields[prefix+"DomainName"],
 	}
 	if identity.SID == "" && identity.Name == "" && identity.Domain == "" {
@@ -228,7 +228,7 @@ func identityFromFields(fields map[string]string, prefix string) *Identity {
 
 func memberIdentityFromFields(fields map[string]string) *Identity {
 	identity := &Identity{
-		SID: fields["MemberSid"],
+		SID:  fields["MemberSid"],
 		Name: fields["MemberName"],
 	}
 	if identity.SID == "" && identity.Name == "" {
@@ -264,8 +264,6 @@ func allowedSecurityEventFields(eventID uint32, includeProcesses bool) map[strin
 	case 4648:
 		add(subject...)
 		add("TargetUserName", "TargetDomainName", "TargetServerName", "ProcessId", "ProcessName", "IpAddress")
-	case 1102:
-		add(subject...)
 	case 4719:
 		add(subject...)
 		add("CategoryId", "SubcategoryGuid", "SubcategoryName", "AuditPolicyChanges")

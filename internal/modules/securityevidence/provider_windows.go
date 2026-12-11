@@ -15,21 +15,21 @@ import (
 )
 
 const (
-	securityEventSource = "windows-event-log-security"
-	evtQueryChannelPath = 0x00000001
+	securityEventSource      = "windows-event-log-security"
+	evtQueryChannelPath      = 0x00000001
 	evtQueryReverseDirection = 0x00000200
-	evtRenderEventXML = 1
-	securityEvtBatchSize = 16
-	minSecurityScanEntries = 256
-	maxSecurityScanEntries = 12000
+	evtRenderEventXML        = 1
+	securityEvtBatchSize     = 16
+	minSecurityScanEntries   = 256
+	maxSecurityScanEntries   = 12000
 )
 
 var (
-	securityEventDLL = windows.NewLazySystemDLL("wevtapi.dll")
-	securityEvtQueryProc = securityEventDLL.NewProc("EvtQuery")
-	securityEvtNextProc = securityEventDLL.NewProc("EvtNext")
+	securityEventDLL      = windows.NewLazySystemDLL("wevtapi.dll")
+	securityEvtQueryProc  = securityEventDLL.NewProc("EvtQuery")
+	securityEvtNextProc   = securityEventDLL.NewProc("EvtNext")
 	securityEvtRenderProc = securityEventDLL.NewProc("EvtRender")
-	securityEvtCloseProc = securityEventDLL.NewProc("EvtClose")
+	securityEvtCloseProc  = securityEventDLL.NewProc("EvtClose")
 )
 
 type nativeProvider struct{}
@@ -78,10 +78,10 @@ func (nativeProvider) Snapshot(ctx context.Context, hours, maximum int, includeP
 	defer func() { _, _, _ = securityEvtCloseProc.Call(handle) }()
 
 	snapshot := Snapshot{
-		Source: securityEventSource,
+		Source:           securityEventSource,
 		CollectionStatus: CollectionOK,
-		Events: []Event{},
-		Warnings: []Warning{},
+		Events:           []Event{},
+		Warnings:         []Warning{},
 	}
 	scanLimit := securityEventScanLimit(maximum)
 	for snapshot.InspectedCount < scanLimit {
@@ -144,7 +144,7 @@ func (nativeProvider) Snapshot(ctx context.Context, hours, maximum int, includeP
 			}
 			snapshot.Events = append(snapshot.Events, parsed.Event)
 			if len(snapshot.Events) >= maximum {
-				closeSecurityHandles(handles[index+1:returned])
+				closeSecurityHandles(handles[index+1 : returned])
 				snapshot.Truncated = true
 				snapshot.CollectionStatus = CollectionPartial
 				appendSecurityWarning(&snapshot.Warnings, "event_limit_reached", "Se alcanzó el límite de eventos; puede haber más registros en el período.", 1)
@@ -228,7 +228,7 @@ func appendSecurityWarning(warnings *[]Warning, code, message string, count int)
 			return
 		}
 	}
-	*warnings = append(*warnings, Warning{Code:code, Count:count, Message:message})
+	*warnings = append(*warnings, Warning{Code: code, Count: count, Message: message})
 }
 
 func closeSecurityHandles(handles []uintptr) {

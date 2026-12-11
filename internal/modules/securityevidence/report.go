@@ -17,81 +17,81 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
+	SchemaVersion      = "1.0.0"
 	DefaultWindowHours = 24
-	MinWindowHours = 1
-	MaxWindowHours = 168
-	DefaultLimit = 200
-	MinLimit = 1
-	MaxLimit = 500
+	MinWindowHours     = 1
+	MaxWindowHours     = 168
+	DefaultLimit       = 200
+	MinLimit           = 1
+	MaxLimit           = 500
 
-	CollectionOK = "ok"
-	CollectionPartial = "partial"
-	CollectionUnavailable = "unavailable"
-	CollectionUnsupported = "unsupported"
+	CollectionOK               = "ok"
+	CollectionPartial          = "partial"
+	CollectionUnavailable      = "unavailable"
+	CollectionUnsupported      = "unsupported"
 	CollectionPermissionDenied = "permission_denied"
-	CollectionTimedOut = "timed_out"
+	CollectionTimedOut         = "timed_out"
 )
 
 var (
-	ErrUnsupported = errors.New("security evidence source unsupported")
-	ErrUnavailable = errors.New("security evidence source unavailable")
+	ErrUnsupported      = errors.New("security evidence source unsupported")
+	ErrUnavailable      = errors.New("security evidence source unavailable")
 	ErrPermissionDenied = errors.New("security evidence permission denied")
 )
 
 type Identity struct {
-	SID string `json:"sid,omitempty"`
-	Name string `json:"name,omitempty"`
+	SID    string `json:"sid,omitempty"`
+	Name   string `json:"name,omitempty"`
 	Domain string `json:"domain,omitempty"`
 }
 
 type Event struct {
-	EventID uint32 `json:"event_id"`
-	Provider string `json:"provider,omitempty"`
-	RecordID uint64 `json:"record_id,omitempty"`
-	TimeCreated time.Time `json:"time_created"`
-	Category string `json:"category"`
-	Severity string `json:"severity"`
-	Summary string `json:"summary"`
-	Recommendation string `json:"recommendation"`
-	Actor *Identity `json:"actor,omitempty"`
-	Target *Identity `json:"target,omitempty"`
-	TargetServer string `json:"target_server,omitempty"`
-	Member *Identity `json:"member,omitempty"`
-	SubjectLogonID string `json:"subject_logon_id,omitempty"`
-	TargetLogonID string `json:"target_logon_id,omitempty"`
-	LogonType *uint32 `json:"logon_type,omitempty"`
-	LogonTypeLabel string `json:"logon_type_label,omitempty"`
-	SourceAddress string `json:"source_address,omitempty"`
-	Workstation string `json:"workstation,omitempty"`
-	FailureStatus string `json:"failure_status,omitempty"`
-	FailureSubStatus string `json:"failure_sub_status,omitempty"`
-	ProcessID string `json:"process_id,omitempty"`
-	CreatorProcessID string `json:"creator_process_id,omitempty"`
-	ProcessName string `json:"process_name,omitempty"`
-	ParentProcessName string `json:"parent_process_name,omitempty"`
-	TokenElevationType string `json:"token_elevation_type,omitempty"`
-	TokenElevationLabel string `json:"token_elevation_label,omitempty"`
-	AuditCategory string `json:"audit_category,omitempty"`
-	AuditSubcategory string `json:"audit_subcategory,omitempty"`
-	AuditSubcategoryGUID string `json:"audit_subcategory_guid,omitempty"`
-	AuditChanges string `json:"audit_changes,omitempty"`
-	BootStartedAt *time.Time `json:"boot_started_at,omitempty"`
+	EventID              uint32     `json:"event_id"`
+	Provider             string     `json:"provider,omitempty"`
+	RecordID             uint64     `json:"record_id,omitempty"`
+	TimeCreated          time.Time  `json:"time_created"`
+	Category             string     `json:"category"`
+	Severity             string     `json:"severity"`
+	Summary              string     `json:"summary"`
+	Recommendation       string     `json:"recommendation"`
+	Actor                *Identity  `json:"actor,omitempty"`
+	Target               *Identity  `json:"target,omitempty"`
+	TargetServer         string     `json:"target_server,omitempty"`
+	Member               *Identity  `json:"member,omitempty"`
+	SubjectLogonID       string     `json:"subject_logon_id,omitempty"`
+	TargetLogonID        string     `json:"target_logon_id,omitempty"`
+	LogonType            *uint32    `json:"logon_type,omitempty"`
+	LogonTypeLabel       string     `json:"logon_type_label,omitempty"`
+	SourceAddress        string     `json:"source_address,omitempty"`
+	Workstation          string     `json:"workstation,omitempty"`
+	FailureStatus        string     `json:"failure_status,omitempty"`
+	FailureSubStatus     string     `json:"failure_sub_status,omitempty"`
+	ProcessID            string     `json:"process_id,omitempty"`
+	CreatorProcessID     string     `json:"creator_process_id,omitempty"`
+	ProcessName          string     `json:"process_name,omitempty"`
+	ParentProcessName    string     `json:"parent_process_name,omitempty"`
+	TokenElevationType   string     `json:"token_elevation_type,omitempty"`
+	TokenElevationLabel  string     `json:"token_elevation_label,omitempty"`
+	AuditCategory        string     `json:"audit_category,omitempty"`
+	AuditSubcategory     string     `json:"audit_subcategory,omitempty"`
+	AuditSubcategoryGUID string     `json:"audit_subcategory_guid,omitempty"`
+	AuditChanges         string     `json:"audit_changes,omitempty"`
+	BootStartedAt        *time.Time `json:"boot_started_at,omitempty"`
 }
 
 type Warning struct {
-	Code string `json:"code"`
-	Count int `json:"count"`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
 	Message string `json:"message"`
 }
 
 type Snapshot struct {
-	Source string
+	Source           string
 	CollectionStatus string
-	InspectedCount int
-	Truncated bool
-	Events []Event
-	Warnings []Warning
+	InspectedCount   int
+	Truncated        bool
+	Events           []Event
+	Warnings         []Warning
 }
 
 type Provider interface {
@@ -99,32 +99,32 @@ type Provider interface {
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	WindowHours int `json:"window_hours"`
-	Limit int `json:"limit"`
-	Profile string `json:"profile"`
-	ProfileName string `json:"profile_name"`
-	IncludeProcesses bool `json:"include_processes"`
-	EventIDsQueried []uint32 `json:"event_ids_queried"`
-	Source string `json:"source,omitempty"`
-	CollectionStatus string `json:"collection_status"`
-	InspectedCount int `json:"inspected_count"`
-	ReturnedCount int `json:"returned_count"`
-	Truncated bool `json:"truncated"`
-	OldestEventAt *time.Time `json:"oldest_event_at,omitempty"`
-	NewestEventAt *time.Time `json:"newest_event_at,omitempty"`
-	Events []Event `json:"events"`
-	Warnings []Warning `json:"warnings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	ExecutionEnabled bool `json:"execution_enabled"`
-	PrivacyNotice string `json:"privacy_notice"`
-	ScopeNote string `json:"scope_note"`
+	SchemaVersion    string     `json:"schema_version"`
+	GeneratedAt      time.Time  `json:"generated_at"`
+	WindowHours      int        `json:"window_hours"`
+	Limit            int        `json:"limit"`
+	Profile          string     `json:"profile"`
+	ProfileName      string     `json:"profile_name"`
+	IncludeProcesses bool       `json:"include_processes"`
+	EventIDsQueried  []uint32   `json:"event_ids_queried"`
+	Source           string     `json:"source,omitempty"`
+	CollectionStatus string     `json:"collection_status"`
+	InspectedCount   int        `json:"inspected_count"`
+	ReturnedCount    int        `json:"returned_count"`
+	Truncated        bool       `json:"truncated"`
+	OldestEventAt    *time.Time `json:"oldest_event_at,omitempty"`
+	NewestEventAt    *time.Time `json:"newest_event_at,omitempty"`
+	Events           []Event    `json:"events"`
+	Warnings         []Warning  `json:"warnings"`
+	MutationsApplied bool       `json:"mutations_applied"`
+	ExecutionEnabled bool       `json:"execution_enabled"`
+	PrivacyNotice    string     `json:"privacy_notice"`
+	ScopeNote        string     `json:"scope_note"`
 }
 
 func QueriedEventIDs(includeProcesses bool) []uint32 {
 	ids := []uint32{
-		4608, // Windows startup boundary for Logon ID correlation.
+		4608,       // Windows startup boundary for Logon ID correlation.
 		1100, 1102, // Event Log service shutdown and Security log clear.
 		4624, 4625, 4634, 4647, 4648, 4672,
 		4719,
@@ -150,35 +150,35 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 		profile = securityposture.ProfileWorkstationStandard
 	}
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		WindowHours: hours,
-		Limit: limit,
-		Profile: profile,
-		ProfileName: securityposture.ProfileName(profile),
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC().Round(0),
+		WindowHours:      hours,
+		Limit:            limit,
+		Profile:          profile,
+		ProfileName:      securityposture.ProfileName(profile),
 		IncludeProcesses: includeProcesses,
-		EventIDsQueried: QueriedEventIDs(includeProcesses),
+		EventIDsQueried:  QueriedEventIDs(includeProcesses),
 		CollectionStatus: CollectionUnavailable,
-		Events: []Event{},
-		Warnings: []Warning{},
+		Events:           []Event{},
+		Warnings:         []Warning{},
 		MutationsApplied: false,
 		ExecutionEnabled: false,
-		PrivacyNotice: "Este informe puede incluir nombres de cuentas, SID, dominios, direcciones IP, nombres de estaciones y rutas de ejecutables. Se procesa localmente y no se envía a terceros. No conserva XML original, mensajes de eventos, contraseñas, argumentos de procesos ni contenido de archivos.",
-		ScopeNote: "Consulta local de solo lectura del canal Security de Windows, limitada por ventana y cantidad. Solo devuelve eventos que existan y sigan retenidos. Un registro ausente no demuestra que una acción no ocurrió. Los Logon ID solo se correlacionan dentro de la misma computadora y del mismo arranque; si el evento 4608 no está disponible, el límite de arranque queda desconocido. No prueba intrusión, copia de archivos ni exfiltración. No consulta todavía acceso a objetos 4663, PnP 6416, WFP ni correo/webmail.",
+		PrivacyNotice:    "Este informe puede incluir nombres de cuentas, SID, dominios, direcciones IP, nombres de estaciones y rutas de ejecutables. Se procesa localmente y no se envía a terceros. No conserva XML original, mensajes de eventos, contraseñas, argumentos de procesos ni contenido de archivos.",
+		ScopeNote:        "Consulta local de solo lectura del canal Security de Windows, limitada por ventana y cantidad. Solo devuelve eventos que existan y sigan retenidos. Un registro ausente no demuestra que una acción no ocurrió. Los Logon ID solo se correlacionan dentro de la misma computadora y del mismo arranque; si el evento 4608 no está disponible, el límite de arranque queda desconocido. No prueba intrusión, copia de archivos ni exfiltración. No consulta todavía acceso a objetos 4663, PnP 6416, WFP ni correo/webmail.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if hours < MinWindowHours || hours > MaxWindowHours {
-		report.Warnings = append(report.Warnings, Warning{Code:"invalid_window", Count:1, Message:"La ventana debe estar entre 1 y 168 horas."})
+		report.Warnings = append(report.Warnings, Warning{Code: "invalid_window", Count: 1, Message: "La ventana debe estar entre 1 y 168 horas."})
 		return report
 	}
 	if limit < MinLimit || limit > MaxLimit {
-		report.Warnings = append(report.Warnings, Warning{Code:"invalid_limit", Count:1, Message:"El límite debe estar entre 1 y 500 eventos."})
+		report.Warnings = append(report.Warnings, Warning{Code: "invalid_limit", Count: 1, Message: "El límite debe estar entre 1 y 500 eventos."})
 		return report
 	}
 	if err := securityposture.ValidateProfile(profile); err != nil {
-		report.Warnings = append(report.Warnings, Warning{Code:"invalid_profile", Count:1, Message:"El perfil de uso no es válido."})
+		report.Warnings = append(report.Warnings, Warning{Code: "invalid_profile", Count: 1, Message: "El perfil de uso no es válido."})
 		return report
 	}
 	if err := ctx.Err(); err != nil {
@@ -186,11 +186,11 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 		if errors.Is(err, context.Canceled) {
 			report.CollectionStatus = CollectionUnavailable
 		}
-		report.Warnings = append(report.Warnings, Warning{Code:"collection_interrupted", Count:1, Message:"La consulta se interrumpió antes de leer los registros."})
+		report.Warnings = append(report.Warnings, Warning{Code: "collection_interrupted", Count: 1, Message: "La consulta se interrumpió antes de leer los registros."})
 		return report
 	}
 	if provider == nil {
-		report.Warnings = append(report.Warnings, Warning{Code:"source_unavailable", Count:1, Message:"No hay un proveedor de evidencia de seguridad disponible para este sistema."})
+		report.Warnings = append(report.Warnings, Warning{Code: "source_unavailable", Count: 1, Message: "No hay un proveedor de evidencia de seguridad disponible para este sistema."})
 		return report
 	}
 	snapshot, err := provider.Snapshot(ctx, hours, limit, includeProcesses)
@@ -198,16 +198,16 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 		switch {
 		case errors.Is(err, ErrUnsupported):
 			report.CollectionStatus = CollectionUnsupported
-			report.Warnings = append(report.Warnings, Warning{Code:"source_unsupported", Count:1, Message:"Este sistema todavía no tiene un adaptador de evidencia de seguridad revisado."})
+			report.Warnings = append(report.Warnings, Warning{Code: "source_unsupported", Count: 1, Message: "Este sistema todavía no tiene un adaptador de evidencia de seguridad revisado."})
 		case errors.Is(err, ErrPermissionDenied):
 			report.CollectionStatus = CollectionPermissionDenied
-			report.Warnings = append(report.Warnings, Warning{Code:"security_log_access_denied", Count:1, Message:"Windows denegó la lectura del canal Security. SOPTRAZ no elevó privilegios ni cambió permisos."})
+			report.Warnings = append(report.Warnings, Warning{Code: "security_log_access_denied", Count: 1, Message: "Windows denegó la lectura del canal Security. SOPTRAZ no elevó privilegios ni cambió permisos."})
 		case errors.Is(err, context.DeadlineExceeded):
 			report.CollectionStatus = CollectionTimedOut
-			report.Warnings = append(report.Warnings, Warning{Code:"collection_timeout", Count:1, Message:"Se agotó el tiempo límite de consulta."})
+			report.Warnings = append(report.Warnings, Warning{Code: "collection_timeout", Count: 1, Message: "Se agotó el tiempo límite de consulta."})
 		default:
 			report.CollectionStatus = CollectionUnavailable
-			report.Warnings = append(report.Warnings, Warning{Code:"source_unavailable", Count:1, Message:"No se pudo consultar el canal Security."})
+			report.Warnings = append(report.Warnings, Warning{Code: "source_unavailable", Count: 1, Message: "No se pudo consultar el canal Security."})
 		}
 		return report
 	}
@@ -225,7 +225,7 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 		if code == "" || message == "" {
 			continue
 		}
-		report.Warnings = append(report.Warnings, Warning{Code:code, Count:warning.Count, Message:message})
+		report.Warnings = append(report.Warnings, Warning{Code: code, Count: warning.Count, Message: message})
 	}
 	for _, event := range snapshot.Events {
 		if !IsSupportedEventID(event.EventID, includeProcesses) || event.TimeCreated.IsZero() {
@@ -259,9 +259,9 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 	}
 	if len(report.Events) == 0 && report.CollectionStatus == CollectionOK {
 		report.Warnings = append(report.Warnings, Warning{
-			Code:"no_matching_events",
-			Count:1,
-			Message:"No se encontraron eventos de los tipos consultados dentro de la ventana. Esto no demuestra que no haya existido actividad.",
+			Code:    "no_matching_events",
+			Count:   1,
+			Message: "No se encontraron eventos de los tipos consultados dentro de la ventana. Esto no demuestra que no haya existido actividad.",
 		})
 	}
 	return report
@@ -307,8 +307,8 @@ func normalizeIdentity(identity *Identity) *Identity {
 		return nil
 	}
 	normalized := &Identity{
-		SID: sanitize(identity.SID, 184),
-		Name: sanitize(identity.Name, 128),
+		SID:    sanitize(identity.SID, 184),
+		Name:   sanitize(identity.Name, 128),
 		Domain: sanitize(identity.Domain, 128),
 	}
 	if normalized.SID == "-" {
