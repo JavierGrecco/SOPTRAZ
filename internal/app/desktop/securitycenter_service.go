@@ -379,6 +379,12 @@ func cloneSecurityCenterReport(report SecurityCenterReport) SecurityCenterReport
 	}
 	report.CurrentPosture.Warnings = append([]string(nil), report.CurrentPosture.Warnings...)
 	report.CurrentPosture.Controls = append([]securityposture.Control(nil), report.CurrentPosture.Controls...)
+	report.CurrentPosture.OrganizationContextConsiderations = append([]securityposture.OrganizationContextConsideration(nil), report.CurrentPosture.OrganizationContextConsiderations...)
+	for index := range report.CurrentPosture.OrganizationContextConsiderations {
+		consideration := &report.CurrentPosture.OrganizationContextConsiderations[index]
+		consideration.ValidationSteps = append([]string(nil), consideration.ValidationSteps...)
+		consideration.RelatedControls = append([]string(nil), consideration.RelatedControls...)
+	}
 	for index := range report.CurrentPosture.Controls {
 		control := &report.CurrentPosture.Controls[index]
 		control.SuccessAudited = cloneBool(control.SuccessAudited)

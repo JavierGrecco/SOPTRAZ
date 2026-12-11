@@ -162,6 +162,11 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 			Request: SecurityCenterRequest{OrganizationProfile: &profile},
 			CurrentPosture: securityposture.Report{
 				Controls: []securityposture.Control{{ID: "logon", SuccessAudited: &success}},
+				OrganizationContextConsiderations: []securityposture.OrganizationContextConsideration{{
+					ID: "central-retention-verification",
+					ValidationSteps: []string{"Comprobar retención efectiva."},
+					RelatedControls: []string{"logon", "audit-policy-change"},
+				}},
 				OrganizationProfile: &securityposture.OrganizationProfileSummary{
 					ID: "profile", Name: "Profile", Version: "1.0.0",
 					VerificationStatus: securityposture.OrganizationProfileDeclaredOnly,
@@ -195,6 +200,8 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 	first.Report.HistoricalEvidence.Events[0].TimeCreated = time.Time{}
 	first.Report.HistoricalEvidence.EventIDsQueried[0] = 9999
 	first.Report.CurrentPosture.OrganizationProfile.Name = "modified"
+	first.Report.CurrentPosture.OrganizationContextConsiderations[0].ValidationSteps[0] = "modified"
+	first.Report.CurrentPosture.OrganizationContextConsiderations[0].RelatedControls[0] = "modified"
 	first.Report.Request.OrganizationProfile.Name = "modified"
 	first.Report.Request.OrganizationProfile.Controls[0].Rationale = "modified"
 
@@ -210,6 +217,8 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 		second.Report.HistoricalEvidence.EventIDsQueried[0] != 4624 ||
 		second.Report.CurrentPosture.OrganizationProfile == nil ||
 		second.Report.CurrentPosture.OrganizationProfile.Name != "Profile" ||
+		second.Report.CurrentPosture.OrganizationContextConsiderations[0].ValidationSteps[0] != "Comprobar retención efectiva." ||
+		second.Report.CurrentPosture.OrganizationContextConsiderations[0].RelatedControls[0] != "logon" ||
 		second.Report.Request.OrganizationProfile == nil ||
 		second.Report.Request.OrganizationProfile.Name != "Perfil de estación empresarial" ||
 		len(second.Report.Request.OrganizationProfile.Controls) != 1 ||
