@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"runtime"
 	"time"
 )
 
@@ -78,6 +79,8 @@ type Control struct {
 	OperationalImpact     string `json:"operational_impact"`
 	PrivacyConsiderations string `json:"privacy_considerations"`
 	Prerequisites         string `json:"prerequisites"`
+	SuggestedSuccessAudit *bool  `json:"suggested_success_audit,omitempty"`
+	SuggestedFailureAudit *bool  `json:"suggested_failure_audit,omitempty"`
 }
 
 type Report struct {
@@ -191,6 +194,36 @@ func defaultProfileRule(id, profile string) policyRule {
 	}
 }
 
+func suggestedAuditFlags(id, profile string) (*bool, *bool) {
+	flag := func(value bool) *bool { return &value }
+	switch id {
+	case "logon":
+		return flag(true), flag(true)
+	case "logoff":
+		return flag(true), flag(false)
+	case "account-lockout":
+		return flag(false), flag(true)
+	case "special-logon":
+		return flag(true), flag(false)
+	case "user-account-management", "security-group-management", "audit-policy-change":
+		return flag(true), flag(true)
+	case "process-creation":
+		return flag(true), flag(false)
+	case "file-system", "removable-storage":
+		// These settings need a scoped object/medium policy and deliberate retention/privacy review.
+		return flag(true), flag(true)
+	case "wfp-connection":
+		if profile == ProfileWorkstationPrivileged || profile == ProfileServer || profile == ProfileHighValue {
+			return flag(true), flag(true)
+		}
+	case "detailed-file-share":
+		if profile == ProfileServer || profile == ProfileHighValue {
+			// Detailed share auditing can be high-volume; start with failures.
+			return flag(false), flag(true)
+		}
+	}
+	return nil, nil
+}
 func stateForObservation(observation PolicyObservation) string {
 	if observation.Status != ObservationKnown || observation.SuccessAudited == nil || observation.FailureAudited == nil {
 		return StateUnknown
@@ -212,7 +245,7 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 	report := Report{
 		SchemaVersion: SchemaVersion,
 		GeneratedAt: time.Now().UTC().Round(0),
-		Platform: "windows",
+		Platform: runtime.GOOS,
 		Profile: profile,
 		ProfileName: ProfileName(profile),
 		CollectionStatus: StatusUnavailable,
@@ -220,7 +253,7 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 		Warnings: []string{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
-		ScopeNote: "Primera etapa: consulta de solo lectura de la política de auditoría del sistema mediante AuditQuerySystemPolicy. No consulta el historial del canal Security, políticas específicas por usuario, SACL por archivo, configuración/retención del canal, GPO/MDM de origen ni evidencia centralizada. El estado de política no demuestra que cada evento se haya generado o conservado.",
+		ScopeNote: "Primera etapa: consulta de solo lectura de la política de auditoría del sistema. No consulta el historial del canal Security, políticas específicas por usuario, SACL por archivo, configuración/retención del canal, GPO/MDM de origen ni evidencia centralizada. El estado de política no demuestra que cada evento se haya generado o conservado.",
 		PrivacyNote: "La captura de postura no lee nombres de usuario, SID, rutas, mensajes de eventos, argumentos de procesos ni contenido de archivos. Las recomendaciones explican qué datos podría generar cada política; compartir el informe requiere revisión de la organización.",
 	}
 	if ctx == nil {
@@ -307,6 +340,7 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 			observation = PolicyObservation{ID: definition.id, Status: ObservationUnknown}
 		}
 		rule := defaultProfileRule(definition.id, report.Profile)
+		suggestedSuccess, suggestedFailure := suggestedAuditFlags(definition.id, report.Profile)
 		report.Controls = append(report.Controls, Control{
 			ID: definition.id,
 			Name: definition.name,
@@ -319,6 +353,8 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 			OperationalImpact: definition.operationalImpact,
 			PrivacyConsiderations: definition.privacyConsiderations,
 			Prerequisites: definition.prerequisites,
+			SuggestedSuccessAudit: suggestedSuccess,
+			SuggestedFailureAudit: suggestedFailure,
 		})
 	}
 	sort.Slice(report.Controls, func(i, j int) bool { return report.Controls[i].ID < report.Controls[j].ID })

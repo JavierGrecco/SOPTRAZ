@@ -59,7 +59,7 @@ func (nativeProvider) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, ErrUnavailable
 	}
 
-	var returned *auditPolicyInformation
+	var returned **auditPolicyInformation
 	result, _, callErr := auditQuerySystemPolicyProc.Call(
 		uintptr(unsafe.Pointer(&requested[0])),
 		uintptr(len(requested)),
@@ -89,8 +89,10 @@ func (nativeProvider) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
-	// The API allocates one contiguous array; AuditFree releases its base pointer.
-	rawPolicies := unsafe.Slice(returned, len(requested))
+	rawPolicies, decodeErr := decodeAuditPolicyPointerBuffer(returned, requested)
+	if decodeErr != nil {
+		return Snapshot{}, decodeErr
+	}
 	snapshot := Snapshot{
 		Source: windowsAuditPolicySource,
 		PolicyScope: "system",
@@ -131,6 +133,32 @@ func (nativeProvider) Snapshot(ctx context.Context) (Snapshot, error) {
 	return snapshot, nil
 }
 
+// decodeAuditPolicyPointerBuffer follows the native layout: an array of record
+// pointers followed by the records. AuditFree owns the complete allocation.
+func decodeAuditPolicyPointerBuffer(returned **auditPolicyInformation, requested []windows.GUID) ([]auditPolicyInformation, error) {
+	if returned == nil || len(requested) == 0 {
+		return nil, ErrUnavailable
+	}
+	pointers := unsafe.Slice(returned, len(requested))
+	records := make([]auditPolicyInformation, len(requested))
+	seen := make(map[*auditPolicyInformation]struct{}, len(requested))
+	for index, recordPointer := range pointers {
+		if recordPointer == nil {
+			return nil, fmt.Errorf("%w: Windows devolvió un puntero de política nulo", ErrUnavailable)
+		}
+		if _, duplicate := seen[recordPointer]; duplicate {
+			return nil, fmt.Errorf("%w: Windows devolvió dos veces una estructura de política", ErrUnavailable)
+		}
+		seen[recordPointer] = struct{}{}
+		record := *recordPointer
+		if record.AuditSubCategoryGUID != requested[index] {
+			return nil, fmt.Errorf("%w: el GUID de política devuelto no coincide con la solicitud", ErrUnavailable)
+		}
+		records[index] = record
+	}
+	runtime.KeepAlive(pointers)
+	return records, nil
+}
 func decodeAuditPolicyFlags(flags uint32) (success bool, failure bool, known bool) {
 	if flags & ^validPolicyAuditFlags != 0 {
 		return false, false, false

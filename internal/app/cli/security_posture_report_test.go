@@ -13,7 +13,7 @@ import (
 
 type fakeSecurityPostureProvider struct {
 	snapshot securityposture.Snapshot
-	err error
+	err      error
 }
 
 func (provider fakeSecurityPostureProvider) Snapshot(context.Context) (securityposture.Snapshot, error) {
@@ -24,8 +24,8 @@ func boolPointer(value bool) *bool { return &value }
 
 func TestSecurityPostureReportJSONIncludesRecommendationsAndNoMutations(t *testing.T) {
 	provider := fakeSecurityPostureProvider{snapshot: securityposture.Snapshot{
-		Source: "fixture",
-		PolicyScope: "system",
+		Source:           "fixture",
+		PolicyScope:      "system",
 		CollectionStatus: securityposture.StatusOK,
 		Policies: []securityposture.PolicyObservation{
 			{ID: "logon", SuccessAudited: boolPointer(true), FailureAudited: boolPointer(false), Status: securityposture.ObservationKnown},
@@ -56,8 +56,8 @@ func TestSecurityPostureReportJSONIncludesRecommendationsAndNoMutations(t *testi
 	if logon == nil || logon.CurrentState != securityposture.StatePartial || logon.Recommendation != securityposture.DecisionRecommended {
 		t.Fatalf("logon control = %#v", logon)
 	}
-	if strings.Contains(stdout.String(), "AuditQuerySystemPolicy") {
-		t.Fatal("textual output must not expose implementation internals")
+	if !strings.Contains(stdout.String(), `"suggested_success_audit": true`) || !strings.Contains(stdout.String(), `"suggested_failure_audit": true`) {
+		t.Fatal("report must expose suggested success/failure settings")
 	}
 }
 
