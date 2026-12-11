@@ -133,6 +133,34 @@ La investigación debe contrastar:
 - Servicios, tareas programadas y puntos de inicio relacionados.
 - Conexiones actuales y registros históricos disponibles en firewall, DNS, VPN, proxy o EDR.
 
+Windows Filtering Platform (WFP) aporta un historial más útil que la instantánea, si la subcategoría **Audit Filtering Platform Connection** estaba activa:
+
+- 5156: conexión permitida; el XML puede incluir PID, aplicación, dirección, IP/puertos origen/destino y protocolo.
+- 5157: conexión bloqueada.
+- 5154/5155 y 5158/5159: escucha o bind de puerto permitido/bloqueado.
+
+La auditoría de conexiones permitidas puede producir un volumen alto de eventos. SOPTRAZ debe leer lo ya registrado y mostrar la ventana disponible; nunca activar esta política como efecto lateral. Consulta de solo lectura:
+
+```powershell
+Get-WinEvent -FilterHashtable @{
+    LogName = 'Security'
+    Id = 5156,5157
+    StartTime = (Get-Date).AddDays(-1)
+} -MaxEvents 500
+```
+
+**Sysmon (opcional, no integrado ni incluido):** si Microsoft Sysinternals Sysmon ya está instalado y tiene una configuración que registra esos eventos, `Microsoft-Windows-Sysmon/Operational` puede aportar 1 (ProcessCreate), 3 (NetworkConnect), 11 (FileCreate) y 22 (DNSQuery), entre otros. El evento 3 está deshabilitado por defecto en Sysmon y depende de la configuración. Se puede consultar sin modificarlo:
+
+```powershell
+Get-WinEvent -FilterHashtable @{
+    LogName = 'Microsoft-Windows-Sysmon/Operational'
+    Id = 1,3,11,22
+    StartTime = (Get-Date).AddDays(-1)
+} -MaxEvents 500
+```
+
+Sysmon es un componente adicional: SOPTRAZ no lo instala, descarga ni redistribuye. Si el canal no existe o no contiene un tipo de evento, eso no prueba que la actividad no ocurrió.
+
 Un ejecutable firmado también puede ser vulnerable o malicioso; uno sin firma no es automáticamente malware. Los PID se reutilizan, por lo que no se deben correlacionar eventos separados solo por PID sin tiempo de creación/instancia.
 
 ### 3.4. Procesos iniciados, tareas y servicios añadidos
@@ -142,6 +170,8 @@ Eventos que vale la pena consultar, si la política los genera:
 - 4688: creación de procesos. La línea de comandos solo aparece si se habilitó explícitamente la opción correspondiente; puede contener contraseñas, tokens o datos privados.
 - 4697 y 7045: instalación/registro de servicios.
 - 4698 / 4699 / 4700 / 4701 / 4702: creación, eliminación, habilitación, deshabilitación o actualización de tareas programadas.
+- 5140 / 5145: acceso a un recurso compartido de red y comprobación detallada de acceso, cuando se audita el uso de recursos compartidos.
+- 5156 / 5157: conexión de red permitida/bloqueada por Windows Filtering Platform; la auditoría puede ser de alto volumen.
 - 1102 / 4719: borrado del log y cambio de auditoría.
 
 SOPTRAZ no debe habilitar automáticamente command-line auditing: Microsoft advierte que puede registrar argumentos en texto plano y exponer secretos a cualquier lector del registro.
@@ -224,15 +254,20 @@ log show --last 7d --style compact \
 
 Los mensajes y su retención varían por versión, subsistema, privacidad y permisos. Una entrada no debe interpretarse como login humano sin revisar el evento específico.
 
-### 4.2. Auditoría BSM / OpenBSM
+### 4.2. BSM/OpenBSM heredado y Endpoint Security moderno
 
-macOS incluye el subsistema de auditoría basado en BSM/OpenBSM. El sistema puede conservar trails en `/var/audit`; `praudit` interpreta registros y `auditreduce` permite filtrarlos. Por ejemplo, con permisos de lectura:
+**Corrección importante para macOS actual:** el manual de macOS 26.7 indica que el subsistema `audit(4)`/BSM quedó obsoleto desde macOS 11, deshabilitado por defecto desde macOS 14 y será retirado en una versión futura. Por eso `praudit`/`auditreduce` no son una base fiable para una función nueva portable ni deben describirse como auditoría activa por defecto.
+
+Si la máquina conserva trails BSM históricos, el técnico puede comprobar si existen y leerlos en modo estrictamente read-only:
 
 ```bash
+ls -lah /var/audit
 praudit -l /var/audit/current
 ```
 
-La presencia y utilidad del historial depende de la política configurada en `/etc/security/audit_control`, las clases de auditoría, la rotación, retención y permisos. La clase de login/logout y las clases de acceso a archivos no deben darse por habilitadas. SOPTRAZ no debe cambiar esa política durante una recolección forense.
+La consulta solo se intenta si el archivo existe, la utilidad está presente y el usuario tiene permiso de auditoría. Si no hay trail, el servicio está deshabilitado o la herramienta no está disponible, la cobertura es `not_configured`/`unavailable`, no "sin actividad". **SOPTRAZ no debe** copiar `audit_control.example`, ejecutar `audit -i`, habilitar `com.apple.auditd`, cambiar clases ni reiniciar el servicio durante la inspección: eso modifica el equipo y no recupera eventos pasados. Las clases de lectura/escritura solo habrían generado registros si estaban configuradas antes del incidente.
+
+Para obtener un flujo de eventos de seguridad en macOS moderno, Apple señala **Endpoint Security** como la vía actual. No es una simple API que cualquier CLI pueda abrir: requiere solicitar a Apple el entitlement `com.apple.developer.endpoint-security.client`; `es_new_client` falla si falta. También exige aprobación del usuario mediante TCC/Full Disk Access y ejecución con los privilegios adecuados. Es una posible integración para una edición Field Desktop instalada/administrada, con consentimiento y empaquetado de extensión; no es una función portable que debamos prometer desde un pendrive. El stream empieza cuando el cliente autorizado está activo y no reconstruye eventos anteriores a su instalación.
 
 La API OSLogStore está documentada por Apple, pero la implementación actual de SOPTRAZ conserva únicamente entradas error/fault y omite mensajes, argumentos, sender, proceso y PID por privacidad. No debe reutilizarse esa proyección restringida como si fuera auditoría completa de accesos.
 
@@ -257,7 +292,7 @@ shasum -a 256 /ruta/al/binario
 mdls -name kMDItemLastUsedDate /ruta/al/archivo
 ```
 
-`system_profiler` y `diskutil` describen el estado actual, no un historial infalible de conexiones USB. Unified Logging puede conservar rastros de conexión según versión, retención y subsistema, pero no prueba que se copiaron archivos. Spotlight/Finder recent metadata es un artefacto auxiliar, no una auditoría de lectura. FSEvents sirve para cambios del filesystem y no registra cada lectura de archivo. Para atribuir opens/reads a usuario/proceso se necesita una fuente de auditoría apropiada (por ejemplo BSM con reglas previas o una solución endpoint con las autorizaciones del sistema).
+`system_profiler` y `diskutil` describen el estado actual, no un historial infalible de conexiones USB. Unified Logging puede conservar rastros de conexión según versión, retención y subsistema, pero no prueba que se copiaron archivos. Spotlight/Finder recent metadata es un artefacto auxiliar, no una auditoría de lectura. FSEvents sirve para cambios del filesystem y no registra cada lectura de archivo. Para atribuir opens/reads a usuario/proceso se necesita una fuente de auditoría apropiada. En macOS moderno, la captura nueva requeriría un cliente Endpoint Security aprobado; un trail BSM solo se usa como histórico legacy si existe.
 
 `lsof` y `nettop` son instantáneas de sockets y procesos; no demuestran transferencia de datos ni permiten identificar el contenido TLS. La firma de código y notarización ayudan a evaluar procedencia, pero no son garantías de inocuidad.
 
@@ -299,7 +334,17 @@ sudo auditctl -l
 
 `auditctl -l` solo inspecciona reglas activas. No debe confundirse con la capacidad de buscar hechos históricos: si una regla de acceso a archivos no existía cuando sucedió el evento, no habrá registro retroactivo. Las reglas de auditoría pueden afectar rendimiento y generar volúmenes grandes; SOPTRAZ no debe instalarlas o modificarlas automáticamente. En algunos sistemas hay una regla predeterminada `never,task` que desactiva el procesamiento de reglas para nuevas tareas. La cobertura debe declararse parcial/no configurada cuando no se pueda demostrar.
 
-### 5.3. Dispositivos, conexiones, procesos y estabilidad
+### 5.3. Archivos recientes por usuario
+
+Algunos escritorios Linux guardan referencias a documentos recientes del usuario, pero no hay un registro universal compartido por todas las aplicaciones:
+
+- GTK/GNOME y aplicaciones compatibles: `~/.local/share/recently-used.xbel` (o `$XDG_DATA_HOME/recently-used.xbel`).
+- KDE: `~/.local/share/RecentDocuments/` y datos auxiliares de actividad de KDE.
+- Flatpak puede mantener datos separados por aplicación bajo `~/.var/app/<app-id>/data/`.
+
+Estos artefactos pueden incluir URI/ruta, marcas temporales y la aplicación que registró el documento. Solo describen aplicaciones que escriben esa lista; pueden borrarse, no generarse o no reflejar lecturas reales. No son prueba de que un usuario leyó el contenido ni cubren accesos por terminal, servicios o aplicaciones que no registran recientes.
+
+### 5.4. Dispositivos, conexiones, procesos y estabilidad
 
 ```bash
 # Dispositivos presentes
@@ -360,7 +405,7 @@ Secciones del informe:
 
 1. **Windows — primera entrega:** consulta read-only del canal Security con Windows Event Log API (sin PowerShell ni shell), allowlist versionada de IDs y parser XML estricto. Comenzar por 4624/4625/4634/4647/4648/4672, 4720/4722/4725/4726/4732/4740 y 1102/4719. Extraer únicamente campos permitidos y mostrar logon type, cuenta y origen cuando estén presentes. Agregar inventario actual de usuarios y grupo Administrators mediante API nativa, diferenciando error de permisos, no soportado y fuente vacía.
 2. **Windows — actividad y USB:** 6416, 4656/4658/4663, 4688, 4697/4698 y 5140/5145 si los canales/políticas están disponibles. Registrar qué auditoría estaba activa; nunca habilitarla en el equipo del cliente como efecto colateral.
-3. **macOS:** sesiones disponibles, usuarios/grupos, Unified Logging dentro de una proyección de privacidad explícita y un parser read-only BSM/OpenBSM de trails existentes. Investigar acceso a trails, rotación y clases efectivas antes de prometer file reads.
+3. **macOS:** sesiones disponibles (`last`/`who`), usuarios/grupos y Unified Logging con proyección de privacidad explícita. BSM/OpenBSM solo como lector de trails históricos si la máquina los conserva; no activar auditd. Para captura futura, estudiar un cliente Endpoint Security en Field Desktop: requiere entitlement de Apple, aprobación TCC/Full Disk Access y privilegios/extension instalados.
 4. **Linux:** wtmp/btmp y journal de autenticación; inspección de auditd/rules activos y lectura de USER_LOGIN/USER_AUTH/EXECVE/FILE cuando existan. No instalar auditd ni agregar reglas al recolectar.
 5. **Correlación multiplataforma:** vincular SID/UID, Logon ID/audit session, PID + hora de inicio, identificadores de dispositivo y timestamps UTC; resolver contradicciones sin inventar una secuencia cuando falten eventos.
 6. **Informe y exportación:** incluir límites, retención, canales consultados, cobertura, reloj/zona, permisos, truncamiento y huecos. La exportación con rutas, usuarios, IP o hashes requiere una acción explícita del técnico y advertencia de datos personales.
@@ -378,7 +423,7 @@ Secciones del informe:
 
 ## 8. Prioridad funcional resultante
 
-Esta investigación se alinea con la prioridad local-first de SOPTRAZ. La siguiente utilidad funcional a implementar debe ser el **informe de evidencia de seguridad**, comenzando en Windows con sesiones/cuentas y continuando con USB/archivos, mientras se preparan los adaptadores BSM de macOS y Audit/journal de Linux. No se debe retrasar el diagnóstico operativo existente ni mezclar el alcance del informe de errores.
+Esta investigación se alinea con la prioridad local-first de SOPTRAZ. La siguiente utilidad funcional a implementar debe ser el **informe de evidencia de seguridad**, comenzando en Windows con sesiones/cuentas y continuando con USB/archivos, luego Linux audit/journal. En macOS se usarán sesiones/logs disponibles y BSM solo como histórico legacy; Endpoint Security queda como integración futura instalada y autorizada. No se debe retrasar el diagnóstico operativo existente ni mezclar el alcance del informe de errores.
 
 En paralelo, el benchmark del equipo debe evolucionar desde métricas instantáneas a pruebas controladas y reproducibles. WinSAT puede aparecer como dato histórico opcional, nunca como nota universal ni sustituto de mediciones propias.
 
@@ -395,19 +440,28 @@ En paralelo, el benchmark del equipo debe evolucionar desde métricas instantán
 - [Event 4688 — process creation](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4688)
 - [Event 1102 — Security log cleared](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-1102)
 - [Get-NetTCPConnection](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection)
+- [Event 5156 — WFP permitted connection](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-5156)
+- [Audit Filtering Platform Connection](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/audit-filtering-platform-connection)
+- [Sysmon events](https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-events)
+- [Sysmon configuration and event filtering](https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/sysmon-configuration-files)
 - [perfmon command](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/perfmon)
 - [Win32_WinSAT](https://learn.microsoft.com/en-us/windows/win32/winsat/win32-winsat)
 
 ### Apple / macOS
 - [Apple OSLogStore documentation](https://developer.apple.com/documentation/oslog/oslogstore)
 - [macOS `log(1)` manual](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+26.7&query=log&sektion=1)
-- [OpenBSM project and tools](https://github.com/openbsm/openbsm)
+- [Endpoint Security entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.endpoint-security.client)
+- [Endpoint Security `es_new_client`](https://developer.apple.com/documentation/endpointsecurity/es_new_client%28_%3A_%3A%29)
+- [macOS 26.7 `auditd(8)` — deprecation/disabled by default since macOS 14](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+26.7&query=auditd&sektion=8)
+- [macOS 26.7 `praudit(1)`](https://man.freebsd.org/cgi/man.cgi?manpath=macOS+26.7&query=praudit&sektion=1)
+- [OpenBSM project and tools (legacy BSM implementation)](https://github.com/openbsm/openbsm)
 
 ### Linux
 - [Ubuntu Server — auditd](https://ubuntu.com/server/docs/how-to/security/auditd/)
 - [ausearch(8)](https://man7.org/linux/man-pages/man8/ausearch.8.html)
 - [auditctl(8)](https://man7.org/linux/man-pages/man8/auditctl.8.html)
 - [journalctl(1)](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html)
+- [GNOME/GTK recently-used.xbel artifact reference](https://www.linuxforensics.app/en/artifacts/gnome-recently-used)
 - [last(1)](https://man7.org/linux/man-pages/man1/last.1.html)
 
 **Nota de revisión:** las referencias se revisaron el 2026-12-11. Las versiones, permisos y políticas del equipo objetivo deben verificarse en tiempo de ejecución; una referencia de documentación no sustituye una prueba nativa por edición/distribución.
