@@ -131,3 +131,20 @@ func TestSecurityPostureReportDoesNotHideProviderErrors(t *testing.T) {
 		t.Fatalf("code=%d output=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
 }
+
+func TestSecurityPostureReportTextShowsSuggestedSettings(t *testing.T) {
+	provider := fakeSecurityPostureProvider{snapshot: securityposture.Snapshot{
+		Source: "fixture", PolicyScope: "system", CollectionStatus: securityposture.StatusOK,
+		Policies: []securityposture.PolicyObservation{
+			{ID: "logon", SuccessAudited: boolPointer(false), FailureAudited: boolPointer(false), Status: securityposture.ObservationKnown},
+		},
+	}}
+	var stdout, stderr bytes.Buffer
+	code := runSecurityPostureReportWithProvider([]string{"security-posture-report", "--profile", securityposture.ProfileWorkstationShared}, &stdout, &stderr, provider)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Configuración orientativa (no aplicada): éxitos sí | fallos sí") {
+		t.Fatalf("suggested settings missing: %q", stdout.String())
+	}
+}

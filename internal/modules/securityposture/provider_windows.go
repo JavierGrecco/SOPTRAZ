@@ -16,13 +16,14 @@ const (
 	windowsAuditPolicySource = "advapi32.AuditQuerySystemPolicy"
 	policyAuditSuccess       = uint32(0x00000001)
 	policyAuditFailure       = uint32(0x00000002)
+	policyAuditNone          = uint32(0x00000004)
 	validPolicyAuditFlags    = policyAuditSuccess | policyAuditFailure
 )
 
 var (
-	auditAdvapi32DLL              = windows.NewLazySystemDLL("advapi32.dll")
-	auditQuerySystemPolicyProc    = auditAdvapi32DLL.NewProc("AuditQuerySystemPolicy")
-	auditFreeProc                 = auditAdvapi32DLL.NewProc("AuditFree")
+	auditAdvapi32DLL           = windows.NewLazySystemDLL("advapi32.dll")
+	auditQuerySystemPolicyProc = auditAdvapi32DLL.NewProc("AuditQuerySystemPolicy")
+	auditFreeProc              = auditAdvapi32DLL.NewProc("AuditFree")
 )
 
 type auditPolicyInformation struct {
@@ -94,11 +95,11 @@ func (nativeProvider) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, decodeErr
 	}
 	snapshot := Snapshot{
-		Source: windowsAuditPolicySource,
-		PolicyScope: "system",
+		Source:           windowsAuditPolicySource,
+		PolicyScope:      "system",
 		CollectionStatus: StatusOK,
-		Policies: make([]PolicyObservation, 0, len(policyDefinitions)),
-		Warnings: []string{},
+		Policies:         make([]PolicyObservation, 0, len(policyDefinitions)),
+		Warnings:         []string{},
 	}
 	for index, definition := range policyDefinitions {
 		if err := ctx.Err(); err != nil {
@@ -121,10 +122,10 @@ func (nativeProvider) Snapshot(ctx context.Context) (Snapshot, error) {
 			continue
 		}
 		snapshot.Policies = append(snapshot.Policies, PolicyObservation{
-			ID: definition.id,
+			ID:             definition.id,
 			SuccessAudited: &success,
 			FailureAudited: &failure,
-			Status: ObservationKnown,
+			Status:         ObservationKnown,
 		})
 	}
 	if len(snapshot.Policies) != len(policyDefinitions) {
@@ -159,7 +160,11 @@ func decodeAuditPolicyPointerBuffer(returned **auditPolicyInformation, requested
 	runtime.KeepAlive(pointers)
 	return records, nil
 }
+
 func decodeAuditPolicyFlags(flags uint32) (success bool, failure bool, known bool) {
+	if flags == policyAuditNone {
+		return false, false, true
+	}
 	if flags & ^validPolicyAuditFlags != 0 {
 		return false, false, false
 	}

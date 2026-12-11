@@ -6,21 +6,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
-	"runtime"
 	"time"
 )
 
 const (
 	SchemaVersion = "1.0.0"
 
-	StatusOK                = "ok"
-	StatusPartial           = "partial"
-	StatusUnavailable       = "unavailable"
-	StatusUnsupported       = "unsupported"
-	StatusPermissionDenied  = "permission_denied"
-	StatusTimedOut          = "timed_out"
+	StatusOK               = "ok"
+	StatusPartial          = "partial"
+	StatusUnavailable      = "unavailable"
+	StatusUnsupported      = "unsupported"
+	StatusPermissionDenied = "permission_denied"
+	StatusTimedOut         = "timed_out"
 
 	ObservationKnown   = "observed"
 	ObservationUnknown = "unknown"
@@ -30,7 +30,7 @@ const (
 	StatePartial       = "partial"
 	StateUnknown       = "unknown"
 
-	DecisionRecommended   = "recommended"
+	DecisionRecommended    = "recommended"
 	DecisionOptional       = "optional"
 	DecisionReviewRequired = "review_required"
 	DecisionNotRecommended = "not_recommended"
@@ -110,19 +110,19 @@ type policyDefinition struct {
 }
 
 var policyDefinitions = []policyDefinition{
-	{id:"logon", name:"Inicio de sesión", what:"Intentos de inicio de sesión correctos y fallidos; incluye distintos tipos de logon, no solo sesiones interactivas.", operationalImpact:"Volumen bajo a moderado según servicios, autenticación de red y frecuencia de sesiones.", privacyConsiderations:"Puede registrar cuentas, tipos de inicio y datos de origen cuando el evento los expone.", prerequisites:"Revisar tamaño/retención del canal Security y quién puede leerlo."},
-	{id:"logoff", name:"Cierre de sesión", what:"Cierres de sesión y cierres iniciados por el usuario.", operationalImpact:"Volumen normalmente bajo a moderado; depende de sesiones y servicios.", privacyConsiderations:"Permite correlacionar duración y actividad de sesiones de usuarios.", prerequisites:"Debe existir una política de retención suficiente para el período que la empresa desea investigar."},
-	{id:"account-lockout", name:"Bloqueo de cuentas", what:"Bloqueos de cuentas después de intentos fallidos según las directivas de cuenta.", operationalImpact:"Volumen normalmente bajo; puede crecer durante errores de credenciales o incidentes.", privacyConsiderations:"Expone nombres/SID de cuentas afectadas y señales de autenticación.", prerequisites:"Correlacionar con la política de bloqueo y distinguir errores legítimos de intentos hostiles."},
-	{id:"special-logon", name:"Inicio de sesión especial", what:"Sesiones a las que se asignan privilegios especiales.", operationalImpact:"Volumen normalmente bajo; requiere interpretar identidades de sistema y administradores.", privacyConsiderations:"Puede mostrar cuentas privilegiadas y contexto de sesión.", prerequisites:"Mantener una lista organizacional de administradores y cuentas de servicio autorizadas."},
-	{id:"other-logon", name:"Otros eventos de inicio/cierre", what:"Otros eventos relacionados con inicio y cierre de sesión que no pertenecen a las subcategorías principales.", operationalImpact:"Variable según características de Windows y servicios instalados.", privacyConsiderations:"Puede ampliar el registro de actividad de autenticación.", prerequisites:"Revisar ejemplos y volumen del entorno antes de definir retención."},
-	{id:"user-account-management", name:"Administración de cuentas de usuario", what:"Creación, habilitación, deshabilitación, eliminación y cambios de cuentas de usuario.", operationalImpact:"Volumen bajo en equipos estables; aumenta durante altas/bajas o administración masiva.", privacyConsiderations:"Incluye identidades y cambios de cuenta. No publicar el inventario completo automáticamente.", prerequisites:"Comparar los cambios con un responsable y un inventario de cuentas autorizadas."},
-	{id:"security-group-management", name:"Administración de grupos de seguridad", what:"Cambios de membresía y administración de grupos de seguridad.", operationalImpact:"Volumen bajo a moderado, mayor en equipos administrados centralmente.", privacyConsiderations:"Puede mostrar qué identidades reciben permisos o privilegios.", prerequisites:"Definir grupos administrativos permitidos y registrar cambios aprobados."},
-	{id:"audit-policy-change", name:"Cambios de política de auditoría", what:"Cambios en la propia política de auditoría.", operationalImpact:"Volumen normalmente bajo.", privacyConsiderations:"Registra cambios de controles de seguridad; acceso restringido recomendado.", prerequisites:"Asegurar retención y, en equipos críticos, envío de eventos a un destino separado."},
-	{id:"process-creation", name:"Creación de procesos", what:"Inicio de procesos en el equipo. La línea de comandos es una opción de política separada y no se consulta ni se activa aquí.", operationalImpact:"Puede generar volumen alto en estaciones activas y servidores.", privacyConsiderations:"Identifica procesos/usuarios y, si se habilita otra opción, los argumentos pueden contener secretos.", prerequisites:"Dimensionar almacenamiento, acceso y retención. No habilitar captura de línea de comandos sin evaluación independiente."},
-	{id:"file-system", name:"Acceso al sistema de archivos", what:"Accesos auditables a archivos/directorios, únicamente cuando existen SACL aplicables a los objetos.", operationalImpact:"Puede ser muy alto si se aplica a muchos archivos o a todo el volumen.", privacyConsiderations:"Puede registrar nombres/rutas de archivos personales o comerciales y patrones de trabajo.", prerequisites:"Seleccionar carpetas críticas, diseñar SACL y probar volumen. La política sola no configura SACL ni garantiza eventos por archivo."},
-	{id:"removable-storage", name:"Acceso a almacenamiento extraíble", what:"Accesos a objetos del sistema de archivos en medios extraíbles.", operationalImpact:"Puede generar numerosos eventos mientras se usan unidades extraíbles.", privacyConsiderations:"Puede registrar operaciones sobre archivos y medios; limitar acceso y retención.", prerequisites:"Confirmar si la empresa permite USB, qué medios cubre y cómo conservar eventos. Conectar un USB no equivale a copiar archivos."},
-	{id:"wfp-connection", name:"Conexiones de Windows Filtering Platform", what:"Conexiones permitidas/bloqueadas, listeners y binds que Windows audita a través de WFP.", operationalImpact:"Potencialmente alto, especialmente al auditar conexiones permitidas.", privacyConsiderations:"Puede incluir aplicación/PID, IP, puertos y protocolo; son datos de actividad y red.", prerequisites:"Definir necesidad, filtros, retención y centralización. Una conexión no demuestra contenido transferido ni exfiltración."},
-	{id:"detailed-file-share", name:"Acceso detallado a recursos compartidos", what:"Comprobaciones detalladas de acceso a objetos dentro de recursos compartidos.", operationalImpact:"Puede ser alto en servidores de archivos con muchas operaciones.", privacyConsiderations:"Puede revelar identidades, recursos compartidos y rutas de datos empresariales.", prerequisites:"Aplicar solo en servidores/recursos definidos y dimensionar el volumen antes de habilitar."},
+	{id: "logon", name: "Inicio de sesión", what: "Intentos de inicio de sesión correctos y fallidos; incluye distintos tipos de logon, no solo sesiones interactivas.", operationalImpact: "Volumen bajo a moderado según servicios, autenticación de red y frecuencia de sesiones.", privacyConsiderations: "Puede registrar cuentas, tipos de inicio y datos de origen cuando el evento los expone.", prerequisites: "Revisar tamaño/retención del canal Security y quién puede leerlo."},
+	{id: "logoff", name: "Cierre de sesión", what: "Cierres de sesión y cierres iniciados por el usuario.", operationalImpact: "Volumen normalmente bajo a moderado; depende de sesiones y servicios.", privacyConsiderations: "Permite correlacionar duración y actividad de sesiones de usuarios.", prerequisites: "Debe existir una política de retención suficiente para el período que la empresa desea investigar."},
+	{id: "account-lockout", name: "Bloqueo de cuentas", what: "Bloqueos de cuentas después de intentos fallidos según las directivas de cuenta.", operationalImpact: "Volumen normalmente bajo; puede crecer durante errores de credenciales o incidentes.", privacyConsiderations: "Expone nombres/SID de cuentas afectadas y señales de autenticación.", prerequisites: "Correlacionar con la política de bloqueo y distinguir errores legítimos de intentos hostiles."},
+	{id: "special-logon", name: "Inicio de sesión especial", what: "Sesiones a las que se asignan privilegios especiales.", operationalImpact: "Volumen normalmente bajo; requiere interpretar identidades de sistema y administradores.", privacyConsiderations: "Puede mostrar cuentas privilegiadas y contexto de sesión.", prerequisites: "Mantener una lista organizacional de administradores y cuentas de servicio autorizadas."},
+	{id: "other-logon", name: "Otros eventos de inicio/cierre", what: "Otros eventos relacionados con inicio y cierre de sesión que no pertenecen a las subcategorías principales.", operationalImpact: "Variable según características de Windows y servicios instalados.", privacyConsiderations: "Puede ampliar el registro de actividad de autenticación.", prerequisites: "Revisar ejemplos y volumen del entorno antes de definir retención."},
+	{id: "user-account-management", name: "Administración de cuentas de usuario", what: "Creación, habilitación, deshabilitación, eliminación y cambios de cuentas de usuario.", operationalImpact: "Volumen bajo en equipos estables; aumenta durante altas/bajas o administración masiva.", privacyConsiderations: "Incluye identidades y cambios de cuenta. No publicar el inventario completo automáticamente.", prerequisites: "Comparar los cambios con un responsable y un inventario de cuentas autorizadas."},
+	{id: "security-group-management", name: "Administración de grupos de seguridad", what: "Cambios de membresía y administración de grupos de seguridad.", operationalImpact: "Volumen bajo a moderado, mayor en equipos administrados centralmente.", privacyConsiderations: "Puede mostrar qué identidades reciben permisos o privilegios.", prerequisites: "Definir grupos administrativos permitidos y registrar cambios aprobados."},
+	{id: "audit-policy-change", name: "Cambios de política de auditoría", what: "Cambios en la propia política de auditoría.", operationalImpact: "Volumen normalmente bajo.", privacyConsiderations: "Registra cambios de controles de seguridad; acceso restringido recomendado.", prerequisites: "Asegurar retención y, en equipos críticos, envío de eventos a un destino separado."},
+	{id: "process-creation", name: "Creación de procesos", what: "Inicio de procesos en el equipo. La línea de comandos es una opción de política separada y no se consulta ni se activa aquí.", operationalImpact: "Puede generar volumen alto en estaciones activas y servidores.", privacyConsiderations: "Identifica procesos/usuarios y, si se habilita otra opción, los argumentos pueden contener secretos.", prerequisites: "Dimensionar almacenamiento, acceso y retención. No habilitar captura de línea de comandos sin evaluación independiente."},
+	{id: "file-system", name: "Acceso al sistema de archivos", what: "Accesos auditables a archivos/directorios, únicamente cuando existen SACL aplicables a los objetos.", operationalImpact: "Puede ser muy alto si se aplica a muchos archivos o a todo el volumen.", privacyConsiderations: "Puede registrar nombres/rutas de archivos personales o comerciales y patrones de trabajo.", prerequisites: "Seleccionar carpetas críticas, diseñar SACL y probar volumen. La política sola no configura SACL ni garantiza eventos por archivo."},
+	{id: "removable-storage", name: "Acceso a almacenamiento extraíble", what: "Accesos a objetos del sistema de archivos en medios extraíbles.", operationalImpact: "Puede generar numerosos eventos mientras se usan unidades extraíbles.", privacyConsiderations: "Puede registrar operaciones sobre archivos y medios; limitar acceso y retención.", prerequisites: "Confirmar si la empresa permite USB, qué medios cubre y cómo conservar eventos. Conectar un USB no equivale a copiar archivos."},
+	{id: "wfp-connection", name: "Conexiones de Windows Filtering Platform", what: "Conexiones permitidas/bloqueadas, listeners y binds que Windows audita a través de WFP.", operationalImpact: "Potencialmente alto, especialmente al auditar conexiones permitidas.", privacyConsiderations: "Puede incluir aplicación/PID, IP, puertos y protocolo; son datos de actividad y red.", prerequisites: "Definir necesidad, filtros, retención y centralización. Una conexión no demuestra contenido transferido ni exfiltración."},
+	{id: "detailed-file-share", name: "Acceso detallado a recursos compartidos", what: "Comprobaciones detalladas de acceso a objetos dentro de recursos compartidos.", operationalImpact: "Puede ser alto en servidores de archivos con muchas operaciones.", privacyConsiderations: "Puede revelar identidades, recursos compartidos y rutas de datos empresariales.", prerequisites: "Aplicar solo en servidores/recursos definidos y dimensionar el volumen antes de habilitar."},
 }
 
 type policyRule struct {
@@ -208,14 +208,15 @@ func suggestedAuditFlags(id, profile string) (*bool, *bool) {
 	case "user-account-management", "security-group-management", "audit-policy-change":
 		return flag(true), flag(true)
 	case "process-creation":
-		return flag(true), flag(false)
-	case "file-system", "removable-storage":
-		// These settings need a scoped object/medium policy and deliberate retention/privacy review.
-		return flag(true), flag(true)
-	case "wfp-connection":
 		if profile == ProfileWorkstationPrivileged || profile == ProfileServer || profile == ProfileHighValue {
+			return flag(true), flag(false)
+		}
+	case "removable-storage":
+		if profile == ProfileWorkstationShared || profile == ProfileWorkstationPrivileged || profile == ProfileServer || profile == ProfileHighValue {
 			return flag(true), flag(true)
 		}
+	case "file-system", "wfp-connection":
+		// Requires explicit object/network scope and an operational/privacy review before proposing flags.
 	case "detailed-file-share":
 		if profile == ProfileServer || profile == ProfileHighValue {
 			// Detailed share auditing can be high-volume; start with failures.
@@ -224,6 +225,7 @@ func suggestedAuditFlags(id, profile string) (*bool, *bool) {
 	}
 	return nil, nil
 }
+
 func stateForObservation(observation PolicyObservation) string {
 	if observation.Status != ObservationKnown || observation.SuccessAudited == nil || observation.FailureAudited == nil {
 		return StateUnknown
@@ -243,14 +245,14 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 		profile = ProfileWorkstationStandard
 	}
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		Platform: runtime.GOOS,
-		Profile: profile,
-		ProfileName: ProfileName(profile),
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      time.Now().UTC().Round(0),
+		Platform:         runtime.GOOS,
+		Profile:          profile,
+		ProfileName:      ProfileName(profile),
 		CollectionStatus: StatusUnavailable,
-		Controls: make([]Control, 0, len(policyDefinitions)),
-		Warnings: []string{},
+		Controls:         make([]Control, 0, len(policyDefinitions)),
+		Warnings:         []string{},
 		ExecutionEnabled: false,
 		MutationsApplied: false,
 		ScopeNote: "Primera etapa: consulta de solo lectura de la política de auditoría del sistema. No consulta el historial del canal Security, políticas específicas por usuario, SACL por archivo, configuración/retención del canal, GPO/MDM de origen ni evidencia centralizada. El estado de política no demuestra que cada evento se haya generado o conservado.",
@@ -342,17 +344,17 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 		rule := defaultProfileRule(definition.id, report.Profile)
 		suggestedSuccess, suggestedFailure := suggestedAuditFlags(definition.id, report.Profile)
 		report.Controls = append(report.Controls, Control{
-			ID: definition.id,
-			Name: definition.name,
-			CurrentState: stateForObservation(observation),
-			SuccessAudited: cloneBool(observation.SuccessAudited),
-			FailureAudited: cloneBool(observation.FailureAudited),
-			Recommendation: rule.decision,
-			Reason: rule.reason,
-			WhatItRecords: definition.what,
-			OperationalImpact: definition.operationalImpact,
+			ID:                    definition.id,
+			Name:                  definition.name,
+			CurrentState:          stateForObservation(observation),
+			SuccessAudited:        cloneBool(observation.SuccessAudited),
+			FailureAudited:        cloneBool(observation.FailureAudited),
+			Recommendation:        rule.decision,
+			Reason:                rule.reason,
+			WhatItRecords:         definition.what,
+			OperationalImpact:     definition.operationalImpact,
 			PrivacyConsiderations: definition.privacyConsiderations,
-			Prerequisites: definition.prerequisites,
+			Prerequisites:         definition.prerequisites,
 			SuggestedSuccessAudit: suggestedSuccess,
 			SuggestedFailureAudit: suggestedFailure,
 		})
