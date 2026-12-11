@@ -56,6 +56,9 @@ func TestSecurityPostureReportJSONIncludesRecommendationsAndNoMutations(t *testi
 	if logon == nil || logon.CurrentState != securityposture.StateConfigured || logon.Recommendation != securityposture.DecisionRecommended {
 		t.Fatalf("logon control = %#v", logon)
 	}
+	if logon.Priority != securityposture.PriorityBaseline {
+		t.Fatalf("logon priority = %q, want baseline", logon.Priority)
+	}
 	if logon.RecommendationCoverage != securityposture.CoveragePartial {
 		t.Fatalf("logon recommendation coverage = %q, want partial", logon.RecommendationCoverage)
 	}
@@ -146,6 +149,9 @@ func TestSecurityPostureReportTextShowsSuggestedSettings(t *testing.T) {
 	code := runSecurityPostureReportWithProvider([]string{"security-posture-report", "--profile", securityposture.ProfileWorkstationShared}, &stdout, &stderr, provider)
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Prioridad de atención: base para este perfil") {
+		t.Fatalf("missing attention priority: %q", stdout.String())
 	}
 	if !strings.Contains(stdout.String(), "Cobertura del objetivo: brecha: no cubre el objetivo sugerido") {
 		t.Fatalf("missing recommendation coverage: %q", stdout.String())
