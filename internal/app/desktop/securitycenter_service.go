@@ -21,14 +21,14 @@ const (
 )
 
 var (
-	ErrSecurityCenterRunnerRequired       = errors.New("se requiere un ejecutor del centro de seguridad")
-	ErrSecurityCenterServiceClosed        = errors.New("el centro de seguridad de escritorio está cerrado")
-	ErrSecurityCenterAlreadyRunning       = errors.New("ya hay una consulta del centro de seguridad en ejecución")
-	ErrSecurityCenterJobNotFound          = errors.New("no se encontró la consulta del centro de seguridad")
-	ErrSecurityCenterJobNotRunning        = errors.New("la consulta del centro de seguridad ya no está en curso")
-	ErrSecurityCenterInvalidProfile       = errors.New("el perfil del centro de seguridad no es válido")
-	ErrSecurityCenterInvalidWindow         = errors.New("la ventana de evidencia debe estar entre 1 y 168 horas")
-	ErrSecurityCenterInvalidLimit          = errors.New("el límite de evidencia debe estar entre 1 y 500 eventos")
+	ErrSecurityCenterRunnerRequired         = errors.New("se requiere un ejecutor del centro de seguridad")
+	ErrSecurityCenterServiceClosed          = errors.New("el centro de seguridad de escritorio está cerrado")
+	ErrSecurityCenterAlreadyRunning         = errors.New("ya hay una consulta del centro de seguridad en ejecución")
+	ErrSecurityCenterJobNotFound            = errors.New("no se encontró la consulta del centro de seguridad")
+	ErrSecurityCenterJobNotRunning          = errors.New("la consulta del centro de seguridad ya no está en curso")
+	ErrSecurityCenterInvalidProfile         = errors.New("el perfil del centro de seguridad no es válido")
+	ErrSecurityCenterInvalidWindow          = errors.New("la ventana de evidencia debe estar entre 1 y 168 horas")
+	ErrSecurityCenterInvalidLimit           = errors.New("el límite de evidencia debe estar entre 1 y 500 eventos")
 	ErrSecurityCenterProcessConsentRequired = errors.New("la captura de procesos requiere confirmación explícita de privacidad")
 )
 
@@ -36,11 +36,11 @@ var (
 // historical window. Process creation is opt-in and requires an explicit
 // acknowledgement because event 4688 can expose account and executable paths.
 type SecurityCenterRequest struct {
-	Profile                         string `json:"profile"`
-	WindowHours                     int    `json:"window_hours"`
-	Limit                           int    `json:"limit"`
-	IncludeProcesses                bool   `json:"include_processes"`
-	ProcessCollectionAcknowledged   bool   `json:"process_collection_acknowledged"`
+	Profile                       string `json:"profile"`
+	WindowHours                   int    `json:"window_hours"`
+	Limit                         int    `json:"limit"`
+	IncludeProcesses              bool   `json:"include_processes"`
+	ProcessCollectionAcknowledged bool   `json:"process_collection_acknowledged"`
 }
 
 // NormalizeSecurityCenterRequest applies conservative defaults and rejects
@@ -77,10 +77,10 @@ func NormalizeSecurityCenterRequest(request SecurityCenterRequest) (SecurityCent
 // separate evidence sources. A configured policy does not recreate events
 // that were never generated or were already overwritten.
 type SecurityCenterReport struct {
-	GeneratedAt       time.Time                     `json:"generated_at"`
-	Request           SecurityCenterRequest         `json:"request"`
-	CurrentPosture    securityposture.Report        `json:"current_posture"`
-	HistoricalEvidence securityevidence.Report      `json:"historical_evidence"`
+	GeneratedAt        time.Time               `json:"generated_at"`
+	Request            SecurityCenterRequest   `json:"request"`
+	CurrentPosture     securityposture.Report  `json:"current_posture"`
+	HistoricalEvidence securityevidence.Report `json:"historical_evidence"`
 }
 
 // SecurityCenterRunner is the application boundary for the two read-only
@@ -99,11 +99,11 @@ const (
 
 // SecurityCenterJob is a bounded in-memory snapshot for a future desktop UI.
 type SecurityCenterJob struct {
-	ID         string                   `json:"id"`
-	Status     SecurityCenterJobStatus  `json:"status"`
-	StartedAt  time.Time                `json:"started_at"`
-	FinishedAt *time.Time               `json:"finished_at,omitempty"`
-	Report     *SecurityCenterReport    `json:"report,omitempty"`
+	ID         string                  `json:"id"`
+	Status     SecurityCenterJobStatus `json:"status"`
+	StartedAt  time.Time               `json:"started_at"`
+	FinishedAt *time.Time              `json:"finished_at,omitempty"`
+	Report     *SecurityCenterReport   `json:"report,omitempty"`
 }
 
 // SecurityCenterService runs one local security-center collection at a time

@@ -62,7 +62,7 @@ func TestSecurityCenterServiceCollectsSeparateReadOnlyReports(t *testing.T) {
 			CurrentPosture: securityposture.Report{CollectionStatus: securityposture.StatusUnsupported},
 			HistoricalEvidence: securityevidence.Report{
 				CollectionStatus: securityevidence.CollectionUnsupported,
-				Events:            []securityevidence.Event{},
+				Events:           []securityevidence.Event{},
 			},
 		}
 	}))
