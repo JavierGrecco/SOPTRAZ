@@ -350,6 +350,7 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 	}
 	observations := make(map[string]PolicyObservation, len(snapshot.Policies))
 	duplicates := make(map[string]bool)
+	unknownObservation := false
 	for _, observation := range snapshot.Policies {
 		if !knownPolicyID(observation.ID) {
 			continue
@@ -359,11 +360,13 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 		}
 		if _, duplicate := observations[observation.ID]; duplicate {
 			duplicates[observation.ID] = true
+			unknownObservation = true
 			delete(observations, observation.ID)
 			report.Warnings = append(report.Warnings, "La fuente devolvió una subcategoría duplicada; se conserva como desconocida.")
 			continue
 		}
 		if observation.Status != ObservationKnown || observation.SuccessAudited == nil || observation.FailureAudited == nil {
+			unknownObservation = true
 			observations[observation.ID] = PolicyObservation{ID: observation.ID, Status: ObservationUnknown}
 			continue
 		}
@@ -373,7 +376,7 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 			ID: observation.ID, SuccessAudited: &success, FailureAudited: &failure, Status: ObservationKnown,
 		}
 	}
-	if len(observations) != len(policyDefinitions) && report.CollectionStatus == StatusOK {
+	if (len(observations) != len(policyDefinitions) || unknownObservation) && report.CollectionStatus == StatusOK {
 		report.CollectionStatus = StatusPartial
 	}
 	return buildControls(report, observations)

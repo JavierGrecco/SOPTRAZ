@@ -110,11 +110,9 @@ func recommendationCoverageText(value string) string {
 func auditPolicyStateText(value string) string {
 	switch value {
 	case securityposture.StateConfigured:
-		return "configurado (éxitos y fallos)"
-	case securityposture.StatePartial:
-		return "parcial (solo éxitos o solo fallos)"
+		return "hay auditoría activa en al menos uno de los tipos"
 	case securityposture.StateNotConfigured:
-		return "no configurado"
+		return "no audita éxitos ni fallos"
 	default:
 		return "desconocido / no consultable"
 	}

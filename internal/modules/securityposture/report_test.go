@@ -1,6 +1,9 @@
 package securityposture
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func boolValue(value bool) *bool { return &value }
 
@@ -106,3 +109,44 @@ func TestRecommendationCoverageDoesNotInventScope(t *testing.T) {
 		t.Fatalf("unknown data coverage = %q, want unknown", coverage)
 	}
 }
+
+type snapshotProvider struct {
+	snapshot Snapshot
+}
+
+func (provider snapshotProvider) Snapshot(context.Context) (Snapshot, error) {
+	return provider.snapshot, nil
+}
+
+func TestCollectReportsPartialWhenAnyPolicyObservationIsUnknown(t *testing.T) {
+	observations := make([]PolicyObservation, 0, len(policyDefinitions))
+	for _, definition := range policyDefinitions {
+		if definition.id == "logon" {
+			observations = append(observations, PolicyObservation{ID: definition.id, Status: ObservationUnknown})
+			continue
+		}
+		observations = append(observations, PolicyObservation{
+			ID: definition.id,
+			SuccessAudited: boolValue(false),
+			FailureAudited: boolValue(false),
+			Status: ObservationKnown,
+		})
+	}
+	report := Collect(context.Background(), snapshotProvider{snapshot: Snapshot{
+		CollectionStatus: StatusOK,
+		Policies: observations,
+	}}, ProfileWorkstationStandard)
+	if report.CollectionStatus != StatusPartial {
+		t.Fatalf("collection status = %q, want partial", report.CollectionStatus)
+	}
+	for _, control := range report.Controls {
+		if control.ID == "logon" {
+			if control.CurrentState != StateUnknown || control.RecommendationCoverage != CoverageUnknown {
+				t.Fatalf("unknown observation was presented as a finding: %#v", control)
+			}
+			return
+		}
+	}
+	t.Fatal("logon control missing")
+}
+
