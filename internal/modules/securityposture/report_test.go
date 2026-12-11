@@ -62,8 +62,8 @@ func TestUnknownObservationStaysUnknown(t *testing.T) {
 
 func TestCurrentStateAndRecommendationCoverageAreSeparate(t *testing.T) {
 	enabledSuccess := PolicyObservation{
-		ID: "special-logon",
-		Status: ObservationKnown,
+		ID:             "special-logon",
+		Status:         ObservationKnown,
 		SuccessAudited: boolValue(true),
 		FailureAudited: boolValue(false),
 	}
@@ -77,8 +77,8 @@ func TestCurrentStateAndRecommendationCoverageAreSeparate(t *testing.T) {
 	}
 
 	logon := PolicyObservation{
-		ID: "logon",
-		Status: ObservationKnown,
+		ID:             "logon",
+		Status:         ObservationKnown,
 		SuccessAudited: boolValue(true),
 		FailureAudited: boolValue(false),
 	}
@@ -91,8 +91,8 @@ func TestCurrentStateAndRecommendationCoverageAreSeparate(t *testing.T) {
 
 func TestRecommendationCoverageDoesNotInventScope(t *testing.T) {
 	knownOff := PolicyObservation{
-		ID: "file-system",
-		Status: ObservationKnown,
+		ID:             "file-system",
+		Status:         ObservationKnown,
 		SuccessAudited: boolValue(false),
 		FailureAudited: boolValue(false),
 	}
@@ -126,15 +126,15 @@ func TestCollectReportsPartialWhenAnyPolicyObservationIsUnknown(t *testing.T) {
 			continue
 		}
 		observations = append(observations, PolicyObservation{
-			ID: definition.id,
+			ID:             definition.id,
 			SuccessAudited: boolValue(false),
 			FailureAudited: boolValue(false),
-			Status: ObservationKnown,
+			Status:         ObservationKnown,
 		})
 	}
 	report := Collect(context.Background(), snapshotProvider{snapshot: Snapshot{
 		CollectionStatus: StatusOK,
-		Policies: observations,
+		Policies:         observations,
 	}}, ProfileWorkstationStandard)
 	if report.CollectionStatus != StatusPartial {
 		t.Fatalf("collection status = %q, want partial", report.CollectionStatus)
@@ -149,4 +149,3 @@ func TestCollectReportsPartialWhenAnyPolicyObservationIsUnknown(t *testing.T) {
 	}
 	t.Fatal("logon control missing")
 }
-

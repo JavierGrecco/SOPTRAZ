@@ -12,7 +12,7 @@ No es un antivirus, un SIEM, un sistema de vigilancia ni un sustituto de EDR/DLP
 
 ## Comando disponible en la rama de trabajo
 
-\`soptraz security-posture-report [--profile <id>] [--json]\`
+`soptraz security-posture-report [--profile <id>] [--json]`
 
 El comando está conectado al CLI en feat/macos-nvme-controller-identify. Windows tiene un adaptador nativo inicial; macOS y Linux devuelven unsupported hasta tener adaptadores revisados.
 
@@ -50,25 +50,25 @@ La primera versión no propone auditoría global de archivos ni conexiones WFP s
 
 | Perfil | Objetivo principal | Controles que merecen revisión |
 |---|---|---|
-| \`workstation-standard\` | Proteger un equipo de oficina individual | autenticación, cambios de cuentas y auditoría, retención del log, sincronización horaria, protección local |
-| \`workstation-shared\` | PC de recepción, mostrador, caja o sala común | cuentas individuales, privilegios mínimos, sesiones, USB, acceso remoto, cambios de configuración |
-| \`workstation-privileged\` | Equipo de administrador o técnico con permisos sensibles | autenticación, creación de procesos, cuentas/grupos privilegiados, conexiones, USB, centralización |
-| \`server\` | Equipo que presta servicios o almacena datos | auditoría de identidad, cambios privilegiados, servicios, archivos críticos, red, retención fuera del host |
-| \`high-value\` | Finanzas, RR. HH., información personal, comercial o propiedad intelectual | controles anteriores según necesidad, DLP/EDR, carpetas críticas y acceso restringido a registros |
+| `workstation-standard` | Proteger un equipo de oficina individual | autenticación, cambios de cuentas y auditoría, retención del log, sincronización horaria, protección local |
+| `workstation-shared` | PC de recepción, mostrador, caja o sala común | cuentas individuales, privilegios mínimos, sesiones, USB, acceso remoto, cambios de configuración |
+| `workstation-privileged` | Equipo de administrador o técnico con permisos sensibles | autenticación, creación de procesos, cuentas/grupos privilegiados, conexiones, USB, centralización |
+| `server` | Equipo que presta servicios o almacena datos | auditoría de identidad, cambios privilegiados, servicios, archivos críticos, red, retención fuera del host |
+| `high-value` | Finanzas, RR. HH., información personal, comercial o propiedad intelectual | controles anteriores según necesidad, DLP/EDR, carpetas críticas y acceso restringido a registros |
 
 El perfil no debe inferirse definitivamente a partir del hostname o de un proceso. Un responsable de la organización debe confirmar propósito, datos y controles requeridos.
 
 ## Estados que debe mostrar
 
-- \`configured\`: la API confirmó que el control está configurado.
-- \`not_configured\`: la fuente consultada confirmó que no está configurado.
-- \`partial\`: solo se pudo verificar una parte del control.
-- \`unknown\`: no existe evidencia suficiente para afirmar su estado.
-- \`unsupported\`: el SO o la edición no expone una fuente compatible.
-- \`permission_denied\`: la consulta fue rechazada por permisos.
-- \`not_applicable\`: el control no corresponde al perfil aprobado.
+- `configured`: la API confirmó que el control está configurado.
+- `not_configured`: la fuente consultada confirmó que no está configurado.
+- `partial`: solo se pudo verificar una parte del control.
+- `unknown`: no existe evidencia suficiente para afirmar su estado.
+- `unsupported`: el SO o la edición no expone una fuente compatible.
+- `permission_denied`: la consulta fue rechazada por permisos.
+- `not_applicable`: el control no corresponde al perfil aprobado.
 
-**No usar** un booleano único \`enabled\` que confunda desconocido, no consultable y deshabilitado.
+**No usar** un booleano único `enabled` que confunda desconocido, no consultable y deshabilitado.
 
 ## Matriz inicial de controles
 
@@ -87,7 +87,7 @@ El perfil no debe inferirse definitivamente a partir del hostname o de un proces
 
 Inspecciones manuales de referencia (solo lectura):
 
-\`\`\`powershell
+```powershell
 # Política de auditoría efectiva
 auditpol /get /category:*
 
@@ -104,7 +104,7 @@ Get-LocalGroupMember -Group 'Administrators'
 
 # Conexiones TCP actuales: no es historial
 Get-NetTCPConnection -State Established
-\`\`\`
+```
 
 El producto debe consultar las APIs nativas y no depender de ejecutar estos comandos como shell. Se muestran aquí para facilitar al técnico la comparación manual.
 
@@ -112,7 +112,7 @@ El producto debe consultar las APIs nativas y no depender de ejecutar estos coma
 
 | Control | Fuente/elementos | Recomendación inicial | Cuidado |
 |---|---|---|---|
-| Sesiones | \`last\`, \`who\`, logs accesibles | utilizar como contexto temporal cuando existan registros | no reconstruyen cada acción del usuario |
+| Sesiones | `last`, `who`, logs accesibles | utilizar como contexto temporal cuando existan registros | no reconstruyen cada acción del usuario |
 | Identidades locales | OpenDirectory/Directory Services y grupos locales | detectar cuentas y membresías para revisión | no marcar cuentas del sistema como maliciosas por defecto |
 | Unified Logging | OSLogStore con filtros específicos | conservar eventos de seguridad que la API y permisos permitan consultar | retención y privacidad limitan la cobertura; la proyección actual de SOPTRAZ solo lee error/fault |
 | BSM/audit | trails históricos existentes | leer solo como compatibilidad legacy | obsoleto desde macOS 11 y deshabilitado por defecto desde macOS 14 |
@@ -126,15 +126,15 @@ No recomendar activar BSM como estrategia nueva. Cualquier integración futura c
 | Control | Fuente/elementos | Recomendación inicial | Cuidado |
 |---|---|---|---|
 | Sesiones/autenticación | wtmp/btmp, PAM, SSH, journal | revisar inicios y fallos si los registros existen | nombres de servicios/archivos varían por distro y pueden rotar |
-| Identidades y grupos | NSS \`getent\`, grupos \`sudo\`/\`wheel\`, UID/GID | comparar administradores con la lista organizacional | NSS puede incluir LDAP/AD/SSSD; no limitarse a /etc/passwd |
+| Identidades y grupos | NSS `getent`, grupos `sudo`/`wheel`, UID/GID | comparar administradores con la lista organizacional | NSS puede incluir LDAP/AD/SSSD; no limitarse a /etc/passwd |
 | Audit daemon | estado, reglas cargadas, backlog y log | habilitar reglas diseñadas para el rol, no todas las syscalls | puede no estar instalado; reglas inexistentes no producen historia |
-| Sesión original | campos \`auid\` y \`ses\` cuando auditd los registra | correlacionar acciones elevadas con usuario de login | servicios y procesos sin sesión pueden tener auid unset |
+| Sesión original | campos `auid` y `ses` cuando auditd los registra | correlacionar acciones elevadas con usuario de login | servicios y procesos sin sesión pueden tener auid unset |
 | Archivos de sistema | reglas específicas para /etc/passwd, /etc/shadow, /etc/group, sudoers y datos críticos | monitorizar cambios de identidad y archivos seleccionados | revisar el impacto y la carga de las reglas |
 | Journal | persistencia, permisos y rotación | conservar una ventana de investigación suficiente | journal solo en /run puede perderse al reiniciar |
 
 Comandos manuales read-only de referencia:
 
-\`\`\`bash
+```bash
 last -F
 lastb -F
 journalctl --list-boots
@@ -146,7 +146,7 @@ sudo aureport --auth --summary
 getent passwd
 getent group sudo
 getent group wheel
-\`\`\`
+```
 
 No todos los comandos/servicios existen en todas las distribuciones. El informe debe reconocer distribución, init system, disponibilidad de auditd, permisos y persistencia del journal antes de emitir una recomendación.
 
@@ -181,8 +181,8 @@ Para una empresa que necesita conservar evidencia aunque el equipo sea manipulad
 |---|---|---|
 | ¿Qué archivos fueron copiados a un pendrive? | registros previos de acceso al origen y escritura al medio, identidad/sesión y correlación de proceso; idealmente EDR/DLP | evento de conexión USB 6416 o lista de archivos recientes |
 | ¿Qué información se envió por correo o WhatsApp Web? | auditoría del proveedor/tenant, DLP/EDR, proxy o telemetría de navegador/endpoint habilitada previamente | historial de navegación o un socket TCP establecido |
-| ¿Qué hizo una cuenta desconocida? | SID/UID, membresías, sesiones, eventos de procesos y archivos que ya se hubieran auditado | nombre mostrado por \`netplwiz\` |
-| ¿Un proceso está enviando datos a un atacante? | firma/hash/ruta, identidad, padre, sockets, DNS y telemetría histórica/correlada | puerto inusual, nombre parecido a \`winlogon.exe\` o estado Established |
+| ¿Qué hizo una cuenta desconocida? | SID/UID, membresías, sesiones, eventos de procesos y archivos que ya se hubieran auditado | nombre mostrado por `netplwiz` |
+| ¿Un proceso está enviando datos a un atacante? | firma/hash/ruta, identidad, padre, sockets, DNS y telemetría histórica/correlada | puerto inusual, nombre parecido a `winlogon.exe` o estado Established |
 
 SOPTRAZ no debe capturar contenido de correo, mensajes privados o archivos personales para completar una correlación. Cuando la fuente adecuada no existe, el informe declara el límite y recomienda una arquitectura de registro previa.
 

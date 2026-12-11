@@ -1,6 +1,6 @@
 # ADR-0026: Evaluación de postura de auditoría y recomendaciones organizacionales
 
-- Estado: **adoptada como dirección de diseño; implementación pendiente**.
+- Estado: **adoptada; primera implementación read-only en curso dentro del PR #142; etapas restantes pendientes**.
 - Fecha: 2026-12-11.
 - Relacionadas: ADR-0010 (ciclo de intervención), ADR-0012/0013/0014 (auditoría y checkpoints), ADR-0018 (diagnóstico local), ADR-0024 (adaptadores nativos), investigación de evidencia de seguridad multiplataforma.
 - Alcance: SOPTRAZ Field en Windows, macOS y Linux; futura sincronización con Hub.
@@ -24,7 +24,7 @@ Crear una capacidad independiente de diagnóstico llamada **Security Posture** c
 - Un colector read-only de postura efectiva por plataforma.
 - Un motor determinístico de recomendaciones organizacionales, que compara los controles observados con un perfil aprobado por la empresa.
 
-El futuro informe propuesto es \`soptraz security-posture-report [--profile <id>] [--json]\`. No está implementado todavía y no debe aparecer como comando disponible hasta completar sus adaptadores y pruebas.
+El futuro informe propuesto es `soptraz security-posture-report [--profile <id>] [--json]`. No está implementado todavía y no debe aparecer como comando disponible hasta completar sus adaptadores y pruebas.
 
 El motor común no ejecuta comandos, no interpreta texto libre de logs como instrucciones y no cambia políticas. Los adaptadores nativos recogen hechos; el motor aplica reglas versionadas; la IA, cuando esté disponible, solo puede explicar hallazgos ya validados y redactar una propuesta para revisión humana.
 
@@ -47,9 +47,9 @@ Cada organización puede declarar, con alcance explícito, sus grupos de adminis
 Cada control tendrá un identificador estable y versión, además de:
 
 - plataforma, versión/build, edición y perfil al que aplica;
-- estado observado: \`configured\`, \`not_configured\`, \`partial\`, \`unknown\`, \`unsupported\`, \`permission_denied\`, \`not_applicable\`;
+- estado observado: `configured`, `not_configured`, `partial`, `unknown`, `unsupported`, `permission_denied`, `not_applicable`;
 - fuente nativa, momento de observación, cobertura y límites;
-- decisión recomendada: \`recommended\`, \`optional\`, \`review_required\`, \`not_recommended\`;
+- decisión recomendada: `recommended`, `optional`, `review_required`, `not_recommended`;
 - prioridad y razón concreta, sin asignar una puntuación de riesgo arbitraria;
 - qué registra, qué no registra y qué pregunta de negocio responde;
 - impacto esperado en volumen de eventos, almacenamiento, CPU/I/O y operación;
@@ -57,7 +57,7 @@ Cada control tendrá un identificador estable y versión, además de:
 - prerequisitos, dependencias, alcance, validación posterior y procedimiento de reversión;
 - evidencia que permitirá comprobar que la política quedó activa.
 
-El resultado nunca debe tratar \`unknown\` como \`not_configured\`, ni ausencia de eventos como cumplimiento. Una cuenta no reconocida por el usuario se presenta como **identidad pendiente de validar**, no como cuenta maliciosa. Una conexión establecida se presenta como **socket observado**, no como exfiltración.
+El resultado nunca debe tratar `unknown` como `not_configured`, ni ausencia de eventos como cumplimiento. Una cuenta no reconocida por el usuario se presenta como **identidad pendiente de validar**, no como cuenta maliciosa. Una conexión establecida se presenta como **socket observado**, no como exfiltración.
 
 Las reglas de recomendación son determinísticas, auditables y versionadas. Una respuesta de IA no puede cambiar la prioridad, inventar evidencia, aprobar un cambio ni ejecutar comandos.
 
@@ -84,7 +84,7 @@ Los controles se activarán de forma selectiva según perfil, obligaciones, expo
 
 - En equipos que necesiten auditoría detallada, evaluar auditd con reglas específicas para autenticación, sesiones, cambios de cuentas/grupos, sudoers, archivos críticos y operaciones seleccionadas. No capturar indiscriminadamente todas las llamadas al sistema.
 - Revisar persistencia y rotación del journal, permisos de lectura, estado del servicio auditd, reglas cargadas y comportamiento ante saturación/backlog.
-- Usar \`auid\` y sesión para relacionar acciones elevadas con el usuario que inició sesión, cuando esos campos existan.
+- Usar `auid` y sesión para relacionar acciones elevadas con el usuario que inició sesión, cuando esos campos existan.
 
 ## Privacidad, minimización y retención
 
@@ -102,7 +102,7 @@ La necesidad de demostrar cargas a webmail, WhatsApp u otros servicios requiere 
 
 ## Cambios y autoridad
 
-La primera versión será exclusivamente read-only y generará un plan explicativo. No ejecutará \`auditpol /set\`, \`auditctl\`, \`launchctl\`, cambios de SACL, instalación de agentes, modificación de retención ni políticas MDM/GPO.
+La primera versión será exclusivamente read-only y generará un plan explicativo. No ejecutará `auditpol /set`, `auditctl`, `launchctl`, cambios de SACL, instalación de agentes, modificación de retención ni políticas MDM/GPO.
 
 Una etapa posterior podrá preparar intervenciones supervisadas, pero cada una exigirá:
 1. configuración previa y snapshot del estado;
@@ -132,7 +132,7 @@ La capacidad no se considera lista por compilar. Debe demostrar:
 - lectura efectiva frente a GPO/MDM y permisos parciales en Windows;
 - cobertura por distribución e init system en Linux;
 - comportamiento real por versión y permisos en macOS;
-- estados correctos de \`unsupported\`, \`unknown\`, \`not_configured\` y \`permission_denied\`;
+- estados correctos de `unsupported`, `unknown`, `not_configured` y `permission_denied`;
 - límites de volumen, tiempo, almacenamiento y datos personales;
 - pruebas de que la inspección no modifica políticas, reglas, servicios ni logs;
 - validación de recomendaciones con perfiles empresariales y revisión independiente de seguridad/privacidad.

@@ -280,14 +280,14 @@ Pruebas añadidas para deltas de tiempo/op, reset de tiempo de lectura sin desca
 
 La [investigación de evidencia multiplataforma](../research/security-evidence-cross-platform.md) confirma que Field aún no ofrece un informe forense de identidad/sesiones, procesos históricos, USB, acceso a archivos o conexiones. No debe ampliarse el colector operativo actual con payloads personales sin un contrato nuevo.
 
-- **Estado actual:** \`event-log-report\` consulta Windows System/Application, macOS Unified Logging error/fault + subconjunto de \`.ips\`, y Linux systemd journal filtrado. No consulta Security 4624/4625 en Windows ni las reglas de auditd en Linux. La proyección macOS actual no es auditoría de usuarios.
+- **Estado actual:** `event-log-report` consulta Windows System/Application, macOS Unified Logging error/fault + subconjunto de `.ips`, y Linux systemd journal filtrado. No consulta Security 4624/4625 en Windows ni las reglas de auditd en Linux. La proyección macOS actual no es auditoría de usuarios.
 - **Windows:** 6005 solo indica inicio del servicio Event Log. Autenticación: 4624/4625 con análisis del Logon Type. Cuentas/grupos: 4720/4722/4725/4726/4732/4740, entre otros. Procesos: 4688; argumentos son opt-in por exposición de secretos. Política: 4719/1102. USB y archivos: 6416 + 4656/4658/4663; requieren auditoría previa, y conectar USB no demuestra copia.
-- **macOS:** \`last\`, \`who\`, Directory Services y Unified Logs son contexto parcial. BSM está obsoleto desde macOS 11 y deshabilitado por defecto desde macOS 14. Endpoint Security es vía futura para instalaciones administradas con entitlement Apple y aprobaciones de privacidad.
-- **Linux:** wtmp/btmp, PAM/SSH, journal y auditd pueden aportar sesiones y acciones previas. \`auid\`/\`ses\` ayudan a vincular operaciones con quien inició sesión; las reglas deben haber existido antes.
-- **Red y exfiltración:** \`netstat\`, \`Get-NetTCPConnection\`, \`lsof\` y \`ss\` son snapshots. PID/ruta/firma/hash aportan contexto, no prueban contenido enviado. Email/WhatsApp Web requieren telemetría de proveedor, DLP/EDR, proxy o endpoint previamente desplegada.
-- **WinSAT y confiabilidad:** WinSAT es dato heredado opcional, no score universal; \`perfmon /rel\` abre Reliability Monitor. Field ya consulta eventos operativos, pero aún no publica una vista Reliability dedicada.
+- **macOS:** `last`, `who`, Directory Services y Unified Logs son contexto parcial. BSM está obsoleto desde macOS 11 y deshabilitado por defecto desde macOS 14. Endpoint Security es vía futura para instalaciones administradas con entitlement Apple y aprobaciones de privacidad.
+- **Linux:** wtmp/btmp, PAM/SSH, journal y auditd pueden aportar sesiones y acciones previas. `auid`/`ses` ayudan a vincular operaciones con quien inició sesión; las reglas deben haber existido antes.
+- **Red y exfiltración:** `netstat`, `Get-NetTCPConnection`, `lsof` y `ss` son snapshots. PID/ruta/firma/hash aportan contexto, no prueban contenido enviado. Email/WhatsApp Web requieren telemetría de proveedor, DLP/EDR, proxy o endpoint previamente desplegada.
+- **WinSAT y confiabilidad:** WinSAT es dato heredado opcional, no score universal; `perfmon /rel` abre Reliability Monitor. Field ya consulta eventos operativos, pero aún no publica una vista Reliability dedicada.
 
-**Nueva prioridad de diseño:** antes de activar auditorías o añadir una vista histórica, Field necesita un informe read-only de postura efectiva y cobertura. El técnico debe poder elegir/confirmar el perfil organizacional, ver qué políticas están activas, comprender qué evidencia se conserva, recibir recomendaciones con impacto/privacidad/retención y preparar un plan para que la empresa apruebe. La propuesta no modifica GPO/MDM, \`auditpol\`, auditd, SACL, logs ni agentes.
+**Nueva prioridad de diseño:** antes de activar auditorías o añadir una vista histórica, Field necesita un informe read-only de postura efectiva y cobertura. El técnico debe poder elegir/confirmar el perfil organizacional, ver qué políticas están activas, comprender qué evidencia se conserva, recibir recomendaciones con impacto/privacidad/retención y preparar un plan para que la empresa apruebe. La propuesta no modifica GPO/MDM, `auditpol`, auditd, SACL, logs ni agentes.
 
 Documentos rectores: [ADR-0026](../decisions/ADR-0026-enterprise-audit-posture.md) y [especificación del informe de postura](../product/field-security-posture-report.md). Ambos definen diseño; todavía no existe un comando implementado.
 
@@ -299,17 +299,17 @@ No etiquetar cuentas como intrusas por desconocimiento del dueño, ni declarar t
 
 ### 1.2.16. Recomendaciones de postura de auditoría por perfil empresarial
 
-Se adopta el diseño descrito en [ADR-0026](../decisions/ADR-0026-enterprise-audit-posture.md) y [field-security-posture-report](../product/field-security-posture-report.md). La futura capacidad debe comparar postura efectiva y evidencia disponible contra perfiles confirmados por la organización: estación estándar, equipo compartido, puesto privilegiado, servidor y equipo de alta criticidad.
+Se adopta el diseño descrito en [ADR-0026](../decisions/ADR-0026-enterprise-audit-posture.md) y [field-security-posture-report](../product/field-security-posture-report.md). La finalidad es comparar la postura efectiva y la evidencia disponible contra perfiles confirmados por la organización: estación estándar, equipo compartido, puesto privilegiado, servidor y equipo de alta criticidad.
 
-La primera entrega será **solo lectura** y reportará por control \`configured\`, \`not_configured\`, \`partial\`, \`unknown\`, \`unsupported\`, \`permission_denied\` o \`not_applicable\`. Las recomendaciones explicarán propósito, datos registrados, volumen estimado, impacto, privacidad, prerequisitos, retención, validación y rollback. La IA solo puede explicar controles ya evaluados.
+**Avance funcional en PR #142:** `security-posture-report` ya está conectado al CLI. Windows consulta 13 subcategorías de política del sistema en modo read-only; macOS/Linux devuelven `unsupported` hasta contar con adaptadores nativos. La salida separa banderas reales de éxito/fallo, sugerencias no aplicadas y cobertura respecto del perfil. `POLICY_AUDIT_EVENT_UNCHANGED` queda `unknown`; `POLICY_AUDIT_EVENT_NONE` significa que no se audita. Una observación no verificable hace que el resultado global sea `partial`.
 
-Líneas de referencia:
-- Windows: auditoría de autenticación, cambios de cuentas/grupos y política; creación de procesos sin argumentos como opción de base a valorar; argumentos, USB, SACL y WFP solo por perfil/criticidad.
-- macOS: sesiones y Unified Logs como evidencia parcial; BSM únicamente legacy; Endpoint Security requiere agente instalado, entitlement Apple y gestión.
-- Linux: auditd con reglas selectivas, auid/ses, journal persistente y reglas para cuentas, sudoers y datos críticos.
-- Toda organización debe decidir identidad autorizada, puestos compartidos, uso de USB, carpetas críticas, acceso remoto, centralización y retención. No aplicar cambios automáticamente ni activar vigilancia desproporcionada.
+La API Windows requiere SeSecurityPrivilege o AUDIT_QUERY_SYSTEM_POLICY. SOPTRAZ no se eleva ni modifica privilegios/directivas. Se valida la matriz de punteros nativa, GUIDs y liberación con AuditFree. Falta completar la prueba en un Windows real, configuración/retención del canal Security, políticas por usuario y procedencia GPO/MDM.
 
-La implementación empieza por el **reporte de postura**, no por activar el registro histórico. Ninguna recomendación estará disponible como acción de un clic hasta contar con supervisor M1.5, snapshot, aprobación empresarial, plan de reversión y validación de eventos reales.
+Las recomendaciones explican finalidad, datos registrados, volumen, impacto, privacidad, prerequisitos y si el alcance exige una decisión de la empresa. La primera versión no recomienda auditoría global de archivos ni conexiones WFP sin definir antes alcance y volumen; la captura de línea de comandos queda separada por su exposición de secretos.
+
+La etapa siguiente será un `security-evidence-report` de solo lectura para consultar eventos históricos disponibles (4624/4625/4634/4648, cambios de cuentas/política y luego 4688/4663/6416 donde exista evidencia). Se correlacionará por SID/Logon ID/PID/instante y se mostrará la retención disponible; no inferirá copias o exfiltración a partir de un USB conectado o un socket actual.
+
+La aplicación de cambios de auditoría seguirá bloqueada hasta disponer de supervisor M1.5, snapshot, aprobación de un responsable de empresa, plan de reversión y validación de eventos reales.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

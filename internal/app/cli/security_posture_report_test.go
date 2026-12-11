@@ -53,8 +53,11 @@ func TestSecurityPostureReportJSONIncludesRecommendationsAndNoMutations(t *testi
 			break
 		}
 	}
-	if logon == nil || logon.CurrentState != securityposture.StatePartial || logon.Recommendation != securityposture.DecisionRecommended {
+	if logon == nil || logon.CurrentState != securityposture.StateConfigured || logon.Recommendation != securityposture.DecisionRecommended {
 		t.Fatalf("logon control = %#v", logon)
+	}
+	if logon.RecommendationCoverage != securityposture.CoveragePartial {
+		t.Fatalf("logon recommendation coverage = %q, want partial", logon.RecommendationCoverage)
 	}
 	if !strings.Contains(stdout.String(), `"suggested_success_audit": true`) || !strings.Contains(stdout.String(), `"suggested_failure_audit": true`) {
 		t.Fatal("report must expose suggested success/failure settings")

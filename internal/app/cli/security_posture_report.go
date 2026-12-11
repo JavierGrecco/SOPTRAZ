@@ -87,7 +87,6 @@ func writeSecurityPostureReportText(w io.Writer, report securityposture.Report) 
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
 }
 
-
 func recommendationCoverageText(value string) string {
 	switch value {
 	case securityposture.CoverageMeets:
