@@ -27,6 +27,16 @@ La API requiere SeSecurityPrivilege o el permiso AUDIT_QUERY_SYSTEM_POLICY sobre
 
 El buffer nativo contiene una matriz de punteros a AUDIT_POLICY_INFORMATION y las estructuras referidas; la asignación se libera con AuditFree. El parser valida punteros y GUID antes de aceptar resultados. El valor POLICY_AUDIT_EVENT_UNCHANGED (0) se representa como unknown; POLICY_AUDIT_EVENT_NONE (0x4) significa explícitamente que esa subcategoría no audita. Nunca se confunden ambos valores.
 
+La salida incorpora una **prioridad de atención cualitativa**, no una puntuación de riesgo ni un ranking automático de equipos:
+
+- `baseline`: control base recomendado para el perfil confirmado.
+- `role_specific`: control recomendado por el rol privilegiado/de servicio o por la criticidad declarada.
+- `scope_review`: primero debe definirse el alcance con la empresa (por ejemplo, medios USB permitidos, carpetas críticas o recursos compartidos); todavía no se propone una combinación de éxitos/fallos para activar.
+- `optional`: ampliar cobertura solo cuando exista una necesidad operativa concreta.
+- `not_applicable`: el control no aporta valor para ese perfil en la regla actual.
+
+Esta prioridad no sustituye la decisión del responsable, no implica urgencia de incidente y no habilita cambios. Un control con estado `unknown` sigue siendo desconocido aunque tenga prioridad base.
+
 El informe separa:
 - **Configuración actual:** qué banderas de éxito y fallo están activas.
 - **Objetivo sugerido:** qué combinación propone la regla para el perfil.
