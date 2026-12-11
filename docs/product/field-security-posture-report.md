@@ -37,6 +37,8 @@ La salida incorpora una **prioridad de atención cualitativa**, no una puntuaci�
 
 Esta prioridad no sustituye la decisión del responsable, no implica urgencia de incidente y no habilita cambios. Un control con estado `unknown` sigue siendo desconocido aunque tenga prioridad base.
 
+Los controles se presentan agrupados en ese orden de atención y, dentro de cada grupo, por identificador estable. Así el técnico puede comenzar por la base y después revisar las decisiones específicas del rol y de la empresa; el orden no es una puntuación ni una declaración de incidente.
+
 El informe separa:
 - **Configuración actual:** qué banderas de éxito y fallo están activas.
 - **Objetivo sugerido:** qué combinación propone la regla para el perfil.
