@@ -5,8 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
+)
 func readExample(t *testing.T, name string) []byte {
 	t.Helper()
 	path := filepath.Join("..", "..", "examples", "contracts", name)
@@ -31,6 +32,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"process-profile", "process-profile.example.json"},
 		{"tool-pack", "tool-pack-manifest.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
+		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -349,5 +351,30 @@ func TestDiskInventorySchemaRejectsReviewRequiredWithSharedPhysicalMedia(t *test
 	raw = strings.Replace(raw, "\"media_independence_confirmed\": false", "\"media_independence_confirmed\": true", 1)
 	if err := ValidateDocument("disk-inventory-report", []byte(raw)); err == nil {
 		t.Fatal("review_required report with shared physical media was accepted")
+	}
+}
+ 
+func TestOrganizationSecurityProfileRejectsDuplicateControlsAndMissingScope(t *testing.T) {
+	raw := string(readExample(t, "organization-security-profile.example.json"))
+	duplicateID := strings.Replace(raw, `"control_id": "removable-storage"`, `"control_id": "file-system"`, 1)
+	if err := ValidateDocument("organization-security-profile", []byte(duplicateID)); err == nil || !strings.Contains(err.Error(), "duplicado") {
+		t.Fatalf("duplicate control ID error = %v", err)
+	}
+
+	missingScope := strings.Replace(raw, `"scope_reference": "critical-business-folders",`, "", 1)
+	if err := ValidateDocument("organization-security-profile", []byte(missingScope)); err == nil {
+		t.Fatal("required file-system intent without logical scope must be rejected")
+	}
+}
+
+func TestOrganizationSecurityProfileRejectsUnknownFieldsAndOversizedInput(t *testing.T) {
+	raw := string(readExample(t, "organization-security-profile.example.json"))
+	unknown := strings.Replace(raw, "{\n", "{\n  \"unknown_property\": true,\n", 1)
+	if err := ValidateDocument("organization-security-profile", []byte(unknown)); err == nil {
+		t.Fatal("organization profile with an unknown property must be rejected")
+	}
+	if err := ValidateDocument("organization-security-profile", make([]byte, securityposture.MaxOrganizationProfileBytes+1)); err == nil ||
+		!strings.Contains(err.Error(), "límite") {
+		t.Fatalf("oversized organization profile error = %v", err)
 	}
 }

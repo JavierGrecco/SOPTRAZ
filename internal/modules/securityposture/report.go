@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
+	SchemaVersion = "1.1.0"
 
 	StatusOK               = "ok"
 	StatusPartial          = "partial"
@@ -96,6 +96,10 @@ type Control struct {
 	Prerequisites          string `json:"prerequisites"`
 	SuggestedSuccessAudit  *bool  `json:"suggested_success_audit,omitempty"`
 	SuggestedFailureAudit  *bool  `json:"suggested_failure_audit,omitempty"`
+	OrganizationIntent     string `json:"organization_intent,omitempty"`
+	OrganizationAlignment  string `json:"organization_alignment,omitempty"`
+	OrganizationRationale  string `json:"organization_rationale,omitempty"`
+	OrganizationScopeReference string `json:"organization_scope_reference,omitempty"`
 }
 
 type Report struct {
@@ -113,6 +117,7 @@ type Report struct {
 	MutationsApplied bool      `json:"mutations_applied"`
 	ScopeNote        string    `json:"scope_note"`
 	PrivacyNote      string    `json:"privacy_note"`
+	OrganizationProfile *OrganizationProfileSummary `json:"organization_profile,omitempty"`
 }
 
 type policyDefinition struct {
@@ -285,6 +290,17 @@ func recommendationCoverage(observation PolicyObservation, rule policyRule, sugg
 }
 
 func Collect(ctx context.Context, provider Provider, profile string) Report {
+	return collect(ctx, provider, profile, nil)
+}
+
+func CollectForOrganization(ctx context.Context, provider Provider, profile OrganizationProfile) (Report, error) {
+	if err := profile.Validate(); err != nil {
+		return Report{}, err
+	}
+	return collect(ctx, provider, profile.BaseProfile, &profile), nil
+}
+
+func collect(ctx context.Context, provider Provider, profile string, organization *OrganizationProfile) Report {
 	if !ValidProfile(profile) {
 		profile = ProfileWorkstationStandard
 	}
@@ -311,11 +327,11 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 			report.CollectionStatus = StatusUnavailable
 		}
 		report.Warnings = append(report.Warnings, "La consulta fue interrumpida antes de leer la política.")
-		return buildControls(report, nil)
+		return buildControlsWithOrganization(report, nil, organization)
 	}
 	if provider == nil {
 		report.Warnings = append(report.Warnings, "No hay un adaptador de postura de auditoría disponible.")
-		return buildControls(report, nil)
+		return buildControlsWithOrganization(report, nil, organization)
 	}
 	snapshot, err := provider.Snapshot(ctx)
 	if err != nil {
@@ -333,7 +349,7 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 			report.CollectionStatus = StatusUnavailable
 			report.Warnings = append(report.Warnings, "No se pudo consultar la política de auditoría del sistema.")
 		}
-		return buildControls(report, nil)
+		return buildControlsWithOrganization(report, nil, organization)
 	}
 
 	report.Source = sanitize(snapshot.Source, 96)
@@ -379,10 +395,28 @@ func Collect(ctx context.Context, provider Provider, profile string) Report {
 	if (len(observations) != len(policyDefinitions) || unknownObservation) && report.CollectionStatus == StatusOK {
 		report.CollectionStatus = StatusPartial
 	}
-	return buildControls(report, observations)
+	return buildControlsWithOrganization(report, observations, organization)
 }
 
 func buildControls(report Report, observations map[string]PolicyObservation) Report {
+	return buildControlsWithOrganization(report, observations, nil)
+}
+
+func buildControlsWithOrganization(report Report, observations map[string]PolicyObservation, organization *OrganizationProfile) Report {
+	intents := make(map[string]OrganizationControlIntent)
+	if organization != nil {
+		report.OrganizationProfile = &OrganizationProfileSummary{
+			ID: organization.ID,
+			Name: sanitize(organization.Name, 80),
+			Version: organization.Version,
+			BaseProfile: organization.BaseProfile,
+			Context: organization.Context,
+			VerificationStatus: OrganizationProfileDeclaredOnly,
+		}
+		for _, intent := range organization.Controls {
+			intents[intent.ID] = intent
+		}
+	}
 	for _, definition := range policyDefinitions {
 		observation, exists := observations[definition.id]
 		if !exists {
@@ -390,23 +424,36 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 		}
 		rule := defaultProfileRule(definition.id, report.Profile)
 		suggestedSuccess, suggestedFailure := suggestedAuditFlags(definition.id, report.Profile)
-		report.Controls = append(report.Controls, Control{
-			ID:                     definition.id,
-			Name:                   definition.name,
-			CurrentState:           currentStateForObservation(observation),
+		control := Control{
+			ID: definition.id,
+			Name: definition.name,
+			CurrentState: currentStateForObservation(observation),
 			RecommendationCoverage: recommendationCoverage(observation, rule, suggestedSuccess, suggestedFailure),
-			SuccessAudited:         cloneBool(observation.SuccessAudited),
-			FailureAudited:         cloneBool(observation.FailureAudited),
-			Recommendation:         rule.decision,
-			Priority:               rule.priority,
-			Reason:                 rule.reason,
-			WhatItRecords:          definition.what,
-			OperationalImpact:      definition.operationalImpact,
-			PrivacyConsiderations:  definition.privacyConsiderations,
-			Prerequisites:          definition.prerequisites,
-			SuggestedSuccessAudit:  suggestedSuccess,
-			SuggestedFailureAudit:  suggestedFailure,
-		})
+			SuccessAudited: cloneBool(observation.SuccessAudited),
+			FailureAudited: cloneBool(observation.FailureAudited),
+			Recommendation: rule.decision,
+			Priority: rule.priority,
+			Reason: rule.reason,
+			WhatItRecords: definition.what,
+			OperationalImpact: definition.operationalImpact,
+			PrivacyConsiderations: definition.privacyConsiderations,
+			Prerequisites: definition.prerequisites,
+			SuggestedSuccessAudit: suggestedSuccess,
+			SuggestedFailureAudit: suggestedFailure,
+		}
+		if intent, declared := intents[definition.id]; declared {
+			control.OrganizationIntent = intent.Intent
+			control.OrganizationAlignment = organizationIntentAlignment(intent, rule.decision)
+			control.OrganizationRationale = sanitize(intent.Rationale, 400)
+			control.OrganizationScopeReference = intent.ScopeReference
+			if control.OrganizationAlignment == OrganizationAlignmentConflict {
+				report.Warnings = append(report.Warnings, fmt.Sprintf(
+					"La intención empresarial para %s entra en conflicto con la regla base del perfil %s; requiere revisión del responsable.",
+					definition.name, report.ProfileName,
+				))
+			}
+		}
+		report.Controls = append(report.Controls, control)
 	}
 	sort.Slice(report.Controls, func(i, j int) bool {
 		left, right := report.Controls[i], report.Controls[j]
@@ -418,7 +465,6 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 	})
 	return report
 }
-
 func priorityRank(priority string) int {
 	switch priority {
 	case PriorityBaseline:

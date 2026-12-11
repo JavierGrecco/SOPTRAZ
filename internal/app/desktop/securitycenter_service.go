@@ -27,26 +27,40 @@ var (
 	ErrSecurityCenterJobNotFound            = errors.New("no se encontró la consulta del centro de seguridad")
 	ErrSecurityCenterJobNotRunning          = errors.New("la consulta del centro de seguridad ya no está en curso")
 	ErrSecurityCenterInvalidProfile         = errors.New("el perfil del centro de seguridad no es válido")
+	ErrSecurityCenterInvalidOrganizationProfile = errors.New("el perfil empresarial del centro de seguridad no es válido")
 	ErrSecurityCenterInvalidWindow          = errors.New("la ventana de evidencia debe estar entre 1 y 168 horas")
 	ErrSecurityCenterInvalidLimit           = errors.New("el límite de evidencia debe estar entre 1 y 500 eventos")
 	ErrSecurityCenterProcessConsentRequired = errors.New("la captura de procesos requiere confirmación explícita de privacidad")
 )
 
 // SecurityCenterRequest selects an organization-confirmed role and a bounded
-// historical window. Process creation is opt-in and requires an explicit
-// acknowledgement because event 4688 can expose account and executable paths.
+// historical window. OrganizationProfile is a declared business context, not
+// verified endpoint state; it never changes audit policy. Process creation is
+// opt-in because event 4688 can expose account and executable paths.
 type SecurityCenterRequest struct {
-	Profile                       string `json:"profile"`
-	WindowHours                   int    `json:"window_hours"`
-	Limit                         int    `json:"limit"`
-	IncludeProcesses              bool   `json:"include_processes"`
-	ProcessCollectionAcknowledged bool   `json:"process_collection_acknowledged"`
+	Profile                       string                               `json:"profile"`
+	OrganizationProfile           *securityposture.OrganizationProfile `json:"organization_profile,omitempty"`
+	WindowHours                   int                                  `json:"window_hours"`
+	Limit                         int                                  `json:"limit"`
+	IncludeProcesses              bool                                 `json:"include_processes"`
+	ProcessCollectionAcknowledged bool                                 `json:"process_collection_acknowledged"`
 }
 
 // NormalizeSecurityCenterRequest applies conservative defaults and rejects
 // requests that would exceed the report modules' supported bounds.
 func NormalizeSecurityCenterRequest(request SecurityCenterRequest) (SecurityCenterRequest, error) {
-	if request.Profile == "" {
+	if request.OrganizationProfile != nil {
+		if err := request.OrganizationProfile.Validate(); err != nil {
+			return SecurityCenterRequest{}, ErrSecurityCenterInvalidOrganizationProfile
+		}
+		if request.Profile != "" && request.Profile != request.OrganizationProfile.BaseProfile {
+			return SecurityCenterRequest{}, ErrSecurityCenterInvalidOrganizationProfile
+		}
+		profileCopy := *request.OrganizationProfile
+		profileCopy.Controls = append([]securityposture.OrganizationControlIntent(nil), request.OrganizationProfile.Controls...)
+		request.OrganizationProfile = &profileCopy
+		request.Profile = profileCopy.BaseProfile
+	} else if request.Profile == "" {
 		request.Profile = securityposture.ProfileWorkstationStandard
 	}
 	if !securityposture.ValidProfile(request.Profile) {
@@ -162,7 +176,17 @@ func (nativeSecurityCenterRunner) Collect(ctx context.Context, request SecurityC
 		defer wait.Done()
 		sourceCtx, cancel := context.WithTimeout(ctx, securityPostureTimeout)
 		defer cancel()
-		posture = securityposture.Collect(sourceCtx, securityposture.NewNativeProvider(), request.Profile)
+		if request.OrganizationProfile == nil {
+			posture = securityposture.Collect(sourceCtx, securityposture.NewNativeProvider(), request.Profile)
+		} else {
+			collected, err := securityposture.CollectForOrganization(sourceCtx, securityposture.NewNativeProvider(), *request.OrganizationProfile)
+			if err != nil {
+				posture = securityposture.Collect(sourceCtx, nil, request.Profile)
+				posture.Warnings = append(posture.Warnings, "El perfil empresarial no pudo validarse para esta consulta.")
+			} else {
+				posture = collected
+			}
+		}
 	}()
 	go func() {
 		defer wait.Done()
@@ -344,6 +368,15 @@ func cloneSecurityCenterJob(job SecurityCenterJob) SecurityCenterJob {
 }
 
 func cloneSecurityCenterReport(report SecurityCenterReport) SecurityCenterReport {
+	if report.Request.OrganizationProfile != nil {
+		profileCopy := *report.Request.OrganizationProfile
+		profileCopy.Controls = append([]securityposture.OrganizationControlIntent(nil), report.Request.OrganizationProfile.Controls...)
+		report.Request.OrganizationProfile = &profileCopy
+	}
+	if report.CurrentPosture.OrganizationProfile != nil {
+		profileCopy := *report.CurrentPosture.OrganizationProfile
+		report.CurrentPosture.OrganizationProfile = &profileCopy
+	}
 	report.CurrentPosture.Warnings = append([]string(nil), report.CurrentPosture.Warnings...)
 	report.CurrentPosture.Controls = append([]securityposture.Control(nil), report.CurrentPosture.Controls...)
 	for index := range report.CurrentPosture.Controls {

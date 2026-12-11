@@ -24,7 +24,7 @@ Crear una capacidad independiente de diagnóstico llamada **Security Posture** c
 - Un colector read-only de postura efectiva por plataforma.
 - Un motor determinístico de recomendaciones organizacionales, que compara los controles observados con un perfil aprobado por la empresa.
 
-El futuro informe propuesto es `soptraz security-posture-report [--profile <id>] [--json]`. No está implementado todavía y no debe aparecer como comando disponible hasta completar sus adaptadores y pruebas.
+El informe `soptraz security-posture-report` tiene una primera implementación read-only en el PR #142; la rama de trabajo incluye el adaptador nativo inicial de Windows, los cinco perfiles de rol y un primer contrato para perfiles empresariales reutilizables. No está integrado en main y continúa pendiente de validación operativa en equipos Windows representativos y revisión independiente.
 
 El motor común no ejecuta comandos, no interpreta texto libre de logs como instrucciones y no cambia políticas. Los adaptadores nativos recogen hechos; el motor aplica reglas versionadas; la IA, cuando esté disponible, solo puede explicar hallazgos ya validados y redactar una propuesta para revisión humana.
 
@@ -41,6 +41,8 @@ Los perfiles describen el rol del equipo, no una clasificación automática del 
 El perfil debe ser elegido o confirmado por un responsable. SOPTRAZ puede sugerir uno por inventario y uso, pero no debe decidirlo solo por el nombre del equipo, procesos observados o una cuenta local.
 
 Cada organización puede declarar, con alcance explícito, sus grupos de administradores autorizados, carpetas críticas, necesidad de USB, acceso remoto, categorías de datos, política de retención y mecanismos de gestión (dominio, MDM, EDR, SIEM o Hub). No se asume que una política local prevalece sobre GPO, MDM, LDAP/AD u otras fuentes centrales.
+
+El primer contrato reutilizable de perfil empresarial (en el PR #142, pendiente de integración y validación completa) contiene ID/nombre/versión, perfil base, contexto del negocio e intenciones por control. Su estado se etiqueta como `declared_not_verified`: describe una declaración de la empresa, no una observación del equipo. Se valida con JSON Schema embebido, JSON estricto y reglas semánticas. Las intenciones no modifican la política efectiva ni sustituyen la regla del perfil; los desacuerdos producen advertencias. Los controles de archivos, medios extraíbles, WFP y recursos compartidos requieren una referencia lógica de alcance y siguen sin sugerencias de banderas automáticas. La retención declarada es un objetivo, no una prueba de que el repositorio central conserve eventos.
 
 ## Modelo de recomendación
 

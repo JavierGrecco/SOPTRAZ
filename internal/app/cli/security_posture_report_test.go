@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -158,5 +160,70 @@ func TestSecurityPostureReportTextShowsSuggestedSettings(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Configuración orientativa (no aplicada): éxitos sí | fallos sí") {
 		t.Fatalf("suggested settings missing: %q", stdout.String())
+	}
+}
+ 
+func TestSecurityPostureReportLoadsDeclaredOrganizationProfile(t *testing.T) {
+	fixture, err := os.ReadFile(filepath.Join("..", "..", "..", "examples", "contracts", "organization-security-profile.example.json"))
+	if err != nil {
+		t.Fatalf("read organization profile fixture: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "organization-profile.json")
+	if err := os.WriteFile(path, fixture, 0o600); err != nil {
+		t.Fatalf("write organization profile fixture: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runSecurityPostureReportWithProvider(
+		[]string{"security-posture-report", "--organization-profile", path, "--json"},
+		&stdout, &stderr,
+		fakeSecurityPostureProvider{},
+	)
+	if code != 0 {
+		t.Fatalf("code = %d, stderr=%q", code, stderr.String())
+	}
+	var report securityposture.Report
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if report.OrganizationProfile == nil || report.OrganizationProfile.VerificationStatus != securityposture.OrganizationProfileDeclaredOnly {
+		t.Fatalf("organization profile status = %#v", report.OrganizationProfile)
+	}
+	if report.ExecutionEnabled || report.MutationsApplied {
+		t.Fatalf("organization profile report must remain read-only: %#v", report)
+	}
+	var fileSystem, processCreation *securityposture.Control
+	for index := range report.Controls {
+		switch report.Controls[index].ID {
+		case "file-system":
+			fileSystem = &report.Controls[index]
+		case "process-creation":
+			processCreation = &report.Controls[index]
+		}
+	}
+	if fileSystem == nil || fileSystem.OrganizationIntent != securityposture.OrganizationIntentRequired ||
+		fileSystem.OrganizationAlignment != securityposture.OrganizationAlignmentReviewRequired ||
+		fileSystem.OrganizationScopeReference != "critical-business-folders" ||
+		fileSystem.SuggestedSuccessAudit != nil || fileSystem.SuggestedFailureAudit != nil {
+		t.Fatalf("file-system organization assessment = %#v", fileSystem)
+	}
+	if processCreation == nil || processCreation.OrganizationAlignment != securityposture.OrganizationAlignmentConflict {
+		t.Fatalf("process-creation organization assessment = %#v", processCreation)
+	}
+	if !strings.Contains(strings.Join(report.Warnings, "\n"), "conflicto") {
+		t.Fatalf("report warnings should explain policy conflict: %#v", report.Warnings)
+	}
+}
+
+func TestSecurityPostureReportRejectsMixingRoleAndOrganizationProfiles(t *testing.T) {
+	for _, args := range [][]string{
+		{"security-posture-report", "--profile", securityposture.ProfileServer, "--organization-profile", "unused.json"},
+		{"security-posture-report", "--organization-profile", "unused.json", "--profile", securityposture.ProfileServer},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := runSecurityPostureReportWithProvider(args, &stdout, &stderr, fakeSecurityPostureProvider{})
+		if code != 2 || !strings.Contains(stderr.String(), "combinar") && !strings.Contains(stderr.String(), "combinarlo") {
+			t.Errorf("args=%v code=%d stderr=%q", args, code, stderr.String())
+		}
 	}
 }

@@ -12,6 +12,27 @@ import (
 
 type securityCenterRunnerFunc func(context.Context, SecurityCenterRequest) SecurityCenterReport
 
+func desktopOrganizationProfile() securityposture.OrganizationProfile {
+	return securityposture.OrganizationProfile{
+		SchemaVersion: securityposture.OrganizationProfileSchemaVersion,
+		ID: "desktop-workstation-profile",
+		Name: "Perfil de estación empresarial",
+		Version: "1.0.0",
+		BaseProfile: securityposture.ProfileWorkstationStandard,
+		Context: securityposture.OrganizationBusinessContext{
+			DataSensitivity: securityposture.DataSensitivityConfidential,
+			RemovableMediaPolicy: securityposture.RemovableMediaRestricted,
+			SharedResourceRole: securityposture.SharedResourcesClient,
+			CentralLogStrategy: securityposture.CentralLogCentralized,
+			TargetCentralRetentionDays: 90,
+		},
+		Controls: []securityposture.OrganizationControlIntent{{
+			ID: "logon", Intent: securityposture.OrganizationIntentRequired,
+			Rationale: "La empresa requiere trazabilidad de autenticación.",
+		}},
+	}
+}
+
 func (runner securityCenterRunnerFunc) Collect(ctx context.Context, request SecurityCenterRequest) SecurityCenterReport {
 	return runner(ctx, request)
 }
@@ -135,10 +156,16 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 	eventAt := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 	actor := &securityevidence.Identity{Name: "technician"}
 	success := true
+	profile := desktopOrganizationProfile()
 	service, err := NewSecurityCenterService(securityCenterRunnerFunc(func(context.Context, SecurityCenterRequest) SecurityCenterReport {
 		return SecurityCenterReport{
+			Request: SecurityCenterRequest{OrganizationProfile: &profile},
 			CurrentPosture: securityposture.Report{
 				Controls: []securityposture.Control{{ID: "logon", SuccessAudited: &success}},
+				OrganizationProfile: &securityposture.OrganizationProfileSummary{
+					ID: "profile", Name: "Profile", Version: "1.0.0",
+					VerificationStatus: securityposture.OrganizationProfileDeclaredOnly,
+				},
 			},
 			HistoricalEvidence: securityevidence.Report{
 				EventIDsQueried: []uint32{4624},
@@ -167,6 +194,9 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 	first.Report.HistoricalEvidence.Events[0].Actor.Name = "modified"
 	first.Report.HistoricalEvidence.Events[0].TimeCreated = time.Time{}
 	first.Report.HistoricalEvidence.EventIDsQueried[0] = 9999
+	first.Report.CurrentPosture.OrganizationProfile.Name = "modified"
+	first.Report.Request.OrganizationProfile.Name = "modified"
+	first.Report.Request.OrganizationProfile.Controls[0].Rationale = "modified"
 
 	second, err := service.GetSecurityCenterJob(started.ID)
 	if err != nil {
@@ -177,7 +207,13 @@ func TestSecurityCenterServiceReturnsDeepCopiesOfSensitiveEvidence(t *testing.T)
 		!(*second.Report.CurrentPosture.Controls[0].SuccessAudited) ||
 		event.Actor == nil || event.Actor.Name != "technician" ||
 		!event.TimeCreated.Equal(eventAt) ||
-		second.Report.HistoricalEvidence.EventIDsQueried[0] != 4624 {
+		second.Report.HistoricalEvidence.EventIDsQueried[0] != 4624 ||
+		second.Report.CurrentPosture.OrganizationProfile == nil ||
+		second.Report.CurrentPosture.OrganizationProfile.Name != "Profile" ||
+		second.Report.Request.OrganizationProfile == nil ||
+		second.Report.Request.OrganizationProfile.Name != "Perfil de estación empresarial" ||
+		len(second.Report.Request.OrganizationProfile.Controls) != 1 ||
+		second.Report.Request.OrganizationProfile.Controls[0].Rationale != "La empresa requiere trazabilidad de autenticación." {
 		t.Fatalf("caller mutation leaked into in-memory history: %#v", second.Report)
 	}
 }
@@ -229,4 +265,34 @@ func waitForSecurityCenterStatus(t *testing.T, service *SecurityCenterService, i
 	}
 	t.Fatalf("job status = %q, want %q", job.Status, status)
 	return SecurityCenterJob{}
+}
+ 
+func TestNormalizeSecurityCenterRequestValidatesAndCopiesOrganizationProfile(t *testing.T) {
+	profile := desktopOrganizationProfile()
+	request, err := NormalizeSecurityCenterRequest(SecurityCenterRequest{OrganizationProfile: &profile})
+	if err != nil {
+		t.Fatalf("NormalizeSecurityCenterRequest: %v", err)
+	}
+	if request.Profile != profile.BaseProfile || request.OrganizationProfile == nil {
+		t.Fatalf("normalized organization request = %#v", request)
+	}
+	if request.OrganizationProfile == &profile {
+		t.Fatal("normalized request must own an immutable snapshot of the organization profile")
+	}
+	profile.Controls[0].Rationale = "El llamador modificó el perfil después de normalizarlo."
+	if request.OrganizationProfile.Controls[0].Rationale != "La empresa requiere trazabilidad de autenticación." {
+		t.Fatal("caller mutation leaked into normalized organization profile")
+	}
+
+	mismatched := desktopOrganizationProfile()
+	if _, err := NormalizeSecurityCenterRequest(SecurityCenterRequest{
+		Profile: securityposture.ProfileServer, OrganizationProfile: &mismatched,
+	}); !errors.Is(err, ErrSecurityCenterInvalidOrganizationProfile) {
+		t.Fatalf("mismatched profile error = %v", err)
+	}
+	invalid := desktopOrganizationProfile()
+	invalid.Version = "01.0.0"
+	if _, err := NormalizeSecurityCenterRequest(SecurityCenterRequest{OrganizationProfile: &invalid}); !errors.Is(err, ErrSecurityCenterInvalidOrganizationProfile) {
+		t.Fatalf("invalid organization profile error = %v", err)
+	}
 }

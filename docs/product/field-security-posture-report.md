@@ -12,7 +12,7 @@ No es un antivirus, un SIEM, un sistema de vigilancia ni un sustituto de EDR/DLP
 
 ## Comando disponible en la rama de trabajo
 
-`soptraz security-posture-report [--profile <id>] [--json]`
+`soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]`
 
 El comando está conectado al CLI en feat/macos-nvme-controller-identify. Windows tiene un adaptador nativo inicial; macOS y Linux devuelven unsupported hasta tener adaptadores revisados.
 
@@ -69,6 +69,32 @@ La primera versión no propone auditoría global de archivos ni conexiones WFP s
 | `high-value` | Finanzas, RR. HH., información personal, comercial o propiedad intelectual | controles anteriores según necesidad, DLP/EDR, carpetas críticas y acceso restringido a registros |
 
 El perfil no debe inferirse definitivamente a partir del hostname o de un proceso. Un responsable de la organización debe confirmar propósito, datos y controles requeridos.
+
+
+## Perfil empresarial reutilizable
+
+El comando acepta un perfil de empresa versionado para reutilizar la misma declaración en equipos que cumplen un mismo rol:
+
+```text
+soptraz security-posture-report --organization-profile examples/contracts/organization-security-profile.example.json --json
+```
+
+El contrato está definido en `internal/contracts/schemas/organization-security-profile.schema.json` y se valida con el mecanismo embebido de SOPTRAZ. El archivo de ejemplo cubre una estación de trabajo que maneja datos confidenciales, tiene medios extraíbles restringidos, actúa como cliente de recursos compartidos y declara una estrategia centralizada con un objetivo de retención de 90 días.
+
+El perfil contiene:
+
+- Un identificador estable, nombre y versión SemVer; puede compartirse entre equipos sin copiar datos de usuarios.
+- Un perfil base de rol existente (`workstation-standard`, `workstation-shared`, `workstation-privileged`, `server` o `high-value`).
+- Contexto declarado: sensibilidad de datos, política de medios extraíbles, función de recursos compartidos, estrategia de centralización y retención central objetivo (0 significa que no se declaró un objetivo).
+- Intenciones por control: `required`, `preferred`, `optional`, `not_required` o `review`, junto con motivo empresarial.
+
+Los controles sensibles a alcance (`file-system`, `removable-storage`, `wfp-connection` y `detailed-file-share`) requieren una `scope_reference` lógica cuando se declaran `required` o `preferred`. Es un identificador como `critical-business-folders`, no una ruta, carpeta, unidad ni selector de archivos. El perfil no incluye rutas reales, nombres de empleados, SID, credenciales ni contenido de documentos.
+
+SOPTRAZ compara la intención declarada con la regla genérica del rol. Si hay conflicto, lo muestra y agrega una advertencia para revisión del responsable; si el control depende de un alcance, continúa como revisión requerida. La declaración no cambia el estado observado, no convierte `unknown` en `configured`, no reemplaza la política de GPO/MDM y no habilita auditoría. Las banderas sugeridas para archivos, USB, WFP y recursos compartidos permanecen vacías hasta que exista evaluación de alcance, volumen, privacidad y retención.
+
+El informe muestra `declared_not_verified`: SOPTRAZ aún no comprueba que el comportamiento de USB, las carpetas, los recursos compartidos o la centralización declarados estén realmente configurados. Los 90 días del ejemplo son un objetivo de negocio, no evidencia de que un SIEM, colector o canal central conserve ese período.
+
+El contrato rechaza propiedades desconocidas, claves duplicadas, UTF-8 inválido, JSON adicional después del documento, controles duplicados y perfiles mayores a 32 KiB. `--profile` y `--organization-profile` son alternativas excluyentes. La importación no guarda automáticamente el archivo en un repositorio central y no modifica el equipo. El archivo también puede comprobarse sin consultar el equipo con `soptraz validate organization-security-profile ruta/al/perfil.json`.
 
 ## Estados que debe mostrar
 
