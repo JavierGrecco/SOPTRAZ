@@ -219,17 +219,9 @@ func suggestedAuditFlags(id, profile string) (*bool, *bool) {
 		if profile == ProfileWorkstationPrivileged || profile == ProfileServer || profile == ProfileHighValue {
 			return flag(true), flag(false)
 		}
-	case "removable-storage":
-		if profile == ProfileWorkstationShared || profile == ProfileWorkstationPrivileged || profile == ProfileServer || profile == ProfileHighValue {
-			return flag(true), flag(true)
-		}
-	case "file-system", "wfp-connection":
-		// Requires explicit object/network scope and an operational/privacy review before proposing flags.
-	case "detailed-file-share":
-		if profile == ProfileServer || profile == ProfileHighValue {
-			// Detailed share auditing can be high-volume; start with failures.
-			return flag(false), flag(true)
-		}
+	case "file-system", "removable-storage", "wfp-connection", "detailed-file-share":
+		// These controls need explicit business scope, volume estimates, and a
+		// privacy/retention decision. A role alone is not enough to propose flags.
 	}
 	return nil, nil
 }
