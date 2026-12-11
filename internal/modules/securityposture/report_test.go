@@ -91,6 +91,56 @@ func TestRecommendationPriorityIsQualitativeAndProfileAware(t *testing.T) {
 	}
 }
 
+
+func TestBuildControlsOrdersByAttentionPriorityThenID(t *testing.T) {
+	report := buildControls(Report{Profile: ProfileServer}, nil)
+	if len(report.Controls) != len(policyDefinitions) {
+		t.Fatalf("controls = %d, want %d", len(report.Controls), len(policyDefinitions))
+	}
+	for index := 1; index < len(report.Controls); index++ {
+		previous, current := report.Controls[index-1], report.Controls[index]
+		previousRank, currentRank := priorityRank(previous.Priority), priorityRank(current.Priority)
+		if previousRank > currentRank {
+			t.Fatalf("priority order regressed from %q (%s) to %q (%s)", previous.ID, previous.Priority, current.ID, current.Priority)
+		}
+		if previousRank == currentRank && previous.ID > current.ID {
+			t.Fatalf("controls in priority group %q are not sorted by ID: %q before %q", previous.Priority, previous.ID, current.ID)
+		}
+	}
+	if report.Controls[0].Priority != PriorityBaseline {
+		t.Fatalf("first attention group = %q, want baseline", report.Controls[0].Priority)
+	}
+	roleIndex := -1
+	scopeIndex := -1
+	optionalIndex := -1
+	for index, control := range report.Controls {
+		switch control.Priority {
+		case PriorityRoleSpecific:
+			if roleIndex == -1 {
+				roleIndex = index
+			}
+		case PriorityScopeReview:
+			if scopeIndex == -1 {
+				scopeIndex = index
+			}
+		case PriorityOptional:
+			if optionalIndex == -1 {
+				optionalIndex = index
+			}
+		}
+	}
+	if roleIndex < 0 || scopeIndex < 0 || optionalIndex < 0 {
+		t.Fatalf("test profile did not exercise every priority group: %#v", report.Controls)
+	}
+	if !(roleIndex < scopeIndex && scopeIndex < optionalIndex) {
+		t.Fatalf("priority groups are not ordered role -> scope review -> optional: role=%d scope=%d optional=%d", roleIndex, scopeIndex, optionalIndex)
+	}
+	if report.Controls[roleIndex].ID != "process-creation" {
+		t.Fatalf("first role-specific control = %q, want process-creation", report.Controls[roleIndex].ID)
+	}
+}
+
+
 func TestProfileValidation(t *testing.T) {
 	for _, profile := range []string{ProfileWorkstationStandard, ProfileWorkstationShared, ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue} {
 		if !ValidProfile(profile) {
