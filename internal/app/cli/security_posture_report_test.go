@@ -162,7 +162,7 @@ func TestSecurityPostureReportTextShowsSuggestedSettings(t *testing.T) {
 		t.Fatalf("suggested settings missing: %q", stdout.String())
 	}
 }
- 
+
 func TestSecurityPostureReportLoadsDeclaredOrganizationProfile(t *testing.T) {
 	fixture, err := os.ReadFile(filepath.Join("..", "..", "..", "examples", "contracts", "organization-security-profile.example.json"))
 	if err != nil {

@@ -18,8 +18,8 @@ const (
 	OrganizationIntentNotRequired = "not_required"
 	OrganizationIntentReview      = "review"
 
-	OrganizationAlignmentAligned       = "aligned"
-	OrganizationAlignmentConflict      = "conflict"
+	OrganizationAlignmentAligned        = "aligned"
+	OrganizationAlignmentConflict       = "conflict"
 	OrganizationAlignmentReviewRequired = "review_required"
 
 	DataSensitivityUnknown      = "unknown"
@@ -59,12 +59,12 @@ type OrganizationControlIntent struct {
 }
 
 type OrganizationProfile struct {
-	SchemaVersion string                       `json:"schema_version"`
-	ID            string                       `json:"id"`
-	Name          string                       `json:"name"`
-	Version       string                       `json:"version"`
-	BaseProfile   string                       `json:"base_profile"`
-	Context       OrganizationBusinessContext  `json:"context"`
+	SchemaVersion string                      `json:"schema_version"`
+	ID            string                      `json:"id"`
+	Name          string                      `json:"name"`
+	Version       string                      `json:"version"`
+	BaseProfile   string                      `json:"base_profile"`
+	Context       OrganizationBusinessContext `json:"context"`
 	Controls      []OrganizationControlIntent `json:"controls,omitempty"`
 }
 

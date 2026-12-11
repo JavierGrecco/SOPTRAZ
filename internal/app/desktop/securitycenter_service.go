@@ -21,16 +21,16 @@ const (
 )
 
 var (
-	ErrSecurityCenterRunnerRequired         = errors.New("se requiere un ejecutor del centro de seguridad")
-	ErrSecurityCenterServiceClosed          = errors.New("el centro de seguridad de escritorio está cerrado")
-	ErrSecurityCenterAlreadyRunning         = errors.New("ya hay una consulta del centro de seguridad en ejecución")
-	ErrSecurityCenterJobNotFound            = errors.New("no se encontró la consulta del centro de seguridad")
-	ErrSecurityCenterJobNotRunning          = errors.New("la consulta del centro de seguridad ya no está en curso")
-	ErrSecurityCenterInvalidProfile         = errors.New("el perfil del centro de seguridad no es válido")
+	ErrSecurityCenterRunnerRequired             = errors.New("se requiere un ejecutor del centro de seguridad")
+	ErrSecurityCenterServiceClosed              = errors.New("el centro de seguridad de escritorio está cerrado")
+	ErrSecurityCenterAlreadyRunning             = errors.New("ya hay una consulta del centro de seguridad en ejecución")
+	ErrSecurityCenterJobNotFound                = errors.New("no se encontró la consulta del centro de seguridad")
+	ErrSecurityCenterJobNotRunning              = errors.New("la consulta del centro de seguridad ya no está en curso")
+	ErrSecurityCenterInvalidProfile             = errors.New("el perfil del centro de seguridad no es válido")
 	ErrSecurityCenterInvalidOrganizationProfile = errors.New("el perfil empresarial del centro de seguridad no es válido")
-	ErrSecurityCenterInvalidWindow          = errors.New("la ventana de evidencia debe estar entre 1 y 168 horas")
-	ErrSecurityCenterInvalidLimit           = errors.New("el límite de evidencia debe estar entre 1 y 500 eventos")
-	ErrSecurityCenterProcessConsentRequired = errors.New("la captura de procesos requiere confirmación explícita de privacidad")
+	ErrSecurityCenterInvalidWindow              = errors.New("la ventana de evidencia debe estar entre 1 y 168 horas")
+	ErrSecurityCenterInvalidLimit               = errors.New("el límite de evidencia debe estar entre 1 y 500 eventos")
+	ErrSecurityCenterProcessConsentRequired     = errors.New("la captura de procesos requiere confirmación explícita de privacidad")
 )
 
 // SecurityCenterRequest selects an organization-confirmed role and a bounded

@@ -15,15 +15,15 @@ type securityCenterRunnerFunc func(context.Context, SecurityCenterRequest) Secur
 func desktopOrganizationProfile() securityposture.OrganizationProfile {
 	return securityposture.OrganizationProfile{
 		SchemaVersion: securityposture.OrganizationProfileSchemaVersion,
-		ID: "desktop-workstation-profile",
-		Name: "Perfil de estación empresarial",
-		Version: "1.0.0",
-		BaseProfile: securityposture.ProfileWorkstationStandard,
+		ID:            "desktop-workstation-profile",
+		Name:          "Perfil de estación empresarial",
+		Version:       "1.0.0",
+		BaseProfile:   securityposture.ProfileWorkstationStandard,
 		Context: securityposture.OrganizationBusinessContext{
-			DataSensitivity: securityposture.DataSensitivityConfidential,
-			RemovableMediaPolicy: securityposture.RemovableMediaRestricted,
-			SharedResourceRole: securityposture.SharedResourcesClient,
-			CentralLogStrategy: securityposture.CentralLogCentralized,
+			DataSensitivity:            securityposture.DataSensitivityConfidential,
+			RemovableMediaPolicy:       securityposture.RemovableMediaRestricted,
+			SharedResourceRole:         securityposture.SharedResourcesClient,
+			CentralLogStrategy:         securityposture.CentralLogCentralized,
 			TargetCentralRetentionDays: 90,
 		},
 		Controls: []securityposture.OrganizationControlIntent{{
@@ -266,7 +266,7 @@ func waitForSecurityCenterStatus(t *testing.T, service *SecurityCenterService, i
 	t.Fatalf("job status = %q, want %q", job.Status, status)
 	return SecurityCenterJob{}
 }
- 
+
 func TestNormalizeSecurityCenterRequestValidatesAndCopiesOrganizationProfile(t *testing.T) {
 	profile := desktopOrganizationProfile()
 	request, err := NormalizeSecurityCenterRequest(SecurityCenterRequest{OrganizationProfile: &profile})

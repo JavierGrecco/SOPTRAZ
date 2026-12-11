@@ -303,4 +303,3 @@ func organizationCentralLogText(value string) string {
 		return "desconocida"
 	}
 }
-

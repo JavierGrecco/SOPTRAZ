@@ -81,42 +81,42 @@ type Snapshot struct {
 }
 
 type Control struct {
-	ID                     string `json:"id"`
-	Name                   string `json:"name"`
-	CurrentState           string `json:"current_state"`
-	RecommendationCoverage string `json:"recommendation_coverage"`
-	SuccessAudited         *bool  `json:"success_audited,omitempty"`
-	FailureAudited         *bool  `json:"failure_audited,omitempty"`
-	Recommendation         string `json:"recommendation"`
-	Priority               string `json:"priority"`
-	Reason                 string `json:"reason"`
-	WhatItRecords          string `json:"what_it_records"`
-	OperationalImpact      string `json:"operational_impact"`
-	PrivacyConsiderations  string `json:"privacy_considerations"`
-	Prerequisites          string `json:"prerequisites"`
-	SuggestedSuccessAudit  *bool  `json:"suggested_success_audit,omitempty"`
-	SuggestedFailureAudit  *bool  `json:"suggested_failure_audit,omitempty"`
-	OrganizationIntent     string `json:"organization_intent,omitempty"`
-	OrganizationAlignment  string `json:"organization_alignment,omitempty"`
-	OrganizationRationale  string `json:"organization_rationale,omitempty"`
+	ID                         string `json:"id"`
+	Name                       string `json:"name"`
+	CurrentState               string `json:"current_state"`
+	RecommendationCoverage     string `json:"recommendation_coverage"`
+	SuccessAudited             *bool  `json:"success_audited,omitempty"`
+	FailureAudited             *bool  `json:"failure_audited,omitempty"`
+	Recommendation             string `json:"recommendation"`
+	Priority                   string `json:"priority"`
+	Reason                     string `json:"reason"`
+	WhatItRecords              string `json:"what_it_records"`
+	OperationalImpact          string `json:"operational_impact"`
+	PrivacyConsiderations      string `json:"privacy_considerations"`
+	Prerequisites              string `json:"prerequisites"`
+	SuggestedSuccessAudit      *bool  `json:"suggested_success_audit,omitempty"`
+	SuggestedFailureAudit      *bool  `json:"suggested_failure_audit,omitempty"`
+	OrganizationIntent         string `json:"organization_intent,omitempty"`
+	OrganizationAlignment      string `json:"organization_alignment,omitempty"`
+	OrganizationRationale      string `json:"organization_rationale,omitempty"`
 	OrganizationScopeReference string `json:"organization_scope_reference,omitempty"`
 }
 
 type Report struct {
-	SchemaVersion    string    `json:"schema_version"`
-	GeneratedAt      time.Time `json:"generated_at"`
-	Platform         string    `json:"platform"`
-	Profile          string    `json:"profile"`
-	ProfileName      string    `json:"profile_name"`
-	Source           string    `json:"source,omitempty"`
-	PolicyScope      string    `json:"policy_scope,omitempty"`
-	CollectionStatus string    `json:"collection_status"`
-	Controls         []Control `json:"controls"`
-	Warnings         []string  `json:"warnings"`
-	ExecutionEnabled bool      `json:"execution_enabled"`
-	MutationsApplied bool      `json:"mutations_applied"`
-	ScopeNote        string    `json:"scope_note"`
-	PrivacyNote      string    `json:"privacy_note"`
+	SchemaVersion       string                      `json:"schema_version"`
+	GeneratedAt         time.Time                   `json:"generated_at"`
+	Platform            string                      `json:"platform"`
+	Profile             string                      `json:"profile"`
+	ProfileName         string                      `json:"profile_name"`
+	Source              string                      `json:"source,omitempty"`
+	PolicyScope         string                      `json:"policy_scope,omitempty"`
+	CollectionStatus    string                      `json:"collection_status"`
+	Controls            []Control                   `json:"controls"`
+	Warnings            []string                    `json:"warnings"`
+	ExecutionEnabled    bool                        `json:"execution_enabled"`
+	MutationsApplied    bool                        `json:"mutations_applied"`
+	ScopeNote           string                      `json:"scope_note"`
+	PrivacyNote         string                      `json:"privacy_note"`
 	OrganizationProfile *OrganizationProfileSummary `json:"organization_profile,omitempty"`
 }
 
@@ -406,11 +406,11 @@ func buildControlsWithOrganization(report Report, observations map[string]Policy
 	intents := make(map[string]OrganizationControlIntent)
 	if organization != nil {
 		report.OrganizationProfile = &OrganizationProfileSummary{
-			ID: organization.ID,
-			Name: sanitize(organization.Name, 80),
-			Version: organization.Version,
-			BaseProfile: organization.BaseProfile,
-			Context: organization.Context,
+			ID:                 organization.ID,
+			Name:               sanitize(organization.Name, 80),
+			Version:            organization.Version,
+			BaseProfile:        organization.BaseProfile,
+			Context:            organization.Context,
 			VerificationStatus: OrganizationProfileDeclaredOnly,
 		}
 		for _, intent := range organization.Controls {
@@ -425,21 +425,21 @@ func buildControlsWithOrganization(report Report, observations map[string]Policy
 		rule := defaultProfileRule(definition.id, report.Profile)
 		suggestedSuccess, suggestedFailure := suggestedAuditFlags(definition.id, report.Profile)
 		control := Control{
-			ID: definition.id,
-			Name: definition.name,
-			CurrentState: currentStateForObservation(observation),
+			ID:                     definition.id,
+			Name:                   definition.name,
+			CurrentState:           currentStateForObservation(observation),
 			RecommendationCoverage: recommendationCoverage(observation, rule, suggestedSuccess, suggestedFailure),
-			SuccessAudited: cloneBool(observation.SuccessAudited),
-			FailureAudited: cloneBool(observation.FailureAudited),
-			Recommendation: rule.decision,
-			Priority: rule.priority,
-			Reason: rule.reason,
-			WhatItRecords: definition.what,
-			OperationalImpact: definition.operationalImpact,
-			PrivacyConsiderations: definition.privacyConsiderations,
-			Prerequisites: definition.prerequisites,
-			SuggestedSuccessAudit: suggestedSuccess,
-			SuggestedFailureAudit: suggestedFailure,
+			SuccessAudited:         cloneBool(observation.SuccessAudited),
+			FailureAudited:         cloneBool(observation.FailureAudited),
+			Recommendation:         rule.decision,
+			Priority:               rule.priority,
+			Reason:                 rule.reason,
+			WhatItRecords:          definition.what,
+			OperationalImpact:      definition.operationalImpact,
+			PrivacyConsiderations:  definition.privacyConsiderations,
+			Prerequisites:          definition.prerequisites,
+			SuggestedSuccessAudit:  suggestedSuccess,
+			SuggestedFailureAudit:  suggestedFailure,
 		}
 		if intent, declared := intents[definition.id]; declared {
 			control.OrganizationIntent = intent.Intent

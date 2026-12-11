@@ -9,15 +9,15 @@ import (
 func validOrganizationProfileForTest() OrganizationProfile {
 	return OrganizationProfile{
 		SchemaVersion: OrganizationProfileSchemaVersion,
-		ID: "office-confidential-workstations",
-		Name: "Estaciones de trabajo confidenciales",
-		Version: "1.0.0",
-		BaseProfile: ProfileWorkstationStandard,
+		ID:            "office-confidential-workstations",
+		Name:          "Estaciones de trabajo confidenciales",
+		Version:       "1.0.0",
+		BaseProfile:   ProfileWorkstationStandard,
 		Context: OrganizationBusinessContext{
-			DataSensitivity: DataSensitivityConfidential,
-			RemovableMediaPolicy: RemovableMediaRestricted,
-			SharedResourceRole: SharedResourcesClient,
-			CentralLogStrategy: CentralLogCentralized,
+			DataSensitivity:            DataSensitivityConfidential,
+			RemovableMediaPolicy:       RemovableMediaRestricted,
+			SharedResourceRole:         SharedResourcesClient,
+			CentralLogStrategy:         CentralLogCentralized,
 			TargetCentralRetentionDays: 90,
 		},
 		Controls: []OrganizationControlIntent{
@@ -75,17 +75,17 @@ func TestCollectForOrganizationSeparatesIntentFromObservedPolicy(t *testing.T) {
 	observations := make([]PolicyObservation, 0, len(policyDefinitions))
 	for _, definition := range policyDefinitions {
 		observations = append(observations, PolicyObservation{
-			ID: definition.id,
+			ID:             definition.id,
 			SuccessAudited: boolValue(false),
 			FailureAudited: boolValue(false),
-			Status: ObservationKnown,
+			Status:         ObservationKnown,
 		})
 	}
 	report, err := CollectForOrganization(context.Background(), snapshotProvider{snapshot: Snapshot{
-		Source: "fixture",
-		PolicyScope: "system",
+		Source:           "fixture",
+		PolicyScope:      "system",
 		CollectionStatus: StatusOK,
-		Policies: observations,
+		Policies:         observations,
 	}}, profile)
 	if err != nil {
 		t.Fatalf("CollectForOrganization: %v", err)

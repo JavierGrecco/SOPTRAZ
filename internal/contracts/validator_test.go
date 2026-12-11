@@ -8,6 +8,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 )
+
 func readExample(t *testing.T, name string) []byte {
 	t.Helper()
 	path := filepath.Join("..", "..", "examples", "contracts", name)
@@ -353,7 +354,7 @@ func TestDiskInventorySchemaRejectsReviewRequiredWithSharedPhysicalMedia(t *test
 		t.Fatal("review_required report with shared physical media was accepted")
 	}
 }
- 
+
 func TestOrganizationSecurityProfileRejectsDuplicateControlsAndMissingScope(t *testing.T) {
 	raw := string(readExample(t, "organization-security-profile.example.json"))
 	duplicateID := strings.Replace(raw, `"control_id": "removable-storage"`, `"control_id": "file-system"`, 1)
@@ -361,7 +362,16 @@ func TestOrganizationSecurityProfileRejectsDuplicateControlsAndMissingScope(t *t
 		t.Fatalf("duplicate control ID error = %v", err)
 	}
 
-	missingScope := strings.Replace(raw, `"scope_reference": "critical-business-folders",`, "", 1)
+	missingScope := strings.Replace(
+		raw,
+		`"rationale": "La empresa necesita revisar accesos a carpetas de datos críticos mediante SACL selectivas.",
+      "scope_reference": "critical-business-folders"`,
+		`"rationale": "La empresa necesita revisar accesos a carpetas de datos críticos mediante SACL selectivas."`,
+		1,
+	)
+	if missingScope == raw {
+		t.Fatal("test fixture did not remove the required logical scope")
+	}
 	if err := ValidateDocument("organization-security-profile", []byte(missingScope)); err == nil {
 		t.Fatal("required file-system intent without logical scope must be rejected")
 	}
