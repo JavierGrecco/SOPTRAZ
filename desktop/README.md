@@ -23,7 +23,16 @@ La captura es de solo lectura, sin reparación automática, terminación de proc
 
 La pantalla distingue la política de auditoría actual de los eventos que el sistema conservó. Incluye perfiles de puesto, ventana histórica, cobertura frente al objetivo del perfil, recomendaciones explicadas y advertencias de alcance. Los datos personales del historial permanecen locales. La opción de procesos/4688 está desactivada por defecto y requiere una segunda confirmación explícita; no se captura la línea de comandos.
 
-La interfaz no activa políticas, cambia permisos, ejecuta herramientas externas, repara el equipo, exporta informes ni sincroniza datos. En macOS y Linux los dos informes continúan indicando `unsupported` hasta que se implementen y revisen proveedores nativos.
+La interfaz no activa políticas, cambia permisos, ejecuta herramientas externas, repara el equipo ni sincroniza datos. En macOS y Linux los dos informes continúan indicando `unsupported` hasta que se implementen y revisen proveedores nativos.
+
+### Biblioteca local de perfiles empresariales
+
+- Los perfiles se guardan en el directorio de configuración del usuario (`SOPTRAZ/organization-profiles`), sin nube ni sincronización.
+- La importación usa el contrato JSON embebido y rechaza claves duplicadas, propiedades desconocidas, documentos excesivos o versiones inválidas.
+- Cada combinación ID/versión es inmutable. Repetir el mismo contenido es idempotente; cambiarlo bajo la misma versión produce conflicto y exige incrementar SemVer.
+- Se pueden listar, seleccionar, exportar e importar versiones, y eliminar explícitamente una versión concreta sin borrar las demás.
+- Los archivos se crean con permisos privados en sistemas Unix. La biblioteca no contiene aprobación del responsable: guardar o importar una declaración no la aprueba ni aplica políticas al equipo.
+- El límite de la biblioteca es de 250 versiones; el contrato individual continúa limitado a 32 KiB.
 
 ## Desarrollo local
 

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { securityCenterAPI } from "./bridge";
 import DiagnosticPage from "./DiagnosticPage";
-import type { OrganizationProfile, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
+import type { OrganizationProfile, OrganizationProfileRecord, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
 
 const profiles = [
   { value: "workstation-standard", label: "Estación estándar" },
@@ -91,6 +91,15 @@ export default function App() {
   const [sharedResourceRole, setSharedResourceRole] = useState("unknown");
   const [centralLogStrategy, setCentralLogStrategy] = useState("unknown");
   const [targetCentralRetentionDays, setTargetCentralRetentionDays] = useState(0);
+  const [companyProfileID, setCompanyProfileID] = useState("company-workstation");
+  const [companyProfileName, setCompanyProfileName] = useState("Estaciones de la empresa");
+  const [companyProfileVersion, setCompanyProfileVersion] = useState("1.0.0");
+  const [savedProfiles, setSavedProfiles] = useState<OrganizationProfileRecord[]>([]);
+  const [selectedProfileKey, setSelectedProfileKey] = useState("");
+  const [profileLibraryBusy, setProfileLibraryBusy] = useState(false);
+  const [profileLibraryStatus, setProfileLibraryStatus] = useState<string | null>(null);
+  const [profileLibraryError, setProfileLibraryError] = useState<string | null>(null);
+  const [pendingDeleteProfileKey, setPendingDeleteProfileKey] = useState<string | null>(null);
   const [windowHours, setWindowHours] = useState(24);
   const [limit, setLimit] = useState(200);
   const [includeProcesses, setIncludeProcesses] = useState(false);
@@ -99,6 +108,16 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showAllEvents, setShowAllEvents] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    securityCenterAPI.ListOrganizationProfiles()
+      .then((records) => { if (active) setSavedProfiles(records); })
+      .catch((cause) => {
+        if (active) setProfileLibraryError(cause instanceof Error ? cause.message : "No se pudo abrir la biblioteca local de perfiles.");
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!job || job.status !== "running") return;
@@ -125,27 +144,143 @@ export default function App() {
   const gaps = controls.filter((item) => ["gap", "partial"].includes(item.recommendation_coverage)).length;
   const running = job?.status === "running";
   const visibleEvents = showAllEvents ? events : events.slice(0, 30);
+  const selectedStoredProfile = savedProfiles.find((record) =>
+    record.profile.id + "@" + record.profile.version === selectedProfileKey
+  );
+
+  function applyStoredProfile(record: OrganizationProfileRecord) {
+    const stored = record.profile;
+    setSelectedProfileKey(stored.id + "@" + stored.version);
+    setCompanyProfileID(stored.id);
+    setCompanyProfileName(stored.name);
+    setCompanyProfileVersion(stored.version);
+    setProfile(stored.base_profile);
+    setDataSensitivity(stored.context.data_sensitivity);
+    setRemovableMediaPolicy(stored.context.removable_media_policy);
+    setSharedResourceRole(stored.context.shared_resource_role);
+    setCentralLogStrategy(stored.context.central_log_strategy);
+    setTargetCentralRetentionDays(stored.context.target_central_retention_days);
+    setIncludeOrganizationContext(true);
+    setProfileLibraryStatus("Perfil local seleccionado. Revisá su versión y contexto antes de evaluarlo.");
+    setProfileLibraryError(null);
+    setPendingDeleteProfileKey(null);
+  }
+
+  async function refreshProfileLibrary() {
+    const records = await securityCenterAPI.ListOrganizationProfiles();
+    setSavedProfiles(records);
+    return records;
+  }
+
+  function buildOrganizationProfile(): OrganizationProfile {
+    return {
+      schema_version: "1.0.0",
+      id: companyProfileID.trim(),
+      name: companyProfileName.trim(),
+      version: companyProfileVersion.trim(),
+      base_profile: profile,
+      context: {
+        data_sensitivity: dataSensitivity,
+        removable_media_policy: removableMediaPolicy,
+        shared_resource_role: sharedResourceRole,
+        central_log_strategy: centralLogStrategy,
+        target_central_retention_days: targetCentralRetentionDays,
+      },
+      controls: selectedStoredProfile?.profile.controls ?? [],
+    };
+  }
+
+  async function saveOrganizationProfile() {
+    setProfileLibraryBusy(true);
+    setProfileLibraryError(null);
+    setProfileLibraryStatus(null);
+    try {
+      const record = await securityCenterAPI.SaveOrganizationProfile(buildOrganizationProfile());
+      const records = await refreshProfileLibrary();
+      const key = record.profile.id + "@" + record.profile.version;
+      setSelectedProfileKey(key);
+      setIncludeOrganizationContext(true);
+      setProfileLibraryStatus("Perfil guardado localmente como " + record.profile.id + " · v" + record.profile.version + ". Guardar no significa que esté aprobado.");
+      setPendingDeleteProfileKey(null);
+      if (!records.some((item) => item.profile.id + "@" + item.profile.version === key)) {
+        throw new Error("La versión guardada no apareció en la biblioteca local.");
+      }
+    } catch (cause) {
+      setProfileLibraryError(cause instanceof Error ? cause.message : "No se pudo guardar el perfil empresarial.");
+    } finally {
+      setProfileLibraryBusy(false);
+    }
+  }
+
+  async function importOrganizationProfile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size < 1 || file.size > 32 * 1024) {
+      setProfileLibraryError("El archivo debe tener entre 1 byte y 32 KiB.");
+      return;
+    }
+    setProfileLibraryBusy(true);
+    setProfileLibraryError(null);
+    setProfileLibraryStatus(null);
+    try {
+      const raw = await file.text();
+      const record = await securityCenterAPI.ImportOrganizationProfile(raw);
+      const records = await refreshProfileLibrary();
+      const stored = records.find((item) => item.profile.id === record.profile.id && item.profile.version === record.profile.version) ?? record;
+      applyStoredProfile(stored);
+      setProfileLibraryStatus("Perfil importado y validado: " + stored.profile.name + " · v" + stored.profile.version + ". La declaración aún requiere revisión del responsable.");
+    } catch (cause) {
+      setProfileLibraryError(cause instanceof Error ? cause.message : "No se pudo importar el perfil empresarial.");
+    } finally {
+      setProfileLibraryBusy(false);
+    }
+  }
+
+  function exportOrganizationProfile() {
+    if (!selectedStoredProfile) return;
+    const json = JSON.stringify(selectedStoredProfile.profile, null, 2);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = selectedStoredProfile.profile.id + "-" + selectedStoredProfile.profile.version + ".json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setProfileLibraryStatus("Se preparó una copia JSON exportable del perfil seleccionado.");
+  }
+
+  async function deleteOrganizationProfile() {
+    if (!selectedStoredProfile) return;
+    const key = selectedStoredProfile.profile.id + "@" + selectedStoredProfile.profile.version;
+    if (pendingDeleteProfileKey !== key) {
+      setPendingDeleteProfileKey(key);
+      setProfileLibraryStatus("Volvé a pulsar «Confirmar eliminación» para borrar sólo esta versión.");
+      return;
+    }
+    setProfileLibraryBusy(true);
+    setProfileLibraryError(null);
+    try {
+      await securityCenterAPI.DeleteOrganizationProfile(selectedStoredProfile.profile.id, selectedStoredProfile.profile.version);
+      await refreshProfileLibrary();
+      setSelectedProfileKey("");
+      setPendingDeleteProfileKey(null);
+      setProfileLibraryStatus("Se eliminó la versión seleccionada. Las demás versiones se conservaron.");
+    } catch (cause) {
+      setProfileLibraryError(cause instanceof Error ? cause.message : "No se pudo eliminar la versión.");
+    } finally {
+      setProfileLibraryBusy(false);
+    }
+  }
 
   async function start() {
     setError(null);
     setExpanded(null);
     setShowAllEvents(false);
     try {
-      const organizationProfile: OrganizationProfile | undefined = includeOrganizationContext ? {
-        schema_version: "1.0.0",
-        id: "desktop-session-context",
-        name: "Contexto empresarial de esta consulta",
-        version: "1.0.0",
-        base_profile: profile,
-        context: {
-          data_sensitivity: dataSensitivity,
-          removable_media_policy: removableMediaPolicy,
-          shared_resource_role: sharedResourceRole,
-          central_log_strategy: centralLogStrategy,
-          target_central_retention_days: targetCentralRetentionDays,
-        },
-        controls: [],
-      } : undefined;
+      const organizationProfile = includeOrganizationContext ? buildOrganizationProfile() : undefined;
       const next = await securityCenterAPI.StartSecurityCenter({
         profile,
         ...(organizationProfile ? { organization_profile: organizationProfile } : {}),
@@ -187,7 +322,7 @@ export default function App() {
         <section className="run-panel">
           <div className="run-panel-copy"><span className="run-icon"><Icon name="shield" size={19}/></span><div><strong>Evaluación local</strong><p>Lectura de solo consulta. No se activan políticas ni se cambian permisos.</p></div></div>
           <div className="run-controls">
-            <label className="select-field"><span>Perfil de uso</span><select value={profile} onChange={(e) => setProfile(e.target.value)} disabled={running}>{profiles.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
+            <label className="select-field"><span>Perfil de uso</span><select value={profile} onChange={(e) => { setProfile(e.target.value); setSelectedProfileKey(""); }} disabled={running}>{profiles.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
             <label className="select-field compact"><span>Historial</span><select value={windowHours} onChange={(e) => setWindowHours(Number(e.target.value))} disabled={running}><option value={24}>24 horas</option><option value={72}>3 días</option><option value={168}>7 días</option></select></label>
             <label className="select-field compact"><span>Límite</span><select value={limit} onChange={(e) => setLimit(Number(e.target.value))} disabled={running}><option value={100}>100 eventos</option><option value={200}>200 eventos</option><option value={500}>500 eventos</option></select></label>
             {running ? <button className="primary-button cancel-button" onClick={cancel} type="button"><Icon name="stop" size={16}/>Cancelar</button> : <button className="primary-button" onClick={start} type="button" disabled={includeProcesses && !processAcknowledged}><Icon name="play" size={16}/>Evaluar equipo</button>}
@@ -198,8 +333,30 @@ export default function App() {
           </div>
           <div className="company-context">
             <label className="check-row"><input type="checkbox" checked={includeOrganizationContext} disabled={running} onChange={(e) => setIncludeOrganizationContext(e.target.checked)}/><span>Incluir contexto de la empresa en las recomendaciones</span><small>Opcional</small></label>
+            <div className="company-profile-library">
+              <label className="select-field company-profile-picker"><span>Perfil empresarial guardado en este equipo</span><select value={selectedProfileKey} disabled={profileLibraryBusy || running} onChange={(e) => {
+                const record = savedProfiles.find((item) => item.profile.id + "@" + item.profile.version === e.target.value);
+                if (record) applyStoredProfile(record);
+                else { setSelectedProfileKey(""); setPendingDeleteProfileKey(null); }
+              }}><option value="">Contexto manual / sin perfil guardado</option>{savedProfiles.map((record) => <option value={record.profile.id + "@" + record.profile.version} key={record.profile.id + "@" + record.profile.version}>{record.profile.name} · v{record.profile.version}</option>)}</select></label>
+              <label className="profile-file-label">Importar JSON
+                <input type="file" accept=".json,application/json" disabled={profileLibraryBusy || running} onChange={importOrganizationProfile}/>
+              </label>
+              {selectedStoredProfile && <div className="profile-library-actions">
+                <button type="button" className="profile-secondary-button" onClick={exportOrganizationProfile} disabled={profileLibraryBusy || running}>Exportar JSON</button>
+                <button type="button" className="profile-secondary-button profile-delete-button" onClick={deleteOrganizationProfile} disabled={profileLibraryBusy || running}>{pendingDeleteProfileKey === selectedProfileKey ? "Confirmar eliminación" : "Eliminar versión"}</button>
+              </div>}
+            </div>
+            {profileLibraryBusy && <p className="company-context-note">Procesando biblioteca local…</p>}
+            {profileLibraryStatus && <p className="profile-library-status" role="status">{profileLibraryStatus}</p>}
+            {profileLibraryError && <p className="profile-library-error" role="alert">{profileLibraryError}</p>}
             {includeOrganizationContext && <>
-              <p className="company-context-note">Se usa sólo en esta consulta. No se guarda un perfil reutilizable ni se verifica automáticamente lo declarado.</p>
+              <p className="company-context-note">Los perfiles se guardan sólo en este usuario y equipo. Cada versión es inmutable; para cambiarla, incrementá SemVer. Guardar o importar no significa aprobación ni aplica políticas.</p>
+              <div className="company-context-fields company-profile-identity">
+                <label className="select-field"><span>ID estable</span><input value={companyProfileID} disabled={running} onChange={(e) => setCompanyProfileID(e.target.value)}/></label>
+                <label className="select-field"><span>Nombre visible</span><input value={companyProfileName} disabled={running} onChange={(e) => setCompanyProfileName(e.target.value)}/></label>
+                <label className="select-field"><span>Versión SemVer</span><input value={companyProfileVersion} disabled={running} onChange={(e) => setCompanyProfileVersion(e.target.value)}/></label>
+              </div>
               <div className="company-context-fields">
                 <label className="select-field"><span>Sensibilidad de datos</span><select value={dataSensitivity} disabled={running} onChange={(e) => setDataSensitivity(e.target.value)}><option value="unknown">No definida</option><option value="internal">Interna</option><option value="confidential">Confidencial</option><option value="regulated">Regulada</option></select></label>
                 <label className="select-field"><span>Política de medios USB</span><select value={removableMediaPolicy} disabled={running} onChange={(e) => setRemovableMediaPolicy(e.target.value)}><option value="unknown">No definida</option><option value="allowed">Permitidos</option><option value="restricted">Restringidos</option><option value="blocked">Bloqueados</option></select></label>
@@ -207,6 +364,8 @@ export default function App() {
                 <label className="select-field"><span>Estrategia de registros</span><select value={centralLogStrategy} disabled={running} onChange={(e) => { setCentralLogStrategy(e.target.value); if (e.target.value !== "centralized") setTargetCentralRetentionDays(0); }}><option value="unknown">No definida</option><option value="local_only">Solo local</option><option value="centralized">Centralizados</option></select></label>
                 <label className="select-field"><span>Retención central objetivo</span><select value={targetCentralRetentionDays} disabled={running || centralLogStrategy !== "centralized"} onChange={(e) => setTargetCentralRetentionDays(Number(e.target.value))}><option value={0}>Sin objetivo definido</option><option value={30}>30 días</option><option value={60}>60 días</option><option value={90}>90 días</option><option value={180}>180 días</option><option value={365}>365 días</option></select></label>
               </div>
+              {selectedStoredProfile && <p className="company-context-note">{selectedStoredProfile.profile.controls?.length ?? 0} intenciones de control incluidas en esta versión.</p>}
+              <div className="profile-library-save-row"><button type="button" className="profile-save-button" onClick={saveOrganizationProfile} disabled={profileLibraryBusy || running}>Guardar versión local</button><span>La evaluación usa los valores actuales del formulario, guardados o no.</span></div>
             </>}
           </div>
         </section>

@@ -12,7 +12,11 @@ export interface OrganizationProfile {
   version: string;
   base_profile: string;
   context: OrganizationBusinessContext;
-  controls: Array<{ control_id: string; intent: string; rationale: string; scope_reference?: string }>;
+  controls?: Array<{ control_id: string; intent: string; rationale: string; scope_reference?: string }>;
+}
+export interface OrganizationProfileRecord {
+  profile: OrganizationProfile;
+  updated_at: Date | string;
 }
 export interface OrganizationContextConsideration {
   id: string;

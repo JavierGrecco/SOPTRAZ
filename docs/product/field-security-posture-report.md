@@ -253,3 +253,10 @@ Este documento define el comportamiento esperado, no afirma que cualquiera de es
 ## Informe histórico de eventos (capacidad separada)
 
 El comando `security-evidence-report` consulta eventos que Windows ya conservó en el canal `Security`; no activa políticas ni cambia retención. Está en desarrollo en el PR #142. Para alcance, IDs de evento y límites de privacidad, ver [informe de evidencia histórica](field-security-evidence-report.md) y ADR-0027.
+
+
+## Biblioteca local de perfiles empresariales en Desktop
+
+Desktop permite guardar, importar, exportar, seleccionar y eliminar versiones de perfiles empresariales. El almacén es local al usuario y dispositivo; no se sincroniza ni crea una copia central. Cada versión `id + SemVer` es inmutable: el mismo contenido puede guardarse otra vez sin duplicar, pero una modificación necesita una versión nueva. La importación valida el contrato JSON estricto antes de escribir. Se limita a 250 versiones y conserva el límite individual de 32 KiB.
+
+La biblioteca es un mecanismo de reutilización y control de versiones, no un registro de aprobación. `updated_at` representa la fecha del archivo, no cuándo un responsable aprobó el contenido. La evaluación continúa siendo de solo lectura y las declaraciones permanecen `declared_not_verified`.
