@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { securityCenterAPI } from "./bridge";
 import DiagnosticPage from "./DiagnosticPage";
-import type { OrganizationProfile, OrganizationProfileRecord, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
+import type { OrganizationControlIntent, OrganizationProfile, OrganizationProfileRecord, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
 
 const profiles = [
   { value: "workstation-standard", label: "Estación estándar" },
@@ -10,6 +10,27 @@ const profiles = [
   { value: "server", label: "Servidor" },
   { value: "high-value", label: "Equipo crítico" },
 ];
+
+const organizationControls = [
+  { id: "logon", label: "Inicio de sesión", help: "Registra autenticaciones correctas y fallidas; incluye sesiones de red y servicios." },
+  { id: "logoff", label: "Cierre de sesión", help: "Registra cierres de sesión y ayuda a reconstruir la duración de las sesiones." },
+  { id: "account-lockout", label: "Bloqueo de cuentas", help: "Registra bloqueos por intentos fallidos; útil para revisar problemas de credenciales y abuso." },
+  { id: "special-logon", label: "Inicio de sesión especial", help: "Registra sesiones con privilegios especiales; requiere distinguir administradores y cuentas de servicio." },
+  { id: "other-logon", label: "Otros eventos de inicio/cierre", help: "Amplía la cobertura de autenticación; el volumen depende de Windows y de los servicios." },
+  { id: "user-account-management", label: "Administración de cuentas", help: "Registra altas, bajas, habilitaciones, deshabilitaciones y cambios de usuarios." },
+  { id: "security-group-management", label: "Grupos de seguridad", help: "Registra cambios de membresía que pueden conceder o retirar permisos." },
+  { id: "audit-policy-change", label: "Cambios de auditoría", help: "Permite detectar modificaciones de la propia política o de su cobertura." },
+  { id: "process-creation", label: "Creación de procesos", help: "Registra procesos iniciados; puede generar mucho volumen y no incluye aquí la línea de comandos." },
+  { id: "file-system", label: "Acceso al sistema de archivos", help: "Solo registra objetos con SACL aplicables; debe limitarse a carpetas críticas." },
+  { id: "removable-storage", label: "Acceso a medios extraíbles", help: "Registra accesos a archivos en medios extraíbles; conectar un USB no demuestra una copia." },
+  { id: "wfp-connection", label: "Conexiones de red (WFP)", help: "Registra conexiones permitidas/bloqueadas; puede exponer IP, puertos y procesos y generar alto volumen." },
+  { id: "detailed-file-share", label: "Acceso detallado a recursos compartidos", help: "Aporta detalle sobre accesos en recursos compartidos; conviene limitarlo a servidores y recursos definidos." },
+] as const;
+const scopeSensitiveControlIDs = new Set(["file-system", "removable-storage", "wfp-connection", "detailed-file-share"]);
+function isValidScopeReference(value?: string): boolean {
+  const normalized = value?.trim() ?? "";
+  return normalized.length >= 3 && normalized.length <= 80 && /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(normalized);
+}
 
 function dateLabel(value?: Date | string): string {
   if (!value) return "—";
@@ -100,6 +121,7 @@ export default function App() {
   const [profileLibraryStatus, setProfileLibraryStatus] = useState<string | null>(null);
   const [profileLibraryError, setProfileLibraryError] = useState<string | null>(null);
   const [pendingDeleteProfileKey, setPendingDeleteProfileKey] = useState<string | null>(null);
+  const [organizationControlIntents, setOrganizationControlIntents] = useState<OrganizationControlIntent[]>([]);
   const [windowHours, setWindowHours] = useState(24);
   const [limit, setLimit] = useState(200);
   const [includeProcesses, setIncludeProcesses] = useState(false);
@@ -147,6 +169,17 @@ export default function App() {
   const selectedStoredProfile = savedProfiles.find((record) =>
     record.profile.id + "@" + record.profile.version === selectedProfileKey
   );
+  const invalidOrganizationIntent = organizationControlIntents.find((item) =>
+    Array.from(item.rationale.trim()).length < 10 ||
+    (scopeSensitiveControlIDs.has(item.control_id) &&
+      ["required", "preferred"].includes(item.intent) &&
+      !isValidScopeReference(item.scope_reference))
+  );
+  const invalidOrganizationIntentMessage = invalidOrganizationIntent
+    ? Array.from(invalidOrganizationIntent.rationale.trim()).length < 10
+      ? "Cada intención declarada necesita una justificación de al menos 10 caracteres."
+      : "Los controles sensibles requieren un alcance lógico de 3 a 80 caracteres (por ejemplo, critical-business-folders), sin rutas reales."
+    : null;
 
   function applyStoredProfile(record: OrganizationProfileRecord) {
     const stored = record.profile;
@@ -154,6 +187,7 @@ export default function App() {
     setCompanyProfileID(stored.id);
     setCompanyProfileName(stored.name);
     setCompanyProfileVersion(stored.version);
+    setOrganizationControlIntents((stored.controls ?? []).map((item) => ({ ...item })));
     setProfile(stored.base_profile);
     setDataSensitivity(stored.context.data_sensitivity);
     setRemovableMediaPolicy(stored.context.removable_media_policy);
@@ -164,6 +198,21 @@ export default function App() {
     setProfileLibraryStatus("Perfil local seleccionado. Revisá su versión y contexto antes de evaluarlo.");
     setProfileLibraryError(null);
     setPendingDeleteProfileKey(null);
+  }
+
+  function changeOrganizationControlIntent(controlID: string, intent: OrganizationControlIntent["intent"] | "") {
+    setOrganizationControlIntents((current) => {
+      if (!intent) return current.filter((item) => item.control_id !== controlID);
+      const existing = current.find((item) => item.control_id === controlID);
+      if (existing) return current.map((item) => item.control_id === controlID ? { ...item, intent } : item);
+      return [...current, { control_id: controlID, intent, rationale: "" }];
+    });
+  }
+
+  function updateOrganizationControlField(controlID: string, field: "rationale" | "scope_reference", value: string) {
+    setOrganizationControlIntents((current) =>
+      current.map((item) => item.control_id === controlID ? { ...item, [field]: value } : item)
+    );
   }
 
   async function refreshProfileLibrary() {
@@ -186,11 +235,19 @@ export default function App() {
         central_log_strategy: centralLogStrategy,
         target_central_retention_days: targetCentralRetentionDays,
       },
-      controls: selectedStoredProfile?.profile.controls ?? [],
+      controls: organizationControlIntents.map((item) => ({
+        ...item,
+        rationale: item.rationale.trim(),
+        ...(item.scope_reference?.trim() ? { scope_reference: item.scope_reference.trim() } : {}),
+      })),
     };
   }
 
   async function saveOrganizationProfile() {
+    if (invalidOrganizationIntentMessage) {
+      setProfileLibraryError(invalidOrganizationIntentMessage);
+      return;
+    }
     setProfileLibraryBusy(true);
     setProfileLibraryError(null);
     setProfileLibraryStatus(null);
@@ -277,6 +334,10 @@ export default function App() {
 
   async function start() {
     setError(null);
+    if (includeOrganizationContext && invalidOrganizationIntentMessage) {
+      setError(invalidOrganizationIntentMessage);
+      return;
+    }
     setExpanded(null);
     setShowAllEvents(false);
     try {
@@ -325,7 +386,7 @@ export default function App() {
             <label className="select-field"><span>Perfil de uso</span><select value={profile} onChange={(e) => { setProfile(e.target.value); setSelectedProfileKey(""); }} disabled={running}>{profiles.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
             <label className="select-field compact"><span>Historial</span><select value={windowHours} onChange={(e) => setWindowHours(Number(e.target.value))} disabled={running}><option value={24}>24 horas</option><option value={72}>3 días</option><option value={168}>7 días</option></select></label>
             <label className="select-field compact"><span>Límite</span><select value={limit} onChange={(e) => setLimit(Number(e.target.value))} disabled={running}><option value={100}>100 eventos</option><option value={200}>200 eventos</option><option value={500}>500 eventos</option></select></label>
-            {running ? <button className="primary-button cancel-button" onClick={cancel} type="button"><Icon name="stop" size={16}/>Cancelar</button> : <button className="primary-button" onClick={start} type="button" disabled={includeProcesses && !processAcknowledged}><Icon name="play" size={16}/>Evaluar equipo</button>}
+            {running ? <button className="primary-button cancel-button" onClick={cancel} type="button"><Icon name="stop" size={16}/>Cancelar</button> : <button className="primary-button" onClick={start} type="button" disabled={(includeProcesses && !processAcknowledged) || (includeOrganizationContext && Boolean(invalidOrganizationIntent))}><Icon name="play" size={16}/>Evaluar equipo</button>}
           </div>
           <div className="process-consent">
             <label className="check-row"><input type="checkbox" checked={includeProcesses} disabled={running} onChange={(e) => { setIncludeProcesses(e.target.checked); setProcessAcknowledged(false); }}/><span>Incluir eventos de creación de procesos (4688)</span><small>Opcional</small></label>
@@ -364,8 +425,48 @@ export default function App() {
                 <label className="select-field"><span>Estrategia de registros</span><select value={centralLogStrategy} disabled={running} onChange={(e) => { setCentralLogStrategy(e.target.value); if (e.target.value !== "centralized") setTargetCentralRetentionDays(0); }}><option value="unknown">No definida</option><option value="local_only">Solo local</option><option value="centralized">Centralizados</option></select></label>
                 <label className="select-field"><span>Retención central objetivo</span><select value={targetCentralRetentionDays} disabled={running || centralLogStrategy !== "centralized"} onChange={(e) => setTargetCentralRetentionDays(Number(e.target.value))}><option value={0}>Sin objetivo definido</option><option value={30}>30 días</option><option value={60}>60 días</option><option value={90}>90 días</option><option value={180}>180 días</option><option value={365}>365 días</option></select></label>
               </div>
-              {selectedStoredProfile && <p className="company-context-note">{selectedStoredProfile.profile.controls?.length ?? 0} intenciones de control incluidas en esta versión.</p>}
-              <div className="profile-library-save-row"><button type="button" className="profile-save-button" onClick={saveOrganizationProfile} disabled={profileLibraryBusy || running}>Guardar versión local</button><span>La evaluación usa los valores actuales del formulario, guardados o no.</span></div>
+              <p className="company-context-note">{organizationControlIntents.length} intenciones de control en este borrador.</p>
+               <section className="organization-control-editor">
+                 <div className="organization-control-editor-heading">
+                   <strong>Intenciones de la empresa por control</strong>
+                   <p>Documentá qué espera el responsable. «Sin declaración» conserva el criterio del perfil base. Esto no activa ni desactiva auditoría.</p>
+                 </div>
+                 <div className="organization-control-grid">
+                   {organizationControls.map((control) => {
+                     const item = organizationControlIntents.find((candidate) => candidate.control_id === control.id);
+                     const scopeRelevant = scopeSensitiveControlIDs.has(control.id);
+                     const scopeRequired = Boolean(item && scopeRelevant && ["required", "preferred"].includes(item.intent));
+                     return <article className="organization-control-card" key={control.id}>
+                       <div className="organization-control-copy"><strong>{control.label}</strong><p>{control.help}</p></div>
+                       <label className="select-field">
+                         <span>Intención declarada</span>
+                         <select value={item?.intent ?? ""} disabled={running} onChange={(event) => changeOrganizationControlIntent(control.id, event.target.value as OrganizationControlIntent["intent"] | "")}>
+                           <option value="">Sin declaración específica</option>
+                           <option value="required">Obligatorio</option>
+                           <option value="preferred">Preferido</option>
+                           <option value="optional">Opcional</option>
+                           <option value="not_required">No requerido</option>
+                           <option value="review">Pendiente de revisión</option>
+                         </select>
+                       </label>
+                       {item && <div className="organization-control-fields">
+                         <label className="select-field">
+                           <span>Justificación del responsable · mínimo 10 caracteres</span>
+                           <input maxLength={400} value={item.rationale} disabled={running} placeholder="Explicá la necesidad y el motivo empresarial." onChange={(event) => updateOrganizationControlField(control.id, "rationale", event.target.value)}/>
+                         </label>
+                         {scopeRelevant && <label className="select-field">
+                           <span>Alcance lógico {scopeRequired ? "· obligatorio" : "· opcional"}</span>
+                           <input maxLength={80} value={item.scope_reference ?? ""} disabled={running} placeholder="critical-business-folders" onChange={(event) => updateOrganizationControlField(control.id, "scope_reference", event.target.value)}/>
+                           <small>Usá un alias, nunca una ruta, unidad, carpeta o nombre de usuario.</small>
+                         </label>}
+                       </div>}
+                     </article>;
+                   })}
+                 </div>
+                 {invalidOrganizationIntentMessage && <p className="profile-library-error control-intent-error" role="alert">{invalidOrganizationIntentMessage}</p>}
+               </section>
+
+              <div className="profile-library-save-row"><button type="button" className="profile-save-button" onClick={saveOrganizationProfile} disabled={profileLibraryBusy || running || Boolean(invalidOrganizationIntent)}>Guardar versión local</button><span>La evaluación usa los valores actuales del formulario, guardados o no.</span></div>
             </>}
           </div>
         </section>
