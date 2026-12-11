@@ -24,7 +24,7 @@ Requisitos: Go según `go.mod`, Node.js 22.16.0 o compatible con Vite 8 y las de
 Desde `desktop/`:
 
 ~~~sh
-go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -ts -noevents -time-type=Date -d frontend/bindings
+go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings -ts -time-type=Date -d frontend/bindings
 cd frontend
 npm install
 npm run build
