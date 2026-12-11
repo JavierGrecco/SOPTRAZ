@@ -5,6 +5,13 @@ export interface OrganizationBusinessContext {
   central_log_strategy: string;
   target_central_retention_days: number;
 }
+export type OrganizationControlIntentLevel = "required" | "preferred" | "optional" | "not_required" | "review";
+export interface OrganizationControlIntent {
+  control_id: string;
+  intent: OrganizationControlIntentLevel;
+  rationale: string;
+  scope_reference?: string;
+}
 export interface OrganizationProfile {
   schema_version: string;
   id: string;
@@ -12,7 +19,7 @@ export interface OrganizationProfile {
   version: string;
   base_profile: string;
   context: OrganizationBusinessContext;
-  controls?: Array<{ control_id: string; intent: string; rationale: string; scope_reference?: string }>;
+  controls?: OrganizationControlIntent[];
 }
 export interface OrganizationProfileRecord {
   profile: OrganizationProfile;
