@@ -224,7 +224,7 @@ export default function App() {
     setProfileLibraryError(null);
     setProfileLibraryStatus(null);
     try {
-      const raw = await file.text();
+      const raw = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const record = await securityCenterAPI.ImportOrganizationProfile(raw);
       const records = await refreshProfileLibrary();
       const stored = records.find((item) => item.profile.id === record.profile.id && item.profile.version === record.profile.version) ?? record;
