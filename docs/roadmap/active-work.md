@@ -1,7 +1,7 @@
 # Trabajo activo y guía de continuidad
 
-**Actualizado:** 2026-12-11
-`main` permanece en `93ca478ff01a09da00d65f573c28d194f6484872`; PR #142 (Draft) continúa como único carril en `feat/macos-nvme-controller-identify`, con dos ramas. La última cabeza totalmente validada antes de esta corrección documental fue `06c99add5ca4a814ec30ec1fc6ceba253ca1b6df`: CI #1491 (7/7) y Desktop #162 (4/4), incluyendo Windows, Ubuntu, macOS Apple Silicon/Intel, Race Detector, fuzz/auditoría e higiene. Esta actualización posterior afecta solo documentación de investigación/roadmap/README; sus workflows deben asociarse a la nueva cabeza exacta antes de contarlos. `main` no fue modificada.
+**Actualizado:** 2026-12-11  
+`main` permanece en `93ca478ff01a09da00d65f573c28d194f6484872`; PR #142 (Draft) continúa como único carril en `feat/macos-nvme-controller-identify`, con dos ramas en total. La cabeza de código `53c7d2c0d5ae93ceb116b9b9da7c9610f591ffc1` aprobó CI #1492 (7/7) y Desktop #163 (4/4), incluyendo Windows, Ubuntu, macOS Apple Silicon/Intel, Race Detector, fuzz/auditoría e higiene. `main` no fue modificada. Los documentos de postura de auditoría añadidos en el siguiente commit son diseño, no implementación funcional; su propia revisión documental queda asociada a una cabeza posterior.
 
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
@@ -276,22 +276,40 @@ El baseline añade `read_time_ms_per_operation` y `write_time_ms_per_operation` 
 Pruebas añadidas para deltas de tiempo/op, reset de tiempo de lectura sin descartar escritura, ausencia de operaciones y salida CLI. La nueva cabeza requiere CI/Desktop completos.
 
 
-### 1.2.15. Evidencia de seguridad y actividad de usuarios — investigación para PR #142
+### 1.2.15. Evidencia de seguridad y actividad de usuarios — investigación y diseño para PR #142
 
-Se investigó la reconstrucción read-only de accesos y actividad en Windows, macOS y Linux. La guía [Evidencia de seguridad multiplataforma](../research/security-evidence-cross-platform.md) es el diseño rector inicial.
+La [investigación de evidencia multiplataforma](../research/security-evidence-cross-platform.md) confirma que Field aún no ofrece un informe forense de identidad/sesiones, procesos históricos, USB, acceso a archivos o conexiones. No debe ampliarse el colector operativo actual con payloads personales sin un contrato nuevo.
 
-- **Gap confirmado:** el `event-log-report` consulta en Windows solo `System` y `Application`; los adaptadores macOS/Linux consultan sus fuentes operativas con proyecciones de privacidad limitadas. No hay todavía reporte de inicios 4624/4625, cuentas locales y administradores, actividad de archivos, medios USB o conexiones por proceso.
-- **Windows — autenticación/cuentas:** Security 4624/4625/4634/4647/4648/4672, cuentas 4720/4722/4725/4726/4732/4740, integridad 1102/4719 y procesos 4688. Dependen de subcategorías de auditoría, permisos y retención. 6005 solo señala inicio del servicio Event Log, no a una persona.
-- **Windows — red y proceso:** WFP 5156/5157 puede registrar aplicación/PID, IP/puertos y protocolo si la auditoría ya estaba activa; el éxito genera volumen alto. Sysmon 1/3/11/22 puede aportar proceso, conexión, archivo y DNS solo si Sysmon existe y la configuración captura esos eventos; SOPTRAZ no lo instala ni redistribuye.
-- **Windows — USB/archivos:** PnP 6416 y Audit Removable Storage/FS 4656/4658/4663. Conectar un medio no demuestra copia; la evidencia necesita lectura del origen/escritura del destino y correlación de usuario/sesión/proceso. Sin auditoría previa no hay reconstrucción retroactiva.
-- **macOS:** `last`/`who`, Unified Logging y Directory Services son las fuentes de primer nivel con sus límites. **BSM/audit está obsoleto desde macOS 11 y deshabilitado por defecto desde macOS 14**; `praudit` solo se contempla para trails legacy existentes. Endpoint Security es la vía futura, pero exige entitlement concedido por Apple, aprobación de TCC/Full Disk Access y privilegios/extension instalados; no es portable por pendrive.
-- **Linux:** wtmp/btmp, journal, PAM/SSH y auditd/`ausearch` pueden mostrar logins y actividad previamente auditada. GNOME/GTK `recently-used.xbel` y KDE RecentDocuments son artefactos por usuario, no un log universal ni prueba de lectura. auditd puede estar ausente; journal puede ser volátil; reglas de archivos deben existir antes del hecho.
-- **Red/exfiltración:** `netstat -ano`, `Get-NetTCPConnection`, `lsof` y `ss` son instantáneas. PID, ruta, firma, hash, padre y persistencia aportan contexto, no prueban contenido enviado. Correo/WhatsApp Web requieren también logs de aplicación/proveedor, proxy, DLP, EDR u otra telemetría externa para probar la transferencia.
-- **Rendimiento:** WinSAT/Win32_WinSAT puede no estar disponible o alterarse en Windows posteriores a 8.1; D3DScore dejó de medir 3D. `perfmon /rel` permite abrir Reliability Monitor; `Win32_ReliabilityRecords` depende del proveedor/política. El score WinSAT queda como dato histórico opcional, no como nota universal.
+- **Estado actual:** \`event-log-report\` consulta Windows System/Application, macOS Unified Logging error/fault + subconjunto de \`.ips\`, y Linux systemd journal filtrado. No consulta Security 4624/4625 en Windows ni las reglas de auditd en Linux. La proyección macOS actual no es auditoría de usuarios.
+- **Windows:** 6005 solo indica inicio del servicio Event Log. Autenticación: 4624/4625 con análisis del Logon Type. Cuentas/grupos: 4720/4722/4725/4726/4732/4740, entre otros. Procesos: 4688; argumentos son opt-in por exposición de secretos. Política: 4719/1102. USB y archivos: 6416 + 4656/4658/4663; requieren auditoría previa, y conectar USB no demuestra copia.
+- **macOS:** \`last\`, \`who\`, Directory Services y Unified Logs son contexto parcial. BSM está obsoleto desde macOS 11 y deshabilitado por defecto desde macOS 14. Endpoint Security es vía futura para instalaciones administradas con entitlement Apple y aprobaciones de privacidad.
+- **Linux:** wtmp/btmp, PAM/SSH, journal y auditd pueden aportar sesiones y acciones previas. \`auid\`/\`ses\` ayudan a vincular operaciones con quien inició sesión; las reglas deben haber existido antes.
+- **Red y exfiltración:** \`netstat\`, \`Get-NetTCPConnection\`, \`lsof\` y \`ss\` son snapshots. PID/ruta/firma/hash aportan contexto, no prueban contenido enviado. Email/WhatsApp Web requieren telemetría de proveedor, DLP/EDR, proxy o endpoint previamente desplegada.
+- **WinSAT y confiabilidad:** WinSAT es dato heredado opcional, no score universal; \`perfmon /rel\` abre Reliability Monitor. Field ya consulta eventos operativos, pero aún no publica una vista Reliability dedicada.
 
-**Secuencia recomendada de implementación:** (1) módulo nuevo `securityevidence` y canal Security Windows read-only con parser XML y allowlist; (2) cuentas/grupos, sesiones y cambios de privilegios; (3) USB y auditoría de medios extraíbles/archivos; (4) telemetría WFP/Sysmon preexistente; (5) Linux journal/auditd; (6) macOS sesiones/logs y lector BSM legacy, con Endpoint Security reservado a una edición instalada/administrada y autorizada; (7) correlación temporal de identidad/sesión, PID + inicio, medios y archivos. No agregar reglas, habilitar políticas ni modificar logs durante la inspección. La exportación de usuarios, rutas, IP, SID/UID y hashes debe ser explícita y local-first.
+**Nueva prioridad de diseño:** antes de activar auditorías o añadir una vista histórica, Field necesita un informe read-only de postura efectiva y cobertura. El técnico debe poder elegir/confirmar el perfil organizacional, ver qué políticas están activas, comprender qué evidencia se conserva, recibir recomendaciones con impacto/privacidad/retención y preparar un plan para que la empresa apruebe. La propuesta no modifica GPO/MDM, \`auditpol\`, auditd, SACL, logs ni agentes.
 
-**No prometer:** identidad humana a partir de un nombre de cuenta; historial completo de archivos desde timestamps; copia de datos desde un simple evento de conexión USB; exfiltración desde una conexión establecida; ni score de rendimiento universal de WinSAT.
+Documentos rectores: [ADR-0026](../decisions/ADR-0026-enterprise-audit-posture.md) y [especificación del informe de postura](../product/field-security-posture-report.md). Ambos definen diseño; todavía no existe un comando implementado.
+
+**Secuencia recomendada:** (1) lector read-only de política efectiva/canales/retención por plataforma; (2) perfiles empresariales y motor determinístico de recomendaciones; (3) Security Windows para autenticación, cuentas, cambios de política; (4) cuentas/grupos y sesiones multiplataforma; (5) USB/archivos solo donde haya auditoría previa; (6) WFP/Sysmon/EDR preexistentes; (7) Linux auditd/journal y macOS sesiones/logs, reservando Endpoint Security a edición instalada/administrada; (8) correlación temporal por SID/UID, Logon ID/AUID, sesión, PID + creación, dispositivo y archivo.
+
+No etiquetar cuentas como intrusas por desconocimiento del dueño, ni declarar transferencia por un socket, ni inferir apertura de archivos desde Last Access. Datos personales/rutas/IP/UID/SID se exportarán solo mediante selección explícita y local-first.
+
+
+
+### 1.2.16. Recomendaciones de postura de auditoría por perfil empresarial
+
+Se adopta el diseño descrito en [ADR-0026](../decisions/ADR-0026-enterprise-audit-posture.md) y [field-security-posture-report](../product/field-security-posture-report.md). La futura capacidad debe comparar postura efectiva y evidencia disponible contra perfiles confirmados por la organización: estación estándar, equipo compartido, puesto privilegiado, servidor y equipo de alta criticidad.
+
+La primera entrega será **solo lectura** y reportará por control \`configured\`, \`not_configured\`, \`partial\`, \`unknown\`, \`unsupported\`, \`permission_denied\` o \`not_applicable\`. Las recomendaciones explicarán propósito, datos registrados, volumen estimado, impacto, privacidad, prerequisitos, retención, validación y rollback. La IA solo puede explicar controles ya evaluados.
+
+Líneas de referencia:
+- Windows: auditoría de autenticación, cambios de cuentas/grupos y política; creación de procesos sin argumentos como opción de base a valorar; argumentos, USB, SACL y WFP solo por perfil/criticidad.
+- macOS: sesiones y Unified Logs como evidencia parcial; BSM únicamente legacy; Endpoint Security requiere agente instalado, entitlement Apple y gestión.
+- Linux: auditd con reglas selectivas, auid/ses, journal persistente y reglas para cuentas, sudoers y datos críticos.
+- Toda organización debe decidir identidad autorizada, puestos compartidos, uso de USB, carpetas críticas, acceso remoto, centralización y retención. No aplicar cambios automáticamente ni activar vigilancia desproporcionada.
+
+La implementación empieza por el **reporte de postura**, no por activar el registro histórico. Ninguna recomendación estará disponible como acción de un clic hasta contar con supervisor M1.5, snapshot, aprobación empresarial, plan de reversión y validación de eventos reales.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 
