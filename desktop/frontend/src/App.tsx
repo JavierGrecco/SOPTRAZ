@@ -171,6 +171,7 @@ export default function App() {
   );
   const invalidOrganizationIntent = organizationControlIntents.find((item) =>
     Array.from(item.rationale.trim()).length < 10 ||
+    (Boolean(item.scope_reference?.trim()) && !isValidScopeReference(item.scope_reference)) ||
     (scopeSensitiveControlIDs.has(item.control_id) &&
       ["required", "preferred"].includes(item.intent) &&
       !isValidScopeReference(item.scope_reference))
@@ -178,7 +179,9 @@ export default function App() {
   const invalidOrganizationIntentMessage = invalidOrganizationIntent
     ? Array.from(invalidOrganizationIntent.rationale.trim()).length < 10
       ? "Cada intención declarada necesita una justificación de al menos 10 caracteres."
-      : "Los controles sensibles requieren un alcance lógico de 3 a 80 caracteres (por ejemplo, critical-business-folders), sin rutas reales."
+      : invalidOrganizationIntent.scope_reference?.trim() && !isValidScopeReference(invalidOrganizationIntent.scope_reference)
+        ? "La referencia de alcance debe usar entre 3 y 80 caracteres ASCII en minúsculas, números, guiones o puntos."
+        : "Los controles sensibles requieren un alcance lógico de 3 a 80 caracteres (por ejemplo, critical-business-folders), sin rutas reales."
     : null;
 
   function applyStoredProfile(record: OrganizationProfileRecord) {
