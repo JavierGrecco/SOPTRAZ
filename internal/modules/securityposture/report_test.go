@@ -68,6 +68,31 @@ func TestReviewRequiredControlsDoNotEmitUnscopedAuditFlags(t *testing.T) {
 	}
 }
 
+
+func TestRecommendationPriorityIsQualitativeAndProfileAware(t *testing.T) {
+	tests := []struct {
+		id       string
+		profile  string
+		decision string
+		priority string
+	}{
+		{id: "logon", profile: ProfileWorkstationStandard, decision: DecisionRecommended, priority: PriorityBaseline},
+		{id: "process-creation", profile: ProfileServer, decision: DecisionRecommended, priority: PriorityRoleSpecific},
+		{id: "process-creation", profile: ProfileWorkstationShared, decision: DecisionReviewRequired, priority: PriorityScopeReview},
+		{id: "removable-storage", profile: ProfileWorkstationShared, decision: DecisionReviewRequired, priority: PriorityScopeReview},
+		{id: "wfp-connection", profile: ProfileServer, decision: DecisionReviewRequired, priority: PriorityScopeReview},
+		{id: "detailed-file-share", profile: ProfileWorkstationStandard, decision: DecisionNotRecommended, priority: PriorityNotApplicable},
+		{id: "other-logon", profile: ProfileWorkstationStandard, decision: DecisionOptional, priority: PriorityOptional},
+	}
+	for _, test := range tests {
+		rule := defaultProfileRule(test.id, test.profile)
+		if rule.decision != test.decision || rule.priority != test.priority {
+			t.Errorf("%s/%s = decision %q priority %q; want %q/%q", test.id, test.profile, rule.decision, rule.priority, test.decision, test.priority)
+		}
+	}
+}
+
+
 func TestProfileValidation(t *testing.T) {
 	for _, profile := range []string{ProfileWorkstationStandard, ProfileWorkstationShared, ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue} {
 		if !ValidProfile(profile) {
