@@ -307,9 +307,9 @@ La API Windows requiere SeSecurityPrivilege o AUDIT_QUERY_SYSTEM_POLICY. SOPTRAZ
 
 Las recomendaciones explican finalidad, datos registrados, volumen, impacto, privacidad, prerequisitos y si el alcance exige una decisión de la empresa. La primera versión no recomienda auditoría global de archivos ni conexiones WFP sin definir antes alcance y volumen; la captura de línea de comandos queda separada por su exposición de secretos.
 
-La etapa siguiente será un `security-evidence-report` de solo lectura para consultar eventos históricos disponibles (4624/4625/4634/4648, cambios de cuentas/política y luego 4688/4663/6416 donde exista evidencia). Se correlacionará por SID/Logon ID/PID/instante y se mostrará la retención disponible; no inferirá copias o exfiltración a partir de un USB conectado o un socket actual.
+**Segundo avance funcional en PR #142:** se incorporó `security-evidence-report` con adaptador Windows read-only para `Security`, lista cerrada de eventos, ventana/límite configurables, parser de campos permitidos y correlación de Logon ID por arranque cuando aparece 4608. Cubre 1100/1102, autenticaciones 4624/4625, cierres 4634/4647, credenciales explícitas 4648, privilegios 4672, cambio de política 4719, cuentas 4720/4722/4725/4726 y grupos locales 4732/4733. 4688 se consulta solo con `--include-processes`; no se conserva línea de comandos. El XML especial `UserData/LogFileCleared` de 1102 se procesa con allowlist propia. macOS/Linux devuelven `unsupported`. Pendiente: validar la lectura en máquinas Windows reales y sumar de forma separada los eventos de acceso a archivos/USB (`4663`/`6416`) con SACL/políticas previas. No se infieren copias, webmail ni exfiltración por conexiones activas.
 
-La aplicación de cambios de auditoría seguirá bloqueada hasta disponer de supervisor M1.5, snapshot, aprobación de un responsable de empresa, plan de reversión y validación de eventos reales.
+La aplicación de cambios de auditoría seguirá bloqueada hasta disponer de supervisor M1.5, snapshot, aprobación de un responsable de empresa, plan de reversión y validación de eventos reales. El lector histórico tampoco activa políticas ni eleva permisos por su cuenta.
 
 ### 1.3. Adquisición de assets upstream disponible en main (estación de build)
 

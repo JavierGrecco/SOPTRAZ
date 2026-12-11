@@ -73,6 +73,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsStartupReport(args, stdout, stderr)
 	case "security-posture-report":
 		return runSecurityPostureReport(args, stdout, stderr)
+	case "security-evidence-report":
+		return runSecurityEvidenceReport(args, stdout, stderr)
 	case "battery-report":
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":
@@ -293,6 +295,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz security-posture-report [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--json]")
+	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")

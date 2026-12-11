@@ -28,5 +28,7 @@ Las decisiones aceptadas se mantienen aquí. Una ADR registra contexto, alternat
 | ADR-0023 | Paquetes de herramientas completamente offline para Field | Aceptada como dirección; importación y uso last-known-good pendientes (Issue #121) |
 | ADR-0024 | Captura nativa por plataforma y análisis portable con contratos versionados | Criterio arquitectónico adoptado; implementación gradual por capacidad |
 | ADR-0025 | Inventario de inicio de aplicaciones empaquetadas Windows | Aceptada como límite de arquitectura; parser de manifiestos parcial; descubrimiento y estado efectivo pendientes |
+| ADR-0026 | Postura de auditoría y recomendaciones organizacionales | Aceptada; primera consulta read-only de política Windows en PR #142 |
+| ADR-0027 | Evidencia histórica del canal Security de Windows | Implementación inicial read-only en PR #142; validación real e integración pendientes |
 
 Pendiente: licencia de distribución, cifrado local, firmas de releases, packaging Python, sincronización e identidad antes de implementar esas funciones.

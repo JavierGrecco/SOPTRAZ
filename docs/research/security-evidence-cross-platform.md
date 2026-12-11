@@ -1,12 +1,18 @@
 # Investigación: evidencia de accesos, actividad y posible extracción de datos
 
 **Fecha de corte:** 2026-12-11  
-**Estado:** investigación técnica y diseño; todavía no es una capacidad integrada en Field.  
+**Estado:** investigación técnica y diseño; primera implementación read-only del lector Security de Windows en PR #142; macOS/Linux aún sin adaptadores.  
 **Objetivo:** que SOPTRAZ permita al técnico reconstruir, hasta donde los registros realmente lo permitan, inicios de sesión, cuentas, procesos, dispositivos extraíbles, accesos a archivos y conexiones de red en Windows, macOS y Linux.
+
+## Estado funcional en PR #142
+
+El diseño ya tiene dos capacidades separadas en la rama de trabajo: `security-posture-report` inspecciona la política efectiva del sistema; `security-evidence-report` consulta una lista cerrada de eventos existentes en el canal Security de Windows. Ninguna activa auditoría, cambia retención o se eleva por su cuenta. La lectura histórica tiene ventana/limit, estados de permiso y parser XML de allowlist; 4688 es opt-in y no captura la línea de comandos. El evento 1102 requiere leer el autor desde `UserData/LogFileCleared`, no desde EventData.
+
+El lector histórico todavía no cubre SACL/4663, PnP/6416, WFP, correo o webmail, y no permite demostrar que un archivo se copió o salió del equipo. macOS y Linux siguen `unsupported` para estos informes mientras no existan adaptadores nativos probados. Ver [especificación de evidencia histórica](../product/field-security-evidence-report.md) y [ADR-0027](../decisions/ADR-0027-windows-security-evidence-report.md).
 
 ## 1. Conclusiones ejecutivas
 
-Hay una oportunidad funcional clara: SOPTRAZ ya reúne eventos operativos, inventario de procesos, actividad de procesos y actividad del equipo, pero todavía no dispone de un informe forense local que relacione identidades, sesiones, cambios de cuentas, dispositivos extraíbles, actividad de archivos y conexiones.
+Hay una oportunidad funcional clara: SOPTRAZ ya reúne eventos operativos, inventario de procesos, actividad de procesos y actividad del equipo. PR #142 añade un primer lector histórico del canal Security de Windows para autenticación, cuentas, privilegios y cambios de política; todavía no es un informe forense completo y no cubre dispositivos extraíbles, acceso a archivos ni conexiones.
 
 La primera decisión arquitectónica debe ser separar **diagnóstico operativo** de **evidencia de seguridad**. El actual `event-log-report` está diseñado para errores y salud del sistema y evita deliberadamente leer datos de identidad, mensajes y payloads de eventos. No debe convertirse en un colector forense añadiendo campos personales de manera accidental.
 

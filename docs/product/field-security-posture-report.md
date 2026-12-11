@@ -207,3 +207,7 @@ Antes de proponer controles de mayor detalle, el informe debe enumerar las categ
 ## Límites
 
 Este documento define el comportamiento esperado, no afirma que cualquiera de estos controles esté activo. La primera implementación debe ser read-only, demostrar la cobertura real en equipos de prueba y superar revisión de seguridad y privacidad antes de plantear cambios automáticos.
+
+## Informe histórico de eventos (capacidad separada)
+
+El comando `security-evidence-report` consulta eventos que Windows ya conservó en el canal `Security`; no activa políticas ni cambia retención. Está en desarrollo en el PR #142. Para alcance, IDs de evento y límites de privacidad, ver [informe de evidencia histórica](field-security-evidence-report.md) y ADR-0027.
