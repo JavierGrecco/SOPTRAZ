@@ -60,7 +60,7 @@ jobs:
         run: go mod download github.com/wailsapp/wails/v3
       - name: Generate typed Wails bindings
         working-directory: desktop
-        run: go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -ts -noevents -time-type=Date -d frontend/bindings
+        run: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings -ts -noevents -time-type=Date -d frontend/bindings
       - name: Build React frontend
         working-directory: desktop/frontend
         run: npm run build

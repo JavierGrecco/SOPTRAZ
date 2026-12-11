@@ -20,7 +20,7 @@ func main() {
 			application.NewService(bindings.NewSecurityCenterBinding()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontendAssets)},
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "SOPTRAZ Field", Width: 1440, Height: 920,
