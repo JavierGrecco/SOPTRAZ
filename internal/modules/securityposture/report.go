@@ -419,7 +419,6 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 	return report
 }
 
-
 func priorityRank(priority string) int {
 	switch priority {
 	case PriorityBaseline:
@@ -436,7 +435,6 @@ func priorityRank(priority string) int {
 		return 5
 	}
 }
-
 
 func knownPolicyID(id string) bool {
 	for _, definition := range policyDefinitions {

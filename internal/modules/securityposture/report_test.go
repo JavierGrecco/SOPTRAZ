@@ -91,7 +91,6 @@ func TestRecommendationPriorityIsQualitativeAndProfileAware(t *testing.T) {
 	}
 }
 
-
 func TestBuildControlsOrdersByAttentionPriorityThenID(t *testing.T) {
 	report := buildControls(Report{Profile: ProfileServer}, nil)
 	if len(report.Controls) != len(policyDefinitions) {
@@ -139,7 +138,6 @@ func TestBuildControlsOrdersByAttentionPriorityThenID(t *testing.T) {
 		t.Fatalf("first role-specific control = %q, want process-creation", report.Controls[roleIndex].ID)
 	}
 }
-
 
 func TestProfileValidation(t *testing.T) {
 	for _, profile := range []string{ProfileWorkstationStandard, ProfileWorkstationShared, ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue} {
