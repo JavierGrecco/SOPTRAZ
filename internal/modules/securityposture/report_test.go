@@ -68,7 +68,6 @@ func TestReviewRequiredControlsDoNotEmitUnscopedAuditFlags(t *testing.T) {
 	}
 }
 
-
 func TestRecommendationPriorityIsQualitativeAndProfileAware(t *testing.T) {
 	tests := []struct {
 		id       string
@@ -91,7 +90,6 @@ func TestRecommendationPriorityIsQualitativeAndProfileAware(t *testing.T) {
 		}
 	}
 }
-
 
 func TestProfileValidation(t *testing.T) {
 	for _, profile := range []string{ProfileWorkstationStandard, ProfileWorkstationShared, ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue} {

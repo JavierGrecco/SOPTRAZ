@@ -42,11 +42,11 @@ const (
 	CoverageNotApplicable = "not_applicable"
 	CoverageUnknown       = "unknown"
 
-	PriorityBaseline       = "baseline"
-	PriorityRoleSpecific   = "role_specific"
-	PriorityScopeReview    = "scope_review"
-	PriorityOptional       = "optional"
-	PriorityNotApplicable  = "not_applicable"
+	PriorityBaseline      = "baseline"
+	PriorityRoleSpecific  = "role_specific"
+	PriorityScopeReview   = "scope_review"
+	PriorityOptional      = "optional"
+	PriorityNotApplicable = "not_applicable"
 
 	ProfileWorkstationStandard   = "workstation-standard"
 	ProfileWorkstationShared     = "workstation-shared"
