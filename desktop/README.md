@@ -1,11 +1,12 @@
 # SOPTRAZ Field Desktop — aplicación Wails
 
-**Estado:** primer host ejecutable Wails con frontend React + TypeScript. Incluye una primera pantalla de Diagnóstico integral del equipo y un Centro de seguridad; las demás áreas continúan como módulos siguientes.
+**Estado:** primer host ejecutable Wails con frontend React + TypeScript. Incluye Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad; mantenimiento, discos, red y Toolbox continúan como módulos siguientes.
 
 ## Estructura
 
 - `main.go`: host Wails, ventana, servicios y frontend embebido.
 - `internal/bindings.PCCheckBinding`: diagnóstico local del equipo.
+- `internal/bindings.ProcessActivityBinding`: medición read-only de procesos entre dos capturas, con tareas cancelables.
 - `internal/bindings.SecurityCenterBinding`: postura actual y evidencia histórica.
 - `frontend/src`: interfaz React en español, adaptador nativo y estilos responsive.
 - `frontend/bindings`: bindings JS/TS generados por Wails en cada compilación; no se versionan.
@@ -18,6 +19,12 @@ La pantalla de Diagnóstico reutiliza el caso de uso PC Check del núcleo. Prese
 La vista no publica una lista completa de procesos o servicios porque el informe consolidado actual solo expone conteos. La carga de batería no se interpreta como salud; los sensores solo representan lo que la plataforma expone. El inventario de volúmenes montados no equivale a identidad física de discos ni a una lectura SMART. Los datos desconocidos o no soportados siguen marcados como tales.
 
 La captura es de solo lectura, sin reparación automática, terminación de procesos, cambios de servicios, pruebas activas de red ni escritura en discos. Los resultados recientes viven en memoria durante la sesión y el servicio conserva un historial acotado.
+
+## Actividad de procesos
+
+La vista reutiliza `processactivity.Collect` del núcleo Go. El técnico selecciona un intervalo de 1 a 30 segundos y un límite de 1 a 100 filas; por defecto se usan 3 segundos y 25 procesos. El trabajo se ejecuta fuera del hilo de interfaz, permite cancelación y conserva una historia acotada en memoria.
+
+La tabla presenta CPU normalizada contra la capacidad lógica total, memoria residente y su variación, y tasas de lectura/escritura con el alcance de E/S que expone cada sistema operativo. Se preservan muestras parciales, procesos nuevos/finalizados, contadores no disponibles y advertencias. No se leen argumentos, rutas ejecutables, variables de entorno, propietarios, archivos abiertos o conexiones; tampoco se terminan procesos ni se cambian prioridades. La medición no identifica por sí sola un cuello de botella ni un disco físico.
 
 ## Centro de seguridad
 

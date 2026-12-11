@@ -17,6 +17,7 @@ func main() {
 		Description: "Diagnóstico, soporte y seguridad local para técnicos.",
 		Services: []application.Service{
 			application.NewService(bindings.NewPCCheckBinding()),
+			application.NewService(bindings.NewProcessActivityBinding()),
 			application.NewService(bindings.NewSecurityCenterBinding()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontendAssets)},

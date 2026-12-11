@@ -1,7 +1,13 @@
 # Informe de actividad de procesos
 
-**Estado:** ampliación read-only de contadores de E/S por proceso en PR #142. CI #1483 aprobó 7/7 y Desktop #156 aprobó 4/4 sobre la cabeza `8aadc7cbec037d6ad8b62a2c954bcac0753a9330`. Los smoke tests nativos del PID actual pasaron en Windows, Linux y macOS Intel. Restan cargas físicas controladas y validación x86_64 bajo Rosetta.  
-**Comando:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
+**Estado:** módulo read-only del núcleo y primera vista Desktop en PR #142. La vista Wails reutiliza el mismo recolector, muestra dos capturas y permite cancelar el trabajo; todavía requiere su propia matriz CI y validación de usuario. El módulo CLI se conserva independiente de Wails. CI #1483 aprobó 7/7 y Desktop #156 aprobó 4/4 sobre la cabeza `8aadc7cbec037d6ad8b62a2c954bcac0753a9330`. Los smoke tests nativos del PID actual pasaron en Windows, Linux y macOS Intel. Restan cargas físicas controladas y validación x86_64 bajo Rosetta.  
+**Comando CLI:** soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json].
+
+## Vista de escritorio
+
+La primera pantalla Desktop permite elegir intervalo de 1–30 segundos y límite de 1–100 procesos (3 segundos y 25 procesos por defecto). Llama al mismo módulo Go que el CLI mediante una tarea asíncrona, con consulta de estado, cancelación y retención acotada en memoria. No duplica cálculos en TypeScript ni introduce un shell/ejecutor auxiliar. La tabla conserva el alcance real de E/S y no presenta una tasa ausente como cero.
+
+Esta pantalla es una superficie de observación; no incorpora terminación de procesos, cambios de prioridad, exclusiones ni ajustes automáticos.
 
 ## Qué hace
 

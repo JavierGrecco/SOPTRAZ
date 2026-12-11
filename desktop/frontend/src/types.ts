@@ -295,3 +295,61 @@ export interface PCCheckWarning {
   count: number;
   message: string;
 }
+
+
+export interface ProcessActivityJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  limit: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: ProcessActivityReport;
+}
+export interface ProcessActivityReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  requested_interval_seconds: number;
+  elapsed_seconds: number;
+  logical_cpu_count: number;
+  first_process_count: number;
+  second_process_count: number;
+  first_inspected_count: number;
+  second_inspected_count: number;
+  started_process_count: number;
+  finished_process_count: number;
+  pid_reuse_count: number;
+  returned_count: number;
+  limit: number;
+  truncated: boolean;
+  processes: ProcessActivityItem[] | null;
+  warnings: ProcessActivityWarning[] | null;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}
+export interface ProcessActivityItem {
+  pid: number;
+  name: string;
+  interval_state: string;
+  cpu_percent_total_capacity?: number;
+  cpu_user_delta_seconds?: number;
+  cpu_system_delta_seconds?: number;
+  rss_bytes?: number;
+  rss_delta_bytes?: number;
+  io_counter_scope?: string;
+  process_io_read_bytes_delta?: number;
+  process_io_write_bytes_delta?: number;
+  process_io_read_bytes_per_second?: number;
+  process_io_write_bytes_per_second?: number;
+  disk_io_read_bytes_delta?: number;
+  disk_io_write_bytes_delta?: number;
+  disk_io_read_bytes_per_second?: number;
+  disk_io_write_bytes_per_second?: number;
+}
+export interface ProcessActivityWarning {
+  code: string;
+  count: number;
+  message: string;
+}

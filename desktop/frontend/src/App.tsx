@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { securityCenterAPI } from "./bridge";
 import DiagnosticPage from "./DiagnosticPage";
+import ProcessActivityPage from "./ProcessActivityPage";
 import type { OrganizationControlIntent, OrganizationProfile, OrganizationProfileRecord, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
 
 const profiles = [
@@ -122,7 +123,7 @@ function EventCard({ item }: { item: SecurityEvidenceEvent }) {
 }
 
 
-type WorkspaceView = "overview" | "diagnosis" | "security";
+type WorkspaceView = "overview" | "diagnosis" | "processes" | "security";
 
 function OverviewPage({ hidden, onNavigate }: { hidden: boolean; onNavigate: (view: WorkspaceView) => void }) {
   return <div className="page-content overview-page" hidden={hidden}>
@@ -173,7 +174,8 @@ function OverviewPage({ hidden, onNavigate }: { hidden: boolean; onNavigate: (vi
         <article className="overview-card">
           <div className="overview-card-top"><span className="overview-icon"><Icon name="activity" size={18}/></span><span className="overview-status review">CLI · actividad en PR</span></div>
           <h3>Procesos y rendimiento</h3>
-          <p>El inventario de procesos y servicios permite una primera revisión. Los informes por intervalo de CPU, memoria y E/S están en el PR #142; todavía no tienen pantalla propia en Desktop.</p>
+          <p>Compará dos capturas para revisar CPU normalizada, RAM residente y tasas de lectura/escritura. La vista conserva límites, advertencias y diferencias entre plataformas.</p>
+          <button type="button" className="overview-link" onClick={() => onNavigate("processes")}>Abrir actividad de procesos <span aria-hidden="true">→</span></button>
         </article>
         <article className="overview-card">
           <div className="overview-card-top"><span className="overview-icon"><Icon name="settings" size={18}/></span><span className="overview-status review">CLI · solo lectura</span></div>
@@ -466,8 +468,8 @@ export default function App() {
       <div className="brand-lockup"><img src="/mark.svg" alt=""/><span><strong>SOPTRAZ</strong><small>FIELD SUPPORT</small></span></div>
       <div className="sidebar-caption">ESPACIO DE TRABAJO</div>
       <nav className="sidebar-nav" aria-label="Navegación principal">
-        {["Resumen", "Diagnóstico", "Seguridad", "Mantenimiento", "Discos", "Red", "Herramientas"].map((name) => {
-          const view: WorkspaceView | null = name === "Resumen" ? "overview" : name === "Diagnóstico" ? "diagnosis" : name === "Seguridad" ? "security" : null;
+        {["Resumen", "Diagnóstico", "Procesos", "Seguridad", "Mantenimiento", "Discos", "Red", "Herramientas"].map((name) => {
+          const view: WorkspaceView | null = name === "Resumen" ? "overview" : name === "Diagnóstico" ? "diagnosis" : name === "Procesos" ? "processes" : name === "Seguridad" ? "security" : null;
           const active = view === activeView;
           return <button key={name} type="button" className={"nav-item " + (active ? "active" : "")} disabled={view === null} onClick={() => { if (view) setActiveView(view); }} aria-current={active ? "page" : undefined}>
             <span>{name}</span>{view ? (active ? <i className="nav-active-indicator"/> : <small>Abrir</small>) : <small>Pronto</small>}
@@ -477,7 +479,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="offline-card"><Icon name="lock" size={16}/><div><strong>Procesamiento local</strong><small>Los informes no se envían a terceros.</small></div></div><div className="sidebar-version">Módulo Desktop · Inicial</div></div>
     </aside>
     <main className="main-panel">
-      <header className="topbar"><div>Field　›　<strong>{{ overview: "Resumen", diagnosis: "Diagnóstico", security: "Seguridad" }[activeView]}</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
+      <header className="topbar"><div>Field　›　<strong>{{ overview: "Resumen", diagnosis: "Diagnóstico", processes: "Procesos", security: "Seguridad" }[activeView]}</strong></div><div className="local-indicator"><i/>Equipo local</div></header>
       <OverviewPage hidden={activeView !== "overview"} onNavigate={setActiveView}/>
       <div className="page-content" hidden={activeView !== "security"}>
         <section className="page-heading"><div><div className="eyebrow">CENTRO DE SEGURIDAD</div><h1>Postura y evidencia</h1><p>Conocé qué controles están configurados y qué eventos existen en el historial retenido.</p></div><div className="heading-status"><Pill status={running ? "running" : posture?.collection_status}/><span>{job ? "Última consulta: " + dateLabel(report?.generated_at) : "Todavía no se ejecutó una consulta"}</span></div></section>
@@ -617,6 +619,7 @@ export default function App() {
         <section className="guidance-panel"><Icon name="alert" size={19}/><div><strong>Una recomendación no es una orden de cambio</strong><p>SOPTRAZ explica la finalidad, el posible volumen, la privacidad y los requisitos. Cualquier modificación futura necesitará autorización del responsable, respaldo de la configuración y un procedimiento de reversión.</p></div></section>
         <footer className="page-footer"><span>SOPTRAZ Field · Diagnóstico · Soporte · Recuperación</span><span>Lectura local · Sin ejecución de cambios</span></footer>
       </div>
+      <ProcessActivityPage hidden={activeView !== "processes"} />
       <DiagnosticPage hidden={activeView !== "diagnosis"} />
     </main>
   </div>;

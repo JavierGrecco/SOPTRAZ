@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=for-the-badge" alt="Windows, macOS y Linux">
     <img src="https://img.shields.io/badge/Field-Offline--first-2563EB?style=for-the-badge" alt="Field offline first">
     <img src="https://img.shields.io/badge/CLI-Disponible-15803D?style=for-the-badge" alt="CLI disponible">
-    <img src="https://img.shields.io/badge/Desktop-En%20dise%C3%B1o-64748B?style=for-the-badge" alt="Aplicación de escritorio en diseño">
+    <img src="https://img.shields.io/badge/Desktop-Prototipo%20en%20PR-64748B?style=for-the-badge" alt="Prototipo Desktop en pull request">
   </p>
 </div>
 
@@ -187,9 +187,9 @@ La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. De
 
 ### Field Desktop
 
-**Primer prototipo ejecutable en PR #142 (no integrado en main):** host Wails v3 independiente, frontend React/TypeScript, navegación en español, portada Resumen, Diagnóstico integral y Centro de seguridad. Reutiliza el caso de uso PC Check del núcleo Go mediante tareas asíncronas cancelables; la captura incluye sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están disponibles, batería, térmica y registros. El Centro de seguridad consulta postura de auditoría y evidencia histórica en Windows; macOS/Linux devuelven `unsupported` hasta disponer de proveedores nativos. CI #1537 aprobó 7/7 y Desktop #208 aprobó 4/4 sobre `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. Esto valida compilación y tests multiplataforma, no instaladores firmados ni pruebas de usuario en hardware real.
+**Primer prototipo ejecutable en PR #142 (no integrado en main):** host Wails v3 independiente, frontend React/TypeScript, navegación en español, portada Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad. La nueva vista de procesos reutiliza el colector del núcleo, mide entre dos capturas, permite cancelar y no termina procesos ni cambia prioridades. Reutiliza el caso de uso PC Check del núcleo Go mediante tareas asíncronas cancelables; la captura incluye sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están disponibles, batería, térmica y registros. El Centro de seguridad consulta postura de auditoría y evidencia histórica en Windows; macOS/Linux devuelven `unsupported` hasta disponer de proveedores nativos. CI #1537 aprobó 7/7 y Desktop #208 aprobó 4/4 sobre `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. Esto valida compilación y tests multiplataforma, no instaladores firmados ni pruebas de usuario en hardware real.
 
-Las áreas Mantenimiento, Discos, Red y Toolbox todavía no tienen pantallas operativas en Desktop. La CLI portable continúa independiente de Wails.
+Las áreas Mantenimiento, Discos, Red, actividad agregada del equipo y Toolbox todavía no tienen pantallas operativas en Desktop. La validación de la nueva vista de procesos debe aprobar CI y Desktop sobre su propio commit antes de considerarla validada. La CLI portable continúa independiente de Wails.
 
 ### Todavía no habilitado
 

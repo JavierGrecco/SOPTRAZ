@@ -1,10 +1,15 @@
-import { PCCheckBinding, SecurityCenterBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { OrganizationProfile, OrganizationProfileRecord, PCCheckJob, SecurityCenterJob, SecurityCenterRequest } from "./types";
+import { PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest } from "./types";
 
 interface PCCheckAPI {
   StartPCCheck(): Promise<PCCheckJob>;
   GetPCCheckJob(id: string): Promise<PCCheckJob>;
   CancelPCCheck(id: string): Promise<void>;
+}
+interface ProcessActivityAPI {
+  StartProcessActivity(intervalSeconds: number, limit: number): Promise<ProcessActivityJob>;
+  GetProcessActivityJob(id: string): Promise<ProcessActivityJob>;
+  CancelProcessActivity(id: string): Promise<void>;
 }
 interface SecurityCenterAPI {
   StartSecurityCenter(request: SecurityCenterRequest): Promise<SecurityCenterJob>;
@@ -18,6 +23,7 @@ interface SecurityCenterAPI {
 
 const pcCheckBinding = PCCheckBinding as unknown as PCCheckAPI;
 const securityCenterBinding = SecurityCenterBinding as unknown as SecurityCenterAPI;
+const processActivityBinding = ProcessActivityBinding as unknown as ProcessActivityAPI;
 
 export const pcCheckAPI: PCCheckAPI = {
   StartPCCheck: () => pcCheckBinding.StartPCCheck(),
@@ -33,4 +39,10 @@ export const securityCenterAPI: SecurityCenterAPI = {
   SaveOrganizationProfile: (profile) => securityCenterBinding.SaveOrganizationProfile(profile),
   ImportOrganizationProfile: (rawJSON) => securityCenterBinding.ImportOrganizationProfile(rawJSON),
   DeleteOrganizationProfile: (id, version) => securityCenterBinding.DeleteOrganizationProfile(id, version),
+};
+
+export const processActivityAPI: ProcessActivityAPI = {
+  StartProcessActivity: (intervalSeconds, limit) => processActivityBinding.StartProcessActivity(intervalSeconds, limit),
+  GetProcessActivityJob: (id) => processActivityBinding.GetProcessActivityJob(id),
+  CancelProcessActivity: (id) => processActivityBinding.CancelProcessActivity(id),
 };
