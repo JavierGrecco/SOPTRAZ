@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { securityCenterAPI } from "./bridge";
 import DiagnosticPage from "./DiagnosticPage";
-import type { SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
+import type { OrganizationProfile, SecurityCenterJob, SecurityControl, SecurityEvidenceEvent } from "./types";
 
 const profiles = [
   { value: "workstation-standard", label: "Estación estándar" },
@@ -85,6 +85,12 @@ function EventCard({ item }: { item: SecurityEvidenceEvent }) {
 export default function App() {
   const [activeView, setActiveView] = useState<"diagnosis" | "security">("diagnosis");
   const [profile, setProfile] = useState("workstation-standard");
+  const [includeOrganizationContext, setIncludeOrganizationContext] = useState(false);
+  const [dataSensitivity, setDataSensitivity] = useState("unknown");
+  const [removableMediaPolicy, setRemovableMediaPolicy] = useState("unknown");
+  const [sharedResourceRole, setSharedResourceRole] = useState("unknown");
+  const [centralLogStrategy, setCentralLogStrategy] = useState("unknown");
+  const [targetCentralRetentionDays, setTargetCentralRetentionDays] = useState(0);
   const [windowHours, setWindowHours] = useState(24);
   const [limit, setLimit] = useState(200);
   const [includeProcesses, setIncludeProcesses] = useState(false);
@@ -112,6 +118,7 @@ export default function App() {
   const posture = report?.current_posture;
   const evidence = report?.historical_evidence;
   const controls = posture?.controls ?? [];
+  const contextConsiderations = posture?.organization_context_considerations ?? [];
   const events = evidence?.events ?? [];
   const observed = controls.filter((item) => item.current_state !== "unknown").length;
   const configured = controls.filter((item) => item.current_state === "configured").length;
@@ -124,8 +131,24 @@ export default function App() {
     setExpanded(null);
     setShowAllEvents(false);
     try {
+      const organizationProfile: OrganizationProfile | undefined = includeOrganizationContext ? {
+        schema_version: "1.0.0",
+        id: "desktop-session-context",
+        name: "Contexto empresarial de esta consulta",
+        version: "1.0.0",
+        base_profile: profile,
+        context: {
+          data_sensitivity: dataSensitivity,
+          removable_media_policy: removableMediaPolicy,
+          shared_resource_role: sharedResourceRole,
+          central_log_strategy: centralLogStrategy,
+          target_central_retention_days: targetCentralRetentionDays,
+        },
+        controls: [],
+      } : undefined;
       const next = await securityCenterAPI.StartSecurityCenter({
         profile,
+        ...(organizationProfile ? { organization_profile: organizationProfile } : {}),
         window_hours: windowHours,
         limit,
         include_processes: includeProcesses,
@@ -173,6 +196,19 @@ export default function App() {
             <label className="check-row"><input type="checkbox" checked={includeProcesses} disabled={running} onChange={(e) => { setIncludeProcesses(e.target.checked); setProcessAcknowledged(false); }}/><span>Incluir eventos de creación de procesos (4688)</span><small>Opcional</small></label>
             {includeProcesses && <label className="consent-row"><input type="checkbox" checked={processAcknowledged} disabled={running} onChange={(e) => setProcessAcknowledged(e.target.checked)}/><span>Entiendo que el informe puede revelar nombres de cuentas y rutas de ejecutables. No se recopilará la línea de comandos.</span></label>}
           </div>
+          <div className="company-context">
+            <label className="check-row"><input type="checkbox" checked={includeOrganizationContext} disabled={running} onChange={(e) => setIncludeOrganizationContext(e.target.checked)}/><span>Incluir contexto de la empresa en las recomendaciones</span><small>Opcional</small></label>
+            {includeOrganizationContext && <>
+              <p className="company-context-note">Se usa sólo en esta consulta. No se guarda un perfil reutilizable ni se verifica automáticamente lo declarado.</p>
+              <div className="company-context-fields">
+                <label className="select-field"><span>Sensibilidad de datos</span><select value={dataSensitivity} disabled={running} onChange={(e) => setDataSensitivity(e.target.value)}><option value="unknown">No definida</option><option value="internal">Interna</option><option value="confidential">Confidencial</option><option value="regulated">Regulada</option></select></label>
+                <label className="select-field"><span>Política de medios USB</span><select value={removableMediaPolicy} disabled={running} onChange={(e) => setRemovableMediaPolicy(e.target.value)}><option value="unknown">No definida</option><option value="allowed">Permitidos</option><option value="restricted">Restringidos</option><option value="blocked">Bloqueados</option></select></label>
+                <label className="select-field"><span>Rol de recursos compartidos</span><select value={sharedResourceRole} disabled={running} onChange={(e) => setSharedResourceRole(e.target.value)}><option value="unknown">No definido</option><option value="none">No aloja recursos</option><option value="client">Cliente</option><option value="host">Anfitrión</option><option value="both">Cliente y anfitrión</option></select></label>
+                <label className="select-field"><span>Estrategia de registros</span><select value={centralLogStrategy} disabled={running} onChange={(e) => { setCentralLogStrategy(e.target.value); if (e.target.value !== "centralized") setTargetCentralRetentionDays(0); }}><option value="unknown">No definida</option><option value="local_only">Solo local</option><option value="centralized">Centralizados</option></select></label>
+                <label className="select-field"><span>Retención central objetivo</span><select value={targetCentralRetentionDays} disabled={running || centralLogStrategy !== "centralized"} onChange={(e) => setTargetCentralRetentionDays(Number(e.target.value))}><option value={0}>Sin objetivo definido</option><option value={30}>30 días</option><option value={60}>60 días</option><option value={90}>90 días</option><option value={180}>180 días</option><option value={365}>365 días</option></select></label>
+              </div>
+            </>}
+          </div>
         </section>
         {error && <div className="error-banner" role="alert"><Icon name="alert"/><span>{error}</span><button onClick={() => setError(null)} type="button">Cerrar</button></div>}
         {running && <div className="progress-line"><i/><p>Consultando fuentes locales. La postura y el historial se procesan por separado.</p></div>}
@@ -188,6 +224,17 @@ export default function App() {
             {!posture ? <div className="empty-state"><Icon name="shield" size={23}/><strong>Sin evaluación disponible</strong><p>Ejecutá una consulta para ver qué subcategorías están activadas y cuáles necesitan revisión.</p></div> : <>
               {posture.collection_status === "unsupported" && <div className="info-banner"><Icon name="alert"/><span>Este sistema todavía no dispone de un adaptador nativo validado para consultar esta política.</span></div>}
               <div className="control-list">{controls.map((item) => <ControlCard key={item.id} item={item} open={expanded === item.id} onToggle={() => setExpanded(expanded === item.id ? null : item.id)}/>)}</div>
+              {contextConsiderations.length > 0 && <section className="organization-advice">
+                <div className="organization-advice-heading"><div className="panel-kicker">REVISIÓN EMPRESARIAL</div><h3>Decisiones que debe revisar el responsable</h3><p>Se generan a partir del contexto declarado. No verifican que las políticas, el bloqueo USB ni la retención estén realmente configurados.</p></div>
+                <div className="organization-advice-list">{contextConsiderations.map((item) => <article className="organization-advice-item" key={item.id}>
+                  <div className="organization-advice-title"><strong>{item.title}</strong><Pill status="review_required"/></div>
+                  <p className="organization-advice-context">{item.context}</p>
+                  <p><b>Recomendación:</b> {item.recommendation}</p>
+                  <p><b>Por qué importa:</b> {item.rationale}</p>
+                  <ul>{item.validation_steps.map((step, index) => <li key={index}>{step}</li>)}</ul>
+                  {item.related_controls.length > 0 && <small>Controles relacionados: {item.related_controls.join(", ")}</small>}
+                </article>)}</div>
+              </section>}
               {posture.warnings.map((warning, index) => <div className="warning-line" key={index}><Icon name="alert" size={14}/>{warning}</div>)}
               <div className="scope-note">{posture.scope_note}</div>
             </>}

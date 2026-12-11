@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	SchemaVersion = "1.1.0"
+	SchemaVersion = "1.2.0"
 
 	StatusOK               = "ok"
 	StatusPartial          = "partial"
@@ -118,6 +118,7 @@ type Report struct {
 	ScopeNote           string                      `json:"scope_note"`
 	PrivacyNote         string                      `json:"privacy_note"`
 	OrganizationProfile *OrganizationProfileSummary `json:"organization_profile,omitempty"`
+	OrganizationContextConsiderations []OrganizationContextConsideration `json:"organization_context_considerations,omitempty"`
 }
 
 type policyDefinition struct {
@@ -413,6 +414,7 @@ func buildControlsWithOrganization(report Report, observations map[string]Policy
 			Context:            organization.Context,
 			VerificationStatus: OrganizationProfileDeclaredOnly,
 		}
+		report.OrganizationContextConsiderations = buildOrganizationContextConsiderations(organization)
 		for _, intent := range organization.Controls {
 			intents[intent.ID] = intent
 		}

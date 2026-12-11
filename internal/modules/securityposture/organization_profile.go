@@ -77,6 +77,92 @@ type OrganizationProfileSummary struct {
 	VerificationStatus string                      `json:"verification_status"`
 }
 
+type OrganizationContextConsideration struct {
+	ID string `json:"id"`
+	Priority string `json:"priority"`
+	Title string `json:"title"`
+	Context string `json:"context"`
+	Recommendation string `json:"recommendation"`
+	Rationale string `json:"rationale"`
+	ValidationSteps []string `json:"validation_steps"`
+	RelatedControls []string `json:"related_controls"`
+}
+
+func buildOrganizationContextConsiderations(profile *OrganizationProfile) []OrganizationContextConsideration {
+	if profile == nil { return nil }
+	business := profile.Context
+	items := make([]OrganizationContextConsideration, 0, 4)
+	sensitive := business.DataSensitivity == DataSensitivityConfidential || business.DataSensitivity == DataSensitivityRegulated
+	if sensitive {
+		label := "confidenciales"
+		if business.DataSensitivity == DataSensitivityRegulated { label = "regulados" }
+		items = append(items, OrganizationContextConsideration{
+			ID:"critical-data-audit-scope", Priority:PriorityScopeReview, Title:"Delimitar la auditoría de datos críticos",
+			Context:fmt.Sprintf("La empresa declara que maneja datos %s.",label),
+			Recommendation:"Definir qué conjuntos de carpetas o recursos críticos requieren trazabilidad y aplicar un alcance selectivo. No activar auditoría global sobre todo el volumen.",
+			Rationale:"La sensibilidad declarada no identifica por sí sola qué objetos deben auditarse. El control File System necesita la subcategoría de auditoría y SACL en los objetos seleccionados; puede generar volumen y exponer rutas.",
+			ValidationSteps:[]string{"Aprobar una referencia lógica de alcance para los datos críticos, sin incluir rutas reales en el perfil.","Comprobar la subcategoría efectiva y las SACL de los objetos seleccionados.","Medir el volumen y revisar acceso, privacidad y retención antes de ampliar el alcance."},
+			RelatedControls:[]string{"file-system"},
+		})
+		switch business.CentralLogStrategy {
+		case CentralLogUnknown, CentralLogLocalOnly:
+			centralContext := "La estrategia de registros no está definida."
+			if business.CentralLogStrategy == CentralLogLocalOnly { centralContext = "La empresa declara que conserva los registros solo localmente." }
+			items = append(items, OrganizationContextConsideration{
+				ID:"sensitive-data-central-logging", Priority:PriorityScopeReview, Title:"Evaluar la conservación de evidencia fuera del equipo", Context:centralContext,
+				Recommendation:"Decidir si los eventos relevantes deben enviarse a un colector o SIEM con permisos y dominio de fallo independientes del equipo.",
+				Rationale:"Los registros locales pueden desaparecer o ser alterados junto con el equipo. La sensibilidad declarada justifica evaluar la centralización, pero no demuestra que exista un colector ni impone por sí sola un plazo legal.",
+				ValidationSteps:[]string{"Definir qué fuentes y eventos necesita conservar la empresa.","Verificar reenvío real, sincronización horaria, permisos del destino y alertas de pérdida de comunicación.","Validar el plazo de retención con responsables de seguridad y, para datos regulados, con el área legal o de cumplimiento."},
+				RelatedControls:[]string{"logon","audit-policy-change"},
+			})
+		case CentralLogCentralized:
+			if business.TargetCentralRetentionDays == 0 {
+				items = append(items, OrganizationContextConsideration{
+					ID:"central-retention-objective", Priority:PriorityScopeReview, Title:"Definir el objetivo de retención central",
+					Context:"La empresa declara centralización, pero no definió una cantidad de días como objetivo.",
+					Recommendation:"Acordar una ventana de conservación medible y documentar qué fuentes quedan cubiertas. No adoptar un número universal sin revisar necesidades operativas y obligaciones aplicables.",
+					Rationale:"Centralizar no garantiza que los eventos se reciban ni que permanezcan disponibles durante el período requerido.",
+					ValidationSteps:[]string{"Definir el período con responsables de seguridad, operación y cumplimiento.","Verificar en el colector la recepción y retención efectiva con eventos de prueba.","Probar permisos de lectura, protección frente a borrado y alertas cuando se interrumpe el envío."},
+					RelatedControls:[]string{"logon","audit-policy-change"},
+				})
+			} else {
+				items = append(items, OrganizationContextConsideration{
+					ID:"central-retention-verification", Priority:PriorityScopeReview, Title:"Verificar la retención central declarada",
+					Context:fmt.Sprintf("La empresa declara un objetivo de retención de %d días; ese objetivo aún no está verificado.",business.TargetCentralRetentionDays),
+					Recommendation:"Comprobar en el destino central que las fuentes relevantes se reciben y permanecen disponibles durante el período declarado.",
+					Rationale:"El número de días del perfil es una meta declarada, no una medición del colector ni evidencia de conservación. Para datos regulados, el plazo debe validarse con el área responsable.",
+					ValidationSteps:[]string{"Consultar la política efectiva de retención del colector o SIEM.","Verificar con eventos fechados que la ventana real coincide con el objetivo.","Documentar excepciones, fuentes no reenviadas y permisos de eliminación."},
+					RelatedControls:[]string{"logon","audit-policy-change"},
+				})
+			}
+		}
+	}
+	if business.RemovableMediaPolicy == RemovableMediaRestricted || business.RemovableMediaPolicy == RemovableMediaBlocked {
+		label := "restringidos"
+		if business.RemovableMediaPolicy == RemovableMediaBlocked { label = "bloqueados" }
+		items = append(items, OrganizationContextConsideration{
+			ID:"removable-media-enforcement-and-audit", Priority:PriorityScopeReview, Title:"Separar el bloqueo USB de la auditoría de uso",
+			Context:fmt.Sprintf("La empresa declara que los medios extraíbles están %s.",label),
+			Recommendation:"Verificar por separado la aplicación efectiva del bloqueo mediante GPO, MDM o Device Control y decidir si también necesita registrar conexiones, intentos o accesos a archivos.",
+			Rationale:"La declaración no verifica que la restricción esté aplicada. Un evento de conexión PnP no demuestra lectura ni copia; la auditoría de acceso a archivos requiere política y SACL aplicables.",
+			ValidationSteps:[]string{"Comprobar la política efectiva y su origen de administración.","Definir qué equipos, medios y tipos de acceso deben quedar cubiertos.","Probar conexión y acceso a archivos en un equipo de laboratorio y revisar la evidencia retenida."},
+			RelatedControls:[]string{"removable-storage"},
+		})
+	}
+	if business.SharedResourceRole == SharedResourcesHost || business.SharedResourceRole == SharedResourcesBoth {
+		label := "anfitrión"
+		if business.SharedResourceRole == SharedResourcesBoth { label = "cliente y anfitrión" }
+		items = append(items, OrganizationContextConsideration{
+			ID:"shared-resource-audit-scope", Priority:PriorityScopeReview, Title:"Definir el alcance de los recursos compartidos",
+			Context:fmt.Sprintf("La empresa declara que este equipo actúa como %s de recursos compartidos.",label),
+			Recommendation:"Identificar qué recursos compartidos de negocio necesitan trazabilidad y evaluar auditoría detallada solo para esos recursos. No activar auditoría global.",
+			Rationale:"La auditoría detallada de recursos compartidos tiene sentido en equipos que realmente los hospedan y puede generar muchos eventos. El acceso a los archivos también depende de SACL, permisos y retención.",
+			ValidationSteps:[]string{"Confirmar el rol real del equipo y el inventario aprobado de recursos compartidos.","Definir una referencia lógica de alcance sin registrar rutas reales en el perfil.","Revisar permisos, SACL, volumen y retención mediante pruebas controladas."},
+			RelatedControls:[]string{"detailed-file-share","file-system"},
+		})
+	}
+	return items
+}
 func (profile OrganizationProfile) Validate() error {
 	if profile.SchemaVersion != OrganizationProfileSchemaVersion {
 		return fmt.Errorf("schema_version del perfil empresarial debe ser %q", OrganizationProfileSchemaVersion)

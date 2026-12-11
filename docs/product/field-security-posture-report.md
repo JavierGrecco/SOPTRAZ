@@ -94,6 +94,10 @@ SOPTRAZ compara la intención declarada con la regla genérica del rol. Si hay c
 
 El informe muestra `declared_not_verified`: SOPTRAZ aún no comprueba que el comportamiento de USB, las carpetas, los recursos compartidos o la centralización declarados estén realmente configurados. Los 90 días del ejemplo son un objetivo de negocio, no evidencia de que un SIEM, colector o canal central conserve ese período.
 
+La versión 1.2.0 del informe agrega `organization_context_considerations`: recomendaciones contextuales para datos confidenciales/regulados, medios extraíbles restringidos/bloqueados, equipos que hospedan recursos compartidos y retención central. Cada sugerencia indica el motivo y qué debe validar el responsable. Su prioridad es de revisión; no altera las banderas de auditoría ni afirma que una política esté aplicada. Para datos regulados no se inventa un período legal de retención: se pide validarlo con el área responsable. La interfaz Desktop permite declarar ese contexto para una consulta, pero todavía no persiste un perfil reutilizable.
+
+Estas recomendaciones mantienen separadas tres preguntas: **qué declaró la empresa**, **qué pudo observar SOPTRAZ** y **qué debe decidir/verificar el responsable**. Una restricción USB declarada no prueba que el bloqueo funcione; un evento PnP no prueba copia de archivos; la auditoría de archivos requiere alcance y SACL; y una retención objetivo no prueba que el colector conserve los eventos.
+
 El contrato rechaza propiedades desconocidas, claves duplicadas, UTF-8 inválido, JSON adicional después del documento, controles duplicados y perfiles mayores a 32 KiB. `--profile` y `--organization-profile` son alternativas excluyentes. La importación no guarda automáticamente el archivo en un repositorio central y no modifica el equipo. El archivo también puede comprobarse sin consultar el equipo con `soptraz validate organization-security-profile ruta/al/perfil.json`.
 
 ## Estados que debe mostrar

@@ -1,5 +1,32 @@
+export interface OrganizationBusinessContext {
+  data_sensitivity: string;
+  removable_media_policy: string;
+  shared_resource_role: string;
+  central_log_strategy: string;
+  target_central_retention_days: number;
+}
+export interface OrganizationProfile {
+  schema_version: string;
+  id: string;
+  name: string;
+  version: string;
+  base_profile: string;
+  context: OrganizationBusinessContext;
+  controls: Array<{ control_id: string; intent: string; rationale: string; scope_reference?: string }>;
+}
+export interface OrganizationContextConsideration {
+  id: string;
+  priority: string;
+  title: string;
+  context: string;
+  recommendation: string;
+  rationale: string;
+  validation_steps: string[];
+  related_controls: string[];
+}
 export interface SecurityCenterRequest {
   profile: string;
+  organization_profile?: OrganizationProfile;
   window_hours: number;
   limit: number;
   include_processes: boolean;
@@ -26,6 +53,15 @@ export interface SecurityPostureReport {
   source?: string;
   policy_scope?: string;
   collection_status: string;
+  organization_profile?: {
+    id: string;
+    name: string;
+    version: string;
+    base_profile: string;
+    context: OrganizationBusinessContext;
+    verification_status: string;
+  };
+  organization_context_considerations?: OrganizationContextConsideration[];
   controls: SecurityControl[];
   warnings: string[];
   execution_enabled: boolean;

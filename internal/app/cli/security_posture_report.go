@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
@@ -117,6 +118,19 @@ func writeSecurityPostureReportText(w io.Writer, report securityposture.Report) 
 		}
 	}
 	fmt.Fprintln(w, "")
+	if len(report.OrganizationContextConsiderations)>0 {
+		fmt.Fprintln(w,"RECOMENDACIONES CONTEXTUALES PARA LA EMPRESA")
+		fmt.Fprintln(w,"Son revisiones basadas en el contexto declarado; no verifican la configuración ni aplican cambios.")
+		for _,item := range report.OrganizationContextConsiderations {
+			fmt.Fprintf(w,"\n%s | prioridad: %s\n",item.Title,auditPriorityText(item.Priority))
+			fmt.Fprintf(w,"  Contexto declarado: %s\n",item.Context)
+			fmt.Fprintf(w,"  Recomendación: %s\n",item.Recommendation)
+			fmt.Fprintf(w,"  Por qué importa: %s\n",item.Rationale)
+			for _,step := range item.ValidationSteps { fmt.Fprintf(w,"  Validar: %s\n",step) }
+			if len(item.RelatedControls)>0 { fmt.Fprintf(w,"  Controles relacionados: %s\n",strings.Join(item.RelatedControls,", ")) }
+		}
+		fmt.Fprintln(w,"")
+	}
 	for _, control := range report.Controls {
 		fmt.Fprintf(w, "%s (%s)\n", control.Name, control.ID)
 		fmt.Fprintf(w, "  Configuración actual: %s\n", auditPolicyStateText(control.CurrentState))
