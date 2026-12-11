@@ -42,6 +42,12 @@ const (
 	CoverageNotApplicable = "not_applicable"
 	CoverageUnknown       = "unknown"
 
+	PriorityBaseline       = "baseline"
+	PriorityRoleSpecific   = "role_specific"
+	PriorityScopeReview    = "scope_review"
+	PriorityOptional       = "optional"
+	PriorityNotApplicable  = "not_applicable"
+
 	ProfileWorkstationStandard   = "workstation-standard"
 	ProfileWorkstationShared     = "workstation-shared"
 	ProfileWorkstationPrivileged = "workstation-privileged"
@@ -82,6 +88,7 @@ type Control struct {
 	SuccessAudited         *bool  `json:"success_audited,omitempty"`
 	FailureAudited         *bool  `json:"failure_audited,omitempty"`
 	Recommendation         string `json:"recommendation"`
+	Priority               string `json:"priority"`
 	Reason                 string `json:"reason"`
 	WhatItRecords          string `json:"what_it_records"`
 	OperationalImpact      string `json:"operational_impact"`
@@ -135,6 +142,7 @@ var policyDefinitions = []policyDefinition{
 
 type policyRule struct {
 	decision string
+	priority string
 	reason   string
 }
 
@@ -167,38 +175,38 @@ func ProfileName(profile string) string {
 func defaultProfileRule(id, profile string) policyRule {
 	switch id {
 	case "logon", "logoff", "account-lockout", "special-logon", "user-account-management", "security-group-management", "audit-policy-change":
-		return policyRule{DecisionRecommended, "Aporta trazabilidad básica de autenticación, identidades y cambios de seguridad en equipos de negocio."}
+		return policyRule{decision: DecisionRecommended, priority: PriorityBaseline, reason: "Aporta trazabilidad básica de autenticación, identidades y cambios de seguridad en equipos de negocio."}
 	case "other-logon":
-		return policyRule{DecisionOptional, "Amplía el contexto de autenticación; revisar los eventos concretos y la retención del entorno."}
+		return policyRule{decision: DecisionOptional, priority: PriorityOptional, reason: "Amplía el contexto de autenticación; revisar los eventos concretos y la retención del entorno."}
 	case "process-creation":
 		switch profile {
 		case ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue:
-			return policyRule{DecisionRecommended, "Este rol maneja privilegios o datos de mayor impacto; registrar creación de procesos puede ayudar a investigar ejecuciones."}
+			return policyRule{decision: DecisionRecommended, priority: PriorityRoleSpecific, reason: "Este rol maneja privilegios o datos de mayor impacto; registrar creación de procesos puede ayudar a investigar ejecuciones."}
 		case ProfileWorkstationShared:
-			return policyRule{DecisionReviewRequired, "Puede mejorar la trazabilidad de una estación compartida, pero debe evaluarse volumen, sesión y privacidad."}
+			return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "Puede mejorar la trazabilidad de una estación compartida, pero debe evaluarse volumen, sesión y privacidad."}
 		default:
-			return policyRule{DecisionOptional, "Puede ayudar en investigaciones, pero genera más eventos que la auditoría básica de autenticación."}
+			return policyRule{decision: DecisionOptional, priority: PriorityOptional, reason: "Puede ayudar en investigaciones, pero genera más eventos que la auditoría básica de autenticación."}
 		}
 	case "file-system":
-		return policyRule{DecisionReviewRequired, "La necesidad depende de qué carpetas críticas deben auditarse y de las SACL existentes; no se recomienda una auditoría global."}
+		return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "La necesidad depende de qué carpetas críticas deben auditarse y de las SACL existentes; no se recomienda una auditoría global."}
 	case "removable-storage":
-		return policyRule{DecisionReviewRequired, "La decisión depende de si la empresa permite USB y necesita registrar accesos a medios; puede generar un volumen alto."}
+		return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "La decisión depende de si la empresa permite USB y necesita registrar accesos a medios; puede generar un volumen alto."}
 	case "wfp-connection":
 		switch profile {
 		case ProfileWorkstationPrivileged, ProfileServer, ProfileHighValue:
-			return policyRule{DecisionReviewRequired, "Puede ser útil para investigar conexiones por aplicación, pero la auditoría de conexiones permitidas puede generar mucho volumen."}
+			return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "Puede ser útil para investigar conexiones por aplicación, pero la auditoría de conexiones permitidas puede generar mucho volumen."}
 		default:
-			return policyRule{DecisionOptional, "Reservar para equipos con una necesidad concreta de trazabilidad de red y capacidad de retención."}
+			return policyRule{decision: DecisionOptional, priority: PriorityOptional, reason: "Reservar para equipos con una necesidad concreta de trazabilidad de red y capacidad de retención."}
 		}
 	case "detailed-file-share":
 		switch profile {
 		case ProfileServer, ProfileHighValue:
-			return policyRule{DecisionReviewRequired, "Evaluar en servidores que compartan información sensible y seleccionar los recursos que requieren auditoría."}
+			return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "Evaluar en servidores que compartan información sensible y seleccionar los recursos que requieren auditoría."}
 		default:
-			return policyRule{DecisionNotRecommended, "No suele aportar valor en una estación que no hospeda recursos compartidos de negocio."}
+			return policyRule{decision: DecisionNotRecommended, priority: PriorityNotApplicable, reason: "No suele aportar valor en una estación que no hospeda recursos compartidos de negocio."}
 		}
 	default:
-		return policyRule{DecisionReviewRequired, "No hay una regla de recomendación validada para este control y perfil."}
+		return policyRule{decision: DecisionReviewRequired, priority: PriorityScopeReview, reason: "No hay una regla de recomendación validada para este control y perfil."}
 	}
 }
 
@@ -390,6 +398,7 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 			SuccessAudited:         cloneBool(observation.SuccessAudited),
 			FailureAudited:         cloneBool(observation.FailureAudited),
 			Recommendation:         rule.decision,
+			Priority:               rule.priority,
 			Reason:                 rule.reason,
 			WhatItRecords:          definition.what,
 			OperationalImpact:      definition.operationalImpact,
