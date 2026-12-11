@@ -103,21 +103,21 @@ type Control struct {
 }
 
 type Report struct {
-	SchemaVersion       string                      `json:"schema_version"`
-	GeneratedAt         time.Time                   `json:"generated_at"`
-	Platform            string                      `json:"platform"`
-	Profile             string                      `json:"profile"`
-	ProfileName         string                      `json:"profile_name"`
-	Source              string                      `json:"source,omitempty"`
-	PolicyScope         string                      `json:"policy_scope,omitempty"`
-	CollectionStatus    string                      `json:"collection_status"`
-	Controls            []Control                   `json:"controls"`
-	Warnings            []string                    `json:"warnings"`
-	ExecutionEnabled    bool                        `json:"execution_enabled"`
-	MutationsApplied    bool                        `json:"mutations_applied"`
-	ScopeNote           string                      `json:"scope_note"`
-	PrivacyNote         string                      `json:"privacy_note"`
-	OrganizationProfile *OrganizationProfileSummary `json:"organization_profile,omitempty"`
+	SchemaVersion                     string                             `json:"schema_version"`
+	GeneratedAt                       time.Time                          `json:"generated_at"`
+	Platform                          string                             `json:"platform"`
+	Profile                           string                             `json:"profile"`
+	ProfileName                       string                             `json:"profile_name"`
+	Source                            string                             `json:"source,omitempty"`
+	PolicyScope                       string                             `json:"policy_scope,omitempty"`
+	CollectionStatus                  string                             `json:"collection_status"`
+	Controls                          []Control                          `json:"controls"`
+	Warnings                          []string                           `json:"warnings"`
+	ExecutionEnabled                  bool                               `json:"execution_enabled"`
+	MutationsApplied                  bool                               `json:"mutations_applied"`
+	ScopeNote                         string                             `json:"scope_note"`
+	PrivacyNote                       string                             `json:"privacy_note"`
+	OrganizationProfile               *OrganizationProfileSummary        `json:"organization_profile,omitempty"`
 	OrganizationContextConsiderations []OrganizationContextConsideration `json:"organization_context_considerations,omitempty"`
 }
 

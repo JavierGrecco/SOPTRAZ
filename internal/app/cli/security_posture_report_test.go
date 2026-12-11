@@ -216,16 +216,28 @@ func TestSecurityPostureReportLoadsDeclaredOrganizationProfile(t *testing.T) {
 }
 
 func TestSecurityPostureReportTextShowsOrganizationContextRecommendations(t *testing.T) {
-	fixture,err := os.ReadFile(filepath.Join("..","..","..","examples","contracts","organization-security-profile.example.json"))
-	if err != nil { t.Fatalf("read organization profile fixture: %v",err) }
-	path:=filepath.Join(t.TempDir(),"organization-profile.json")
-	if err:=os.WriteFile(path,fixture,0o600);err!=nil { t.Fatalf("write organization profile fixture: %v",err) }
-	var stdout,stderr bytes.Buffer
-	code:=runSecurityPostureReportWithProvider([]string{"security-posture-report","--organization-profile",path},&stdout,&stderr,fakeSecurityPostureProvider{})
-	if code!=0 { t.Fatalf("code=%d stderr=%q",code,stderr.String()) }
-	output:=stdout.String()
-	for _,expected:=range []string{"RECOMENDACIONES CONTEXTUALES PARA LA EMPRESA","Delimitar la auditoría de datos críticos","Verificar la retención central declarada","Separar el bloqueo USB de la auditoría de uso","Son revisiones basadas en el contexto declarado"} { if !strings.Contains(output,expected) { t.Errorf("human report missing %q: %s",expected,output) } }
-	if !strings.Contains(output,"Cambios aplicados: no | ejecución habilitada: no") { t.Fatalf("human report must explicitly remain read-only: %s",output) }
+	fixture, err := os.ReadFile(filepath.Join("..", "..", "..", "examples", "contracts", "organization-security-profile.example.json"))
+	if err != nil {
+		t.Fatalf("read organization profile fixture: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "organization-profile.json")
+	if err := os.WriteFile(path, fixture, 0o600); err != nil {
+		t.Fatalf("write organization profile fixture: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := runSecurityPostureReportWithProvider([]string{"security-posture-report", "--organization-profile", path}, &stdout, &stderr, fakeSecurityPostureProvider{})
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	output := stdout.String()
+	for _, expected := range []string{"RECOMENDACIONES CONTEXTUALES PARA LA EMPRESA", "Delimitar la auditoría de datos críticos", "Verificar la retención central declarada", "Separar el bloqueo USB de la auditoría de uso", "Son revisiones basadas en el contexto declarado"} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("human report missing %q: %s", expected, output)
+		}
+	}
+	if !strings.Contains(output, "Cambios aplicados: no | ejecución habilitada: no") {
+		t.Fatalf("human report must explicitly remain read-only: %s", output)
+	}
 }
 func TestSecurityPostureReportRejectsMixingRoleAndOrganizationProfiles(t *testing.T) {
 	for _, args := range [][]string{
