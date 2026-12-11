@@ -408,9 +408,35 @@ func buildControls(report Report, observations map[string]PolicyObservation) Rep
 			SuggestedFailureAudit:  suggestedFailure,
 		})
 	}
-	sort.Slice(report.Controls, func(i, j int) bool { return report.Controls[i].ID < report.Controls[j].ID })
+	sort.Slice(report.Controls, func(i, j int) bool {
+		left, right := report.Controls[i], report.Controls[j]
+		leftRank, rightRank := priorityRank(left.Priority), priorityRank(right.Priority)
+		if leftRank != rightRank {
+			return leftRank < rightRank
+		}
+		return left.ID < right.ID
+	})
 	return report
 }
+
+
+func priorityRank(priority string) int {
+	switch priority {
+	case PriorityBaseline:
+		return 0
+	case PriorityRoleSpecific:
+		return 1
+	case PriorityScopeReview:
+		return 2
+	case PriorityOptional:
+		return 3
+	case PriorityNotApplicable:
+		return 4
+	default:
+		return 5
+	}
+}
+
 
 func knownPolicyID(id string) bool {
 	for _, definition := range policyDefinitions {
