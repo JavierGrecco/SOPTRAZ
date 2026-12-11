@@ -19,8 +19,6 @@ func TestSuggestedAuditFlagsAreSpecificToSubcategoryAndProfile(t *testing.T) {
 		{id: "account-lockout", profile: ProfileWorkstationStandard, success: false, failure: true},
 		{id: "special-logon", profile: ProfileWorkstationStandard, success: true, failure: false},
 		{id: "process-creation", profile: ProfileWorkstationPrivileged, success: true, failure: false},
-		{id: "removable-storage", profile: ProfileWorkstationShared, success: true, failure: true},
-		{id: "detailed-file-share", profile: ProfileServer, success: false, failure: true},
 	}
 	for _, test := range tests {
 		success, failure := suggestedAuditFlags(test.id, test.profile)
@@ -36,6 +34,37 @@ func TestSuggestedAuditFlagsAreSpecificToSubcategoryAndProfile(t *testing.T) {
 	}
 	if success, failure := suggestedAuditFlags("wfp-connection", ProfileServer); success != nil || failure != nil {
 		t.Fatal("WFP requires volume and privacy review before suggesting policy flags")
+	}
+}
+
+func TestReviewRequiredControlsDoNotEmitUnscopedAuditFlags(t *testing.T) {
+	tests := []struct {
+		id      string
+		profile string
+	}{
+		{id: "process-creation", profile: ProfileWorkstationShared},
+		{id: "file-system", profile: ProfileHighValue},
+		{id: "removable-storage", profile: ProfileWorkstationShared},
+		{id: "wfp-connection", profile: ProfileServer},
+		{id: "detailed-file-share", profile: ProfileServer},
+	}
+	observation := PolicyObservation{
+		Status:         ObservationKnown,
+		SuccessAudited: boolValue(false),
+		FailureAudited: boolValue(false),
+	}
+	for _, test := range tests {
+		rule := defaultProfileRule(test.id, test.profile)
+		if rule.decision != DecisionReviewRequired {
+			t.Fatalf("%s/%s decision = %q, want review_required", test.id, test.profile, rule.decision)
+		}
+		success, failure := suggestedAuditFlags(test.id, test.profile)
+		if success != nil || failure != nil {
+			t.Errorf("%s/%s emitted unscoped audit flags: %v/%v", test.id, test.profile, success, failure)
+		}
+		if coverage := recommendationCoverage(observation, rule, success, failure); coverage != CoverageReview {
+			t.Errorf("%s/%s coverage = %q, want review_required", test.id, test.profile, coverage)
+		}
 	}
 }
 
