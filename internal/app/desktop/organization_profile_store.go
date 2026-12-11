@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
+	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 )
 
 const (
@@ -313,7 +313,6 @@ func (store *OrganizationProfileStore) ensureDirectoryLocked() error {
 	}
 	return nil
 }
-
 
 func decodeStoredOrganizationProfile(raw []byte) (securityposture.OrganizationProfile, error) {
 	if len(raw) == 0 || len(raw) > securityposture.MaxOrganizationProfileBytes {
