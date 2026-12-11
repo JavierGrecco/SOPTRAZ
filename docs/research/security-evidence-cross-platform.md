@@ -396,7 +396,7 @@ En paralelo, el benchmark del equipo debe evolucionar desde métricas instantán
 - [Event 1102 — Security log cleared](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-1102)
 - [Get-NetTCPConnection](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection)
 - [perfmon command](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/perfmon)
-- [Win32_WinSAT](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-winsat)
+- [Win32_WinSAT](https://learn.microsoft.com/en-us/windows/win32/winsat/win32-winsat)
 
 ### Apple / macOS
 - [Apple OSLogStore documentation](https://developer.apple.com/documentation/oslog/oslogstore)
