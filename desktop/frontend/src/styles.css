@@ -264,3 +264,13 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 980px) { .organization-control-grid { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 600px) { .organization-control-editor { margin-left: 0; } }
 
+.control-organization-declaration { grid-column: 1 / -1; min-width: 0; padding: 10px 11px; border: 1px solid #e5ebf1; border-radius: 7px; background: #f8fafc; }
+.control-organization-declaration-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.control-organization-declaration-heading > div { display: flex; flex-direction: column; gap: 4px; }
+.control-organization-declaration-heading b { color: #35526d; font-size: 9px; }
+.control-organization-declaration-heading span { color: #687d91; font-size: 9px; }
+.control-organization-declaration > p { color: #687d91; font-size: 9px; line-height: 1.5; margin: 7px 0 0; overflow-wrap: anywhere; }
+.control-organization-declaration > p b { color: #405d78; }
+.control-organization-declaration code { color: #4c657c; font-size: 9px; overflow-wrap: anywhere; }
+.control-organization-declaration > small { display: block; margin-top: 7px; color: #8998a7; font-size: 8px; line-height: 1.4; }
+

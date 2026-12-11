@@ -91,6 +91,10 @@ export interface SecurityControl {
   operational_impact: string;
   privacy_considerations: string;
   prerequisites: string;
+  organization_intent?: string;
+  organization_alignment?: string;
+  organization_rationale?: string;
+  organization_scope_reference?: string;
 }
 export interface SecurityEvidenceReport {
   generated_at: Date | string;

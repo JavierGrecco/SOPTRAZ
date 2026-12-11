@@ -48,15 +48,17 @@ function label(value?: string): string {
     configured: "Configurado", not_configured: "No configurado", unknown: "Desconocido",
     meets_recommendation: "Cubre el objetivo", gap: "Brecha",
     review_required: "Requiere revisión", optional: "Opcional",
+    aligned: "Alineado con el perfil base", conflict: "Conflicto con el perfil base",
+    required: "Obligatorio", preferred: "Preferido", not_required: "No requerido",
     not_applicable: "No aplica", critical: "Crítico", high: "Alto",
     warning: "Advertencia", review: "Revisar", info: "Informativo",
   };
   return labels[value ?? ""] ?? "Sin datos";
 }
 function tone(value?: string): string {
-  if (["ok", "configured", "meets_recommendation", "completed"].includes(value ?? "")) return "success";
+  if (["ok", "configured", "meets_recommendation", "completed", "aligned"].includes(value ?? "")) return "success";
   if (["partial", "review_required", "warning", "review", "high", "running"].includes(value ?? "")) return "warning";
-  if (["critical", "gap", "permission_denied"].includes(value ?? "")) return "danger";
+  if (["critical", "gap", "permission_denied", "conflict"].includes(value ?? "")) return "danger";
   return "neutral";
 }
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -82,6 +84,15 @@ function ControlCard({ item, open, onToggle }: { item: SecurityControl; open: bo
       <span className="control-state">{label(item.current_state)}</span>
     </button>
     {open && <div className="control-detail">
+      {item.organization_intent && <section className="control-organization-declaration">
+        <div className="control-organization-declaration-heading">
+          <div><b>Decisión empresarial declarada</b><span>{label(item.organization_intent)}</span></div>
+          <Pill status={item.organization_alignment}/>
+        </div>
+        <p><b>Justificación:</b> {item.organization_rationale || "No declarada."}</p>
+        {item.organization_scope_reference && <p><b>Alcance lógico:</b> <code>{item.organization_scope_reference}</code></p>}
+        <small>Declaración de la empresa; no verifica ni modifica la configuración del equipo.</small>
+      </section>}
       <div><b>Qué registra</b><p>{item.what_it_records}</p></div>
       <div><b>Recomendación</b><p>{item.recommendation}</p></div>
       <div><b>Impacto operativo</b><p>{item.operational_impact}</p></div>
