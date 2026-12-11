@@ -12,7 +12,7 @@ El informe de postura responde qué políticas de auditoría están configuradas
 
 Crear `security-evidence-report` con un adaptador nativo de Windows Event Log y un parser XML con allowlist por ID de evento y nombre de campo. La primera versión no se ampliará sobre el `event-log-report` operativo, cuyo objetivo y datos permitidos son distintos.
 
-El lector inicial está limitado a `Security`, ventana de 1..168 horas, 1..500 resultados, inspección máxima acotada y lista cerrada: 4608, 1100, 1102, 4624, 4625, 4634, 4647, 4648, 4672, 4719, 4720, 4722, 4725, 4726, 4732, 4733. 4688 se suma solo con opción explícita.
+El lector inicial está limitado a `Security`, ventana de 1..168 horas, 1..500 resultados, inspección máxima acotada y lista cerrada: 4608, 4612, 4616, 1100, 1102, 4624, 4625, 4634, 4647, 4648, 4672, 4719, 4720, 4722, 4725, 4726, 4732, 4733. 4688 se suma solo con opción explícita. 4612 indica que se perdieron algunos mensajes de auditoría; 4616 registra cambios de la hora del sistema.
 
 ## Privacidad y minimización
 
@@ -31,6 +31,8 @@ El lector inicial está limitado a `Security`, ventana de 1..168 horas, 1..500 r
 - 4672 no es una prueba de intrusión.
 - 1100 se interpreta como detención del servicio Event Log y puede corresponder al apagado normal.
 - 1102 se presenta como limpieza de Security y muestra autor solo si el dato está disponible.
+- 4612 se considera una brecha de completitud: el informe no intenta reconstruir mensajes descartados.
+- 4616 muestra hora anterior/nueva, actor y proceso cuando existen; las correcciones normales de Windows Time deben distinguirse de cambios no explicados.
 - Los Logon IDs se correlacionan dentro del mismo arranque delimitado por 4608. Sin 4608, el alcance de correlación queda desconocido.
 - No matching events, truncated data, access denied, unsupported y unknown se muestran explícitamente; no equivalen a ausencia de actividad.
 

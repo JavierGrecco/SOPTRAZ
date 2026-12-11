@@ -17,6 +17,8 @@ El adaptador Windows consulta exclusivamente el canal `Security`, con una ventan
 | Evento | Información que presenta | Interpretación prudente |
 |---|---|---|
 | `4608` | Inicio del sistema Windows | Marca una nueva sesión de arranque para acotar Logon IDs. No identifica a un usuario. |
+| `4612` | Pérdida de mensajes de auditoría por saturación de la cola | Puede faltar evidencia histórica; investigar recursos y servicio Event Log. No indica qué eventos concretos se perdieron. |
+| `4616` | Cambio de hora del sistema | Presentar hora anterior/nueva, actor y proceso; correcciones de Windows Time pueden ser normales. Un cambio no explicado afecta la cronología. |
 | `1100` | Detención del servicio Windows Event Log | Puede ser parte de un apagado normal; correlacionar con el contexto del sistema. |
 | `1102` | Limpieza del registro Security | Evento de alta importancia; el usuario se obtiene del nodo XML `UserData/LogFileCleared`. |
 | `4624` | Inicio de sesión correcto | Mostrar tipo de inicio: interactivo, red, servicio, lote, desbloqueo, RDP, etc. No equivale siempre a presencia física. |
@@ -28,6 +30,8 @@ El adaptador Windows consulta exclusivamente el canal `Security`, con una ventan
 | `4720`, `4722`, `4725`, `4726` | Alta, habilitación, deshabilitación y eliminación de cuentas | Comparar con altas/bajas y cambios aprobados. |
 | `4732`, `4733` | Miembro agregado o quitado de un grupo local de seguridad | Revisar grupo, miembro y responsable que hizo el cambio. |
 | `4688` | Creación de proceso (opcional) | Activar la consulta solo mediante `--include-processes`; muestra ruta, PID nuevo, PID creador y nivel de elevación. |
+
+`4612` significa que Windows descartó algunos mensajes porque se agotaron los recursos de la cola, normalmente cuando se generan eventos más rápido de lo que se escriben o cuando el servicio de eventos pierde conectividad. El informe marca una brecha de completitud, pero no conoce el contenido de los mensajes perdidos. `4616` aporta `PreviousTime`, `NewTime`, identidad y proceso. Las correcciones realizadas por `LOCAL SERVICE`/Windows Time suelen ser normales; se revisan cambios no explicados, no se etiquetan automáticamente como ataque. [Microsoft — 4612](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4612) · [Microsoft — 4616](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4616).
 
 `4688` no se consulta por defecto. Aunque Windows pueda incluir una línea de comandos, SOPTRAZ no la captura ni la conserva: puede contener contraseñas, tokens, rutas privadas o datos sensibles. Los campos desconocidos o duplicados se descartan.
 

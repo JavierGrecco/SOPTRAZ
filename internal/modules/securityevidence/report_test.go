@@ -2,6 +2,7 @@ package securityevidence
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,8 +64,13 @@ func TestCollectKeepsTruncationVisible(t *testing.T) {
 	}
 }
 
-func TestLogonTypeNamesAreExplicit(t *testing.T) {
-	tests := map[uint32]string{2: "Interactive", 3: "Network", 4: "Batch", 5: "Service", 7: "Unlock", 10: "RemoteInteractive", 11: "CachedInteractive"}
+func TestLogonTypeNamesAreLocalizedAndExplicit(t *testing.T) {
+	tests := map[uint32]string{
+		0: "Sistema", 2: "Interactivo", 3: "Red", 4: "Lote", 5: "Servicio",
+		7: "Desbloqueo", 8: "Red con credenciales en claro", 9: "Nuevas credenciales",
+		10: "Interactivo remoto (RDP)", 11: "Interactivo en caché",
+		12: "Interactivo remoto en caché", 13: "Desbloqueo en caché",
+	}
 	for value, want := range tests {
 		if got := LogonTypeName(value); got != want {
 			t.Errorf("LogonTypeName(%d) = %q, want %q", value, got, want)
@@ -76,7 +82,7 @@ func TestLogonTypeNamesAreExplicit(t *testing.T) {
 }
 
 func TestOnlyAllowlistedEventIDsAreQueried(t *testing.T) {
-	for _, id := range []uint32{4608, 1100, 1102, 4624, 4625, 4634, 4647, 4648, 4672, 4719, 4720, 4722, 4725, 4726, 4732, 4733} {
+	for _, id := range []uint32{4608, 4612, 4616, 1100, 1102, 4624, 4625, 4634, 4647, 4648, 4672, 4720, 4722, 4725, 4726, 4732, 4733} {
 		if !IsSupportedEventID(id, false) {
 			t.Errorf("base event %d missing", id)
 		}
@@ -91,6 +97,16 @@ func TestOnlyAllowlistedEventIDsAreQueried(t *testing.T) {
 		if IsSupportedEventID(id, true) {
 			t.Errorf("event %d should not be queried in the first cut", id)
 		}
+	}
+}
+func TestAuditIntegrityAndClockEventsHaveExplicitMeaning(t *testing.T) {
+	category, severity, summary, recommendation := EventDefinition(4612)
+	if category != "audit_events_lost" || severity != "critical" || !strings.Contains(summary, "descartó") || !strings.Contains(recommendation, "huecos") {
+		t.Fatalf("audit-loss event definition is unclear: %q %q %q %q", category, severity, summary, recommendation)
+	}
+	category, severity, summary, recommendation = EventDefinition(4616)
+	if category != "system_time_changed" || severity != "review" || !strings.Contains(summary, "hora") || !strings.Contains(recommendation, "Windows Time") {
+		t.Fatalf("clock-change event definition is unclear: %q %q %q %q", category, severity, summary, recommendation)
 	}
 }
 func TestTokenElevationLabelsAreConservative(t *testing.T) {

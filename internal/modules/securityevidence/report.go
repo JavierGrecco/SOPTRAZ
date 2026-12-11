@@ -50,6 +50,8 @@ type Event struct {
 	Provider             string     `json:"provider,omitempty"`
 	RecordID             uint64     `json:"record_id,omitempty"`
 	TimeCreated          time.Time  `json:"time_created"`
+	PreviousTime         *time.Time `json:"previous_time,omitempty"`
+	NewTime              *time.Time `json:"new_time,omitempty"`
 	Category             string     `json:"category"`
 	Severity             string     `json:"severity"`
 	Summary              string     `json:"summary"`
@@ -125,6 +127,7 @@ type Report struct {
 func QueriedEventIDs(includeProcesses bool) []uint32 {
 	ids := []uint32{
 		4608,       // Windows startup boundary for Logon ID correlation.
+		4612, 4616, // Audit messages lost and system clock changes.
 		1100, 1102, // Event Log service shutdown and Security log clear.
 		4624, 4625, 4634, 4647, 4648, 4672,
 		4719,
@@ -164,7 +167,7 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 		MutationsApplied: false,
 		ExecutionEnabled: false,
 		PrivacyNotice:    "Este informe puede incluir nombres de cuentas, SID, dominios, direcciones IP, nombres de estaciones y rutas de ejecutables. Se procesa localmente y no se envía a terceros. No conserva XML original, mensajes de eventos, contraseñas, argumentos de procesos ni contenido de archivos.",
-		ScopeNote:        "Consulta local de solo lectura del canal Security de Windows, limitada por ventana y cantidad. Solo devuelve eventos que existan y sigan retenidos. Un registro ausente no demuestra que una acción no ocurrió. Los Logon ID solo se correlacionan dentro de la misma computadora y del mismo arranque; si el evento 4608 no está disponible, el límite de arranque queda desconocido. No prueba intrusión, copia de archivos ni exfiltración. No consulta todavía acceso a objetos 4663, PnP 6416, WFP ni correo/webmail.",
+		ScopeNote:        "Consulta local de solo lectura del canal Security, limitada por ventana y cantidad. Incluye señales de pérdida de auditoría (4612) y cambios de hora del sistema (4616), que pueden afectar la integridad y la correlación temporal. Solo devuelve eventos existentes y retenidos. Los Logon ID se correlacionan dentro de la misma computadora y el mismo arranque; sin 4608, ese límite queda desconocido. No prueba intrusión, copia de archivos ni exfiltración. Todavía no consulta acceso a objetos 4663, PnP 6416, WFP ni correo/webmail.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -270,6 +273,8 @@ func Collect(ctx context.Context, provider Provider, hours, limit int, profile s
 func normalizeEvent(event Event) Event {
 	event.Provider = sanitize(event.Provider, 96)
 	event.TimeCreated = event.TimeCreated.UTC().Round(0)
+	event.PreviousTime = normalizeOptionalEventTime(event.PreviousTime)
+	event.NewTime = normalizeOptionalEventTime(event.NewTime)
 	event.Summary = sanitize(event.Summary, 300)
 	event.Recommendation = sanitize(event.Recommendation, 400)
 	event.Category = sanitize(event.Category, 64)
@@ -343,31 +348,31 @@ func assignBootSessions(events []Event) {
 func LogonTypeName(value uint32) string {
 	switch value {
 	case 0:
-		return "System"
+		return "Sistema"
 	case 2:
-		return "Interactive"
+		return "Interactivo"
 	case 3:
-		return "Network"
+		return "Red"
 	case 4:
-		return "Batch"
+		return "Lote"
 	case 5:
-		return "Service"
+		return "Servicio"
 	case 7:
-		return "Unlock"
+		return "Desbloqueo"
 	case 8:
-		return "NetworkCleartext"
+		return "Red con credenciales en claro"
 	case 9:
-		return "NewCredentials"
+		return "Nuevas credenciales"
 	case 10:
-		return "RemoteInteractive"
+		return "Interactivo remoto (RDP)"
 	case 11:
-		return "CachedInteractive"
+		return "Interactivo en caché"
 	case 12:
-		return "CachedRemoteInteractive"
+		return "Interactivo remoto en caché"
 	case 13:
-		return "CachedUnlock"
+		return "Desbloqueo en caché"
 	default:
-		return "Unknown"
+		return "Desconocido"
 	}
 }
 
@@ -387,6 +392,10 @@ func EventDefinition(id uint32) (category, severity, summary, recommendation str
 	switch id {
 	case 4608:
 		return "system_startup", "info", "Windows inició una nueva sesión de arranque.", "Usar este límite para evitar correlacionar Logon ID de reinicios diferentes; no identifica por sí mismo a una persona."
+	case 4612:
+		return "audit_events_lost", "critical", "Windows agotó recursos de la cola de auditoría y descartó algunos mensajes.", "La cronología puede tener huecos. Revisar carga de eventos, memoria, almacenamiento y disponibilidad de Event Log; no asumir que el canal conservó todas las acciones."
+	case 4616:
+		return "system_time_changed", "review", "Cambió la hora del sistema.", "Comparar hora anterior/nueva, identidad y proceso. Windows Time puede realizar correcciones legítimas; un cambio no explicado afecta la correlación temporal."
 	case 4624:
 		return "authentication_success", "info", "Se registró un inicio de sesión correcto.", "Interpretar el tipo de inicio: puede ser interactivo, red, servicio, lote, desbloqueo o RDP; no asumir presencia física."
 	case 4625:
@@ -474,6 +483,22 @@ func normalizeIP(value string) string {
 	return value
 }
 
+func parseEventTime(value string) *time.Time {
+	parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(value))
+	if err != nil {
+		return nil
+	}
+	normalized := parsed.UTC().Round(0)
+	return &normalized
+}
+
+func normalizeOptionalEventTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	normalized := value.UTC().Round(0)
+	return &normalized
+}
 func parseLogonType(value string) *uint32 {
 	parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 32)
 	if err != nil {

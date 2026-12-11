@@ -127,6 +127,9 @@ func writeSecurityEvidenceReportText(w io.Writer, report securityevidence.Report
 		if event.SourceAddress != "" {
 			fmt.Fprintf(w, "  Origen de red: %s | estación: %s\n", event.SourceAddress, valueOrUnknown(event.Workstation))
 		}
+		if event.PreviousTime != nil || event.NewTime != nil {
+			fmt.Fprintf(w, "  Hora del sistema (UTC, anterior/nueva): %s / %s\n", securityEvidenceTimeText(event.PreviousTime), securityEvidenceTimeText(event.NewTime))
+		}
 		if event.FailureStatus != "" || event.FailureSubStatus != "" {
 			fmt.Fprintf(w, "  Estado de fallo: %s / %s\n", valueOrUnknown(event.FailureStatus), valueOrUnknown(event.FailureSubStatus))
 		}
@@ -162,6 +165,12 @@ func writeSecurityEvidenceReportText(w io.Writer, report securityevidence.Report
 	fmt.Fprintln(w, "Cambios aplicados: no | ejecución habilitada: no")
 }
 
+func securityEvidenceTimeText(value *time.Time) string {
+	if value == nil {
+		return "desconocida"
+	}
+	return value.UTC().Format(time.RFC3339Nano)
+}
 func securityEvidenceIdentityText(identity *securityevidence.Identity) string {
 	if identity == nil {
 		return "desconocido"

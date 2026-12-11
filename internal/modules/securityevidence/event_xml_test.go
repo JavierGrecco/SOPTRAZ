@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseLogonSuccessUsesNamedFields(t *testing.T) {
@@ -44,7 +45,7 @@ func TestParseSecurityLogClearedReadsOnlyLogFileClearedUserData(t *testing.T) {
 }
 
 func TestParseProcessCreationNeverReadsCommandLine(t *testing.T) {
-	raw := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4688</EventID><EventRecordID>77</EventRecordID><TimeCreated SystemTime="2026-12-11T08:00:00Z"/><Channel>Security</Channel></System><EventData><Data Name="SubjectUserSid">S-1-5-21-3</Data><Data Name="SubjectUserName">tecnico</Data><Data Name="SubjectLogonId">0x333</Data><Data Name="NewProcessId">0x2bc</Data><Data Name="NewProcessName">C:\Windows\Temp\winword.exe</Data><Data Name="ParentProcessName">C:\Windows\explorer.exe</Data><Data Name="CommandLine">--password secret-value</Data></EventData></Event>`
+	raw := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4688</EventID><EventRecordID>77</EventRecordID><TimeCreated SystemTime="2026-12-11T08:00:00Z"/><Channel>Security</Channel></System><EventData><Data Name="SubjectUserSid">S-1-5-21-3</Data><Data Name="SubjectUserName">tecnico</Data><Data Name="SubjectLogonId">0x333</Data><Data Name="NewProcessId">0x2bc</Data><Data Name="NewProcessName">C:\Windows\Temp\winword.exe</Data><Data Name="ParentProcessName">C:\Windows\explorer.exe</Data><Data Name="ProcessId">0xe74</Data><Data Name="TokenElevationType">%%1938</Data><Data Name="CommandLine">--password secret-value</Data></EventData></Event>`
 	if _, err := parseWindowsSecurityEventXML(raw, false); err == nil {
 		t.Fatal("4688 should require explicit process opt-in")
 	}
@@ -61,6 +62,48 @@ func TestParseProcessCreationNeverReadsCommandLine(t *testing.T) {
 	}
 }
 
+func TestParseAuditMessageLossIsCriticalAndDoesNotCopyUnapprovedPayload(t *testing.T) {
+	raw := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4612</EventID><EventRecordID>11</EventRecordID><TimeCreated SystemTime="2026-12-11T09:30:00Z"/><Channel>Security</Channel></System><EventData><Data Name="UnapprovedDiagnosticPayload">private-audit-count</Data></EventData></Event>`
+	parsed, err := parseWindowsSecurityEventXML(raw, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Event.Category != "audit_events_lost" || parsed.Event.Severity != "critical" || parsed.Event.Actor != nil {
+		t.Fatalf("audit loss was not classified conservatively: %#v", parsed.Event)
+	}
+	encoded, _ := json.Marshal(parsed.Event)
+	if strings.Contains(string(encoded), "private-audit-count") || strings.Contains(string(encoded), "UnapprovedDiagnosticPayload") {
+		t.Fatalf("unapproved audit loss payload leaked: %s", encoded)
+	}
+}
+
+func TestParseSystemTimeChangePreservesOldNewTimeAndProcess(t *testing.T) {
+	raw := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4616</EventID><EventRecordID>12</EventRecordID><TimeCreated SystemTime="2026-12-11T09:31:00Z"/><Channel>Security</Channel></System><EventData><Data Name="SubjectUserSid">S-1-5-19</Data><Data Name="SubjectUserName">LOCAL SERVICE</Data><Data Name="SubjectDomainName">NT AUTHORITY</Data><Data Name="SubjectLogonId">0x3e5</Data><Data Name="PreviousTime">2026-12-11T09:30:00.000000000Z</Data><Data Name="NewTime">2026-12-11T09:30:01.250000000Z</Data><Data Name="ProcessId">0x1074</Data><Data Name="ProcessName">C:\Windows\System32\svchost.exe</Data><Data Name="CommandLine">must-not-be-copied</Data></EventData></Event>`
+	parsed, err := parseWindowsSecurityEventXML(raw, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Event.Category != "system_time_changed" || parsed.Event.Severity != "review" {
+		t.Fatalf("clock change event classification mismatch: %#v", parsed.Event)
+	}
+	if parsed.Event.Actor == nil || parsed.Event.Actor.Name != "LOCAL SERVICE" || parsed.Event.SubjectLogonID != "0x3e5" {
+		t.Fatalf("clock change actor missing: %#v", parsed.Event)
+	}
+	if parsed.Event.PreviousTime == nil || parsed.Event.NewTime == nil {
+		t.Fatalf("clock adjustment values missing: %#v", parsed.Event)
+	}
+	if !parsed.Event.PreviousTime.Equal(time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)) ||
+		!parsed.Event.NewTime.Equal(time.Date(2026, 12, 11, 9, 30, 1, 250000000, time.UTC)) {
+		t.Fatalf("clock adjustment times are wrong: %#v", parsed.Event)
+	}
+	if parsed.Event.ProcessID != "0x1074" || parsed.Event.ProcessName == "" || parsed.Event.CreatorProcessID != "" {
+		t.Fatalf("clock change process attribution mismatch: %#v", parsed.Event)
+	}
+	encoded, _ := json.Marshal(parsed.Event)
+	if strings.Contains(string(encoded), "must-not-be-copied") || strings.Contains(string(encoded), "CommandLine") {
+		t.Fatalf("unapproved clock change payload leaked: %s", encoded)
+	}
+}
 func TestParseRejectsNonSecurityChannelsAndUntrustedProviders(t *testing.T) {
 	valid := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4624</EventID><EventRecordID>1</EventRecordID><TimeCreated SystemTime="2026-12-11T10:00:00Z"/><Channel>Security</Channel></System><EventData/></Event>`
 	if _, err := parseWindowsSecurityEventXML(strings.Replace(valid, "<Channel>Security</Channel>", "<Channel>System</Channel>", 1), false); err == nil {

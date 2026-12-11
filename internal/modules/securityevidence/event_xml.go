@@ -169,6 +169,8 @@ func eventFromFields(eventID uint32, recordID uint64, created time.Time, fields 
 		EventID:              eventID,
 		RecordID:             recordID,
 		TimeCreated:          created.UTC().Round(0),
+		PreviousTime:         parseEventTime(fields["PreviousTime"]),
+		NewTime:              parseEventTime(fields["NewTime"]),
 		Category:             category,
 		Severity:             severity,
 		Summary:              summary,
@@ -196,6 +198,11 @@ func eventFromFields(eventID uint32, recordID uint64, created time.Time, fields 
 	}
 	if eventID == 4688 && event.ParentProcessName == "" {
 		event.ParentProcessName = fields["CreatorProcessName"]
+	}
+	if eventID == 4616 {
+		event.ProcessID = fields["ProcessId"]
+		event.CreatorProcessID = ""
+		event.ProcessName = fields["ProcessName"]
 	}
 	if eventID == 4648 {
 		event.Target = &Identity{Name: fields["TargetUserName"], Domain: fields["TargetDomainName"]}
@@ -249,6 +256,9 @@ func allowedSecurityEventFields(eventID uint32, includeProcesses bool) map[strin
 	switch eventID {
 	case 4608:
 		add(subject...)
+	case 4616:
+		add(subject...)
+		add("PreviousTime", "NewTime", "ProcessId", "ProcessName")
 	case 4624:
 		add(subject...)
 		add(targetUser...)

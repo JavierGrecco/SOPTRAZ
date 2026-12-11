@@ -115,17 +115,39 @@ func TestSecurityEvidenceReportMapsUnsupportedProvider(t *testing.T) {
 
 func TestSecurityEvidenceReportTextShowsLogonTypeAndReadOnlyState(t *testing.T) {
 	logonType := uint32(10)
-	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{Source: "fixture", CollectionStatus: securityevidence.CollectionOK, Events: []securityevidence.Event{{EventID: 4624, TimeCreated: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), Category: "authentication_success", Severity: "info", Summary: "Inicio", Target: &securityevidence.Identity{Name: "tecnico"}, LogonType: &logonType, LogonTypeLabel: "RemoteInteractive"}}}}
+	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{Source: "fixture", CollectionStatus: securityevidence.CollectionOK, Events: []securityevidence.Event{{EventID: 4624, TimeCreated: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), Category: "authentication_success", Severity: "info", Summary: "Inicio", Target: &securityevidence.Identity{Name: "tecnico"}, LogonType: &logonType, LogonTypeLabel: "Interactivo remoto (RDP)"}}}}
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report"}, &stdout, &stderr, provider)
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "RemoteInteractive") || !strings.Contains(stdout.String(), "Cambios aplicados: no") {
+	if !strings.Contains(stdout.String(), "Interactivo remoto (RDP)") || !strings.Contains(stdout.String(), "Cambios aplicados: no") {
 		t.Fatalf("unexpected text report: %q", stdout.String())
 	}
 }
 
+func TestSecurityEvidenceReportTextShowsClockAdjustment(t *testing.T) {
+	previous := time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)
+	next := previous.Add(1250 * time.Millisecond)
+	provider := &fakeSecurityEvidenceProvider{snapshot: securityevidence.Snapshot{
+		Source: "fixture",
+		CollectionStatus: securityevidence.CollectionOK,
+		Events: []securityevidence.Event{{
+			EventID: 4616, TimeCreated: next, Category: "system_time_changed", Severity: "review",
+			Summary: "Cambió la hora del sistema.", PreviousTime: &previous, NewTime: &next,
+		}},
+	}}
+	var stdout, stderr bytes.Buffer
+	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report"}, &stdout, &stderr, provider)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Hora del sistema (UTC, anterior/nueva)") ||
+		!strings.Contains(stdout.String(), previous.Format(time.RFC3339Nano)) ||
+		!strings.Contains(stdout.String(), next.Format(time.RFC3339Nano)) {
+		t.Fatalf("clock adjustment was not displayed: %q", stdout.String())
+	}
+}
 func TestSecurityEvidenceReportDoesNotHideUnexpectedProviderErrors(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runSecurityEvidenceReportWithProvider([]string{"security-evidence-report"}, &stdout, &stderr, &fakeSecurityEvidenceProvider{err: errors.New("native failure")})
