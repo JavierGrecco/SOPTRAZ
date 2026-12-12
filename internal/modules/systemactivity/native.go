@@ -27,11 +27,11 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 		ctx = context.Background()
 	}
 	snapshot := Snapshot{
-		CapturedAt:        time.Now(),
+		CapturedAt:           time.Now(),
 		MemoryPressureStatus: MemoryPressureUnsupported,
 		Disks:                []DiskCounters{},
-		NetworkInterfaces: []NetworkCounters{},
-		Warnings:          []Warning{},
+		NetworkInterfaces:    []NetworkCounters{},
+		Warnings:             []Warning{},
 	}
 	if err := ctx.Err(); err != nil {
 		return snapshot, err

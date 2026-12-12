@@ -27,8 +27,8 @@ const (
 )
 
 const (
-	MemoryPressureAvailable  = "available"
-	MemoryPressurePartial    = "partial"
+	MemoryPressureAvailable   = "available"
+	MemoryPressurePartial     = "partial"
 	MemoryPressureUnavailable = "unavailable"
 	MemoryPressureUnsupported = "unsupported"
 )
@@ -119,8 +119,8 @@ type Snapshot struct {
 	MemoryPressure       *MemoryPressureCounters
 	MemoryPressureStatus string
 	Disks                []DiskCounters
-	NetworkInterfaces []NetworkCounters
-	Warnings          []Warning
+	NetworkInterfaces    []NetworkCounters
+	Warnings             []Warning
 }
 
 type Source interface {
@@ -199,25 +199,25 @@ type NetworkActivity struct {
 }
 
 type Report struct {
-	SchemaVersion            string            `json:"schema_version"`
-	GeneratedAt              time.Time         `json:"generated_at"`
-	CollectionStatus         string            `json:"collection_status"`
-	RequestedIntervalSeconds float64           `json:"requested_interval_seconds"`
-	ElapsedSeconds           float64           `json:"elapsed_seconds"`
-	CPU                      CPUReport         `json:"cpu"`
-	Memory                   MemoryReport      `json:"memory"`
-	Swap                     SwapReport          `json:"swap"`
+	SchemaVersion            string               `json:"schema_version"`
+	GeneratedAt              time.Time            `json:"generated_at"`
+	CollectionStatus         string               `json:"collection_status"`
+	RequestedIntervalSeconds float64              `json:"requested_interval_seconds"`
+	ElapsedSeconds           float64              `json:"elapsed_seconds"`
+	CPU                      CPUReport            `json:"cpu"`
+	Memory                   MemoryReport         `json:"memory"`
+	Swap                     SwapReport           `json:"swap"`
 	MemoryPressure           MemoryPressureReport `json:"memory_pressure"`
-	DiskCounterScope         string            `json:"disk_counter_scope"`
-	DiskScopeNote            string            `json:"disk_scope_note"`
-	DiskTimingNote           string            `json:"disk_timing_note"`
-	Disks                    []DiskActivity    `json:"disks"`
-	NetworkScopeNote         string            `json:"network_scope_note"`
-	NetworkInterfaces        []NetworkActivity `json:"network_interfaces"`
-	Warnings                 []Warning         `json:"warnings"`
-	MutationsApplied         bool              `json:"mutations_applied"`
-	PrivacyNotice            string            `json:"privacy_notice"`
-	InterpretationNote       string            `json:"interpretation_note"`
+	DiskCounterScope         string               `json:"disk_counter_scope"`
+	DiskScopeNote            string               `json:"disk_scope_note"`
+	DiskTimingNote           string               `json:"disk_timing_note"`
+	Disks                    []DiskActivity       `json:"disks"`
+	NetworkScopeNote         string               `json:"network_scope_note"`
+	NetworkInterfaces        []NetworkActivity    `json:"network_interfaces"`
+	Warnings                 []Warning            `json:"warnings"`
+	MutationsApplied         bool                 `json:"mutations_applied"`
+	PrivacyNotice            string               `json:"privacy_notice"`
+	InterpretationNote       string               `json:"interpretation_note"`
 }
 
 type waitFunc func(context.Context, time.Duration) error
@@ -302,22 +302,22 @@ func newReport(interval time.Duration) Report {
 		CollectionStatus:         CollectionUnavailable,
 		RequestedIntervalSeconds: interval.Seconds(),
 		CPU:                      CPUReport{},
-		Memory: MemoryReport{},
-		Swap:   SwapReport{},
+		Memory:                   MemoryReport{},
+		Swap:                     SwapReport{},
 		MemoryPressure: MemoryPressureReport{
 			Status: MemoryPressureUnsupported,
 			Note:   "La presión de memoria PSI solo está implementada para Linux. No se infiere a partir de RAM usada, swap ni page faults.",
 		},
-		DiskCounterScope:         diskCounterScope(),
-		DiskScopeNote:            diskScopeNote(),
-		DiskTimingNote:           diskTimingNote(),
-		Disks:                    []DiskActivity{},
-		NetworkScopeNote:         "Las métricas se presentan por interfaz. Pueden incluir loopback, VPN, bridge, túneles y adaptadores virtuales; no sumar filas como si fueran tráfico físico independiente.",
-		NetworkInterfaces:        []NetworkActivity{},
-		Warnings:                 []Warning{},
-		MutationsApplied:         false,
-		PrivacyNotice:            "No se leen direcciones IP, MAC, nombres de archivos, conexiones ni destinos. Se muestran nombres locales de dispositivos e interfaces; revisar el informe antes de compartirlo.",
-		InterpretationNote:       "Las tasas son diferencias de contadores divididas por el tiempo real entre capturas. Una tasa ausente no es cero. No diagnostica causa raíz ni demuestra que un componente sea defectuoso.",
+		DiskCounterScope:   diskCounterScope(),
+		DiskScopeNote:      diskScopeNote(),
+		DiskTimingNote:     diskTimingNote(),
+		Disks:              []DiskActivity{},
+		NetworkScopeNote:   "Las métricas se presentan por interfaz. Pueden incluir loopback, VPN, bridge, túneles y adaptadores virtuales; no sumar filas como si fueran tráfico físico independiente.",
+		NetworkInterfaces:  []NetworkActivity{},
+		Warnings:           []Warning{},
+		MutationsApplied:   false,
+		PrivacyNotice:      "No se leen direcciones IP, MAC, nombres de archivos, conexiones ni destinos. Se muestran nombres locales de dispositivos e interfaces; revisar el informe antes de compartirlo.",
+		InterpretationNote: "Las tasas son diferencias de contadores divididas por el tiempo real entre capturas. Una tasa ausente no es cero. No diagnostica causa raíz ni demuestra que un componente sea defectuoso.",
 	}
 }
 

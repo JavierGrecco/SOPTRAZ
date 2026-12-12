@@ -32,14 +32,14 @@ func (source *sequenceSource) Capture(context.Context) (Snapshot, error) {
 
 func testSnapshot(at time.Time, cpu *CPUCounters) Snapshot {
 	return Snapshot{
-		CapturedAt:        at,
-		CPU:               cpu,
-		Memory:            &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
-		Swap:                  &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
+		CapturedAt:           at,
+		CPU:                  cpu,
+		Memory:               &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
+		Swap:                 &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
 		MemoryPressureStatus: MemoryPressureUnsupported,
-		Disks:             []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20, ReadTimeMilliseconds: 10, WriteTimeMilliseconds: 20}},
-		NetworkInterfaces: []NetworkCounters{{Name: "eth0", BytesReceived: 10000, BytesSent: 5000, PacketsReceived: 100, PacketsSent: 50}},
-		Warnings:          []Warning{},
+		Disks:                []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20, ReadTimeMilliseconds: 10, WriteTimeMilliseconds: 20}},
+		NetworkInterfaces:    []NetworkCounters{{Name: "eth0", BytesReceived: 10000, BytesSent: 5000, PacketsReceived: 100, PacketsSent: 50}},
+		Warnings:             []Warning{},
 	}
 }
 
@@ -346,7 +346,6 @@ func TestCollectRejectsInvalidIntervalAndNonFiniteMetrics(t *testing.T) {
 	}
 }
 
-
 func TestCollectComputesLinuxMemoryPressureFromRealSampleInterval(t *testing.T) {
 	start := time.Unix(900, 0)
 	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
@@ -355,13 +354,13 @@ func TestCollectComputesLinuxMemoryPressureFromRealSampleInterval(t *testing.T) 
 	second.MemoryPressureStatus = MemoryPressureAvailable
 	first.MemoryPressure = &MemoryPressureCounters{
 		Source: "linux-proc-pressure-memory",
-		Some: PressureStallCounters{Avg10Percent: 1.5, Avg60Percent: 0.5, Avg300Percent: 0.25, TotalStallMicroseconds: 1_000_000},
-		Full: &PressureStallCounters{Avg10Percent: 0.25, Avg60Percent: 0.1, Avg300Percent: 0.05, TotalStallMicroseconds: 100_000},
+		Some:   PressureStallCounters{Avg10Percent: 1.5, Avg60Percent: 0.5, Avg300Percent: 0.25, TotalStallMicroseconds: 1_000_000},
+		Full:   &PressureStallCounters{Avg10Percent: 0.25, Avg60Percent: 0.1, Avg300Percent: 0.05, TotalStallMicroseconds: 100_000},
 	}
 	second.MemoryPressure = &MemoryPressureCounters{
 		Source: "linux-proc-pressure-memory",
-		Some: PressureStallCounters{Avg10Percent: 2.5, Avg60Percent: 1.5, Avg300Percent: 0.75, TotalStallMicroseconds: 2_000_000},
-		Full: &PressureStallCounters{Avg10Percent: 0.5, Avg60Percent: 0.2, Avg300Percent: 0.1, TotalStallMicroseconds: 300_000},
+		Some:   PressureStallCounters{Avg10Percent: 2.5, Avg60Percent: 1.5, Avg300Percent: 0.75, TotalStallMicroseconds: 2_000_000},
+		Full:   &PressureStallCounters{Avg10Percent: 0.5, Avg60Percent: 0.2, Avg300Percent: 0.1, TotalStallMicroseconds: 300_000},
 	}
 	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
 	pressure := report.MemoryPressure
@@ -403,8 +402,8 @@ func TestCollectOmitsPressureDeltaWhenCountersReset(t *testing.T) {
 	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
 	first.MemoryPressureStatus = MemoryPressureAvailable
 	second.MemoryPressureStatus = MemoryPressureAvailable
-	first.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 2_000_000}}
-	second.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 1_000}}
+	first.MemoryPressure = &MemoryPressureCounters{Some:   PressureStallCounters{TotalStallMicroseconds: 2_000_000}}
+	second.MemoryPressure = &MemoryPressureCounters{Some:   PressureStallCounters{TotalStallMicroseconds: 1_000}}
 	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
 	if report.MemoryPressure.Some == nil || report.MemoryPressure.Some.StallDeltaMicroseconds != nil {
 		t.Fatalf("reset PSI counter produced a delta: %#v", report.MemoryPressure)
