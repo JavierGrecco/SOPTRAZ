@@ -732,14 +732,14 @@ func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testi
 		},
 		{
 			name: "no driver event",
-			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
 			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryServiceFailure, Provider: "Service Control Manager",
 			}}},
 		},
 		{
 			name: "no current PnP issue",
-			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{}},
+			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{}},
 			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
@@ -755,6 +755,98 @@ func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testi
 			for _, finding := range report.Findings {
 				if finding.Code == "cross_source_device_driver_signals" {
 					t.Fatalf("unexpected correlation without two usable sources: %#v", finding)
+				}
+			}
+		})
+	}
+}
+
+
+func TestAssessWithEventLogsAddsConservativeCrossSourceServiceFailureSignal(t *testing.T) {
+	system, processes, _ := baselineReports()
+	services := servicereport.Report{
+		CollectionStatus: servicereport.CollectionOK,
+		Services: []servicereport.ServiceInfo{
+			{Name: "Spooler", State: "failed"},
+			{Name: "StoppedButExpected", State: "stopped"},
+			{Name: "W32Time", State: "failed"},
+		},
+	}
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Events: []eventlogreport.Event{
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Severity: "error", Category: eventlogreport.CategoryServiceFailure},
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7000, Severity: "error", Category: eventlogreport.CategoryServiceFailure},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionAvailable},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	for _, finding := range report.Findings {
+		if finding.Code != "cross_source_service_failure_signals" {
+			continue
+		}
+		if finding.Severity != SeverityInfo || finding.Category != "correlation" ||
+			!strings.Contains(finding.Evidence, "2 servicio(s)") ||
+			!strings.Contains(finding.Evidence, "Spooler, W32Time") ||
+			!strings.Contains(finding.Evidence, "2 evento(s)") ||
+			!strings.Contains(finding.Evidence, "24 h") {
+			t.Fatalf("unexpected service correlation: %#v", finding)
+		}
+		if !strings.Contains(finding.Recommendation, "no conserva aquí una identidad") ||
+			!strings.Contains(finding.Recommendation, "servicio detenido no equivale a uno fallido") ||
+			report.MutationsApplied {
+			t.Fatalf("service correlation overstated evidence or enabled changes: %#v", finding)
+		}
+		return
+	}
+	t.Fatalf("missing conservative service correlation: %#v", report.Findings)
+}
+
+func TestAssessDoesNotCorrelateServiceFailuresWhenEvidenceIsMissing(t *testing.T) {
+	system, processes, _ := baselineReports()
+	for _, test := range []struct {
+		name     string
+		services servicereport.Report
+		events   eventlogreport.Report
+	}{
+		{
+			name: "service source unsupported",
+			services: servicereport.Report{CollectionStatus: servicereport.CollectionUnsupported, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+		},
+		{
+			name: "event source unsupported",
+			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+		},
+		{
+			name: "only stopped services",
+			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "stopped"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+		},
+		{
+			name: "no historical service failure",
+			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryDeviceDriver}}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			report := AssessWithEventLogs(
+				system, processes, test.services,
+				batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable},
+				thermalreport.Report{CollectionStatus: thermalreport.CollectionAvailable},
+				deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+				test.events,
+			)
+			for _, finding := range report.Findings {
+				if finding.Code == "cross_source_service_failure_signals" {
+					t.Fatalf("unexpected service correlation without two positive observations: %#v", finding)
 				}
 			}
 		})

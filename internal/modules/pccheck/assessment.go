@@ -193,6 +193,7 @@ func AssessWithEventLogs(
 	}
 	addEventLogFindings(&report, eventLogs)
 	addCrossSourceDeviceDriverFinding(&report, deviceErrors, eventLogs)
+	addCrossSourceServiceFailureFinding(&report, services, eventLogs)
 	finalizeAssessment(&report)
 	return report
 }
@@ -307,6 +308,67 @@ func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Repo
 		Recommendation: "Comparar manualmente las fechas de los eventos, el dispositivo afectado y los cambios recientes de hardware/controlador. Los registros históricos no conservan aquí una identidad que permita demostrar que pertenecen al mismo dispositivo; la coincidencia no prueba causalidad ni autoriza actualizar o reemplazar un controlador.",
 	})
 }
+
+// addCrossSourceServiceFailureFinding connects a current failed-service
+ // snapshot with historical service-failure events as a triage hint only.
+ // Event records do not retain a service identity, so no one-to-one match is claimed.
+func addCrossSourceServiceFailureFinding(report *Report, services servicereport.Report, events eventlogreport.Report) {
+	if (services.CollectionStatus != servicereport.CollectionOK && services.CollectionStatus != servicereport.CollectionPartial) ||
+		(events.CollectionStatus != eventlogreport.CollectionOK && events.CollectionStatus != eventlogreport.CollectionPartial) {
+		return
+	}
+
+	failedServices := make([]string, 0)
+	for _, service := range services.Services {
+		if service.State != "failed" {
+			continue
+		}
+		name := strings.TrimSpace(service.Name)
+		if name != "" {
+			failedServices = append(failedServices, name)
+		}
+	}
+	if len(failedServices) == 0 {
+		return
+	}
+	sort.Strings(failedServices)
+
+	serviceFailureEvents := 0
+	eventLabels := make([]string, 0, 3)
+	for _, item := range events.Events {
+		if item.Category != eventlogreport.CategoryServiceFailure {
+			continue
+		}
+		serviceFailureEvents++
+		if len(eventLabels) < 3 {
+			eventLabels = append(eventLabels, eventEvidenceLabel(item))
+		}
+	}
+	if serviceFailureEvents == 0 {
+		return
+	}
+
+	serviceLabels := failedServices
+	if len(serviceLabels) > 5 {
+		serviceLabels = serviceLabels[:5]
+	}
+	evidence := fmt.Sprintf(
+		"%d servicio(s) en estado failed en la captura actual: %s; %d evento(s) históricos de fallo de servicio en las últimas %d h: %s",
+		len(failedServices), strings.Join(serviceLabels, ", "), serviceFailureEvents, events.WindowHours, strings.Join(eventLabels, "; "),
+	)
+	if services.Truncated || events.Truncated {
+		evidence += "; una o ambas fuentes tienen resultados limitados"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:           "cross_source_service_failure_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "Servicios fallidos y eventos históricos requieren revisión conjunta",
+		Evidence:       evidence,
+		Recommendation: "Revisar la función y las dependencias de cada servicio, y contrastar manualmente la hora de los eventos con el inicio del fallo observado. El evento histórico no conserva aquí una identidad que permita demostrar que corresponde al mismo servicio; un servicio detenido no equivale a uno fallido, y la coincidencia no prueba causalidad ni autoriza reiniciar o reconfigurar servicios.",
+	})
+}
+
 
 func eventEvidenceLabel(item eventlogreport.Event) string {
 	if item.EventID != 0 {
