@@ -16,3 +16,8 @@
   .system-activity-metrics { grid-template-columns: 1fr; }
   .system-activity-panel { padding: 14px; }
 }
+
+.system-memory-pressure-panel .pressure-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
+.system-memory-pressure-panel .pressure-metrics .system-activity-metric { padding: 14px; }
+@media (max-width: 1100px) { .system-memory-pressure-panel .pressure-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .system-memory-pressure-panel .pressure-metrics { grid-template-columns: 1fr; } }

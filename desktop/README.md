@@ -73,7 +73,7 @@ La matriz Desktop instala Node fijado, genera bindings desde los servicios Go, c
 
 ## Actividad del equipo
 
-La vista **Actividad** conecta el módulo read-only `systemactivity` para comparar dos muestras locales de CPU, RAM, memoria virtual, almacenamiento y red. El técnico puede cancelar la medición; los resultados parciales mantienen estado y advertencias. No se ejecutan comandos externos ni se persisten métricas como historial.
+La vista **Actividad** conecta el módulo read-only `systemactivity` para comparar dos muestras locales de CPU, RAM, memoria virtual, almacenamiento y red. En Linux añade presión de memoria PSI desde `/proc/pressure/memory`, separada de la ocupación RAM, swap y page faults. Windows y macOS muestran explícitamente la señal como no soportada. El técnico puede cancelar la medición; los resultados parciales mantienen estado y advertencias. No se ejecutan comandos externos ni se persisten métricas como historial. Consultá [el contrato de presión de memoria](../docs/product/system-activity-memory-pressure.md).
 
 
 ## Orientación técnica de actividad

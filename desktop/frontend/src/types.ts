@@ -372,6 +372,7 @@ export interface SystemActivityReport {
   cpu: SystemActivityCPU;
   memory: SystemActivityMemory;
   swap: SystemActivitySwap;
+  memory_pressure?: SystemActivityMemoryPressure;
   disk_counter_scope: string;
   disk_scope_note: string;
   disk_timing_note: string;
@@ -383,6 +384,23 @@ export interface SystemActivityReport {
   privacy_notice: string;
   interpretation_note: string;
 }
+
+export interface SystemActivityMemoryPressureLevel {
+  avg10_percent?: number;
+  avg60_percent?: number;
+  avg300_percent?: number;
+  total_stall_microseconds: number;
+  stall_delta_microseconds?: number;
+  stall_percent_of_interval?: number;
+}
+export interface SystemActivityMemoryPressure {
+  status: "available" | "partial" | "unavailable" | "unsupported";
+  source?: string;
+  some?: SystemActivityMemoryPressureLevel;
+  full?: SystemActivityMemoryPressureLevel;
+  note: string;
+}
+
 export interface SystemActivityCPU {
   available: boolean;
   utilization_percent?: number;

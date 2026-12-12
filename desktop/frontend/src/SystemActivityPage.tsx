@@ -35,6 +35,7 @@ function statusLabel(value?: string): string {
   const labels: Record<string, string> = {
     running: "Midiendo", completed: "Finalizado", cancelled: "Cancelado",
     ok: "Completo", partial: "Parcial", unavailable: "No disponible",
+    available: "Disponible", unsupported: "No soportado",
   };
   return labels[value ?? ""] ?? "Sin datos";
 }
@@ -107,6 +108,29 @@ export default function SystemActivityPage({ hidden }: { hidden: boolean }) {
         <Metric title="RAM utilizada" value={report.memory?.available ? percent(report.memory.used_percent) : "No disponible"} detail={report.memory?.available ? bytes(report.memory.used_bytes) + " de " + bytes(report.memory.total_bytes) + " · disponible " + bytes(report.memory.available_bytes) : "La fuente no devolvió memoria válida"}/>
         <Metric title="RAM · variación" value={signedBytes(report.memory?.used_delta_bytes)} detail={"Disponible Δ " + signedBytes(report.memory?.available_delta_bytes) + (report.memory?.used_percent_delta === undefined ? "" : " · " + numberValue(report.memory.used_percent_delta, " pp"))}/>
         <Metric title="Memoria virtual" value={report.swap?.available ? percent(report.swap.used_percent) : "No disponible"} detail={report.swap?.available ? bytes(report.swap.used_bytes) + " de " + bytes(report.swap.total_bytes) + " · libre " + bytes(report.swap.free_bytes) : "Sin contadores de swap disponibles"}/>
+      </section>
+
+
+      <section className="system-activity-panel system-memory-pressure-panel">
+        <div className="activity-panel-heading">
+          <div><div className="panel-kicker">PRESIÓN REAL DE MEMORIA · PSI</div><h2>Tiempo de espera por memoria</h2>
+            <p>{report.memory_pressure?.status === "available" || report.memory_pressure?.status === "partial" ? "Fuente: Linux PSI · /proc/pressure/memory" : "Señal opcional del sistema operativo"}</p>
+          </div>
+          <span className="activity-status">{statusLabel(report.memory_pressure?.status)}</span>
+        </div>
+        {(report.memory_pressure?.some || report.memory_pressure?.full) ? <div className="system-activity-metrics pressure-metrics">
+          {report.memory_pressure.some && <>
+            <Metric title="some · 10 s" value={percent(report.memory_pressure.some.avg10_percent)} detail="Al menos una tarea detenida"/>
+            <Metric title="some · 60 s" value={percent(report.memory_pressure.some.avg60_percent)} detail="Promedio del kernel"/>
+            <Metric title="some · 5 min" value={percent(report.memory_pressure.some.avg300_percent)} detail="Promedio del kernel"/>
+            <Metric title="some · captura" value={percent(report.memory_pressure.some.stall_percent_of_interval)} detail={report.memory_pressure.some.stall_delta_microseconds === undefined ? "Sin delta comparable" : numberValue(report.memory_pressure.some.stall_delta_microseconds / 1000, " ms detenidos") + " durante la captura"}/>
+          </>}
+          {report.memory_pressure.full && <>
+            <Metric title="full · 10 s" value={percent(report.memory_pressure.full.avg10_percent)} detail="Todas las tareas no inactivas detenidas"/>
+            <Metric title="full · captura" value={percent(report.memory_pressure.full.stall_percent_of_interval)} detail={report.memory_pressure.full.stall_delta_microseconds === undefined ? "Sin delta comparable" : numberValue(report.memory_pressure.full.stall_delta_microseconds / 1000, " ms detenidos") + " durante la captura"}/>
+          </>}
+        </div> : <div className="activity-empty-inline">{report.memory_pressure?.note ?? "No hay un contador de presión de memoria disponible."}</div>}
+        <div className="system-activity-scope-note">{report.memory_pressure?.note ?? "La plataforma no devolvió datos PSI."} La presión PSI mide tiempo de tareas detenidas; no es un contador de page faults, no es porcentaje de RAM ocupada y no identifica por sí sola qué proceso causó la espera.</div>
       </section>
 
       <section className="system-activity-panel">
