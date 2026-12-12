@@ -211,7 +211,7 @@ func TestActivityReviewServiceResetsTrendWhenSamplingSettingsChange(t *testing.T
 				Status:          activityreview.WindowComparable,
 				SystemStartedAt: end.Add(-time.Second), SystemFinishedAt: end,
 			},
-			Measurements:     activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
+			Measurements: activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
 		}
 	})
 	service, err := NewActivityReviewService(runner)
