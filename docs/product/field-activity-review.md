@@ -38,8 +38,11 @@ La revisión no intenta igualar E/S por proceso con contadores de disco ni tráf
 - Una sola tarea activa por servicio y hasta diez resultados temporales en memoria.
 - La cancelación y el cierre del Desktop propagan el contexto a ambas fuentes.
 - La orientación es local y determinista; no usa IA, red ni herramientas externas.
-- La revisión no guarda historial persistente ni diagnostica causa raíz.
+- No se guarda historial persistente: los resultados existen solo en memoria durante la sesión.
+- La comparación entre capturas aparece desde tres mediciones completas y temporalmente consecutivas, con el mismo intervalo y límite de procesos. Se usan como máximo cinco capturas compatibles; una pausa larga, un cambio de parámetros, una cancelación o una colección parcial reinicia la serie.
+- Para CPU, RAM y swap se presentan primero/último, mínimo/máximo y variación neta en puntos porcentuales. La ausencia de un contador en una captura solo excluye esa métrica de la serie; no se inventan valores.
+- El resumen describe muestras observadas: no clasifica una tendencia predictiva, no atribuye causas y no reemplaza una captura durante el síntoma.
 
 ## Próximas ampliaciones
 
-Primero validar hardware y calidad de los adaptadores por plataforma. Después, si hay evidencia, ampliar los indicadores con memoria pressure/page faults, throttling térmico y tendencias de varias capturas. No aumentar el número de reglas sin documentar fuente, alcance, umbral, falsos positivos y pruebas.
+Primero validar hardware y calidad de los adaptadores por plataforma. Después, si hay evidencia, investigar fuentes nativas de memoria pressure/page faults y throttling térmico. No aumentar el número de reglas sin documentar fuente, alcance, umbral, falsos positivos y pruebas.

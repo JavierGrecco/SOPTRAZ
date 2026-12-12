@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { activityReviewAPI } from "./bridge";
-import type { ActivityReviewJob, ActivityReviewObservation, ActivityReviewReport } from "./types";
+import type { ActivityReviewJob, ActivityReviewMetricTrend, ActivityReviewObservation, ActivityReviewReport } from "./types";
 import "./activity-review.css";
 
 function percent(value: number): string {
@@ -43,6 +43,17 @@ function ObservationCard({ item }: { item: ActivityReviewObservation }) {
     </div>)}</div>}
   </article>;
 }
+
+function TrendMetricCard({ label, item }: { label: string; item: ActivityReviewMetricTrend }) {
+  const change = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1, signDisplay: "always" }).format(item.change_percentage_points);
+  return <article className="review-trend-metric">
+    <span>{label}</span>
+    <strong>{percent(item.first_percent)} <i aria-hidden="true">→</i> {percent(item.latest_percent)}</strong>
+    <p>Rango observado: {percent(item.minimum_percent)} a {percent(item.maximum_percent)}</p>
+    <small>Variación neta: {change} puntos · {item.sample_count} capturas</small>
+  </article>;
+}
+
 export default function ActivityReviewPage({ hidden }: { hidden: boolean }) {
   const [job, setJob] = useState<ActivityReviewJob | null>(null);
   const [intervalSeconds, setIntervalSeconds] = useState(3);
@@ -101,6 +112,17 @@ export default function ActivityReviewPage({ hidden }: { hidden: boolean }) {
       <section className="review-alignment-panel">
         <div><span className={"review-alignment-status " + report.alignment.status}>{statusLabel(report.alignment.status)}</span><h2>Coincidencia de las mediciones</h2><p>{report.alignment.note}</p></div>
         <div className="review-alignment-value"><strong>{percent(report.alignment.coverage_percent)}</strong><span>de la ventana más corta</span><small>{report.alignment.overlap_seconds.toFixed(2)} s coincidentes · se exige {percent(report.alignment.required_coverage_percent)}</small></div>
+      </section>
+      <section className="review-trend-panel">
+        <div className="review-trend-heading"><div><div className="panel-kicker">EVOLUCIÓN LOCAL</div><h2>Comparación entre capturas</h2>
+          <p>{report.trend ? report.trend.sample_count + " capturas completas · " + dateLabel(report.trend.started_at) + " a " + dateLabel(report.trend.finished_at) : "La evolución aparece después de tres capturas completas y compatibles, tomadas con el mismo intervalo y límite de procesos."}</p>
+        </div></div>
+        {report.trend ? <div className="review-trend-grid">
+          {report.trend.cpu && <TrendMetricCard label="CPU del equipo" item={report.trend.cpu}/>}
+          {report.trend.memory && <TrendMetricCard label="RAM utilizada" item={report.trend.memory}/>}
+          {report.trend.swap && <TrendMetricCard label="Memoria virtual utilizada" item={report.trend.swap}/>}
+        </div> : <div className="review-trend-empty">Realizá nuevas capturas durante el mismo escenario. No se mezclan mediciones parciales, canceladas, con parámetros distintos o separadas por pausas largas.</div>}
+        {report.trend && <p className="review-trend-note">{report.trend.note}</p>}
       </section>
       <section className="review-limits-panel"><strong>Cómo leer esta orientación</strong><p>{report.thresholds_note}</p><p>{report.interpretation_note}</p><p>{report.scope_note}</p></section>
       <section className="review-content-section"><div className="activity-panel-heading"><div><div className="panel-kicker">EVIDENCIA OBSERVADA</div><h2>Señales que merecen revisión</h2><p>{observations.length} observaciones · estado {statusLabel(report.collection_status)}</p></div></div>

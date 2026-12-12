@@ -454,6 +454,8 @@ export interface ActivityReviewReport {
   generated_at: Date | string;
   collection_status: string;
   alignment: ActivityReviewAlignment;
+  measurements: ActivityReviewMeasurements;
+  trend?: ActivityReviewTrend;
   observations: ActivityReviewObservation[] | null;
   recommendations: ActivityReviewRecommendation[] | null;
   warnings: ActivityReviewWarning[] | null;
@@ -462,6 +464,30 @@ export interface ActivityReviewReport {
   scope_note: string;
   interpretation_note: string;
 }
+
+export interface ActivityReviewMeasurements {
+  cpu_utilization_percent?: number;
+  memory_used_percent?: number;
+  swap_used_percent?: number;
+}
+export interface ActivityReviewMetricTrend {
+  sample_count: number;
+  first_percent: number;
+  latest_percent: number;
+  minimum_percent: number;
+  maximum_percent: number;
+  change_percentage_points: number;
+}
+export interface ActivityReviewTrend {
+  sample_count: number;
+  started_at: Date | string;
+  finished_at: Date | string;
+  cpu?: ActivityReviewMetricTrend;
+  memory?: ActivityReviewMetricTrend;
+  swap?: ActivityReviewMetricTrend;
+  note: string;
+}
+
 export interface ActivityReviewAlignment {
   status: string;
   system_started_at?: Date | string;

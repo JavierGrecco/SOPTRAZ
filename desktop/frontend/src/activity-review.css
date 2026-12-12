@@ -39,3 +39,17 @@
   .review-alignment-value { align-items: flex-start; }
   .review-alignment-value span, .review-alignment-value small { text-align: left; }
 }
+
+.review-trend-panel { padding: 20px; border: 1px solid var(--border, #e2e8f0); border-radius: 15px; background: var(--surface, #fff); }
+.review-trend-heading h2 { margin: 7px 0; font-size: 18px; }
+.review-trend-heading p, .review-trend-note { margin: 0; color: var(--muted, #64748b); font-size: 12px; line-height: 1.6; }
+.review-trend-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 15px; }
+.review-trend-metric { min-width: 0; padding: 14px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--soft, #f8fafc); }
+.review-trend-metric > span { display: block; color: var(--muted, #64748b); font-size: 11px; font-weight: 700; }
+.review-trend-metric > strong { display: block; margin-top: 9px; color: var(--ink, #0f172a); font-size: 20px; letter-spacing: -.03em; }
+.review-trend-metric > strong i { color: var(--muted, #64748b); font-size: 14px; font-style: normal; }
+.review-trend-metric p { margin: 8px 0 4px; color: var(--muted, #64748b); font-size: 11px; }
+.review-trend-metric small { color: var(--muted, #64748b); font-size: 10px; }
+.review-trend-empty { margin-top: 13px; padding: 13px; border-radius: 10px; background: var(--soft, #f8fafc); color: var(--muted, #64748b); font-size: 12px; line-height: 1.6; }
+.review-trend-note { margin-top: 12px; }
+@media (max-width: 900px) { .review-trend-grid { grid-template-columns: 1fr; } }

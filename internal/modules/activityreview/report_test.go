@@ -124,6 +124,109 @@ func TestAnalyzeHandlesUnavailableSourcesAndInvalidCounters(t *testing.T) {
 	}
 }
 
+
+func TestAnalyzeExposesStructuredMeasurements(t *testing.T) {
+	systemReport, processReport := alignedInputs()
+	report := Analyze(systemReport, processReport)
+	if report.Measurements.CPUUtilizationPercent == nil || *report.Measurements.CPUUtilizationPercent != 92 {
+		t.Fatalf("CPU measurement = %#v", report.Measurements.CPUUtilizationPercent)
+	}
+	if report.Measurements.MemoryUsedPercent == nil || *report.Measurements.MemoryUsedPercent != 94 {
+		t.Fatalf("memory measurement = %#v", report.Measurements.MemoryUsedPercent)
+	}
+	if report.Measurements.SwapUsedPercent == nil || *report.Measurements.SwapUsedPercent != 84 {
+		t.Fatalf("swap measurement = %#v", report.Measurements.SwapUsedPercent)
+	}
+}
+
+func TestSummarizeTrendReportsMeasuredRangeWithoutCausalLabel(t *testing.T) {
+	start := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 50, floatPointer(5)),
+		trendFixture(start.Add(4*time.Second), 25, 70, floatPointer(10)),
+		trendFixture(start.Add(8*time.Second), 20, 65, floatPointer(15)),
+	}
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || trend.SampleCount != 3 {
+		t.Fatalf("trend = %#v", trend)
+	}
+	if trend.CPU == nil || trend.CPU.FirstPercent != 10 || trend.CPU.LatestPercent != 20 ||
+		trend.CPU.MinimumPercent != 10 || trend.CPU.MaximumPercent != 25 ||
+		trend.CPU.ChangePercentagePoints != 10 {
+		t.Fatalf("CPU trend = %#v", trend.CPU)
+	}
+	if trend.Memory == nil || trend.Memory.MinimumPercent != 50 || trend.Memory.MaximumPercent != 70 {
+		t.Fatalf("memory trend = %#v", trend.Memory)
+	}
+	if trend.Swap == nil || trend.Swap.LatestPercent != 15 {
+		t.Fatalf("swap trend = %#v", trend.Swap)
+	}
+	if trend.StartedAt != reports[0].Alignment.SystemStartedAt || trend.FinishedAt != reports[2].Alignment.SystemFinishedAt {
+		t.Fatalf("trend period = %s .. %s", trend.StartedAt, trend.FinishedAt)
+	}
+	if trend.Note == "" {
+		t.Fatal("trend interpretation note is missing")
+	}
+}
+
+func TestSummarizeTrendRequiresCompleteContinuousCompatibleCaptures(t *testing.T) {
+	start := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 50, floatPointer(5)),
+		trendFixture(start.Add(4*time.Second), 20, 60, floatPointer(10)),
+		trendFixture(start.Add(8*time.Second), 30, 70, floatPointer(15)),
+	}
+	if SummarizeTrend(reports[:2], 2*time.Second) != nil {
+		t.Fatal("two captures must not produce a trend")
+	}
+
+	partial := append([]Report(nil), reports...)
+	partial[1].CollectionStatus = CollectionPartial
+	if SummarizeTrend(partial, 2*time.Second) != nil {
+		t.Fatal("partial captures must not be included")
+	}
+
+	gap := append([]Report(nil), reports...)
+	gap[2] = trendFixture(start.Add(11*time.Second), 30, 70, floatPointer(15))
+	if SummarizeTrend(gap, 2*time.Second) != nil {
+		t.Fatal("a long gap must break the sequence")
+	}
+
+	overlap := append([]Report(nil), reports...)
+	overlap[2] = trendFixture(start.Add(7*time.Second), 30, 70, floatPointer(15))
+	if SummarizeTrend(overlap, 2*time.Second) != nil {
+		t.Fatal("overlapping repeated captures must be rejected")
+	}
+}
+
+func TestSummarizeTrendKeepsMetricAvailabilityIndependent(t *testing.T) {
+	start := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 50, floatPointer(5)),
+		trendFixture(start.Add(4*time.Second), 20, 60, nil),
+		trendFixture(start.Add(8*time.Second), 30, 70, floatPointer(15)),
+	}
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || trend.CPU == nil || trend.Memory == nil || trend.Swap != nil {
+		t.Fatalf("metric availability was not preserved: %#v", trend)
+	}
+}
+
+func trendFixture(start time.Time, cpu, memory float64, swap *float64) Report {
+	finish := start.Add(3 * time.Second)
+	return Report{
+		CollectionStatus: CollectionOK,
+		Alignment: WindowAlignment{
+			Status: WindowComparable, SystemStartedAt: start, SystemFinishedAt: finish,
+		},
+		Measurements: MeasurementSnapshot{
+			CPUUtilizationPercent: floatPointer(cpu),
+			MemoryUsedPercent:     floatPointer(memory),
+			SwapUsedPercent:       swap,
+		},
+	}
+}
+
 func floatPointer(value float64) *float64 {
 	return &value
 }

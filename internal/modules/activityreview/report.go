@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	SchemaVersion                 = "1.0.0"
+	SchemaVersion                 = "1.1.0"
 	CollectionOK                  = "ok"
 	CollectionPartial             = "partial"
 	CollectionUnavailable         = "unavailable"
@@ -27,6 +27,8 @@ const (
 	ProcessCPUVisibilityThreshold = 5.0
 	maxObservedProcesses          = 3
 	maxWarnings                   = 64
+	MinimumTrendSamples           = 3
+	MaximumTrendSamples           = 5
 )
 
 type WindowAlignment struct {
@@ -66,6 +68,31 @@ type Recommendation struct {
 	Steps    []string `json:"steps"`
 }
 
+type MeasurementSnapshot struct {
+	CPUUtilizationPercent *float64 `json:"cpu_utilization_percent,omitempty"`
+	MemoryUsedPercent     *float64 `json:"memory_used_percent,omitempty"`
+	SwapUsedPercent       *float64 `json:"swap_used_percent,omitempty"`
+}
+
+type MetricTrend struct {
+	SampleCount            int     `json:"sample_count"`
+	FirstPercent           float64 `json:"first_percent"`
+	LatestPercent          float64 `json:"latest_percent"`
+	MinimumPercent         float64 `json:"minimum_percent"`
+	MaximumPercent         float64 `json:"maximum_percent"`
+	ChangePercentagePoints float64 `json:"change_percentage_points"`
+}
+
+type TrendSummary struct {
+	SampleCount int          `json:"sample_count"`
+	StartedAt   time.Time    `json:"started_at"`
+	FinishedAt  time.Time    `json:"finished_at"`
+	CPU         *MetricTrend `json:"cpu,omitempty"`
+	Memory      *MetricTrend `json:"memory,omitempty"`
+	Swap        *MetricTrend `json:"swap,omitempty"`
+	Note        string       `json:"note"`
+}
+
 type Warning struct {
 	Source  string `json:"source"`
 	Code    string `json:"code"`
@@ -77,8 +104,10 @@ type Report struct {
 	SchemaVersion      string           `json:"schema_version"`
 	GeneratedAt        time.Time        `json:"generated_at"`
 	CollectionStatus   string           `json:"collection_status"`
-	Alignment          WindowAlignment  `json:"alignment"`
-	Observations       []Observation    `json:"observations"`
+	Alignment          WindowAlignment     `json:"alignment"`
+	Measurements       MeasurementSnapshot `json:"measurements"`
+	Trend              *TrendSummary       `json:"trend,omitempty"`
+	Observations       []Observation       `json:"observations"`
 	Recommendations    []Recommendation `json:"recommendations"`
 	Warnings           []Warning        `json:"warnings"`
 	MutationsApplied   bool             `json:"mutations_applied"`
@@ -91,11 +120,16 @@ type Report struct {
 // sufficiently. A match in time establishes coexistence, not causation.
 func Analyze(system systemactivity.Report, processes processactivity.Report) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion, GeneratedAt: laterTime(system.GeneratedAt, processes.GeneratedAt),
-		CollectionStatus: CollectionUnavailable, Observations: []Observation{},
-		Recommendations: []Recommendation{}, Warnings: []Warning{}, MutationsApplied: false,
-		ThresholdsNote:     "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
-		ScopeNote:          "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
+		SchemaVersion:    SchemaVersion,
+		GeneratedAt:      laterTime(system.GeneratedAt, processes.GeneratedAt),
+		CollectionStatus: CollectionUnavailable,
+		Measurements:     measurementSnapshot(system),
+		Observations:     []Observation{},
+		Recommendations:  []Recommendation{},
+		Warnings:         []Warning{},
+		MutationsApplied: false,
+		ThresholdsNote:   "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
+		ScopeNote:        "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
 		InterpretationNote: "La coincidencia temporal permite decir que dos señales ocurrieron durante ventanas superpuestas. No demuestra que un proceso haya causado el uso de CPU/RAM, ni que un disco, servicio o componente esté defectuoso. No recomienda finalizar procesos ni desactivar servicios.",
 	}
 	report.Alignment = alignWindows(system, processes)
@@ -173,6 +207,111 @@ func Analyze(system systemactivity.Report, processes processactivity.Report) Rep
 		}}
 	}
 	return report
+}
+
+// SummarizeTrend describes repeated complete captures without assigning a cause
+// or projecting future behavior. Reports must be supplied in chronological order.
+func SummarizeTrend(reports []Report, maxGap time.Duration) *TrendSummary {
+	if len(reports) < MinimumTrendSamples || maxGap <= 0 {
+		return nil
+	}
+	if len(reports) > MaximumTrendSamples {
+		reports = reports[len(reports)-MaximumTrendSamples:]
+	}
+
+	for index, report := range reports {
+		if report.CollectionStatus != CollectionOK || report.Alignment.Status != WindowComparable ||
+			report.Alignment.SystemStartedAt.IsZero() || report.Alignment.SystemFinishedAt.IsZero() ||
+			!report.Alignment.SystemFinishedAt.After(report.Alignment.SystemStartedAt) {
+			return nil
+		}
+		if index == 0 {
+			continue
+		}
+		previous := reports[index-1]
+		gap := report.Alignment.SystemStartedAt.Sub(previous.Alignment.SystemFinishedAt)
+		if gap < 0 || gap > maxGap {
+			return nil
+		}
+		previousDuration := previous.Alignment.SystemFinishedAt.Sub(previous.Alignment.SystemStartedAt)
+		currentDuration := report.Alignment.SystemFinishedAt.Sub(report.Alignment.SystemStartedAt)
+		durationDelta := currentDuration - previousDuration
+		if durationDelta < 0 {
+			durationDelta = -durationDelta
+		}
+		durationTolerance := previousDuration / 4
+		if durationTolerance < 250*time.Millisecond {
+			durationTolerance = 250 * time.Millisecond
+		}
+		if durationDelta > durationTolerance {
+			return nil
+		}
+	}
+
+	trend := &TrendSummary{
+		SampleCount: len(reports),
+		StartedAt:   reports[0].Alignment.SystemStartedAt.UTC(),
+		FinishedAt:  reports[len(reports)-1].Alignment.SystemFinishedAt.UTC(),
+		CPU: summarizeMetric(reports, func(item MeasurementSnapshot) *float64 {
+			return item.CPUUtilizationPercent
+		}),
+		Memory: summarizeMetric(reports, func(item MeasurementSnapshot) *float64 {
+			return item.MemoryUsedPercent
+		}),
+		Swap: summarizeMetric(reports, func(item MeasurementSnapshot) *float64 {
+			return item.SwapUsedPercent
+		}),
+		Note: "Se muestran valores medidos (primero, último y rango) de capturas completas con parámetros compatibles. No es una proyección, no clasifica la causa de los cambios y no reemplaza mediciones durante el síntoma.",
+	}
+	if trend.CPU == nil && trend.Memory == nil && trend.Swap == nil {
+		return nil
+	}
+	return trend
+}
+
+func measurementSnapshot(system systemactivity.Report) MeasurementSnapshot {
+	return MeasurementSnapshot{
+		CPUUtilizationPercent: validPercentCopy(system.CPU.UtilizationPercent),
+		MemoryUsedPercent:     validPercentCopy(system.Memory.UsedPercent),
+		SwapUsedPercent:       validPercentCopy(system.Swap.UsedPercent),
+	}
+}
+
+func validPercentCopy(value *float64) *float64 {
+	if !validPercent(value) {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func summarizeMetric(reports []Report, value func(MeasurementSnapshot) *float64) *MetricTrend {
+	first := value(reports[0].Measurements)
+	if !validPercent(first) {
+		return nil
+	}
+	trend := &MetricTrend{
+		SampleCount:    len(reports),
+		FirstPercent:   *first,
+		LatestPercent:  *first,
+		MinimumPercent: *first,
+		MaximumPercent: *first,
+	}
+	for _, report := range reports[1:] {
+		current := value(report.Measurements)
+		if !validPercent(current) {
+			return nil
+		}
+		if *current < trend.MinimumPercent {
+			trend.MinimumPercent = *current
+		}
+		if *current > trend.MaximumPercent {
+			trend.MaximumPercent = *current
+		}
+		trend.LatestPercent = *current
+	}
+	trend.ChangePercentagePoints = trend.LatestPercent - trend.FirstPercent
+	return trend
 }
 
 func alignWindows(system systemactivity.Report, processes processactivity.Report) WindowAlignment {

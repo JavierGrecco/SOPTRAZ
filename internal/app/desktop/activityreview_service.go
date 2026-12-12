@@ -218,6 +218,13 @@ func (service *ActivityReviewService) collect(ctx context.Context, id string, ca
 	if !ok {
 		return
 	}
+	if !wasCancelled && report.CollectionStatus == activityreview.CollectionOK {
+		previous := service.previousActivityReviewReportsLocked(interval, limit)
+		sequence := append(previous, report)
+		report.Trend = activityreview.SummarizeTrend(sequence, 2*interval)
+	} else {
+		report.Trend = nil
+	}
 	reportCopy := cloneActivityReviewReport(report)
 	job.Report = &reportCopy
 	job.FinishedAt = &finished
@@ -232,6 +239,26 @@ func (service *ActivityReviewService) collect(ctx context.Context, id string, ca
 		service.activeCancel = nil
 	}
 	service.pruneHistoryLocked()
+}
+
+
+func (service *ActivityReviewService) previousActivityReviewReportsLocked(interval time.Duration, limit int) []activityreview.Report {
+	reports := make([]activityreview.Report, 0, activityreview.MaximumTrendSamples-1)
+	intervalSeconds := int(interval / time.Second)
+	for index := len(service.order) - 2; index >= 0 && len(reports) < activityreview.MaximumTrendSamples-1; index-- {
+		job, ok := service.jobs[service.order[index]]
+		if !ok || job.Status != ActivityReviewJobCompleted || job.Report == nil ||
+			job.IntervalSeconds != intervalSeconds || job.Limit != limit ||
+			job.Report.CollectionStatus != activityreview.CollectionOK ||
+			job.Report.Alignment.Status != activityreview.WindowComparable {
+			break
+		}
+		reports = append(reports, *job.Report)
+	}
+	for left, right := 0, len(reports)-1; left < right; left, right = left+1, right-1 {
+		reports[left], reports[right] = reports[right], reports[left]
+	}
+	return reports
 }
 
 func (service *ActivityReviewService) pruneHistoryLocked() {
@@ -266,6 +293,16 @@ func cloneActivityReviewJob(job ActivityReviewJob) ActivityReviewJob {
 }
 
 func cloneActivityReviewReport(report activityreview.Report) activityreview.Report {
+	report.Measurements.CPUUtilizationPercent = cloneActivityReviewPercent(report.Measurements.CPUUtilizationPercent)
+	report.Measurements.MemoryUsedPercent = cloneActivityReviewPercent(report.Measurements.MemoryUsedPercent)
+	report.Measurements.SwapUsedPercent = cloneActivityReviewPercent(report.Measurements.SwapUsedPercent)
+	if report.Trend != nil {
+		trend := *report.Trend
+		trend.CPU = cloneActivityReviewMetricTrend(trend.CPU)
+		trend.Memory = cloneActivityReviewMetricTrend(trend.Memory)
+		trend.Swap = cloneActivityReviewMetricTrend(trend.Swap)
+		report.Trend = &trend
+	}
 	report.Observations = append([]activityreview.Observation(nil), report.Observations...)
 	for index := range report.Observations {
 		report.Observations[index].Processes = append([]activityreview.ObservedProcess(nil), report.Observations[index].Processes...)
@@ -276,6 +313,23 @@ func cloneActivityReviewReport(report activityreview.Report) activityreview.Repo
 	}
 	report.Warnings = append([]activityreview.Warning(nil), report.Warnings...)
 	return report
+}
+
+
+func cloneActivityReviewPercent(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneActivityReviewMetricTrend(value *activityreview.MetricTrend) *activityreview.MetricTrend {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 func newActivityReviewJobID() (string, error) {
