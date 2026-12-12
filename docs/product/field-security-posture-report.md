@@ -44,6 +44,8 @@ El informe separa:
 - **Objetivo sugerido:** qué combinación propone la regla para el perfil.
 - **Cobertura:** si el estado observado cumple, cumple parcialmente, deja una brecha o requiere que la empresa defina el alcance.
 
+En Desktop, al desplegar un control se presentan por separado las banderas observadas para auditar operaciones exitosas y fallidas y las banderas sugeridas por el perfil. Un valor observado desconocido se muestra como no consultable, nunca como desactivado. Una bandera sugerida ausente se muestra como no definida por la regla, no como una orden de deshabilitarla. Esto evita convertir falta de evidencia o falta de alcance en una recomendación binaria. La vista es informativa y no modifica la política.
+
 La lectura solo cubre la política del sistema. No consulta aún políticas por usuario, procedencia GPO/MDM, historial del canal Security, configuración/retención del canal, SACL de carpetas ni evidencia centralizada. Que una política esté activa no demuestra que el evento se haya generado y conservado. File System requiere SACL por objeto; la conexión de USB no demuestra una copia.
 
 La primera versión no propone auditoría global de archivos ni conexiones WFP sin definir antes el alcance, volumen y privacidad. Creación de procesos se sugiere para puestos privilegiados, servidores y equipos de información crítica; la captura de línea de comandos permanece fuera de alcance. En macOS/Linux el comando devuelve unsupported hasta que existan adaptadores nativos.
