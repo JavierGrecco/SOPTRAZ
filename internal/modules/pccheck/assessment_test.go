@@ -860,6 +860,146 @@ func TestAssessDoesNotCorrelateServiceFailuresWhenEvidenceIsMissing(t *testing.T
 	}
 }
 
+func TestWithStorageReportAddsConservativeStorageEventCorrelation(t *testing.T) {
+	capturedAt := time.Date(2026, 12, 11, 18, 25, 0, 0, time.UTC)
+	eventAt := capturedAt.Add(7 * time.Minute)
+	base := Report{
+		GeneratedAt: capturedAt.Add(10 * time.Minute),
+		Status:      StatusNoMajorFindings,
+		Findings:    []Finding{},
+		EventLogs: &EventLogSummary{
+			CollectionStatus: eventlogreport.CollectionPartial,
+			WindowHours:      24,
+			Truncated:        true,
+		},
+		storageEventCandidates: []eventlogreport.Event{
+			{
+				Channel: "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
+				Severity: "error", Category: eventlogreport.CategoryStorageIO,
+				TimeCreated: &eventAt,
+			},
+			{
+				Channel: "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
+				Severity: "error", Category: eventlogreport.CategoryStorageIO,
+				TimeCreated: nil,
+			},
+			{
+				Channel: "System", Provider: "Service Control Manager", EventID: 7031,
+				Severity: "error", Category: eventlogreport.CategoryServiceFailure,
+				TimeCreated: &eventAt,
+			},
+		},
+	}
+	report := WithStorageReport(base, smartreport.Report{
+		CapturedAt: &capturedAt,
+		Status:     smartreport.StatusAttention,
+		Device:     smartreport.Device{Type: "disk", Protocol: "ATA", Model: "Modelo de prueba"},
+	})
+	for _, finding := range report.Findings {
+		if finding.Code != "cross_source_storage_event_signals" {
+			continue
+		}
+		if finding.Severity != SeverityInfo || finding.Category != "correlation" ||
+			!strings.Contains(finding.Evidence, "2026-12-11T18:25:00Z") ||
+			!strings.Contains(finding.Evidence, "2026-12-11T18:32:00Z") ||
+			!strings.Contains(finding.Evidence, "1 evento(s)") ||
+			!strings.Contains(finding.Evidence, "parcial o limitada") {
+			t.Fatalf("unexpected temporal storage correlation: %#v", finding)
+		}
+		for _, required := range []string{
+			"mismo equipo", "otro equipo", "no demuestra", "no autoriza reparaciones",
+		} {
+			if !strings.Contains(finding.Recommendation, required) {
+				t.Fatalf("correlation guidance is missing %q: %#v", required, finding)
+			}
+		}
+		if report.MutationsApplied || report.ActiveNetworkTests {
+			t.Fatal("storage correlation must not enable changes or network tests")
+		}
+		if len(report.Triage) == 0 {
+			t.Fatal("correlation finding should be included in the review sequence")
+		}
+		for _, step := range report.Triage {
+			if step.Category == "correlation" && step.ExecutionEnabled {
+				t.Fatal("correlation triage must remain read-only")
+			}
+		}
+		return
+	}
+	t.Fatalf("missing temporal storage correlation: %#v", report.Findings)
+}
+
+func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContext(t *testing.T) {
+	capturedAt := time.Date(2026, 12, 11, 18, 25, 0, 0, time.UTC)
+	eventAt := capturedAt.Add(5 * time.Minute)
+	tests := []struct {
+		name    string
+		report  Report
+		storage smartreport.Report
+	}{
+		{
+			name: "missing SMART source timestamp",
+			report: Report{
+				GeneratedAt: capturedAt.Add(10 * time.Minute),
+				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				storageEventCandidates: []eventlogreport.Event{{
+					Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt,
+				}},
+			},
+			storage: smartreport.Report{Status: smartreport.StatusAttention},
+		},
+		{
+			name: "storage event outside the correlation interval",
+			report: Report{
+				GeneratedAt: capturedAt.Add(45 * time.Minute),
+				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				storageEventCandidates: []eventlogreport.Event{{
+					Category: eventlogreport.CategoryStorageIO,
+					TimeCreated: func() *time.Time { value := capturedAt.Add(31 * time.Minute); return &value }(),
+				}},
+			},
+			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
+		},
+		{
+			name: "SMART capture outside event-log query window",
+			report: Report{
+				GeneratedAt: capturedAt.Add(25 * time.Hour),
+				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt}},
+			},
+			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
+		},
+		{
+			name: "event source unavailable",
+			report: Report{
+				GeneratedAt: capturedAt.Add(10 * time.Minute),
+				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24},
+				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt}},
+			},
+			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
+		},
+		{
+			name: "missing event timestamp",
+			report: Report{
+				GeneratedAt: capturedAt.Add(10 * time.Minute),
+				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO}},
+			},
+			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			report := WithStorageReport(test.report, test.storage)
+			for _, finding := range report.Findings {
+				if finding.Code == "cross_source_storage_event_signals" {
+					t.Fatalf("unexpected storage correlation with insufficient temporal evidence: %#v", finding)
+				}
+			}
+		})
+	}
+}
+
 func TestWithStorageReportAddsConservativeStorageEvidence(t *testing.T) {
 	base := Report{Status: StatusNoMajorFindings, Summary: "No se detectaron señales prioritarias.", Findings: []Finding{}}
 	storage := smartreport.Report{

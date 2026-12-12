@@ -126,6 +126,10 @@ type Report struct {
 	ActiveNetworkTests bool                        `json:"active_network_tests"`
 	ScopeNote          string                      `json:"scope_note"`
 	InterpretationNote string                      `json:"interpretation_note"`
+
+	// storageEventCandidates are retained only so an explicitly attached SMART
+	// capture can be compared with storage events. They are never serialized.
+	storageEventCandidates []eventlogreport.Event
 }
 
 // Assess applies intentionally conservative, transparent heuristics to
@@ -170,6 +174,11 @@ func AssessWithEventLogs(
 	eventLogs eventlogreport.Report,
 ) Report {
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, deviceErrors)
+	for _, item := range eventLogs.Events {
+		if item.Category == eventlogreport.CategoryStorageIO && item.TimeCreated != nil {
+			report.storageEventCandidates = append(report.storageEventCandidates, item)
+		}
+	}
 	summary := EventLogSummary{
 		CollectionStatus: eventLogs.CollectionStatus,
 		WindowHours:      eventLogs.WindowHours,
@@ -278,8 +287,91 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 		}
 	}
 	report.ScopeNote += " Se incorporó una captura SMART solicitada explícitamente por el técnico; SOPTRAZ no buscó otros discos ni inició reparaciones."
+	addCrossSourceStorageEventFinding(&report, storage)
+	report.storageEventCandidates = nil
 	finalizeAssessment(&report)
 	return report
+}
+
+const storageEventCorrelationWindow = 30 * time.Minute
+const storageCaptureFutureTolerance = 5 * time.Minute
+
+// addCrossSourceStorageEventFinding creates a deliberately weak temporal hint:
+// the SMART source timestamp and storage I/O events are close in time, but the
+// report has no verified machine or physical-device identity linking them.
+func addCrossSourceStorageEventFinding(report *Report, storage smartreport.Report) {
+	if storage.CapturedAt == nil || storage.CapturedAt.IsZero() || report.EventLogs == nil {
+		return
+	}
+	if report.EventLogs.CollectionStatus != eventlogreport.CollectionOK &&
+		report.EventLogs.CollectionStatus != eventlogreport.CollectionPartial {
+		return
+	}
+	if report.GeneratedAt.IsZero() ||
+		report.EventLogs.WindowHours < eventlogreport.MinWindowHours ||
+		report.EventLogs.WindowHours > eventlogreport.MaxWindowHours {
+		return
+	}
+
+	capturedAt := storage.CapturedAt.UTC()
+	windowStart := report.GeneratedAt.Add(-time.Duration(report.EventLogs.WindowHours) * time.Hour)
+	windowEnd := report.GeneratedAt.Add(storageCaptureFutureTolerance)
+	if capturedAt.Before(windowStart) || capturedAt.After(windowEnd) {
+		return
+	}
+
+	matches := make([]eventlogreport.Event, 0, len(report.storageEventCandidates))
+	for _, item := range report.storageEventCandidates {
+		if item.Category != eventlogreport.CategoryStorageIO || item.TimeCreated == nil {
+			continue
+		}
+		delta := item.TimeCreated.Sub(capturedAt)
+		if delta < -storageEventCorrelationWindow || delta > storageEventCorrelationWindow {
+			continue
+		}
+		matches = append(matches, item)
+	}
+	if len(matches) == 0 {
+		return
+	}
+
+	sort.SliceStable(matches, func(i, j int) bool {
+		left := matches[i].TimeCreated.Sub(capturedAt)
+		right := matches[j].TimeCreated.Sub(capturedAt)
+		if left < 0 {
+			left = -left
+		}
+		if right < 0 {
+			right = -right
+		}
+		return left < right
+	})
+
+	labels := make([]string, 0, min(3, len(matches)))
+	for _, item := range matches {
+		if len(labels) == 3 {
+			break
+		}
+		labels = append(labels, eventEvidenceTimestampLabel(item))
+	}
+	evidence := fmt.Sprintf(
+		"marca temporal informada por la captura SMART: %s UTC; %d evento(s) de almacenamiento dentro de ±%d min: %s",
+		capturedAt.Format(time.RFC3339),
+		len(matches),
+		int(storageEventCorrelationWindow/time.Minute),
+		strings.Join(labels, "; "),
+	)
+	if report.EventLogs.CollectionStatus == eventlogreport.CollectionPartial || report.EventLogs.Truncated {
+		evidence += "; la consulta de eventos fue parcial o limitada"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:     "cross_source_storage_event_signals",
+		Severity: SeverityInfo,
+		Category: "correlation",
+		Title:    "La captura SMART y los eventos de almacenamiento coinciden temporalmente",
+		Evidence: evidence,
+		Recommendation: "Verificar que el archivo SMART fue obtenido en este mismo equipo y que corresponde al dispositivo que se está inspeccionando. SOPTRAZ no dispone de una identidad de equipo/disco compartida que vincule ambas fuentes; una captura adjunta podría proceder de otro equipo. Comparar el horario UTC, el protocolo/modelo cuando estén disponibles y el síntoma reportado. La proximidad temporal no demuestra que los eventos pertenezcan al disco de la captura ni identifica una causa raíz; no autoriza reparaciones ni escrituras.",
+	})
 }
 
 func storageFindingRecommendation(severity string) string {
