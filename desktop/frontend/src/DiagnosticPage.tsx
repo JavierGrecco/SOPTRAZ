@@ -95,10 +95,14 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
       if (storageFile && storageFile.size > MAX_SMART_CAPTURE_BYTES) {
         throw new Error("La captura SMART supera el límite de 1 MiB.");
       }
-      const next = storageFile
-        ? await pcCheckAPI.StartPCCheckWithStorageCapture(await storageFile.text())
+      const selectedStorageFile = storageFile;
+      const next = selectedStorageFile
+        ? await pcCheckAPI.StartPCCheckWithStorageCapture(await selectedStorageFile.text())
         : await pcCheckAPI.StartPCCheck();
       setJob(next);
+      // Drop the browser File reference after the backend accepts the capture.
+      // Keep it selected on failure so the technician can retry without reselecting.
+      if (selectedStorageFile) clearStorageFile();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo iniciar el diagnóstico local.");
     } finally {
@@ -273,6 +277,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
               <div><dt>Fuente</dt><dd>{storage.source?.provider || "No informada"}</dd></div>
               <div><dt>Datos de salud</dt><dd>{storage.device_health_data_available ? "Disponibles" : "Insuficientes"}</dd></div>
               <div><dt>SMART habilitado</dt><dd>{storage.smart_enabled == null ? "Desconocido" : storage.smart_enabled ? "Sí" : "No"}</dd></div>
+              <div><dt>Resultado informado</dt><dd>{storage.smart_passed == null ? "No informado" : storage.smart_passed ? "SMART indica que pasó" : "SMART indica que no pasó"}</dd></div>
             </dl>
             {storage.device?.type === "controller" && storage.device?.protocol === "NVMe" &&
               <div className="diag-inline-warning">Telemetría del controlador NVMe. No identifica namespaces ni certifica por separado cada medio físico.</div>}
@@ -290,6 +295,14 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
               </div>)}
               {storage.attributes_truncated && <small>La lista de atributos fue limitada.</small>}
             </div>}
+            {(storage.findings ?? []).length > 0 ? <div className="diag-storage-attributes">
+              <strong>Hallazgos SMART interpretados</strong>
+              {(storage.findings ?? []).map((item, index) => <div key={item.code || "smart-finding-" + index}>
+                <span>{item.title}</span>
+                <Pill value={item.severity}/>
+                <small>{item.description}</small>
+              </div>)}
+            </div> : <p className="diag-subnote">La captura no contiene hallazgos individuales para mostrar. La ausencia de hallazgos no garantiza que el dispositivo no vaya a fallar.</p>}
             <div className="diag-storage-plan">
               <strong>{storage.preservation_plan?.title || "Preservación"}</strong>
               <span>{storage.preservation_plan?.reason || "La captura debe interpretarse con sus límites."}</span>
