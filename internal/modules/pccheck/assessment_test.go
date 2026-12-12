@@ -941,7 +941,7 @@ func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContex
 			name: "missing SMART source timestamp",
 			report: Report{
 				GeneratedAt: capturedAt.Add(10 * time.Minute),
-				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				EventLogs:   &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
 				storageEventCandidates: []eventlogreport.Event{{
 					Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt,
 				}},
@@ -952,9 +952,9 @@ func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContex
 			name: "storage event outside the correlation interval",
 			report: Report{
 				GeneratedAt: capturedAt.Add(45 * time.Minute),
-				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				EventLogs:   &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
 				storageEventCandidates: []eventlogreport.Event{{
-					Category: eventlogreport.CategoryStorageIO,
+					Category:    eventlogreport.CategoryStorageIO,
 					TimeCreated: func() *time.Time { value := capturedAt.Add(31 * time.Minute); return &value }(),
 				}},
 			},
@@ -963,8 +963,8 @@ func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContex
 		{
 			name: "SMART capture outside event-log query window",
 			report: Report{
-				GeneratedAt: capturedAt.Add(25 * time.Hour),
-				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				GeneratedAt:            capturedAt.Add(25 * time.Hour),
+				EventLogs:              &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
 				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt}},
 			},
 			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
@@ -972,8 +972,8 @@ func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContex
 		{
 			name: "event source unavailable",
 			report: Report{
-				GeneratedAt: capturedAt.Add(10 * time.Minute),
-				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24},
+				GeneratedAt:            capturedAt.Add(10 * time.Minute),
+				EventLogs:              &EventLogSummary{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24},
 				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO, TimeCreated: &eventAt}},
 			},
 			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},
@@ -981,8 +981,8 @@ func TestWithStorageReportDoesNotCorrelateStorageEventsWithoutReliableTimeContex
 		{
 			name: "missing event timestamp",
 			report: Report{
-				GeneratedAt: capturedAt.Add(10 * time.Minute),
-				EventLogs: &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
+				GeneratedAt:            capturedAt.Add(10 * time.Minute),
+				EventLogs:              &EventLogSummary{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24},
 				storageEventCandidates: []eventlogreport.Event{{Category: eventlogreport.CategoryStorageIO}},
 			},
 			storage: smartreport.Report{CapturedAt: &capturedAt, Status: smartreport.StatusAttention},

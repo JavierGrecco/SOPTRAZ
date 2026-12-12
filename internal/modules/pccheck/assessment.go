@@ -365,11 +365,11 @@ func addCrossSourceStorageEventFinding(report *Report, storage smartreport.Repor
 		evidence += "; la consulta de eventos fue parcial o limitada"
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code:     "cross_source_storage_event_signals",
-		Severity: SeverityInfo,
-		Category: "correlation",
-		Title:    "La captura SMART y los eventos de almacenamiento coinciden temporalmente",
-		Evidence: evidence,
+		Code:           "cross_source_storage_event_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "La captura SMART y los eventos de almacenamiento coinciden temporalmente",
+		Evidence:       evidence,
 		Recommendation: "Verificar que el archivo SMART fue obtenido en este mismo equipo y que corresponde al dispositivo que se está inspeccionando. SOPTRAZ no dispone de una identidad de equipo/disco compartida que vincule ambas fuentes; una captura adjunta podría proceder de otro equipo. Comparar el horario UTC, el protocolo/modelo cuando estén disponibles y el síntoma reportado. La proximidad temporal no demuestra que los eventos pertenezcan al disco de la captura ni identifica una causa raíz; no autoriza reparaciones ni escrituras.",
 	})
 }
