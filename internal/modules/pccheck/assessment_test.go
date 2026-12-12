@@ -719,28 +719,28 @@ func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testi
 		{
 			name: "PnP source unsupported",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
 		{
 			name: "event source unavailable",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
 		{
 			name: "no driver event",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryServiceFailure, Provider: "Service Control Manager",
 			}}},
 		},
 		{
 			name: "no current PnP issue",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
@@ -760,7 +760,6 @@ func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testi
 		})
 	}
 }
-
 
 func TestAssessWithEventLogsAddsConservativeCrossSourceServiceFailureSignal(t *testing.T) {
 	system, processes, _ := baselineReports()
@@ -816,24 +815,24 @@ func TestAssessDoesNotCorrelateServiceFailuresWhenEvidenceIsMissing(t *testing.T
 		events   eventlogreport.Report
 	}{
 		{
-			name: "service source unsupported",
+			name:     "service source unsupported",
 			services: servicereport.Report{CollectionStatus: servicereport.CollectionUnsupported, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
 		},
 		{
-			name: "event source unsupported",
+			name:     "event source unsupported",
 			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
 		},
 		{
-			name: "only stopped services",
+			name:     "only stopped services",
 			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "stopped"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryServiceFailure}}},
 		},
 		{
-			name: "no historical service failure",
+			name:     "no historical service failure",
 			services: servicereport.Report{CollectionStatus: servicereport.CollectionOK, Services: []servicereport.ServiceInfo{{Name: "Spooler", State: "failed"}}},
-			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryDeviceDriver}}},
+			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{Category: eventlogreport.CategoryDeviceDriver}}},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

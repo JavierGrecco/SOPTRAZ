@@ -310,8 +310,8 @@ func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Repo
 }
 
 // addCrossSourceServiceFailureFinding connects a current failed-service
- // snapshot with historical service-failure events as a triage hint only.
- // Event records do not retain a service identity, so no one-to-one match is claimed.
+// snapshot with historical service-failure events as a triage hint only.
+// Event records do not retain a service identity, so no one-to-one match is claimed.
 func addCrossSourceServiceFailureFinding(report *Report, services servicereport.Report, events eventlogreport.Report) {
 	if (services.CollectionStatus != servicereport.CollectionOK && services.CollectionStatus != servicereport.CollectionPartial) ||
 		(events.CollectionStatus != eventlogreport.CollectionOK && events.CollectionStatus != eventlogreport.CollectionPartial) {
@@ -368,7 +368,6 @@ func addCrossSourceServiceFailureFinding(report *Report, services servicereport.
 		Recommendation: "Revisar la función y las dependencias de cada servicio, y contrastar manualmente la hora de los eventos con el inicio del fallo observado. El evento histórico no conserva aquí una identidad que permita demostrar que corresponde al mismo servicio; un servicio detenido no equivale a uno fallido, y la coincidencia no prueba causalidad ni autoriza reiniciar o reconfigurar servicios.",
 	})
 }
-
 
 func eventEvidenceLabel(item eventlogreport.Event) string {
 	if item.EventID != 0 {
