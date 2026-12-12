@@ -65,13 +65,18 @@ function safeWidth(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value)) return "0%";
   return Math.min(100, Math.max(0, value)) + "%";
 }
-function FindingCard({ item }: { item: PCCheckFinding }) {
+function FindingCard({ item, onOpenActivityReview }: { item: PCCheckFinding; onOpenActivityReview: () => void }) {
+  const hasMemoryProcessContext = item.code === "cross_source_memory_process_context";
   return <article className="diag-finding">
     <span className={"diag-finding-mark " + item.severity}/>
     <div className="diag-finding-content">
       <div className="diag-finding-title"><strong>{item.title}</strong><Pill value={item.severity}/></div>
       <p>{item.evidence}</p>
       <div className="diag-recommendation"><b>Qué revisar</b><span>{item.recommendation}</span></div>
+      {hasMemoryProcessContext && <div className="diag-finding-followup">
+        <p>Esta captura es puntual. Para comprobar si la carga se mantiene y qué actividad coincide en el tiempo, realizá una medición conjunta mientras se reproduce la lentitud.</p>
+        <button type="button" onClick={onOpenActivityReview}>Abrir orientación de actividad <span aria-hidden="true">→</span></button>
+      </div>}
     </div>
   </article>;
 }
@@ -238,7 +243,7 @@ function downloadPCCheckReport(report: PCCheckReport, jobStatus?: string): void 
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
+export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidden: boolean; onOpenActivityReview: () => void }) {
   const [job, setJob] = useState<PCCheckJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -570,7 +575,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
 
       <section className="diag-panel diag-findings-panel">
         <div className="diag-panel-heading"><div><div className="panel-kicker">EVIDENCIA DETALLADA</div><h2>Hallazgos originales</h2></div><span className="diag-count">{findings.length}</span></div>
-        {findings.length === 0 ? <div className="diag-empty-inline">La evaluación no produjo hallazgos estructurados. Revisá igualmente la cobertura de las fuentes.</div> : <div className="diag-finding-list">{findings.map((finding) => <FindingCard key={finding.code} item={finding}/>)}</div>}
+        {findings.length === 0 ? <div className="diag-empty-inline">La evaluación no produjo hallazgos estructurados. Revisá igualmente la cobertura de las fuentes.</div> : <div className="diag-finding-list">{findings.map((finding) => <FindingCard key={finding.code} item={finding} onOpenActivityReview={onOpenActivityReview}/>)}</div>}
       </section>
     </>}
 

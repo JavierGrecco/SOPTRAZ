@@ -661,7 +661,7 @@ export default function App() {
       <ProcessActivityPage hidden={activeView !== "processes"} />
       <SystemActivityPage hidden={activeView !== "teamActivity"} />
       <ActivityReviewPage hidden={activeView !== "activityReview"} />
-      <DiagnosticPage hidden={activeView !== "diagnosis"} />
+      <DiagnosticPage hidden={activeView !== "diagnosis"} onOpenActivityReview={() => setActiveView("activityReview")} />
       <WindowsMaintenancePage hidden={activeView !== "maintenance"} />
     </main>
   </div>;

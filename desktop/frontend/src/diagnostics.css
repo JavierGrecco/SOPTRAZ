@@ -170,3 +170,9 @@
   .diag-summary-actions { width: 100%; max-width: none; align-items: flex-start; }
   .diag-export-note { text-align: left; }
 }
+
+.diag-finding-followup { margin-top: 9px; padding: 9px 10px; border: 1px solid #dce9f3; border-radius: 7px; background: #f7fbff; }
+.diag-finding-followup p { margin: 0 0 7px; color: #647d92; font-size: 9px; line-height: 1.55; }
+.diag-finding-followup button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; background: transparent; color: #2477b5; font-size: 9px; font-weight: 700; cursor: pointer; }
+.diag-finding-followup button:hover { color: #165b91; text-decoration: underline; }
+.diag-finding-followup button:focus-visible { outline: 2px solid #3988c8; outline-offset: 3px; border-radius: 2px; }
