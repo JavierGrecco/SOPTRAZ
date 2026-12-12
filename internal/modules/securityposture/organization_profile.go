@@ -3,6 +3,7 @@ package securityposture
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -315,7 +316,9 @@ func validOrganizationText(value string, minimum, maximum int) bool {
 		return false
 	}
 	for _, character := range value {
-		if character < 0x20 || character == 0x7f {
+		// Reject control and Unicode format characters (including bidi overrides
+		// and invisible separators) so profile text renders consistently in reports.
+		if unicode.IsControl(character) || unicode.In(character, unicode.Categories["Cf"]) {
 			return false
 		}
 	}
