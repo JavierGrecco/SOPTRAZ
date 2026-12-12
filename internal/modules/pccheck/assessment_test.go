@@ -719,28 +719,28 @@ func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testi
 		{
 			name: "PnP source unsupported",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
 		{
 			name: "event source unavailable",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
 		{
 			name: "no driver event",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
-			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryServiceFailure, Provider: "Service Control Manager",
 			}}},
 		},
 		{
 			name: "no current PnP issue",
 			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{}},
-			events:   eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
