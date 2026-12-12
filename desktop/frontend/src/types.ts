@@ -353,3 +353,88 @@ export interface ProcessActivityWarning {
   count: number;
   message: string;
 }
+
+
+export interface SystemActivityJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: SystemActivityReport;
+}
+export interface SystemActivityReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  requested_interval_seconds: number;
+  elapsed_seconds: number;
+  cpu: SystemActivityCPU;
+  memory: SystemActivityMemory;
+  swap: SystemActivitySwap;
+  disk_counter_scope: string;
+  disk_scope_note: string;
+  disk_timing_note: string;
+  disks: SystemActivityDisk[] | null;
+  network_scope_note: string;
+  network_interfaces: SystemActivityNetwork[] | null;
+  warnings: SystemActivityWarning[] | null;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  interpretation_note: string;
+}
+export interface SystemActivityCPU {
+  available: boolean;
+  utilization_percent?: number;
+  user_percent?: number;
+  system_percent?: number;
+  io_wait_percent?: number;
+}
+export interface SystemActivityMemory {
+  available: boolean;
+  total_bytes?: number;
+  used_bytes?: number;
+  available_bytes?: number;
+  used_percent?: number;
+  available_delta_bytes?: number;
+  used_delta_bytes?: number;
+  used_percent_delta?: number;
+}
+export interface SystemActivitySwap {
+  available: boolean;
+  total_bytes?: number;
+  used_bytes?: number;
+  free_bytes?: number;
+  used_percent?: number;
+  used_delta_bytes?: number;
+  used_percent_delta?: number;
+}
+export interface SystemActivityDisk {
+  name: string;
+  counter_scope: string;
+  baseline_available: boolean;
+  read_bytes_per_second?: number;
+  write_bytes_per_second?: number;
+  read_operations_per_second?: number;
+  write_operations_per_second?: number;
+  read_time_ms_per_operation?: number;
+  write_time_ms_per_operation?: number;
+}
+export interface SystemActivityNetwork {
+  name: string;
+  baseline_available: boolean;
+  receive_bytes_per_second?: number;
+  send_bytes_per_second?: number;
+  receive_packets_per_second?: number;
+  send_packets_per_second?: number;
+  receive_errors_delta?: number;
+  send_errors_delta?: number;
+  receive_drops_delta?: number;
+  send_drops_delta?: number;
+}
+export interface SystemActivityWarning {
+  source: string;
+  code: string;
+  count: number;
+  message: string;
+}

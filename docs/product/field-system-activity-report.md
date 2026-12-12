@@ -1,6 +1,6 @@
 # Informe de actividad del equipo
 
-**Estado:** primera versión read-only en PR #142. No está integrada todavía en `main`.  
+**Estado:** núcleo CLI read-only y nueva vista Desktop conectada en PR #142. No está integrada todavía en `main`; requiere validación CI de esta cabeza.  
 **Comando:** `soptraz system-activity-report [--interval 1s..30s] [--json]`.  
 **Intervalo predeterminado:** 3 segundos.
 
@@ -31,6 +31,10 @@ Las tasas usan el tiempo real entre las marcas temporales de las capturas, no el
 El tiempo por operación es la diferencia del tiempo acumulado informado por el sistema dividida por las operaciones completadas durante el intervalo. Es un promedio de contador, no latencia end-to-end, espera de cola ni tiempo de respuesta de una aplicación. Se omite cuando el contador retrocede, no hubo operaciones o la resolución no registró ni un milisegundo. En Windows se opta por milisegundos en la versión fijada de gopsutil; la opción temporal de upstream debe retirarse cuando su valor predeterminado cambie (previsto para febrero de 2027).
 
 La red también se presenta por interfaz y no como un total único: pueden aparecer loopback, VPN, bridge, túneles y adaptadores virtuales. No se incluyen direcciones IP ni MAC.
+
+## Vista Desktop
+
+La vista **Actividad del equipo** reutiliza el mismo módulo y proveedor nativo que el CLI. Permite elegir un intervalo de 1 a 30 segundos, iniciar o cancelar una medición asíncrona y consultar CPU, RAM, memoria virtual, almacenamiento y red. El historial de tareas es temporal y acotado en memoria; no se persiste una serie temporal. La UI conserva advertencias, alcance de cada contador y valores ausentes, y no aplica cambios.
 
 ## Uso
 

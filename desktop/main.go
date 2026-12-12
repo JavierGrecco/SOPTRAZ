@@ -18,6 +18,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(bindings.NewPCCheckBinding()),
 			application.NewService(bindings.NewProcessActivityBinding()),
+			application.NewService(bindings.NewSystemActivityBinding()),
 			application.NewService(bindings.NewSecurityCenterBinding()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontendAssets)},

@@ -69,3 +69,8 @@ La matriz Desktop instala Node fijado, genera bindings desde los servicios Go, c
 - Validación interactiva en equipos reales, accesibilidad, navegación por teclado y pruebas end-to-end.
 - Empaquetado, íconos nativos y firma de instaladores por plataforma.
 - Revisión de retención y precedencia GPO/MDM más allá de la primera captura read-only.
+
+
+## Actividad del equipo
+
+La vista **Actividad** conecta el módulo read-only `systemactivity` para comparar dos muestras locales de CPU, RAM, memoria virtual, almacenamiento y red. El técnico puede cancelar la medición; los resultados parciales mantienen estado y advertencias. No se ejecutan comandos externos ni se persisten métricas como historial.

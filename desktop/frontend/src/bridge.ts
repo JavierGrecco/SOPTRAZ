@@ -1,5 +1,5 @@
-import { PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest } from "./types";
+import { PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob } from "./types";
 
 interface PCCheckAPI {
   StartPCCheck(): Promise<PCCheckJob>;
@@ -10,6 +10,11 @@ interface ProcessActivityAPI {
   StartProcessActivity(intervalSeconds: number, limit: number): Promise<ProcessActivityJob>;
   GetProcessActivityJob(id: string): Promise<ProcessActivityJob>;
   CancelProcessActivity(id: string): Promise<void>;
+}
+interface SystemActivityAPI {
+  StartSystemActivity(intervalSeconds: number): Promise<SystemActivityJob>;
+  GetSystemActivityJob(id: string): Promise<SystemActivityJob>;
+  CancelSystemActivity(id: string): Promise<void>;
 }
 interface SecurityCenterAPI {
   StartSecurityCenter(request: SecurityCenterRequest): Promise<SecurityCenterJob>;
@@ -24,6 +29,7 @@ interface SecurityCenterAPI {
 const pcCheckBinding = PCCheckBinding as unknown as PCCheckAPI;
 const securityCenterBinding = SecurityCenterBinding as unknown as SecurityCenterAPI;
 const processActivityBinding = ProcessActivityBinding as unknown as ProcessActivityAPI;
+const systemActivityBinding = SystemActivityBinding as unknown as SystemActivityAPI;
 
 export const pcCheckAPI: PCCheckAPI = {
   StartPCCheck: () => pcCheckBinding.StartPCCheck(),
@@ -46,3 +52,10 @@ export const processActivityAPI: ProcessActivityAPI = {
   GetProcessActivityJob: (id) => processActivityBinding.GetProcessActivityJob(id),
   CancelProcessActivity: (id) => processActivityBinding.CancelProcessActivity(id),
 };
+
+export const systemActivityAPI: SystemActivityAPI = {
+  StartSystemActivity: (intervalSeconds) => systemActivityBinding.StartSystemActivity(intervalSeconds),
+  GetSystemActivityJob: (id) => systemActivityBinding.GetSystemActivityJob(id),
+  CancelSystemActivity: (id) => systemActivityBinding.CancelSystemActivity(id),
+};
+
