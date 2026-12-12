@@ -842,38 +842,7 @@ func assess(
 	}
 	addMemoryProcessContextFinding(&report, system.Memory, processes)
 
-	sort.Slice(report.Findings, func(i, j int) bool {
-		left, right := report.Findings[i], report.Findings[j]
-		if severityRank(left.Severity) != severityRank(right.Severity) {
-			return severityRank(left.Severity) < severityRank(right.Severity)
-		}
-		if left.Category != right.Category {
-			return left.Category < right.Category
-		}
-		return left.Code < right.Code
-	})
-
-	hasAttention := false
-	hasIncomplete := false
-	for _, finding := range report.Findings {
-		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {
-			hasAttention = true
-		}
-		if finding.Severity == SeverityUnknown {
-			hasIncomplete = true
-		}
-	}
-	switch {
-	case hasAttention:
-		report.Status = StatusAttention
-		report.Summary = "Se detectaron señales que conviene revisar antes de optimizar o intervenir."
-	case hasIncomplete:
-		report.Status = StatusIncomplete
-		report.Summary = "La captura no cubre todas las fuentes; no hay base suficiente para concluir que el equipo esté sano."
-	default:
-		report.Status = StatusNoMajorFindings
-		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
-	}
+	finalizeAssessment(&report)
 	return report
 }
 
