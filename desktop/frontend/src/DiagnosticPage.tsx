@@ -14,7 +14,7 @@ function dateLabel(value?: Date | string | null): string {
 function statusLabel(value?: string): string {
   const labels: Record<string, string> = {
     running: "En ejecución", completed: "Finalizado", cancelled: "Cancelado",
-    healthy: "Sin alertas en datos evaluados", attention: "Requiere revisión", not_requested: "No solicitado",
+    healthy: "Sin alertas en datos evaluados", not_requested: "No solicitado",
     attention: "Requiere atención", incomplete: "Cobertura incompleta",
     no_major_findings: "Sin hallazgos importantes", ok: "Completo",
     partial: "Parcial", available: "Disponible", unavailable: "No disponible",
