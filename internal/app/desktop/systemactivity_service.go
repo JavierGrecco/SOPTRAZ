@@ -51,12 +51,12 @@ const (
 )
 
 type SystemActivityJob struct {
-	ID              string                    `json:"id"`
-	Status          SystemActivityJobStatus   `json:"status"`
-	IntervalSeconds int                       `json:"interval_seconds"`
-	StartedAt       time.Time                 `json:"started_at"`
-	FinishedAt      *time.Time                `json:"finished_at,omitempty"`
-	Report          *systemactivity.Report    `json:"report,omitempty"`
+	ID              string                  `json:"id"`
+	Status          SystemActivityJobStatus `json:"status"`
+	IntervalSeconds int                     `json:"interval_seconds"`
+	StartedAt       time.Time               `json:"started_at"`
+	FinishedAt      *time.Time              `json:"finished_at,omitempty"`
+	Report          *systemactivity.Report  `json:"report,omitempty"`
 }
 
 type SystemActivityService struct {

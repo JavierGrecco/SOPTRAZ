@@ -38,10 +38,10 @@ func TestSystemActivityServiceCollectsAndReturnsDetachedReport(t *testing.T) {
 	runner := SystemActivityRunnerFunc(func(context.Context, time.Duration) systemactivity.Report {
 		return systemactivity.Report{
 			CollectionStatus: systemactivity.CollectionOK,
-			CPU: systemactivity.CPUReport{Available: true, UtilizationPercent: &value},
-			Memory: systemactivity.MemoryReport{Available: true, UsedDeltaBytes: &usedDelta},
-			Disks: []systemactivity.DiskActivity{{Name: "disk0", ReadBytesPerSecond: &readRate}},
-			Warnings: []systemactivity.Warning{{Code: "sample", Count: 1, Message: "warning"}},
+			CPU:              systemactivity.CPUReport{Available: true, UtilizationPercent: &value},
+			Memory:           systemactivity.MemoryReport{Available: true, UsedDeltaBytes: &usedDelta},
+			Disks:            []systemactivity.DiskActivity{{Name: "disk0", ReadBytesPerSecond: &readRate}},
+			Warnings:         []systemactivity.Warning{{Code: "sample", Count: 1, Message: "warning"}},
 		}
 	})
 	service, err := NewSystemActivityService(runner)
