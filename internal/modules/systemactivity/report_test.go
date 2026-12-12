@@ -402,8 +402,8 @@ func TestCollectOmitsPressureDeltaWhenCountersReset(t *testing.T) {
 	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
 	first.MemoryPressureStatus = MemoryPressureAvailable
 	second.MemoryPressureStatus = MemoryPressureAvailable
-	first.MemoryPressure = &MemoryPressureCounters{Some:   PressureStallCounters{TotalStallMicroseconds: 2_000_000}}
-	second.MemoryPressure = &MemoryPressureCounters{Some:   PressureStallCounters{TotalStallMicroseconds: 1_000}}
+	first.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 2_000_000}}
+	second.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 1_000}}
 	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
 	if report.MemoryPressure.Some == nil || report.MemoryPressure.Some.StallDeltaMicroseconds != nil {
 		t.Fatalf("reset PSI counter produced a delta: %#v", report.MemoryPressure)
