@@ -1,5 +1,5 @@
-import { PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob } from "./types";
+import { ActivityReviewBinding, PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob } from "./types";
 
 interface PCCheckAPI {
   StartPCCheck(): Promise<PCCheckJob>;
@@ -10,6 +10,11 @@ interface ProcessActivityAPI {
   StartProcessActivity(intervalSeconds: number, limit: number): Promise<ProcessActivityJob>;
   GetProcessActivityJob(id: string): Promise<ProcessActivityJob>;
   CancelProcessActivity(id: string): Promise<void>;
+}
+interface ActivityReviewAPI {
+  StartActivityReview(intervalSeconds: number, limit: number): Promise<ActivityReviewJob>;
+  GetActivityReviewJob(id: string): Promise<ActivityReviewJob>;
+  CancelActivityReview(id: string): Promise<void>;
 }
 interface SystemActivityAPI {
   StartSystemActivity(intervalSeconds: number): Promise<SystemActivityJob>;
@@ -30,6 +35,7 @@ const pcCheckBinding = PCCheckBinding as unknown as PCCheckAPI;
 const securityCenterBinding = SecurityCenterBinding as unknown as SecurityCenterAPI;
 const processActivityBinding = ProcessActivityBinding as unknown as ProcessActivityAPI;
 const systemActivityBinding = SystemActivityBinding as unknown as SystemActivityAPI;
+const activityReviewBinding = ActivityReviewBinding as unknown as ActivityReviewAPI;
 
 export const pcCheckAPI: PCCheckAPI = {
   StartPCCheck: () => pcCheckBinding.StartPCCheck(),
@@ -59,3 +65,9 @@ export const systemActivityAPI: SystemActivityAPI = {
   CancelSystemActivity: (id) => systemActivityBinding.CancelSystemActivity(id),
 };
 
+
+export const activityReviewAPI: ActivityReviewAPI = {
+  StartActivityReview: (intervalSeconds, limit) => activityReviewBinding.StartActivityReview(intervalSeconds, limit),
+  GetActivityReviewJob: (id) => activityReviewBinding.GetActivityReviewJob(id),
+  CancelActivityReview: (id) => activityReviewBinding.CancelActivityReview(id),
+};

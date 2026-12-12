@@ -1,6 +1,6 @@
 # SOPTRAZ Field Desktop — aplicación Wails
 
-**Estado:** primer host ejecutable Wails con frontend React + TypeScript. Incluye Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad; mantenimiento, discos, red y Toolbox continúan como módulos siguientes.
+**Estado:** primer host ejecutable Wails con frontend React + TypeScript. Incluye Resumen, Diagnóstico integral, Actividad de procesos, Actividad del equipo, Orientación técnica y Centro de seguridad; mantenimiento, discos, red y Toolbox continúan como módulos siguientes.
 
 ## Estructura
 
@@ -74,3 +74,10 @@ La matriz Desktop instala Node fijado, genera bindings desde los servicios Go, c
 ## Actividad del equipo
 
 La vista **Actividad** conecta el módulo read-only `systemactivity` para comparar dos muestras locales de CPU, RAM, memoria virtual, almacenamiento y red. El técnico puede cancelar la medición; los resultados parciales mantienen estado y advertencias. No se ejecutan comandos externos ni se persisten métricas como historial.
+
+
+## Orientación técnica de actividad
+
+La vista **Orientación** ejecuta en paralelo los colectores read-only de actividad del equipo y procesos. Calcula el solapamiento real de sus ventanas y solo relaciona señales cuando al menos el 80% de la ventana más corta coincide. Aplica reglas locales documentadas para CPU, RAM y memoria virtual; muestra qué evidencia observó, qué no permite concluir y qué diagnóstico conviene revisar después.
+
+Los umbrales son orientativos y explícitos, no diagnósticos universales. Los procesos devueltos son una muestra acotada. E/S de proceso, disco e interfaz de red no se igualan entre sí. La revisión no usa IA ni red, no termina procesos, no cambia servicios ni ajusta memoria virtual. Consultá [el contrato y sus límites](../docs/product/field-activity-review.md).

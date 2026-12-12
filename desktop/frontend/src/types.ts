@@ -438,3 +438,66 @@ export interface SystemActivityWarning {
   count: number;
   message: string;
 }
+
+
+export interface ActivityReviewJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  limit: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: ActivityReviewReport;
+}
+export interface ActivityReviewReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  alignment: ActivityReviewAlignment;
+  observations: ActivityReviewObservation[] | null;
+  recommendations: ActivityReviewRecommendation[] | null;
+  warnings: ActivityReviewWarning[] | null;
+  mutations_applied: boolean;
+  thresholds_note: string;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface ActivityReviewAlignment {
+  status: string;
+  system_started_at?: Date | string;
+  system_finished_at?: Date | string;
+  process_started_at?: Date | string;
+  process_finished_at?: Date | string;
+  overlap_seconds: number;
+  coverage_percent: number;
+  required_coverage_percent: number;
+  note: string;
+}
+export interface ActivityReviewObservation {
+  code: string;
+  severity: string;
+  category: string;
+  title: string;
+  evidence: string;
+  interpretation: string;
+  processes: ActivityReviewObservedProcess[] | null;
+}
+export interface ActivityReviewObservedProcess {
+  pid: number;
+  name: string;
+  cpu_percent?: number;
+  rss_bytes?: number;
+}
+export interface ActivityReviewRecommendation {
+  id: string;
+  priority: string;
+  title: string;
+  reason: string;
+  steps: string[] | null;
+}
+export interface ActivityReviewWarning {
+  source: string;
+  code: string;
+  count: number;
+  message: string;
+}

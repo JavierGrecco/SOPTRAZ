@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio, la integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
+SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio está en prototipo dentro del PR #142: ahora incorpora orientación técnica determinista que relaciona mediciones coincidentes sin atribuir causas no demostradas. La integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
 
 ## 🎨 Identidad visual
 
