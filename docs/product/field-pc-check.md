@@ -35,6 +35,16 @@ Cuando la captura PnP y el registro de eventos contienen, respectivamente, dispo
 Cuando la captura actual de servicios contiene estados explícitamente `failed` y el registro histórico contiene eventos clasificados como fallos de servicio, `pc-check` agrega otra señal informativa. Los estados `stopped` no cuentan como fallo. La captura y el historial no comparten aquí un identificador de servicio verificable, por lo que la señal no afirma que el evento corresponda a uno de los servicios actuales ni que exista causalidad. El técnico debe revisar dependencias y fechas manualmente. Los resultados parciales pueden aportar una señal positiva, pero los estados de las fuentes se conservan como parciales y cualquier truncamiento se indica.
 
 ## Criterios de lectura
+## Secuencia de revisión sugerida
+
+El informe agrega `triage`, una lista determinista de pasos agrupados por área y ordenados primero por severidad y luego por una prioridad técnica estable. La secuencia ayuda al técnico a decidir por dónde empezar; conserva los hallazgos originales y sus códigos para rastrear cada grupo hasta la evidencia.
+
+La agrupación no equivale a correlación de identidad ni a causa raíz. Por ejemplo, una señal PnP y un evento de controlador pueden aparecer en el mismo bloque de revisión sin afirmar que pertenezcan al mismo dispositivo. Del mismo modo, un evento histórico de servicio no demuestra que corresponda al servicio que aparece fallido en la captura actual.
+
+El orden inicial protege primero datos y estabilidad: almacenamiento SMART, térmica, alimentación, dispositivos, eventos, servicios, espacio de volúmenes y recursos. Los resultados desconocidos o parciales se convierten en pasos para completar evidencia, no en resultados sanos. Dentro de cada paso se enumeran comprobaciones manuales adecuadas al área, como preservar el origen, contrastar marcas temporales, verificar respaldos, revisar dependencias o repetir mediciones durante el síntoma.
+
+Cada paso declara `execution_enabled=false`. El plan no invoca herramientas, no eleva privilegios, no modifica procesos/servicios/discos y no habilita reparaciones. La aprobación del técnico y los controles de rollback siguen siendo requisitos separados para cualquier capacidad futura de cambio.
+
 
 Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.
 

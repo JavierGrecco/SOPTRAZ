@@ -916,3 +916,79 @@ func TestWithStorageReportHealthyMeansNoReportedAlertsOnly(t *testing.T) {
 	}
 	t.Fatalf("missing bounded healthy SMART finding: %#v", report.Findings)
 }
+
+
+func TestBuildTriagePrioritizesDataPreservationAndSafety(t *testing.T) {
+	steps := buildTriage([]Finding{
+		{Code: "largest_processes_observed", Severity: SeverityInfo, Category: "processes"},
+		{Code: "device_problem_codes_reported", Severity: SeverityWarning, Category: "devices"},
+		{Code: "system_thermal_state_critical", Severity: SeverityCritical, Category: "thermal"},
+		{Code: "storage_nvme_media_errors_present", Severity: SeverityCritical, Category: "storage"},
+		{Code: "event_log_bugcheck", Severity: SeverityWarning, Category: "events"},
+	})
+	if len(steps) != 5 {
+		t.Fatalf("triage steps = %d, want 5: %#v", len(steps), steps)
+	}
+	want := []string{"storage", "thermal", "devices", "events", "processes"}
+	for index, category := range want {
+		if steps[index].Order != index+1 || steps[index].Category != category {
+			t.Fatalf("step %d = order %d category %q, want category %q", index, steps[index].Order, steps[index].Category, category)
+		}
+		if steps[index].ExecutionEnabled {
+			t.Fatalf("step %q unexpectedly enables execution", category)
+		}
+	}
+	if steps[0].Priority != "immediate" || steps[0].Severity != SeverityCritical {
+		t.Fatalf("storage priority/severity = %q/%q, want immediate/critical", steps[0].Priority, steps[0].Severity)
+	}
+}
+
+func TestBuildTriageSeparatesStorageHealthFromVolumeCapacity(t *testing.T) {
+	steps := buildTriage([]Finding{
+		{Code: "storage_volume_full", Severity: SeverityCritical, Category: "storage"},
+		{Code: "storage_nvme_media_errors_present", Severity: SeverityWarning, Category: "storage"},
+	})
+	if len(steps) != 2 {
+		t.Fatalf("triage steps = %#v, want separate storage and volume steps", steps)
+	}
+	if steps[0].Category != "volumes" || steps[1].Category != "storage" {
+		t.Fatalf("categories = %q, %q; want volumes then storage by severity", steps[0].Category, steps[1].Category)
+	}
+}
+
+func TestBuildTriageGroupsCodesAndKeepsUnknownEvidenceLast(t *testing.T) {
+	steps := buildTriage([]Finding{
+		{Code: "process_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage"},
+		{Code: "memory_usage_elevated", Severity: SeverityInfo, Category: "memory"},
+		{Code: "memory_availability_low", Severity: SeverityWarning, Category: "memory"},
+		{Code: "memory_availability_low", Severity: SeverityWarning, Category: "memory"},
+	})
+	if len(steps) != 2 {
+		t.Fatalf("triage steps = %d, want 2: %#v", len(steps), steps)
+	}
+	if steps[0].Category != "memory" || steps[0].FindingCount != 3 {
+		t.Fatalf("memory step = %#v", steps[0])
+	}
+	if len(steps[0].FindingCodes) != 2 || steps[0].FindingCodes[0] != "memory_availability_low" || steps[0].FindingCodes[1] != "memory_usage_elevated" {
+		t.Fatalf("memory finding codes = %#v", steps[0].FindingCodes)
+	}
+	if steps[1].Category != "coverage" || steps[1].Priority != "verify" {
+		t.Fatalf("coverage step = %#v, want last verify step", steps[1])
+	}
+	for _, step := range steps {
+		if step.ExecutionEnabled {
+			t.Fatalf("step %q unexpectedly enables execution", step.Category)
+		}
+		if step.Order < 1 || step.Order > len(steps) {
+			t.Fatalf("invalid order %d for %#v", step.Order, step)
+		}
+	}
+}
+
+func TestFinalizeAssessmentBuildsEmptyTriageForNoFindings(t *testing.T) {
+	report := Report{Findings: []Finding{}}
+	finalizeAssessment(&report)
+	if report.Triage == nil || len(report.Triage) != 0 {
+		t.Fatalf("triage = %#v, want an empty non-nil list", report.Triage)
+	}
+}

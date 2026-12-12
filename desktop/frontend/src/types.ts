@@ -197,6 +197,7 @@ export interface PCCheckReport {
   storage?: PCCheckStorageReport | null;
   collections: PCCheckCollectionSummary;
   findings: PCCheckFinding[] | null;
+  triage?: PCCheckTriageStep[] | null;
   mutations_applied: boolean;
   active_network_tests: boolean;
   scope_note: string;
@@ -326,6 +327,19 @@ export interface PCCheckFinding {
   title: string;
   evidence: string;
   recommendation: string;
+}
+
+export interface PCCheckTriageStep {
+  order: number;
+  priority: "immediate" | "high" | "review" | "verify" | string;
+  severity: string;
+  category: string;
+  title: string;
+  reason: string;
+  finding_count: number;
+  finding_codes: string[];
+  checks: string[];
+  execution_enabled: boolean;
 }
 export interface PCCheckWarning {
   code: string;

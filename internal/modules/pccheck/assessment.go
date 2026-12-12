@@ -19,7 +19,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.5.0"
+const SchemaVersion = "1.6.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -121,6 +121,7 @@ type Report struct {
 	Storage            *smartreport.Report         `json:"storage,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
+	Triage             []TriageStep                `json:"triage"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
 	ActiveNetworkTests bool                        `json:"active_network_tests"`
 	ScopeNote          string                      `json:"scope_note"`
@@ -486,6 +487,7 @@ func finalizeAssessment(report *Report) {
 		}
 		return left.Code < right.Code
 	})
+	report.Triage = buildTriage(report.Findings)
 	hasAttention, hasIncomplete := false, false
 	for _, finding := range report.Findings {
 		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {

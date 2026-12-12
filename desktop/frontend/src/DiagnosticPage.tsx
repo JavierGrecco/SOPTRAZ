@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { pcCheckAPI } from "./bridge";
-import type { PCCheckJob, PCCheckReport, PCCheckFinding } from "./types";
+import type { PCCheckJob, PCCheckReport, PCCheckFinding, PCCheckTriageStep } from "./types";
 import "./diagnostics.css";
 
 const MAX_SMART_CAPTURE_BYTES = 1_048_576;
@@ -75,6 +75,28 @@ function FindingCard({ item }: { item: PCCheckFinding }) {
     </div>
   </article>;
 }
+
+const triagePriorityLabels: Record<string, string> = {
+  immediate: "Atender primero",
+  high: "Prioridad alta",
+  review: "Revisión",
+  verify: "Completar evidencia",
+};
+function TriageCard({ item }: { item: PCCheckTriageStep }) {
+  return <article className="diag-triage-step">
+    <div className="diag-triage-heading">
+      <span className="diag-triage-order">{item.order}</span>
+      <div>
+        <strong>{item.title}</strong>
+        <small>{triagePriorityLabels[item.priority] || "Revisión"} · {item.finding_count} señal(es) vinculada(s)</small>
+      </div>
+      <Pill value={item.severity}/>
+    </div>
+    <p>{item.reason}</p>
+    <ol>{(item.checks ?? []).map((check, index) => <li key={index}>{check}</li>)}</ol>
+    <small className="diag-triage-scope">Ejecución automática: {item.execution_enabled ? "habilitada" : "deshabilitada"} · Revisión guiada, no causa raíz confirmada.</small>
+  </article>;
+}
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
   return <div className="diag-metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div>;
 }
@@ -140,6 +162,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
   const memory = report?.memory;
   const volumes = report?.volumes ?? [];
   const findings = report?.findings ?? [];
+  const triage = report?.triage ?? [];
   const issues = report?.device_errors?.issues ?? [];
   const events = report?.event_logs?.recent ?? [];
   const battery = report?.battery;
@@ -394,8 +417,16 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
         <p className="diag-subnote">{report.scope_note} {report.interpretation_note}</p>
       </section>
 
+      <section className="diag-panel diag-triage-panel">
+        <div className="diag-panel-heading"><div><div className="panel-kicker">SECUENCIA SUGERIDA</div><h2>Por dónde empezar</h2></div><span className="diag-count">{triage.length}</span></div>
+        {triage.length === 0
+          ? <div className="diag-empty-inline">No hay hallazgos que ordenar en esta captura. Revisá igualmente la cobertura y repetí el diagnóstico durante el síntoma si persiste.</div>
+          : <div className="diag-triage-list">{triage.map((item) => <TriageCard key={item.category} item={item}/>)}</div>}
+        <p className="diag-subnote">El orden prioriza la revisión según la severidad y el tipo de señal. No confirma causa raíz, no reemplaza los informes especializados y no ejecuta cambios.</p>
+      </section>
+
       <section className="diag-panel diag-findings-panel">
-        <div className="diag-panel-heading"><div><div className="panel-kicker">EVALUACIÓN EXPLICABLE</div><h2>Hallazgos y próximos pasos</h2></div><span className="diag-count">{findings.length}</span></div>
+        <div className="diag-panel-heading"><div><div className="panel-kicker">EVIDENCIA DETALLADA</div><h2>Hallazgos originales</h2></div><span className="diag-count">{findings.length}</span></div>
         {findings.length === 0 ? <div className="diag-empty-inline">La evaluación no produjo hallazgos estructurados. Revisá igualmente la cobertura de las fuentes.</div> : <div className="diag-finding-list">{findings.map((finding) => <FindingCard key={finding.code} item={finding}/>)}</div>}
       </section>
     </>}

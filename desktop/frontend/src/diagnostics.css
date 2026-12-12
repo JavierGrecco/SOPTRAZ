@@ -91,6 +91,18 @@
 .diag-coverage-item { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 8px 9px; border: 1px solid #edf1f5; border-radius: 7px; color: #62788d; font-size: 9px; min-width: 0; }
 .diag-coverage-item > span { overflow: hidden; text-overflow: ellipsis; }
 .diag-finding-list { padding: 0 17px; }
+
+.diag-triage-list { display: flex; flex-direction: column; gap: 10px; padding: 14px 17px 4px; }
+.diag-triage-step { border: 1px solid #e4eaf1; border-radius: 8px; padding: 12px; background: #fbfcfe; }
+.diag-triage-heading { display: flex; align-items: center; gap: 9px; }
+.diag-triage-heading > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.diag-triage-heading strong { color: #263f58; font-size: 10px; }
+.diag-triage-heading small { color: #8191a2; font-size: 8px; }
+.diag-triage-order { display: inline-flex; flex: 0 0 23px; width: 23px; height: 23px; border-radius: 50%; align-items: center; justify-content: center; background: #e8f0f8; color: #315879; font-size: 10px; font-weight: 700; }
+.diag-triage-step > p { margin: 9px 0 7px; color: #64788d; font-size: 9px; line-height: 1.5; }
+.diag-triage-step ol { margin: 0; padding-left: 19px; color: #536b82; font-size: 9px; line-height: 1.6; }
+.diag-triage-step li { padding: 2px 0; }
+.diag-triage-scope { display: block; margin-top: 8px; color: #8a98a6; font-size: 8px; }
 .diag-finding { display: flex; gap: 10px; padding: 13px 0; border-bottom: 1px solid #edf1f5; }
 .diag-finding:last-child { border-bottom: 0; }
 .diag-finding-mark { width: 3px; border-radius: 3px; background: #9aabba; flex: 0 0 auto; }
