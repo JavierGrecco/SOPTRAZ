@@ -19,11 +19,11 @@ import (
 const pcCheckJobHistoryLimit = 10
 
 var (
-	ErrPCCheckRunnerRequired = errors.New("se requiere un ejecutor de diagnóstico PC")
-	ErrPCCheckServiceClosed  = errors.New("el servicio de diagnóstico de escritorio está cerrado")
-	ErrPCCheckAlreadyRunning = errors.New("ya hay un diagnóstico PC en ejecución")
-	ErrPCCheckJobNotFound    = errors.New("no se encontró la ejecución de diagnóstico PC")
-	ErrPCCheckJobNotRunning  = errors.New("la ejecución de diagnóstico PC ya no está en curso")
+	ErrPCCheckRunnerRequired         = errors.New("se requiere un ejecutor de diagnóstico PC")
+	ErrPCCheckServiceClosed          = errors.New("el servicio de diagnóstico de escritorio está cerrado")
+	ErrPCCheckAlreadyRunning         = errors.New("ya hay un diagnóstico PC en ejecución")
+	ErrPCCheckJobNotFound            = errors.New("no se encontró la ejecución de diagnóstico PC")
+	ErrPCCheckJobNotRunning          = errors.New("la ejecución de diagnóstico PC ya no está en curso")
 	ErrPCCheckStorageCaptureTooLarge = errors.New("la captura SMART supera el tamaño máximo permitido")
 )
 
