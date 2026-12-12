@@ -192,7 +192,7 @@ func TestSummarizeTrendRequiresCompleteContinuousCompatibleCaptures(t *testing.T
 	}
 
 	overlap := append([]Report(nil), reports...)
-	overlap[2] = trendFixture(start.Add(7*time.Second), 30, 70, floatPointer(15))
+	overlap[2] = trendFixture(start.Add(6*time.Second), 30, 70, floatPointer(15))
 	if SummarizeTrend(overlap, 2*time.Second) != nil {
 		t.Fatal("overlapping repeated captures must be rejected")
 	}
