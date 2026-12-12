@@ -12,12 +12,13 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/supervisor"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 )
 
 //go:embed schemas/*.schema.json
 var schemaFS embed.FS
 
-const MaxDocumentBytes = 1 << 20
+const MaxDocumentBytes = limits.MaxDocumentBytes
 
 var schemaFiles = map[string]string{
 	"manifest":                      "schemas/module-manifest.schema.json",

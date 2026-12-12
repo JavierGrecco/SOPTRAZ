@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 )
@@ -101,8 +101,8 @@ func (service *PCCheckService) StartPCCheck() (PCCheckJob, error) {
 // StartPCCheckWithStorageCapture validates and normalizes a technician-selected
 // smartctl JSON capture. Raw capture bytes are never stored in the job history.
 func (service *PCCheckService) StartPCCheckWithStorageCapture(rawJSON string) (PCCheckJob, error) {
-	if len(rawJSON) > contracts.MaxDocumentBytes {
-		return PCCheckJob{}, fmt.Errorf("%w: máximo %d bytes", ErrPCCheckStorageCaptureTooLarge, contracts.MaxDocumentBytes)
+	if len(rawJSON) > limits.MaxDocumentBytes {
+		return PCCheckJob{}, fmt.Errorf("%w: máximo %d bytes", ErrPCCheckStorageCaptureTooLarge, limits.MaxDocumentBytes)
 	}
 	storage, err := smartreport.Parse([]byte(rawJSON))
 	if err != nil {

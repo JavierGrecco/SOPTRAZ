@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 )
@@ -234,7 +234,7 @@ func TestPCCheckServiceRejectsInvalidAndOversizedSMARTCaptures(t *testing.T) {
 	if _, err := service.StartPCCheckWithStorageCapture("{"); err == nil || !strings.Contains(err.Error(), "captura SMART") {
 		t.Fatalf("invalid SMART capture error = %v", err)
 	}
-	oversized := strings.Repeat(" ", contracts.MaxDocumentBytes+1)
+	oversized := strings.Repeat(" ", limits.MaxDocumentBytes+1)
 	if _, err := service.StartPCCheckWithStorageCapture(oversized); !errors.Is(err, ErrPCCheckStorageCaptureTooLarge) {
 		t.Fatalf("oversized SMART capture error = %v, want ErrPCCheckStorageCaptureTooLarge", err)
 	}
