@@ -917,7 +917,6 @@ func TestWithStorageReportHealthyMeansNoReportedAlertsOnly(t *testing.T) {
 	t.Fatalf("missing bounded healthy SMART finding: %#v", report.Findings)
 }
 
-
 func TestBuildTriagePrioritizesDataPreservationAndSafety(t *testing.T) {
 	steps := buildTriage([]Finding{
 		{Code: "largest_processes_observed", Severity: SeverityInfo, Category: "processes"},
