@@ -263,7 +263,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 				Code: "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
 				Title:          "Sin alertas SMART en los campos disponibles",
 				Evidence:       "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
-				Recommendation: "Conservar la captura como línea base, mantener backups periódicos en otro dispositivo físico y comparar futuras lecturas; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
+				Recommendation: "Conservar la captura como línea base y mantener backups periódicos verificados en otro dispositivo físico. La ausencia de alertas en los campos disponibles no certifica la salud física del dispositivo; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
 			})
 		}
 	default:
