@@ -145,6 +145,37 @@ export interface PCCheckJob {
   finished_at?: Date | string;
   report?: PCCheckReport;
 }
+export interface PCCheckStorageReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  device: { model?: string; firmware?: string; type?: string; protocol?: string };
+  source: { provider?: string; version?: string };
+  smart_available?: boolean | null;
+  smart_enabled?: boolean | null;
+  smart_passed?: boolean | null;
+  device_health_data_available: boolean;
+  ata_thresholds_available: boolean;
+  attributes_truncated: boolean;
+  ata_attribute_alerts?: Array<{
+    id: number; name?: string; current?: number | null; worst?: number | null;
+    threshold?: number | null; condition: string; severity: string;
+  }> | null;
+  nvme?: {
+    critical_warning?: number | null;
+    temperature_celsius?: number | null;
+    available_spare_percent?: number | null;
+    available_spare_threshold_percent?: number | null;
+    percentage_used_estimate?: number | null;
+  } | null;
+  findings: Array<{ code: string; severity: string; title: string; description: string }> | null;
+  scope_note: string;
+  privacy_note: string;
+  preservation_plan: {
+    priority: string; title: string; reason: string; execution_enabled: boolean;
+    keep_source_read_only: boolean; recommend_disk_image: boolean; mapfile_required: boolean;
+  };
+}
 export interface PCCheckReport {
   schema_version: string;
   generated_at: Date | string;
@@ -159,6 +190,7 @@ export interface PCCheckReport {
   battery?: PCCheckBatteryReport | null;
   thermal?: PCCheckThermalReport | null;
   event_logs?: PCCheckEventLogSummary | null;
+  storage?: PCCheckStorageReport | null;
   collections: PCCheckCollectionSummary;
   findings: PCCheckFinding[] | null;
   mutations_applied: boolean;
@@ -281,6 +313,7 @@ export interface PCCheckCollectionSummary {
   battery?: string;
   thermal?: string;
   event_logs?: string;
+  storage?: string;
 }
 export interface PCCheckFinding {
   code: string;

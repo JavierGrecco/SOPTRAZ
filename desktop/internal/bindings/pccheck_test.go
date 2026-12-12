@@ -2,12 +2,15 @@ package bindings
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	coredesktop "github.com/JavierGrecco/SOPTRAZ/internal/app/desktop"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -108,4 +111,28 @@ func waitForStatus(t *testing.T, binding *PCCheckBinding, id string, status core
 	}
 	t.Fatalf("job status = %q, want %q", job.Status, status)
 	return coredesktop.PCCheckJob{}
+}
+
+
+func TestBindingExposesExplicitSMARTCapture(t *testing.T) {
+	binding := NewPCCheckBindingWithRunner(runnerFunc(func(context.Context) pccheck.Report {
+		return pccheck.Report{Status: pccheck.StatusNoMajorFindings, Findings: []pccheck.Finding{}}
+	}))
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatalf("ServiceStartup: %v", err)
+	}
+	defer binding.ServiceShutdown()
+
+	capture := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"name":"/dev/sda","protocol":"ATA"},"model_name":"Example SATA","serial_number":"PRIVATE-SERIAL","smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":5,"name":"Reallocated_Sector_Ct","value":100,"worst":100,"thresh":10,"when_failed":"-"}]}}`
+	started, err := binding.StartPCCheckWithStorageCapture(capture)
+	if err != nil { t.Fatalf("StartPCCheckWithStorageCapture: %v", err) }
+	completed := waitForStatus(t, binding, started.ID, coredesktop.PCCheckJobCompleted)
+	if completed.Report == nil || completed.Report.Storage == nil || completed.Report.Storage.Status != smartreport.StatusHealthy {
+		t.Fatalf("SMART capture was not normalized into the report: %#v", completed.Report)
+	}
+	encoded, err := json.Marshal(completed.Report)
+	if err != nil { t.Fatal(err) }
+	if strings.Contains(string(encoded), "PRIVATE-SERIAL") || strings.Contains(string(encoded), "/dev/sda") {
+		t.Fatalf("binding retained raw SMART identity: %s", encoded)
+	}
 }

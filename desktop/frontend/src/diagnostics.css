@@ -120,3 +120,28 @@
   .diag-coverage-list { grid-template-columns: minmax(0,1fr); }
   .diag-host-list { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 }
+
+
+.diag-file-input { display: none; }
+.diag-storage-attach { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diag-attach-button { border: 1px solid #d9e3ec; border-radius: 7px; padding: 8px 11px; background: #f7fafc; color: #46627d; font-size: 10px; font-weight: 700; cursor: pointer; }
+.diag-attach-button:hover:not(:disabled) { background: #eef5fa; border-color: #c6d8e6; }
+.diag-attach-button:disabled { opacity: .55; cursor: not-allowed; }
+.diag-selected-capture { display: inline-flex; align-items: center; gap: 8px; color: #718397; font-size: 9px; min-width: 0; overflow-wrap: anywhere; }
+.diag-selected-capture button { border: 0; background: transparent; color: #a34e4e; font-size: 9px; font-weight: 700; cursor: pointer; }
+.diag-selected-capture button:disabled { opacity: .5; cursor: not-allowed; }
+.diag-storage-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 12px 17px 5px; }
+.diag-storage-metrics > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 9px; border: 1px solid #edf1f5; border-radius: 7px; }
+.diag-storage-metrics span { color: #8493a3; font-size: 8px; }
+.diag-storage-metrics strong { color: #3e5871; font-size: 11px; overflow-wrap: anywhere; }
+.diag-storage-attributes { padding: 12px 17px 3px; }
+.diag-storage-attributes > strong { display: block; color: #3a536c; font-size: 10px; margin-bottom: 5px; }
+.diag-storage-attributes > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 8px; padding: 8px 0; border-bottom: 1px solid #edf1f5; }
+.diag-storage-attributes > div > span { color: #596f84; font-size: 9px; }
+.diag-storage-attributes small { grid-column: 1/-1; color: #8a98a6; font-size: 8px; }
+.diag-storage-attributes > small { display: block; margin-top: 6px; }
+.diag-storage-plan { display: flex; flex-direction: column; gap: 5px; margin: 12px 17px 0; padding: 10px; background: #f7fafc; border-radius: 7px; }
+.diag-storage-plan strong { color: #3c5a74; font-size: 10px; }
+.diag-storage-plan span { color: #71869a; font-size: 9px; line-height: 1.5; }
+.diag-storage-plan small { color: #8998a7; font-size: 8px; }
+@media (max-width: 760px) { .diag-storage-attach { width: 100%; } .diag-selected-capture { max-width: 100%; } }

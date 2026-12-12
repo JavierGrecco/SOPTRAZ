@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pcCheckAPI } from "./bridge";
 import type { PCCheckJob, PCCheckReport, PCCheckFinding } from "./types";
 import "./diagnostics.css";
+
+const MAX_SMART_CAPTURE_BYTES = 1_048_576;
 
 function dateLabel(value?: Date | string | null): string {
   if (!value) return "—";
@@ -12,6 +14,7 @@ function dateLabel(value?: Date | string | null): string {
 function statusLabel(value?: string): string {
   const labels: Record<string, string> = {
     running: "En ejecución", completed: "Finalizado", cancelled: "Cancelado",
+    healthy: "Sin alertas en datos evaluados", attention: "Requiere revisión", not_requested: "No solicitado",
     attention: "Requiere atención", incomplete: "Cobertura incompleta",
     no_major_findings: "Sin hallazgos importantes", ok: "Completo",
     partial: "Parcial", available: "Disponible", unavailable: "No disponible",
@@ -25,7 +28,7 @@ function statusLabel(value?: string): string {
   return labels[value ?? ""] ?? (value || "Sin datos");
 }
 function statusTone(value?: string): string {
-  if (["completed", "no_major_findings", "ok", "available", "nominal", "full"].includes(value ?? "")) return "success";
+  if (["completed", "no_major_findings", "ok", "available", "nominal", "full", "healthy"].includes(value ?? "")) return "success";
   if (["attention", "incomplete", "partial", "warning", "serious", "fair", "timed_out", "running"].includes(value ?? "")) return "warning";
   if (["critical", "permission_denied"].includes(value ?? "")) return "danger";
   return "neutral";
@@ -66,6 +69,9 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
   const [job, setJob] = useState<PCCheckJob | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [storageFile, setStorageFile] = useState<File | null>(null);
+  const storageFileInput = useRef<HTMLInputElement | null>(null);
   const running = job?.status === "running";
 
   useEffect(() => {
@@ -84,11 +90,24 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
 
   async function start() {
     setError(null);
+    setStarting(true);
     try {
-      setJob(await pcCheckAPI.StartPCCheck());
+      if (storageFile && storageFile.size > MAX_SMART_CAPTURE_BYTES) {
+        throw new Error("La captura SMART supera el límite de 1 MiB.");
+      }
+      const next = storageFile
+        ? await pcCheckAPI.StartPCCheckWithStorageCapture(await storageFile.text())
+        : await pcCheckAPI.StartPCCheck();
+      setJob(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo iniciar el diagnóstico local.");
+    } finally {
+      setStarting(false);
     }
+  }
+  function clearStorageFile() {
+    setStorageFile(null);
+    if (storageFileInput.current) storageFileInput.current.value = "";
   }
   async function cancel() {
     if (!job) return;
@@ -111,6 +130,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
   const collections = report?.collections;
   const eventCounts = report?.event_logs?.category_counts ?? {};
   const eventCategoryList = Object.entries(eventCounts).sort((a, b) => b[1] - a[1]);
+  const storage = report?.storage;
 
   const collectionItems = collections ? [
     ["Sistema", collections.system],
@@ -120,6 +140,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
     ["Batería", collections.battery],
     ["Temperatura", collections.thermal],
     ["Registros", collections.event_logs],
+    ["Almacenamiento SMART", collections.storage || "not_requested"],
   ] as const : [];
 
   return <div className="page-content diag-page" hidden={hidden}>
@@ -140,14 +161,38 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
         <div className="diag-run-symbol">PC</div>
         <div>
           <strong>Revisión local de solo lectura</strong>
-          <p>Consulta fuentes nativas y construye una evaluación. No repara, no detiene procesos, no modifica servicios ni inicia pruebas de red.</p>
+          <p>Consulta fuentes nativas y construye una evaluación. No repara ni modifica el equipo. SMART solo se incorpora cuando adjuntás una captura JSON existente.</p>
         </div>
       </div>
       <div className="diag-run-actions">
         <span className="diag-mode-note">Sin elevación automática · Sin cambios</span>
+        <input ref={storageFileInput} className="diag-file-input" type="file" accept=".json,application/json"
+          aria-label="Seleccionar captura SMART JSON"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0] ?? null;
+            if (!file) return;
+            if (file.size > MAX_SMART_CAPTURE_BYTES) {
+              setError("La captura SMART supera el límite de 1 MiB.");
+              event.currentTarget.value = "";
+              return;
+            }
+            setError(null);
+            setStorageFile(file);
+          }}
+        />
+        <div className="diag-storage-attach">
+          <button className="diag-attach-button" type="button" disabled={running || starting}
+            onClick={() => storageFileInput.current?.click()}>Adjuntar captura SMART</button>
+          {storageFile && <span className="diag-selected-capture">
+            <span>{storageFile.name} · {formatBytes(storageFile.size)}</span>
+            <button type="button" disabled={running || starting} onClick={clearStorageFile}>Quitar</button>
+          </span>}
+        </div>
         {running
           ? <button className="primary-button cancel-button" type="button" onClick={cancel}>Cancelar diagnóstico</button>
-          : <button className="primary-button" type="button" onClick={start}><span aria-hidden="true">▶</span> Diagnosticar equipo</button>}
+          : <button className="primary-button" type="button" disabled={starting} onClick={start}>
+              <span aria-hidden="true">▶</span> {starting ? "Preparando captura..." : "Diagnosticar equipo"}
+            </button>}
       </div>
     </section>
 
@@ -158,7 +203,7 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
     {!report ? <section className="diag-empty">
       <div className="diag-empty-mark">S</div>
       <strong>Listo para revisar este equipo</strong>
-      <p>Iniciá el diagnóstico para obtener información del sistema, memoria, volúmenes, procesos, servicios, dispositivos, batería, temperatura y registros soportados.</p>
+      <p>Iniciá el diagnóstico para obtener información del sistema, memoria, volúmenes, procesos, servicios, dispositivos, batería, temperatura y registros soportados. También podés adjuntar una captura SMART JSON existente.</p>
     </section> : <>
       <section className="diag-summary">
         <div className="diag-summary-copy">
@@ -210,6 +255,48 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
             </div>)}
           </div>}
           <p className="diag-subnote">Esto muestra sistemas de archivos montados. No es un inventario físico certificado ni una lectura SMART.</p>
+        </article>
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading">
+            <div><div className="panel-kicker">SALUD DE ALMACENAMIENTO</div><h2>SMART / NVMe / ATA</h2></div>
+            <Pill value={storage?.status || "not_requested"}/>
+          </div>
+          {!storage ? <div className="diag-empty-inline">
+            No se adjuntó una captura SMART. SOPTRAZ no abre ni explora discos automáticamente.
+            Para Windows y Linux, adjuntá un JSON generado previamente por smartctl. La lectura nativa de un disco elegido en macOS sigue disponible por CLI.
+          </div> : <>
+            <dl className="diag-host-list">
+              <div><dt>Protocolo</dt><dd>{storage.device?.protocol || "No identificado"}</dd></div>
+              <div><dt>Tipo informado</dt><dd>{storage.device?.type || "No informado"}</dd></div>
+              <div><dt>Modelo</dt><dd>{storage.device?.model || "No informado"}</dd></div>
+              <div><dt>Fuente</dt><dd>{storage.source?.provider || "No informada"}</dd></div>
+              <div><dt>Datos de salud</dt><dd>{storage.device_health_data_available ? "Disponibles" : "Insuficientes"}</dd></div>
+              <div><dt>SMART habilitado</dt><dd>{storage.smart_enabled == null ? "Desconocido" : storage.smart_enabled ? "Sí" : "No"}</dd></div>
+            </dl>
+            {storage.device?.type === "controller" && storage.device?.protocol === "NVMe" &&
+              <div className="diag-inline-warning">Telemetría del controlador NVMe. No identifica namespaces ni certifica por separado cada medio físico.</div>}
+            {storage.nvme && <div className="diag-storage-metrics">
+              {storage.nvme.temperature_celsius != null && <div><span>Temperatura</span><strong>{storage.nvme.temperature_celsius} °C</strong></div>}
+              {storage.nvme.available_spare_percent != null && <div><span>Reserva disponible</span><strong>{percent(storage.nvme.available_spare_percent)}</strong></div>}
+              {storage.nvme.percentage_used_estimate != null && <div><span>Resistencia estimada usada</span><strong>{percent(storage.nvme.percentage_used_estimate)}</strong></div>}
+            </div>}
+            {(storage.ata_attribute_alerts ?? []).length > 0 && <div className="diag-storage-attributes">
+              <strong>Atributos ATA con advertencias</strong>
+              {(storage.ata_attribute_alerts ?? []).map((item) => <div key={item.id}>
+                <span>ID {item.id} · {item.name || "Atributo sin nombre"}</span>
+                <Pill value={item.severity}/>
+                <small>{item.condition} · valor actual {item.current ?? "no disponible"} · umbral {item.threshold ?? "no disponible"}</small>
+              </div>)}
+              {storage.attributes_truncated && <small>La lista de atributos fue limitada.</small>}
+            </div>}
+            <div className="diag-storage-plan">
+              <strong>{storage.preservation_plan?.title || "Preservación"}</strong>
+              <span>{storage.preservation_plan?.reason || "La captura debe interpretarse con sus límites."}</span>
+              <small>Prioridad: {storage.preservation_plan?.priority || "no determinada"} · Ejecución automática: {storage.preservation_plan?.execution_enabled ? "habilitada" : "deshabilitada"}</small>
+            </div>
+            <p className="diag-subnote">{storage.scope_note}</p>
+          </>}
         </article>
 
         <article className="diag-panel">

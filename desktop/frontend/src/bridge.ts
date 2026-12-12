@@ -3,6 +3,7 @@ import type { ActivityReviewJob, OrganizationProfile, OrganizationProfileRecord,
 
 interface PCCheckAPI {
   StartPCCheck(): Promise<PCCheckJob>;
+  StartPCCheckWithStorageCapture(rawJSON: string): Promise<PCCheckJob>;
   GetPCCheckJob(id: string): Promise<PCCheckJob>;
   CancelPCCheck(id: string): Promise<void>;
 }
@@ -39,6 +40,7 @@ const activityReviewBinding = ActivityReviewBinding as unknown as ActivityReview
 
 export const pcCheckAPI: PCCheckAPI = {
   StartPCCheck: () => pcCheckBinding.StartPCCheck(),
+  StartPCCheckWithStorageCapture: (rawJSON) => pcCheckBinding.StartPCCheckWithStorageCapture(rawJSON),
   GetPCCheckJob: (id) => pcCheckBinding.GetPCCheckJob(id),
   CancelPCCheck: (id) => pcCheckBinding.CancelPCCheck(id),
 };
