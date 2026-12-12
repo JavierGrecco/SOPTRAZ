@@ -220,13 +220,13 @@ function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string
     "SOPTRAZ Field · Solo lectura · No aplica reparaciones ni modificaciones.",
     ""
   );
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 function downloadPCCheckReport(report: PCCheckReport, jobStatus?: string): void {
   const content = buildPCCheckMarkdown(report, jobStatus);
   const date = new Date(report.generated_at);
   const stamp = Number.isNaN(date.getTime()) ? "sin-fecha" : date.toISOString().replace(/[:.]/g, "-").replace(/Z$/, "Z");
-  const blob = new Blob(["\\uFEFF", content], { type: "text/markdown;charset=utf-8" });
+  const blob = new Blob(["\uFEFF", content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
