@@ -1,6 +1,6 @@
 # Diagnóstico inicial de salud del PC
 
-**Comando:** `soptraz pc-check [--json]`  
+**Comando:** `soptraz pc-check [--json]` o `soptraz pc-check --storage-input captura-smartctl.json [--json]`; en macOS también admite `--storage-device diskN` para un disco completo elegido explícitamente.  
 **Estado:** integrada en `main` por PR #133. Primera evaluación local de siete fuentes; los resultados parciales/no soportados no certifican el estado general del equipo.  
 **Diseño:** primera pasada local, offline y de solo lectura.
 
@@ -18,7 +18,15 @@ Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita sab
 - **Batería y alimentación:** informa fuente AC/batería/UPS, presencia, carga actual y estado de carga cuando el adaptador nativo los expone. El snapshot procede del mismo módulo que el comando autónomo `battery-report`; no representa salud física de la batería.
 - **Temperatura y estado térmico:** en macOS consulta presión térmica agregada con `ProcessInfo.thermalState`, sin grados Celsius. En Linux muestra zonas térmicas del kernel y temperaturas en °C. Windows marca esta fuente como no soportada hasta incorporar un proveedor nativo fiable.
 
-La captura de las siete fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+La captura de las siete fuentes base se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
+
+### Almacenamiento SMART opcional y explícito
+
+El técnico puede sumar al mismo informe una captura JSON existente de `smartctl -j -x` mediante `--storage-input`. SOPTRAZ analiza el archivo local con el normalizador SMART; no invoca smartctl, no instala herramientas y no vuelve a consultar el dispositivo. El lector exige archivo regular, comprueba que no cambie durante la lectura y aplica el límite de tamaño del proyecto.
+
+En macOS también se puede indicar `--storage-device diskN` para solicitar una lectura nativa ATA/NVMe del disco completo seleccionado. La opción no enumera discos, no escoge uno automáticamente y rechaza particiones. En NVMe, la evidencia puede ser del controlador y no identifica un namespace o medio físico individual. En Windows y Linux, la integración inicial recibe capturas smartctl aportadas por el técnico; SOPTRAZ no lanza comandos externos.
+
+Si no se indica ninguna de esas opciones, `pc-check` no sondea ni abre discos y mantiene SMART fuera del informe. Las advertencias se incorporan a los hallazgos; los datos insuficientes siguen como desconocidos y la ausencia de alertas se redacta como “sin alertas en los campos disponibles”, nunca como garantía de salud. El plan de preservación queda como recomendación: `execution_enabled` permanece en `false`.
 
 Cuando la captura PnP y el registro de eventos contienen, respectivamente, dispositivos con códigos de problema y eventos clasificados como relacionados con controladores, `pc-check` agrega una señal informativa de revisión conjunta. Puede usar resultados parciales si ambas fuentes contienen observaciones positivas. No eleva la severidad, no afirma que el evento pertenezca al mismo dispositivo y no infiere causalidad: los identificadores de instancia y el contenido bruto del evento no se conservan para esa correlación. El técnico debe contrastar manualmente fechas, dispositivo y cambios recientes. Si cualquiera de las fuentes carece de cobertura utilizable, la correlación no se genera.
 
@@ -37,6 +45,10 @@ Para batería, una carga de 15% o menos genera una advertencia únicamente cuand
 ~~~sh
 go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
+# Agregar una captura smartctl existente, sin abrir el dispositivo:
+go run ./cmd/soptraz pc-check --storage-input captura-smartctl.json --json
+# macOS: leer solo el disco completo que el técnico haya elegido:
+go run ./cmd/soptraz pc-check --storage-device disk0 --json
 ~~~
 
 El JSON incluye el snapshot de memoria y volúmenes, recuentos y límites de inventario, los objetos `battery`, `thermal`, `device_errors` y `event_logs`, y los hallazgos ordenados por severidad. `collections.battery`, `collections.thermal`, `collections.device_errors` y `collections.event_logs` distinguen fuentes disponibles, parciales, no soportadas o desconocidas. El bloque de eventos conserva hasta cinco registros recientes junto con recuentos por categoría. Para no inflar el chequeo general, `device_errors.issues` limita la vista a cinco dispositivos; el comando independiente `device-errors-report` permite ampliar el detalle. Las capturas completas también se pueden solicitar por separado con `soptraz battery-report [--json]` y `soptraz thermal-report [--json]`. Los puntos de montaje pueden revelar información del entorno; revisar el archivo antes de compartirlo.
@@ -45,14 +57,14 @@ No necesita conexión a Internet. No realiza pruebas de DNS/TCP, no consulta gat
 
 ## Qué todavía no cubre
 
-- Captura integrada de salud física SSD/HDD y contadores SMART. Hay un normalizador separado de capturas smartctl en el PR #133, pero no forma parte de `pc-check` ni invoca el binario.
+- Recolección SMART automática multiplataforma y selector equivalente en Desktop. La integración inicial de `pc-check` es opt-in: recibe una captura `smartctl` elegida por el técnico o, en macOS, lee un disco completo elegido explícitamente. No invoca smartctl en Windows/Linux ni enumera discos.
 - Inventario completo de sensores térmicos, ventiladores y throttling. La lectura térmica actual es parcial por diseño: macOS informa presión agregada, Linux solo las zonas exportadas por el kernel y Windows permanece no soportado.
 - Salud física de batería, ciclos, capacidad de diseño y degradación. `pc-check` y el comando independiente `battery-report` solo informan fuente y carga actual; no certifican la condición física ni la autonomía.
 - Cobertura histórica exhaustiva de eventos: Windows consulta System/Application y clasifica un conjunto acotado de proveedores e identificadores; no reconstruye todos los eventos ni analiza todos los canales. macOS reconoce solo determinados formatos `.ips` de aplicaciones y kernel panic; quedan fuera archivos `.panic` históricos, `.crash` antiguos, spin reports, stackshots, informes anidados y otras variantes. Linux depende de systemd journal y puede omitir archivos que el usuario no tenga permiso para leer. En ninguna plataforma la proximidad temporal demuestra causa raíz.
 - Inventario de drivers, firmware, integridad de archivos y componentes del sistema operativo. Los códigos PnP disponibles en Windows no sustituyen ese inventario ni recomiendan instalar controladores automáticamente.
 - Medición temporal de CPU, I/O, latencia y presión de memoria.
 
-La captura PnP está integrada en `pc-check` en Windows y disponible con mayor detalle en `device-errors-report`; macOS/Linux mantienen `unsupported` sin simular datos. La captura de eventos está integrada en `pc-check` y `event-log-report` para Windows, macOS y Linux, con las limitaciones por plataforma indicadas arriba y en [el informe especializado](field-event-log-report.md). La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El estado térmico está integrado en `pc-check` y disponible en `thermal-report`, con cobertura parcial y explícita por sistema operativo. El módulo SMART está disponible por separado: analiza capturas locales `smartctl -j -x` y volcados NVMe, y en macOS ofrece lecturas ATA/NVMe nativas acotadas; no ejecuta ni instala smartmontools y todavía no integra SMART en la evaluación inicial `pc-check`.
+La captura PnP está integrada en `pc-check` en Windows y disponible con mayor detalle en `device-errors-report`; macOS/Linux mantienen `unsupported` sin simular datos. La captura de eventos está integrada en `pc-check` y `event-log-report` para Windows, macOS y Linux, con las limitaciones por plataforma indicadas arriba y en [el informe especializado](field-event-log-report.md). La captura de fuente y carga está integrada en `pc-check` y disponible en `battery-report`; los diagnósticos de salud, ciclos y capacidad seguirán dependiendo de fuentes nativas verificables por modelo y plataforma. El estado térmico está integrado en `pc-check` y disponible en `thermal-report`, con cobertura parcial y explícita por sistema operativo. El módulo SMART analiza capturas locales `smartctl -j -x` y volcados NVMe, y en macOS ofrece lecturas ATA/NVMe nativas acotadas. `pc-check` ya puede adjuntar una captura smartctl explícita o una lectura nativa del disco macOS seleccionado; el selector gráfico de almacenamiento todavía no está expuesto en Desktop.
 
 ## Flujo de trabajo previsto
 

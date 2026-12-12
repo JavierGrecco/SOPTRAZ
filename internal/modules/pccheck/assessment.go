@@ -15,10 +15,11 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.4.0"
+const SchemaVersion = "1.5.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -41,6 +42,7 @@ type CollectionSummary struct {
 	Battery      string `json:"battery,omitempty"`
 	Thermal      string `json:"thermal,omitempty"`
 	EventLogs    string `json:"event_logs,omitempty"`
+	Storage      string `json:"storage,omitempty"`
 }
 
 type HostSummary struct {
@@ -116,6 +118,7 @@ type Report struct {
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	EventLogs          *EventLogSummary            `json:"event_logs,omitempty"`
+	Storage             *smartreport.Report          `json:"storage,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
@@ -196,6 +199,99 @@ func AssessWithEventLogs(
 	addCrossSourceServiceFailureFinding(&report, services, eventLogs)
 	finalizeAssessment(&report)
 	return report
+}
+
+// WithStorageReport adds an explicitly supplied SMART assessment to the
+// existing PC-check snapshot. It never discovers or opens a device itself.
+func WithStorageReport(report Report, storage smartreport.Report) Report {
+	report.Storage = &storage
+	report.Collections.Storage = storage.Status
+
+	hasCritical, hasWarning := false, false
+	for index, item := range storage.Findings {
+		severity := SeverityUnknown
+		switch item.Severity {
+		case "critical":
+			severity = SeverityCritical
+			hasCritical = true
+		case "warning":
+			severity = SeverityWarning
+			hasWarning = true
+		case "info":
+			severity = SeverityInfo
+		}
+		code := strings.TrimSpace(item.Code)
+		if code == "" {
+			code = fmt.Sprintf("finding_%d", index+1)
+		}
+		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			title = "Hallazgo SMART sin título"
+		}
+		evidence := strings.TrimSpace(item.Description)
+		if evidence == "" {
+			evidence = "La captura contiene un hallazgo SMART sin descripción."
+		}
+		report.Findings = append(report.Findings, Finding{
+			Code: "storage_" + code, Severity: severity, Category: "storage",
+			Title: title, Evidence: evidence, Recommendation: storageFindingRecommendation(severity),
+		})
+	}
+
+	switch storage.Status {
+	case smartreport.StatusCritical:
+		if !hasCritical {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_status_critical", Severity: SeverityCritical, Category: "storage",
+				Title: "El almacenamiento comunica una condición SMART crítica",
+				Evidence: "El informe especializado clasifica el estado como crítico, aunque no ofrece un hallazgo crítico individual para mostrar.",
+				Recommendation: storageFindingRecommendation(SeverityCritical),
+			})
+		}
+	case smartreport.StatusAttention:
+		if !hasCritical && !hasWarning {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_status_attention", Severity: SeverityWarning, Category: "storage",
+				Title: "El almacenamiento requiere revisión SMART",
+				Evidence: "El informe especializado clasifica la captura como atención, pero no ofrece un hallazgo individual.",
+				Recommendation: storageFindingRecommendation(SeverityWarning),
+			})
+		}
+	case smartreport.StatusHealthy:
+		if len(storage.Findings) == 0 {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
+				Title: "Sin alertas SMART en los campos disponibles",
+				Evidence: "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
+				Recommendation: "Conservar la captura como línea base, mantener backups periódicos en otro dispositivo físico y comparar futuras lecturas; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
+			})
+		}
+	default:
+		if len(storage.Findings) == 0 {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_smart_not_conclusive", Severity: SeverityUnknown, Category: "storage",
+				Title: "No se puede concluir el estado SMART del almacenamiento",
+				Evidence: "La fuente no aporta datos suficientes, no está disponible o el protocolo queda fuera del alcance del analizador.",
+				Recommendation: storageFindingRecommendation(SeverityUnknown),
+			})
+		}
+	}
+	report.ScopeNote += " Se incorporó una captura SMART solicitada explícitamente por el técnico; SOPTRAZ no buscó otros discos ni inició reparaciones."
+	finalizeAssessment(&report)
+	return report
+}
+
+func storageFindingRecommendation(severity string) string {
+	switch severity {
+	case SeverityCritical:
+		return "Detener reparaciones y escrituras sobre el origen. Confirmar la importancia de los datos, verificar un backup restaurable y evaluar preservación/imagen hacia un destino físico separado por personal capacitado. Este aviso no autoriza ejecutar ddrescue ni otra operación automáticamente."
+	case SeverityWarning:
+		return "Informar la advertencia, verificar un backup en un dispositivo físico separado y revisar la evidencia junto con los errores del sistema operativo antes de realizar mantenimiento con escritura."
+	case SeverityInfo:
+		return "Conservar la captura como línea base y mantener backups periódicos verificados. La ausencia de alertas en los campos disponibles no certifica la salud física del dispositivo."
+	default:
+		return "No inferir que el dispositivo está sano. Verificar acceso, protocolo, permisos y cobertura de la captura; preservar los datos importantes antes de cualquier intervención."
+	}
 }
 
 func addEventLogFindings(report *Report, source eventlogreport.Report) {

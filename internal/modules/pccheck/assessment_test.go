@@ -11,6 +11,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
@@ -850,4 +851,69 @@ func TestAssessDoesNotCorrelateServiceFailuresWhenEvidenceIsMissing(t *testing.T
 			}
 		})
 	}
+}
+
+
+func TestWithStorageReportAddsConservativeStorageEvidence(t *testing.T) {
+	base := Report{Status: StatusNoMajorFindings, Summary: "No se detectaron señales prioritarias.", Findings: []Finding{}}
+	storage := smartreport.Report{
+		Status: smartreport.StatusCritical,
+		Device: smartreport.Device{Type: "controller", Protocol: "NVMe"},
+		Findings: []smartreport.Finding{{
+			Code: "nvme_read_only", Severity: "critical",
+			Title: "Medio NVMe en modo de solo lectura",
+			Description: "El controlador informa que el medio pasó a modo de solo lectura.",
+		}},
+		PreservationPlan: smartreport.PreservationPlan{Priority: "urgent", ExecutionEnabled: false, KeepSourceReadOnly: true},
+	}
+	report := WithStorageReport(base, storage)
+	if report.Storage == nil || report.Storage.Status != smartreport.StatusCritical ||
+		report.Collections.Storage != smartreport.StatusCritical {
+		t.Fatalf("storage evidence was not attached: %#v", report)
+	}
+	if report.Status != StatusAttention || report.MutationsApplied || report.ActiveNetworkTests {
+		t.Fatalf("storage status or safety flags changed unexpectedly: %#v", report)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "storage_nvme_read_only" {
+			if finding.Severity != SeverityCritical || finding.Category != "storage" ||
+				!strings.Contains(finding.Recommendation, "no autoriza ejecutar ddrescue") {
+				t.Fatalf("critical storage finding lost severity or safe guidance: %#v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing normalized storage finding: %#v", report.Findings)
+}
+
+func TestWithStorageReportDoesNotCallHealthyWhenEvidenceIsIncomplete(t *testing.T) {
+	base := Report{Status: StatusNoMajorFindings, Findings: []Finding{}}
+	for _, status := range []string{smartreport.StatusUnknown, smartreport.StatusUnavailable, smartreport.StatusUnsupported} {
+		t.Run(status, func(t *testing.T) {
+			report := WithStorageReport(base, smartreport.Report{Status: status})
+			found := false
+			for _, finding := range report.Findings {
+				if finding.Code == "storage_smart_not_conclusive" && finding.Severity == SeverityUnknown {
+					found = true
+				}
+			}
+			if !found || report.Status != StatusIncomplete {
+				t.Fatalf("incomplete SMART source was treated as healthy: %#v", report)
+			}
+		})
+	}
+}
+
+func TestWithStorageReportHealthyMeansNoReportedAlertsOnly(t *testing.T) {
+	report := WithStorageReport(Report{Status: StatusNoMajorFindings, Findings: []Finding{}}, smartreport.Report{Status: smartreport.StatusHealthy})
+	for _, finding := range report.Findings {
+		if finding.Code == "storage_smart_no_reported_alerts" {
+			if finding.Severity != SeverityInfo || !strings.Contains(finding.Evidence, "no garantiza") ||
+				!strings.Contains(finding.Recommendation, "no certifica") {
+				t.Fatalf("healthy SMART evidence was overstated: %#v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing bounded healthy SMART finding: %#v", report.Findings)
 }
