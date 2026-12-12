@@ -226,7 +226,7 @@ func buildObservations(system systemactivity.Report, processes processactivity.R
 			Code: "host_cpu_review", Severity: "warning", Category: "cpu",
 			Title:          "Uso agregado de CPU elevado",
 			Evidence:       formatPercent(*value) + " de capacidad lógica total durante la ventana medida.",
-			Interpretation: interpretation, Processes:      observed,
+			Interpretation: interpretation, Processes: observed,
 		})
 	}
 	if value := system.Memory.UsedPercent; validPercent(value) && *value >= HostMemoryReviewThreshold {
@@ -244,7 +244,7 @@ func buildObservations(system systemactivity.Report, processes processactivity.R
 			Title:          "Uso elevado de memoria virtual",
 			Evidence:       formatPercent(*value) + " de memoria virtual usada en la segunda muestra.",
 			Interpretation: "El uso de swap/memoria virtual no demuestra por sí solo lentitud ni presión activa. Revisar paginación y respuesta del equipo durante el síntoma.",
-			Processes: []ObservedProcess{},
+			Processes:      []ObservedProcess{},
 		})
 	}
 	if value := system.CPU.UtilizationPercent; validPercent(value) && *value < HostCPUReviewThreshold {
@@ -255,7 +255,7 @@ func buildObservations(system systemactivity.Report, processes processactivity.R
 				Title:          "Actividad de CPU visible por proceso",
 				Evidence:       "Se observó actividad superior al umbral de visibilidad por proceso en la muestra devuelta.",
 				Interpretation: "Estos valores describen actividad durante el intervalo y no implican que el proceso sea anómalo o responsable de un síntoma.",
-				Processes: observed,
+				Processes:      observed,
 			})
 		}
 	}
