@@ -104,17 +104,17 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 
 function exportText(value?: string | number | null): string {
   return String(value ?? "Sin datos")
-    .replace(/[\\u0000-\\u001F\\u007F]/g, " ")
-    .replace(/\\s+/g, " ")
-    .replace(/([\\\\`*_{}\\[\\]()#+.!|>])/g, "\\\\$1")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/([\\`*_{}\[\]()#+.!|>])/g, "\\$1")
     .trim() || "Sin datos";
 }
 function exportBlock(value?: string | null): string {
-  const cleaned = (value ?? "").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, "").trim();
+  const cleaned = (value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
   if (!cleaned) return "> Sin datos.";
-  return cleaned.split(/\\r?\\n/).slice(0, 30).map(line =>
-    "> " + line.replace(/([\\\\`*_{}\\[\\]()#+.!|>])/g, "\\\\$1")
-  ).join("\\n");
+  return cleaned.split(/\r?\n/).slice(0, 30).map(line =>
+    "> " + line.replace(/([\\`*_{}\[\]()#+.!|>])/g, "\\$1")
+  ).join("\n");
 }
 function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string {
   const generated = new Date(report.generated_at);
