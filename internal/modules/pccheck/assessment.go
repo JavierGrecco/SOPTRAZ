@@ -266,7 +266,6 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 	}
 }
 
-
 // addCrossSourceDeviceDriverFinding highlights a useful triage relationship
 // without claiming that a historical event belongs to a currently affected
 // device. Event records intentionally omit device instance IDs and raw payloads.
@@ -300,11 +299,11 @@ func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Repo
 		evidence += "; una o ambas fuentes tienen resultados limitados"
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code:     "cross_source_device_driver_signals",
-		Severity: SeverityInfo,
-		Category: "correlation",
-		Title:    "Señales PnP y de controladores requieren revisión conjunta",
-		Evidence: evidence,
+		Code:           "cross_source_device_driver_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "Señales PnP y de controladores requieren revisión conjunta",
+		Evidence:       evidence,
 		Recommendation: "Comparar manualmente las fechas de los eventos, el dispositivo afectado y los cambios recientes de hardware/controlador. Los registros históricos no conservan aquí una identidad que permita demostrar que pertenecen al mismo dispositivo; la coincidencia no prueba causalidad ni autoriza actualizar o reemplazar un controlador.",
 	})
 }

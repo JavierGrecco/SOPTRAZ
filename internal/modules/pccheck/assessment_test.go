@@ -665,7 +665,6 @@ func TestAssessWithEventLogsFlagsMacOSKernelPanicAsCriticalWithoutCauseInference
 	t.Fatalf("missing kernel panic finding: %#v", report.Findings)
 }
 
-
 func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *testing.T) {
 	system, processes, services := baselineReports()
 	pnp := deviceerrors.Report{
@@ -713,20 +712,20 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *tes
 func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testing.T) {
 	system, processes, services := baselineReports()
 	for _, test := range []struct {
-		name    string
-		pnp     deviceerrors.Report
-		events  eventlogreport.Report
+		name   string
+		pnp    deviceerrors.Report
+		events eventlogreport.Report
 	}{
 		{
 			name: "PnP source unsupported",
-			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
 			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
 		},
 		{
 			name: "event source unavailable",
-			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			pnp:  deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
 			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
 				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
 			}}},
