@@ -9,10 +9,10 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/supervisor"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
-	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 )
 
 //go:embed schemas/*.schema.json
