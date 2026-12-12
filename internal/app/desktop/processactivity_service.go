@@ -258,22 +258,30 @@ func cloneProcessActivityJob(job ProcessActivityJob) ProcessActivityJob {
 }
 
 func cloneFloat64(value *float64) *float64 {
-	if value == nil { return nil }
+	if value == nil {
+		return nil
+	}
 	copy := *value
 	return &copy
 }
 func cloneUint64(value *uint64) *uint64 {
-	if value == nil { return nil }
+	if value == nil {
+		return nil
+	}
 	copy := *value
 	return &copy
 }
 func cloneInt64(value *int64) *int64 {
-	if value == nil { return nil }
+	if value == nil {
+		return nil
+	}
 	copy := *value
 	return &copy
 }
 func newProcessActivityJobID() (string, error) {
 	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil { return "", err }
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(raw[:]), nil
 }
