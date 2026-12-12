@@ -85,6 +85,10 @@ export interface SecurityControl {
   name: string;
   current_state: string;
   recommendation_coverage: string;
+  success_audited?: boolean;
+  failure_audited?: boolean;
+  suggested_success_audit?: boolean;
+  suggested_failure_audit?: boolean;
   recommendation: string;
   reason: string;
   what_it_records: string;
