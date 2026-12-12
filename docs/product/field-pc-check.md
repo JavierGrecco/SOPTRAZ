@@ -50,6 +50,8 @@ Cada paso declara `execution_enabled=false`. El plan no invoca herramientas, no 
 
 Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.
 
+Cuando la ocupación de RAM alcanza el 85% y el inventario de procesos es utilizable, el diagnóstico agrega un hallazgo informativo que reúne la RAM disponible y los tres procesos con mayor memoria residente (RSS). Si el inventario es parcial o limitado, lo indica. El hallazgo tiene una secuencia propia: repetir actividad durante el síntoma, contrastar CPU/RAM por proceso con presión de memoria y swap cuando estén disponibles, y comprobar si la carga es sostenida. No afirma que esos procesos causen la ocupación: RSS puede incluir páginas compartidas y no es una suma equivalente a la RAM reportada por el sistema. Si la fuente de procesos no es válida, la RAM no se midió o no hay RSS utilizable, no se genera la relación.
+
 Los principales procesos por RAM se muestran como contexto, no como culpables. No se usa el tiempo acumulado de CPU para inferir carga instantánea y no se implementa “limpieza de RAM”.
 
 Para batería, una carga de 15% o menos genera una advertencia únicamente cuando la fuente de alimentación observada es batería; 5% o menos genera una alerta crítica. No se emite esa alerta cuando se observa AC. Estos umbrales son señales operativas para guardar trabajo y conectar alimentación, no una medida de salud, ciclos, degradación o autonomía.
