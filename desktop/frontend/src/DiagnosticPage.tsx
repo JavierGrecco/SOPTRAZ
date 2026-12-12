@@ -48,6 +48,19 @@ function percent(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value) + "%";
 }
+function formatCounter(value?: number | null, unit?: string): string {
+  if (value === undefined || value === null) return "—";
+  // JavaScript numbers cannot represent every uint64 exactly. Never display a
+  // rounded controller counter as though it were the original value.
+  if (!Number.isSafeInteger(value) || value < 0) return "No disponible con precisión exacta";
+  const formatted = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(value);
+  return unit ? formatted + " " + unit : formatted;
+}
+function nvmeWarningMask(value?: number | null): string {
+  if (value === undefined || value === null) return "—";
+  if (!Number.isInteger(value) || value < 0 || value > 255) return "Dato inválido";
+  return "0x" + value.toString(16).padStart(2, "0").toUpperCase();
+}
 function safeWidth(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value)) return "0%";
   return Math.min(100, Math.max(0, value)) + "%";
@@ -283,8 +296,21 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
               <div className="diag-inline-warning">Telemetría del controlador NVMe. No identifica namespaces ni certifica por separado cada medio físico.</div>}
             {storage.nvme && <div className="diag-storage-metrics">
               {storage.nvme.temperature_celsius != null && <div><span>Temperatura</span><strong>{storage.nvme.temperature_celsius} °C</strong></div>}
-              {storage.nvme.available_spare_percent != null && <div><span>Reserva disponible</span><strong>{percent(storage.nvme.available_spare_percent)}</strong></div>}
+              {storage.nvme.available_spare_percent != null && <div>
+                <span>Reserva disponible</span>
+                <strong>{percent(storage.nvme.available_spare_percent)}</strong>
+                {storage.nvme.available_spare_threshold_percent != null && <small>Umbral informado: {percent(storage.nvme.available_spare_threshold_percent)}</small>}
+              </div>}
               {storage.nvme.percentage_used_estimate != null && <div><span>Resistencia estimada usada</span><strong>{percent(storage.nvme.percentage_used_estimate)}</strong></div>}
+              {storage.nvme.critical_warning != null && <div>
+                <span>Máscara de advertencia crítica</span>
+                <strong>{nvmeWarningMask(storage.nvme.critical_warning)}</strong>
+                <small>Los flags interpretados se explican en los hallazgos SMART.</small>
+              </div>}
+              {storage.nvme.power_on_hours != null && <div><span>Horas de encendido (controlador)</span><strong>{formatCounter(storage.nvme.power_on_hours, "h")}</strong></div>}
+              {storage.nvme.media_errors != null && <div><span>Errores de medio informados</span><strong>{formatCounter(storage.nvme.media_errors)}</strong></div>}
+              {storage.nvme.error_log_entries != null && <div><span>Entradas en registro de errores</span><strong>{formatCounter(storage.nvme.error_log_entries)}</strong></div>}
+              {storage.nvme.unsafe_shutdowns != null && <div><span>Apagados inseguros informados</span><strong>{formatCounter(storage.nvme.unsafe_shutdowns)}</strong></div>}
             </div>}
             {(storage.ata_attribute_alerts ?? []).length > 0 && <div className="diag-storage-attributes">
               <strong>Atributos ATA con advertencias</strong>

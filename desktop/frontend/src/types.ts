@@ -167,6 +167,10 @@ export interface PCCheckStorageReport {
     available_spare_percent?: number | null;
     available_spare_threshold_percent?: number | null;
     percentage_used_estimate?: number | null;
+    media_errors?: number | null;
+    error_log_entries?: number | null;
+    power_on_hours?: number | null;
+    unsafe_shutdowns?: number | null;
   } | null;
   findings: Array<{ code: string; severity: string; title: string; description: string }> | null;
   scope_note: string;
