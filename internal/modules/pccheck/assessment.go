@@ -558,6 +558,50 @@ func addCrossSourceServiceFailureFinding(report *Report, services servicereport.
 	})
 }
 
+// addMemoryProcessContextFinding links elevated system memory use with the
+// largest resident process samples. RSS is contextual evidence only: it is not
+// directly additive to system memory because shared pages and kernel/cache
+// accounting differ, and the snapshots do not prove process-level causation.
+func addMemoryProcessContextFinding(report *Report, memory fieldinventory.MemoryInfo, processes processinventory.Report) {
+	if !memory.Available || memory.TotalBytes == 0 ||
+		!validPercent(memory.UsedPercent) || memory.UsedPercent < 85 {
+		return
+	}
+	if processes.CollectionStatus != processinventory.CollectionOK &&
+		processes.CollectionStatus != processinventory.CollectionPartial {
+		return
+	}
+
+	largest := largestProcesses(processes.Processes, 3)
+	entries := make([]string, 0, len(largest))
+	for _, process := range largest {
+		if process.RSSBytes == nil {
+			continue
+		}
+		name := nonEmpty(strings.TrimSpace(process.Name), "proceso sin nombre")
+		entries = append(entries, fmt.Sprintf("%s (PID %d, RSS %s)", name, process.PID, formatBytes(*process.RSSBytes)))
+	}
+	if len(entries) == 0 {
+		return
+	}
+
+	evidence := fmt.Sprintf(
+		"RAM ocupada: %.1f%% (%s disponibles de %s); mayores procesos por memoria residente en la muestra: %s",
+		memory.UsedPercent, formatBytes(memory.AvailableBytes), formatBytes(memory.TotalBytes), strings.Join(entries, "; "),
+	)
+	if processes.Truncated || processes.CollectionStatus == processinventory.CollectionPartial {
+		evidence += "; el inventario de procesos fue parcial o limitado"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:     "cross_source_memory_process_context",
+		Severity: SeverityInfo,
+		Category: "correlation",
+		Title:    "La ocupación de RAM tiene contexto en los procesos con mayor memoria residente",
+		Evidence: evidence,
+		Recommendation: "Usar el ranking de RSS como punto de partida, no como atribución de causa. La memoria residente de cada proceso puede incluir páginas compartidas y no equivale a una suma exacta de la RAM usada por el sistema. Repetir la medición mientras ocurre la lentitud y contrastar CPU/RAM por proceso, presión de memoria y swap con el informe de actividad. No finalizar procesos ni aplicar limpiadores de RAM por este ranking.",
+	})
+}
+
 func eventEvidenceLabel(item eventlogreport.Event) string {
 	if item.EventID != 0 {
 		return fmt.Sprintf("%s / ID %d", item.Provider, item.EventID)
@@ -796,6 +840,7 @@ func assess(
 			})
 		}
 	}
+	addMemoryProcessContextFinding(&report, system.Memory, processes)
 
 	sort.Slice(report.Findings, func(i, j int) bool {
 		left, right := report.Findings[i], report.Findings[j]
