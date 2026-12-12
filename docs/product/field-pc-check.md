@@ -20,6 +20,8 @@ Antes de investigar Wi-Fi, DNS, gateway o conectividad, el técnico necesita sab
 
 La captura de las siete fuentes se realiza en paralelo, con límites y timeouts acotados. Una fuente parcial o no soportada queda marcada como desconocida/incompleta; no se convierte en un diagnóstico positivo.
 
+Cuando la captura PnP y el registro de eventos contienen, respectivamente, dispositivos con códigos de problema y eventos clasificados como relacionados con controladores, `pc-check` agrega una señal informativa de revisión conjunta. Puede usar resultados parciales si ambas fuentes contienen observaciones positivas. No eleva la severidad, no afirma que el evento pertenezca al mismo dispositivo y no infiere causalidad: los identificadores de instancia y el contenido bruto del evento no se conservan para esa correlación. El técnico debe contrastar manualmente fechas, dispositivo y cambios recientes. Si cualquiera de las fuentes carece de cobertura utilizable, la correlación no se genera.
+
 ## Criterios de lectura
 
 Los umbrales iniciales son deliberadamente conservadores y visibles en el código: RAM ocupada desde 85% como información, desde 95% como atención y desde 98% o cero disponible como crítico; volúmenes desde 85% como información, desde 95% como atención y sin bytes libres como crítico. Son señales de una única captura, no evidencia de presión sostenida ni una orden automática para limpiar.

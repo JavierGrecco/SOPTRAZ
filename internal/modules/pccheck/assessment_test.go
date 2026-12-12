@@ -664,3 +664,100 @@ func TestAssessWithEventLogsFlagsMacOSKernelPanicAsCriticalWithoutCauseInference
 	}
 	t.Fatalf("missing kernel panic finding: %#v", report.Findings)
 }
+
+
+func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *testing.T) {
+	system, processes, services := baselineReports()
+	pnp := deviceerrors.Report{
+		CollectionStatus: deviceerrors.CollectionOK,
+		Issues: []deviceerrors.DeviceIssue{{
+			Name: "Adaptador de red", Class: "Net", ProblemCode: 10, ProblemName: "CM_PROB_FAILED_START",
+		}},
+	}
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionPartial,
+		WindowHours:      24,
+		Truncated:        true,
+		Events: []eventlogreport.Event{{
+			Channel: "System", Provider: "Microsoft-Windows-Kernel-PnP", EventID: 219,
+			Severity: "warning", Category: eventlogreport.CategoryDeviceDriver,
+			Summary: "Windows registró un evento relacionado con un controlador o dispositivo.",
+		}},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionAvailable},
+		pnp, events,
+	)
+	for _, finding := range report.Findings {
+		if finding.Code != "cross_source_device_driver_signals" {
+			continue
+		}
+		if finding.Severity != SeverityInfo || finding.Category != "correlation" ||
+			!strings.Contains(finding.Evidence, "1 dispositivo") ||
+			!strings.Contains(finding.Evidence, "1 evento") ||
+			!strings.Contains(finding.Evidence, "24 h") ||
+			!strings.Contains(finding.Recommendation, "no prueba causalidad") &&
+				!strings.Contains(finding.Recommendation, "no prueba") {
+			t.Fatalf("unexpected cross-source finding: %#v", finding)
+		}
+		if !strings.Contains(finding.Recommendation, "mismo dispositivo") || report.MutationsApplied {
+			t.Fatalf("correlation overstated identity or enabled mutations: %#v", finding)
+		}
+		return
+	}
+	t.Fatalf("missing conservative cross-source finding: %#v", report.Findings)
+}
+
+func TestAssessDoesNotCorrelateDeviceDriverSignalsWhenEvidenceIsMissing(t *testing.T) {
+	system, processes, services := baselineReports()
+	for _, test := range []struct {
+		name    string
+		pnp     deviceerrors.Report
+		events  eventlogreport.Report
+	}{
+		{
+			name: "PnP source unsupported",
+			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
+			}}},
+		},
+		{
+			name: "event source unavailable",
+			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionUnsupported, WindowHours: 24, Events: []eventlogreport.Event{{
+				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
+			}}},
+		},
+		{
+			name: "no driver event",
+			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{{Name: "Adaptador"}}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+				Category: eventlogreport.CategoryServiceFailure, Provider: "Service Control Manager",
+			}}},
+		},
+		{
+			name: "no current PnP issue",
+			pnp: deviceerrors.Report{CollectionStatus: deviceerrors.CollectionOK, Issues: []deviceerrors.DeviceIssue{}},
+			events: eventlogreport.Report{CollectionStatus: eventlogreport.CollectionOK, WindowHours: 24, Events: []eventlogreport.Event{{
+				Category: eventlogreport.CategoryDeviceDriver, Provider: "Kernel-PnP",
+			}}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			report := AssessWithEventLogs(
+				system, processes, services,
+				batteryreport.Report{CollectionStatus: batteryreport.CollectionAvailable},
+				thermalreport.Report{CollectionStatus: thermalreport.CollectionAvailable},
+				test.pnp, test.events,
+			)
+			for _, finding := range report.Findings {
+				if finding.Code == "cross_source_device_driver_signals" {
+					t.Fatalf("unexpected correlation without two usable sources: %#v", finding)
+				}
+			}
+		})
+	}
+}

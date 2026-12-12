@@ -192,6 +192,7 @@ func AssessWithEventLogs(
 		})
 	}
 	addEventLogFindings(&report, eventLogs)
+	addCrossSourceDeviceDriverFinding(&report, deviceErrors, eventLogs)
 	finalizeAssessment(&report)
 	return report
 }
@@ -263,6 +264,49 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 			Recommendation: first.Recommendation,
 		})
 	}
+}
+
+
+// addCrossSourceDeviceDriverFinding highlights a useful triage relationship
+// without claiming that a historical event belongs to a currently affected
+// device. Event records intentionally omit device instance IDs and raw payloads.
+func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Report, events eventlogreport.Report) {
+	if (devices.CollectionStatus != deviceerrors.CollectionOK && devices.CollectionStatus != deviceerrors.CollectionPartial) ||
+		(events.CollectionStatus != eventlogreport.CollectionOK && events.CollectionStatus != eventlogreport.CollectionPartial) ||
+		len(devices.Issues) == 0 {
+		return
+	}
+
+	driverEventCount := 0
+	eventLabels := make([]string, 0, 3)
+	for _, item := range events.Events {
+		if item.Category != eventlogreport.CategoryDeviceDriver {
+			continue
+		}
+		driverEventCount++
+		if len(eventLabels) < 3 {
+			eventLabels = append(eventLabels, eventEvidenceLabel(item))
+		}
+	}
+	if driverEventCount == 0 {
+		return
+	}
+
+	evidence := fmt.Sprintf(
+		"%d dispositivo(s) con código de problema en la captura PnP; %d evento(s) de controlador en la ventana consultada de %d h; registros: %s",
+		len(devices.Issues), driverEventCount, events.WindowHours, strings.Join(eventLabels, "; "),
+	)
+	if devices.Truncated || events.Truncated {
+		evidence += "; una o ambas fuentes tienen resultados limitados"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:     "cross_source_device_driver_signals",
+		Severity: SeverityInfo,
+		Category: "correlation",
+		Title:    "Señales PnP y de controladores requieren revisión conjunta",
+		Evidence: evidence,
+		Recommendation: "Comparar manualmente las fechas de los eventos, el dispositivo afectado y los cambios recientes de hardware/controlador. Los registros históricos no conservan aquí una identidad que permita demostrar que pertenecen al mismo dispositivo; la coincidencia no prueba causalidad ni autoriza actualizar o reemplazar un controlador.",
+	})
 }
 
 func eventEvidenceLabel(item eventlogreport.Event) string {
