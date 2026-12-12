@@ -86,6 +86,14 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
 function Pill({ status }: { status?: string }) {
   return <span className={"status-pill " + tone(status)}><i/>{label(status)}</span>;
 }
+function auditFlagLabel(value?: boolean): string {
+  if (value === undefined) return "Desconocido / no consultable";
+  return value ? "Activado" : "Desactivado";
+}
+function suggestedAuditFlagLabel(value?: boolean): string {
+  if (value === undefined) return "No definido por la regla";
+  return value ? "Activar" : "No activar";
+}
 function ControlCard({ item, open, onToggle }: { item: SecurityControl; open: boolean; onToggle: () => void }) {
   return <article className="control-card">
     <button className="control-trigger" type="button" onClick={onToggle} aria-expanded={open}>
@@ -95,6 +103,21 @@ function ControlCard({ item, open, onToggle }: { item: SecurityControl; open: bo
       <span className="control-state">{label(item.current_state)}</span>
     </button>
     {open && <div className="control-detail">
+      <section className="control-audit-flags">
+        <div className="control-audit-flags-grid">
+          <div>
+            <b>Configuración observada en este equipo</b>
+            <div className="control-audit-flag-row"><span>Auditar operaciones exitosas</span><strong>{auditFlagLabel(item.success_audited)}</strong></div>
+            <div className="control-audit-flag-row"><span>Auditar operaciones fallidas</span><strong>{auditFlagLabel(item.failure_audited)}</strong></div>
+          </div>
+          <div>
+            <b>Objetivo sugerido para el perfil</b>
+            <div className="control-audit-flag-row"><span>Operaciones exitosas</span><strong>{suggestedAuditFlagLabel(item.suggested_success_audit)}</strong></div>
+            <div className="control-audit-flag-row"><span>Operaciones fallidas</span><strong>{suggestedAuditFlagLabel(item.suggested_failure_audit)}</strong></div>
+          </div>
+        </div>
+        <p className="control-audit-flags-note">Un estado desconocido no significa que la auditoría esté desactivada. Cuando la regla no define un objetivo, el responsable debe revisar el alcance y la necesidad; SOPTRAZ no aplica cambios.</p>
+      </section>
       {item.organization_intent && <section className="control-organization-declaration">
         <div className="control-organization-declaration-heading">
           <div><b>Decisión empresarial declarada</b><span>{label(item.organization_intent)}</span></div>
