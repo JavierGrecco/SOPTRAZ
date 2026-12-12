@@ -92,6 +92,9 @@ func buildTriage(findings []Finding) []TriageStep {
 }
 
 func triageCategory(finding Finding) string {
+	if finding.Code == "cross_source_memory_process_context" {
+		return "memory_process"
+	}
 	switch finding.Category {
 	case "storage":
 		switch {
@@ -140,12 +143,14 @@ func triageCategoryRank(category string) int {
 		return 6
 	case "memory":
 		return 7
-	case "processes":
+	case "memory_process":
 		return 8
-	case "correlation":
+	case "processes":
 		return 9
-	case "coverage":
+	case "correlation":
 		return 10
+	case "coverage":
+		return 11
 	default:
 		return 11
 	}
@@ -153,6 +158,12 @@ func triageCategoryRank(category string) int {
 
 func triageGuidance(category, severity string) (string, string, []string) {
 	switch category {
+	case "memory_process":
+		return "Relacionar RAM ocupada con los procesos de mayor memoria", "La captura muestra una ocupación de RAM elevada y una muestra de procesos ordenada por memoria residente. Esto ayuda a orientar la revisión, pero no demuestra que un proceso sea la causa ni que sus valores RSS sumen la memoria del sistema.", []string{
+			"Reproducir el síntoma y repetir el informe de actividad para comparar CPU y RAM del equipo y de los procesos a lo largo de un intervalo.",
+			"Contrastar la presión de memoria y el uso de swap cuando el sistema exponga esas métricas; revisar si la carga se mantiene o fue puntual.",
+			"Verificar qué aplicaciones son esperadas y guardar el trabajo antes de cerrar alguna. No finalizar procesos ni usar limpiadores de RAM por el ranking de una sola captura.",
+		}
 	case "storage":
 		title := "Preservar los datos y revisar SMART"
 		rationale := "La captura contiene señales de salud del almacenamiento o datos SMART insuficientes."
