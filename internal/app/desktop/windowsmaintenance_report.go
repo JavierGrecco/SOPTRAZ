@@ -19,16 +19,16 @@ var ErrWindowsMaintenanceRunnerRequired = errors.New("se requiere una fuente de 
 // configuration and startup entries. It deliberately contains no executable
 // command lines, registry value data or actions that can modify the host.
 type WindowsMaintenanceReport struct {
-	SchemaVersion    string                   "json:\"schema_version\""
-	GeneratedAt      time.Time                "json:\"generated_at\""
-	Platform         string                   "json:\"platform\""
-	Status           string                   "json:\"status\""
-	Optimization     *windowsoptimize.Report   "json:\"optimization,omitempty\""
-	Startup          *windowsstartup.Report   "json:\"startup,omitempty\""
-	Warnings         []string                 "json:\"warnings\""
-	ExecutionEnabled bool                     "json:\"execution_enabled\""
-	MutationsApplied bool                     "json:\"mutations_applied\""
-	ScopeNote        string                   "json:\"scope_note\""
+	SchemaVersion    string                  `json:"schema_version"`
+	GeneratedAt      time.Time               `json:"generated_at"`
+	Platform         string                  `json:"platform"`
+	Status           string                  `json:"status"`
+	Optimization     *windowsoptimize.Report `json:"optimization,omitempty"`
+	Startup          *windowsstartup.Report  `json:"startup,omitempty"`
+	Warnings         []string                `json:"warnings"`
+	ExecutionEnabled bool                    `json:"execution_enabled"`
+	MutationsApplied bool                    `json:"mutations_applied"`
+	ScopeNote        string                  `json:"scope_note"`
 }
 
 // WindowsMaintenanceRunner collects both reports using native, read-only
