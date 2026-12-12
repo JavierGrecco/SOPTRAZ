@@ -146,7 +146,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 
 | Herramienta | Uso del técnico | Alcance y límites |
 |---|---|---|
-| `pc-check` | Primera evaluación local del equipo | Combina sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. No requiere Internet ni realiza cambios; las fuentes no soportadas quedan visibles. |
+| `pc-check` | Primera evaluación local del equipo | Combina sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. Con RAM elevada relaciona la memoria del sistema con los procesos de mayor RSS como contexto, sin atribuir causa. No requiere Internet ni realiza cambios; las fuentes no soportadas quedan visibles. |
 | `system-report` / `device-profile` | Conocer el equipo y sus datos disponibles | Sistema, arquitectura, CPU, RAM, volúmenes y datos permitidos por cada adaptador. Omite identificadores sensibles por defecto. |
 | `process-report` | Revisar procesos y consumo de recursos | Inventario acotado y de solo lectura. No lee argumentos, entorno, rutas ejecutables ni permite terminar procesos. |
 | `service-report` | Revisar servicios del sistema | Windows SCM y Linux systemd/D-Bus; macOS declara la fuente como no soportada. No inicia, detiene ni reconfigura servicios. |
