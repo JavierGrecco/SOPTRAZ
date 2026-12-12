@@ -70,7 +70,6 @@ func TestPCCheckTextStatesNoAutomaticChangesAndScope(t *testing.T) {
 	}
 }
 
-
 func TestPCCheckIncludesExplicitSMARTCaptureWithoutExposingDeviceIdentity(t *testing.T) {
 	input := `{
 		"json_format_version":[1,0],

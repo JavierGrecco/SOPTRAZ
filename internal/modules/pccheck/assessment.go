@@ -118,7 +118,7 @@ type Report struct {
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	EventLogs          *EventLogSummary            `json:"event_logs,omitempty"`
-	Storage             *smartreport.Report          `json:"storage,omitempty"`
+	Storage            *smartreport.Report         `json:"storage,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
@@ -243,8 +243,8 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 		if !hasCritical {
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_status_critical", Severity: SeverityCritical, Category: "storage",
-				Title: "El almacenamiento comunica una condición SMART crítica",
-				Evidence: "El informe especializado clasifica el estado como crítico, aunque no ofrece un hallazgo crítico individual para mostrar.",
+				Title:          "El almacenamiento comunica una condición SMART crítica",
+				Evidence:       "El informe especializado clasifica el estado como crítico, aunque no ofrece un hallazgo crítico individual para mostrar.",
 				Recommendation: storageFindingRecommendation(SeverityCritical),
 			})
 		}
@@ -252,8 +252,8 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 		if !hasCritical && !hasWarning {
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_status_attention", Severity: SeverityWarning, Category: "storage",
-				Title: "El almacenamiento requiere revisión SMART",
-				Evidence: "El informe especializado clasifica la captura como atención, pero no ofrece un hallazgo individual.",
+				Title:          "El almacenamiento requiere revisión SMART",
+				Evidence:       "El informe especializado clasifica la captura como atención, pero no ofrece un hallazgo individual.",
 				Recommendation: storageFindingRecommendation(SeverityWarning),
 			})
 		}
@@ -261,8 +261,8 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 		if len(storage.Findings) == 0 {
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
-				Title: "Sin alertas SMART en los campos disponibles",
-				Evidence: "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
+				Title:          "Sin alertas SMART en los campos disponibles",
+				Evidence:       "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
 				Recommendation: "Conservar la captura como línea base, mantener backups periódicos en otro dispositivo físico y comparar futuras lecturas; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
 			})
 		}
@@ -270,8 +270,8 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 		if len(storage.Findings) == 0 {
 			report.Findings = append(report.Findings, Finding{
 				Code: "storage_smart_not_conclusive", Severity: SeverityUnknown, Category: "storage",
-				Title: "No se puede concluir el estado SMART del almacenamiento",
-				Evidence: "La fuente no aporta datos suficientes, no está disponible o el protocolo queda fuera del alcance del analizador.",
+				Title:          "No se puede concluir el estado SMART del almacenamiento",
+				Evidence:       "La fuente no aporta datos suficientes, no está disponible o el protocolo queda fuera del alcance del analizador.",
 				Recommendation: storageFindingRecommendation(SeverityUnknown),
 			})
 		}

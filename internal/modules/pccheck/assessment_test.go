@@ -853,7 +853,6 @@ func TestAssessDoesNotCorrelateServiceFailuresWhenEvidenceIsMissing(t *testing.T
 	}
 }
 
-
 func TestWithStorageReportAddsConservativeStorageEvidence(t *testing.T) {
 	base := Report{Status: StatusNoMajorFindings, Summary: "No se detectaron señales prioritarias.", Findings: []Finding{}}
 	storage := smartreport.Report{
@@ -861,7 +860,7 @@ func TestWithStorageReportAddsConservativeStorageEvidence(t *testing.T) {
 		Device: smartreport.Device{Type: "controller", Protocol: "NVMe"},
 		Findings: []smartreport.Finding{{
 			Code: "nvme_read_only", Severity: "critical",
-			Title: "Medio NVMe en modo de solo lectura",
+			Title:       "Medio NVMe en modo de solo lectura",
 			Description: "El controlador informa que el medio pasó a modo de solo lectura.",
 		}},
 		PreservationPlan: smartreport.PreservationPlan{Priority: "urgent", ExecutionEnabled: false, KeepSourceReadOnly: true},
