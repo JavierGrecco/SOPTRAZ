@@ -241,7 +241,6 @@ func (service *ActivityReviewService) collect(ctx context.Context, id string, ca
 	service.pruneHistoryLocked()
 }
 
-
 func (service *ActivityReviewService) previousActivityReviewReportsLocked(interval time.Duration, limit int) []activityreview.Report {
 	reports := make([]activityreview.Report, 0, activityreview.MaximumTrendSamples-1)
 	intervalSeconds := int(interval / time.Second)
@@ -314,7 +313,6 @@ func cloneActivityReviewReport(report activityreview.Report) activityreview.Repo
 	report.Warnings = append([]activityreview.Warning(nil), report.Warnings...)
 	return report
 }
-
 
 func cloneActivityReviewPercent(value *float64) *float64 {
 	if value == nil {

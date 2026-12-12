@@ -124,7 +124,6 @@ func TestAnalyzeHandlesUnavailableSourcesAndInvalidCounters(t *testing.T) {
 	}
 }
 
-
 func TestAnalyzeExposesStructuredMeasurements(t *testing.T) {
 	systemReport, processReport := alignedInputs()
 	report := Analyze(systemReport, processReport)

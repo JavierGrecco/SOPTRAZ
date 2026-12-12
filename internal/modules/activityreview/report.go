@@ -101,35 +101,35 @@ type Warning struct {
 }
 
 type Report struct {
-	SchemaVersion      string           `json:"schema_version"`
-	GeneratedAt        time.Time        `json:"generated_at"`
-	CollectionStatus   string           `json:"collection_status"`
+	SchemaVersion      string              `json:"schema_version"`
+	GeneratedAt        time.Time           `json:"generated_at"`
+	CollectionStatus   string              `json:"collection_status"`
 	Alignment          WindowAlignment     `json:"alignment"`
 	Measurements       MeasurementSnapshot `json:"measurements"`
 	Trend              *TrendSummary       `json:"trend,omitempty"`
 	Observations       []Observation       `json:"observations"`
-	Recommendations    []Recommendation `json:"recommendations"`
-	Warnings           []Warning        `json:"warnings"`
-	MutationsApplied   bool             `json:"mutations_applied"`
-	ThresholdsNote     string           `json:"thresholds_note"`
-	ScopeNote          string           `json:"scope_note"`
-	InterpretationNote string           `json:"interpretation_note"`
+	Recommendations    []Recommendation    `json:"recommendations"`
+	Warnings           []Warning           `json:"warnings"`
+	MutationsApplied   bool                `json:"mutations_applied"`
+	ThresholdsNote     string              `json:"thresholds_note"`
+	ScopeNote          string              `json:"scope_note"`
+	InterpretationNote string              `json:"interpretation_note"`
 }
 
 // Analyze combines two reports only when their measured windows overlap
 // sufficiently. A match in time establishes coexistence, not causation.
 func Analyze(system systemactivity.Report, processes processactivity.Report) Report {
 	report := Report{
-		SchemaVersion:    SchemaVersion,
-		GeneratedAt:      laterTime(system.GeneratedAt, processes.GeneratedAt),
-		CollectionStatus: CollectionUnavailable,
-		Measurements:     measurementSnapshot(system),
-		Observations:     []Observation{},
-		Recommendations:  []Recommendation{},
-		Warnings:         []Warning{},
-		MutationsApplied: false,
-		ThresholdsNote:   "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
-		ScopeNote:        "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
+		SchemaVersion:      SchemaVersion,
+		GeneratedAt:        laterTime(system.GeneratedAt, processes.GeneratedAt),
+		CollectionStatus:   CollectionUnavailable,
+		Measurements:       measurementSnapshot(system),
+		Observations:       []Observation{},
+		Recommendations:    []Recommendation{},
+		Warnings:           []Warning{},
+		MutationsApplied:   false,
+		ThresholdsNote:     "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
+		ScopeNote:          "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
 		InterpretationNote: "La coincidencia temporal permite decir que dos señales ocurrieron durante ventanas superpuestas. No demuestra que un proceso haya causado el uso de CPU/RAM, ni que un disco, servicio o componente esté defectuoso. No recomienda finalizar procesos ni desactivar servicios.",
 	}
 	report.Alignment = alignWindows(system, processes)

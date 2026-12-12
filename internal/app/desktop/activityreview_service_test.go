@@ -41,8 +41,7 @@ func TestActivityReviewServiceReturnsDetachedResults(t *testing.T) {
 		cpu := 15.0
 		return activityreview.Report{
 			CollectionStatus: activityreview.CollectionOK,
-			Measurements: activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
-			Trend: &activityreview.TrendSummary{SampleCount: 3, CPU: &activityreview.MetricTrend{LatestPercent: 15}},
+			Measurements:     activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
 			Observations:     []activityreview.Observation{{Code: "cpu", Processes: []activityreview.ObservedProcess{{PID: 12, Name: "worker"}}}},
 			Recommendations:  []activityreview.Recommendation{{ID: "review", Steps: []string{"one"}}},
 			Warnings:         []activityreview.Warning{{Code: "warning", Count: 1}},
@@ -59,7 +58,6 @@ func TestActivityReviewServiceReturnsDetachedResults(t *testing.T) {
 	}
 	result := waitForActivityReviewJob(t, service, job.ID)
 	result.Report.Measurements.CPUUtilizationPercent = nil
-	result.Report.Trend.CPU.LatestPercent = 99
 	result.Report.Observations[0].Processes[0].Name = "changed"
 	result.Report.Recommendations[0].Steps[0] = "changed"
 	result.Report.Warnings[0].Code = "changed"
@@ -68,7 +66,6 @@ func TestActivityReviewServiceReturnsDetachedResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if again.Report.Measurements.CPUUtilizationPercent == nil || *again.Report.Measurements.CPUUtilizationPercent != 15 ||
-		again.Report.Trend.CPU.LatestPercent != 15 ||
 		again.Report.Observations[0].Processes[0].Name != "worker" ||
 		again.Report.Recommendations[0].Steps[0] != "one" || again.Report.Warnings[0].Code != "warning" {
 		t.Fatalf("caller mutation reached stored job: %#v", again.Report)
@@ -132,6 +129,21 @@ func TestActivityReviewServiceCloseCancelsRunner(t *testing.T) {
 }
 
 
+func TestCloneActivityReviewReportClonesStructuredTrendData(t *testing.T) {
+	cpu := 15.0
+	trendCPU := activityreview.MetricTrend{SampleCount: 3, LatestPercent: 15}
+	original := activityreview.Report{
+		Measurements: activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
+		Trend:        &activityreview.TrendSummary{SampleCount: 3, CPU: &trendCPU},
+	}
+	cloned := cloneActivityReviewReport(original)
+	*cloned.Measurements.CPUUtilizationPercent = 25
+	cloned.Trend.CPU.LatestPercent = 99
+	if *original.Measurements.CPUUtilizationPercent != 15 || original.Trend.CPU.LatestPercent != 15 {
+		t.Fatalf("clone mutation reached original: %#v", original)
+	}
+}
+
 func TestActivityReviewServiceBuildsTrendFromThreeCompatibleCaptures(t *testing.T) {
 	var mu sync.Mutex
 	count := 0
@@ -147,7 +159,7 @@ func TestActivityReviewServiceBuildsTrendFromThreeCompatibleCaptures(t *testing.
 		return activityreview.Report{
 			GeneratedAt: end, CollectionStatus: activityreview.CollectionOK,
 			Alignment: activityreview.WindowAlignment{
-				Status: activityreview.WindowComparable,
+				Status:          activityreview.WindowComparable,
 				SystemStartedAt: end.Add(-time.Second), SystemFinishedAt: end,
 			},
 			Measurements: activityreview.MeasurementSnapshot{
@@ -197,10 +209,10 @@ func TestActivityReviewServiceResetsTrendWhenSamplingSettingsChange(t *testing.T
 		return activityreview.Report{
 			GeneratedAt: end, CollectionStatus: activityreview.CollectionOK,
 			Alignment: activityreview.WindowAlignment{
-				Status: activityreview.WindowComparable,
+				Status:          activityreview.WindowComparable,
 				SystemStartedAt: end.Add(-time.Second), SystemFinishedAt: end,
 			},
-			Measurements: activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
+			Measurements:     activityreview.MeasurementSnapshot{CPUUtilizationPercent: &cpu},
 		}
 	})
 	service, err := NewActivityReviewService(runner)
