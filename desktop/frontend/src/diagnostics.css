@@ -158,3 +158,15 @@
 .diag-storage-plan span { color: #71869a; font-size: 9px; line-height: 1.5; }
 .diag-storage-plan small { color: #8998a7; font-size: 8px; }
 @media (max-width: 760px) { .diag-storage-attach { width: 100%; } .diag-selected-capture { max-width: 100%; } }
+
+
+.diag-summary-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: 0 0 auto; max-width: 245px; }
+.diag-export-button { border: 1px solid #d9e3ec; border-radius: 7px; padding: 8px 11px; background: #f7fafc; color: #46627d; font-size: 10px; font-weight: 700; cursor: pointer; }
+.diag-export-button:hover { background: #eef5fa; border-color: #c6d8e6; }
+.diag-export-button:focus-visible { outline: 2px solid #3988c8; outline-offset: 2px; }
+.diag-export-note { color: #8493a3; font-size: 8px; line-height: 1.45; text-align: right; }
+@media (max-width: 760px) {
+  .diag-summary { flex-direction: column; }
+  .diag-summary-actions { width: 100%; max-width: none; align-items: flex-start; }
+  .diag-export-note { text-align: left; }
+}

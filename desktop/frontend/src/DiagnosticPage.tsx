@@ -101,6 +101,143 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
   return <div className="diag-metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div>;
 }
 
+
+function exportText(value?: string | number | null): string {
+  return String(value ?? "Sin datos")
+    .replace(/[\\u0000-\\u001F\\u007F]/g, " ")
+    .replace(/\\s+/g, " ")
+    .replace(/([\\\\`*_{}\\[\\]()#+.!|>])/g, "\\\\$1")
+    .trim() || "Sin datos";
+}
+function exportBlock(value?: string | null): string {
+  const cleaned = (value ?? "").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, "").trim();
+  if (!cleaned) return "> Sin datos.";
+  return cleaned.split(/\\r?\\n/).slice(0, 30).map(line =>
+    "> " + line.replace(/([\\\\`*_{}\\[\\]()#+.!|>])/g, "\\\\$1")
+  ).join("\\n");
+}
+function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string {
+  const generated = new Date(report.generated_at);
+  const generatedLabel = Number.isNaN(generated.getTime()) ? "Fecha no disponible" : generated.toISOString();
+  const host = report.host ?? {};
+  const collections = [
+    ["Sistema", report.collections.system],
+    ["Procesos", report.collections.processes],
+    ["Servicios", report.collections.services],
+    ["Dispositivos PnP", report.collections.device_errors],
+    ["Batería", report.collections.battery],
+    ["Térmica", report.collections.thermal],
+    ["Registros del sistema", report.collections.event_logs],
+    ["Almacenamiento SMART", report.collections.storage],
+  ] as const;
+  const findings = (report.findings ?? []).slice(0, 50);
+  const triage = (report.triage ?? []).slice(0, 30);
+  const lines: string[] = [
+    "# SOPTRAZ Field — Informe técnico de diagnóstico",
+    "",
+    `- Generado (UTC): ${generatedLabel}`,
+    `- Versión del informe: ${exportText(report.schema_version)}`,
+    `- Estado: ${exportText(statusLabel(report.status))}`,
+    `- Resultado de la captura: ${exportText(jobStatus === "cancelled" ? "Cancelada; revisar cobertura parcial" : jobStatus === "completed" ? "Finalizada" : "No informado")}`,
+    "",
+    "## Resumen",
+    "",
+    exportBlock(report.summary),
+    "",
+    "## Equipo",
+    "",
+    `- Sistema: ${exportText(host.os || host.platform)}`,
+    `- Versión/build: ${exportText(host.platform_version)}`,
+    `- Arquitectura: ${exportText(host.architecture)}`,
+    `- Procesador: ${exportText(host.cpu_model)}`,
+    `- Núcleos físicos/lógicos: ${exportText(host.physical_cores)} / ${exportText(host.logical_cores)}`,
+    "",
+    "## Mediciones agregadas",
+    "",
+    `- Memoria RAM: ${report.memory?.available ? percent(report.memory.used_percent) + " en uso (" + formatBytes(report.memory.available_bytes) + " disponibles de " + formatBytes(report.memory.total_bytes) + ")" : "No disponible"}`,
+    `- Procesos: ${report.processes?.total ?? "Sin datos"} detectados; ${report.processes?.inspected ?? 0} inspeccionados${report.processes?.truncated ? " (muestra truncada)" : ""}`,
+    `- Servicios: ${report.services?.returned ?? 0} devueltos; ${report.services?.inspected ?? 0} inspeccionados${report.services?.truncated ? " (muestra truncada)" : ""}`,
+    `- Dispositivos con código de problema: ${report.device_errors?.returned ?? "Fuente no disponible"}`,
+    `- Eventos: ${report.event_logs ? report.event_logs.returned_count + " devueltos en " + report.event_logs.window_hours + " h" + (report.event_logs.truncated ? " (muestra truncada)" : "") : "Fuente no disponible"}`,
+    `- Captura SMART adjunta: ${report.storage ? exportText(statusLabel(report.storage.status)) : "No adjuntada"}`,
+    "",
+    "## Cobertura de las fuentes",
+    "",
+    ...collections.map(([name, value]) => `- ${name}: ${exportText(statusLabel(value))}`),
+    "",
+    "## Hallazgos",
+    "",
+  ];
+  if (findings.length === 0) lines.push("No se generaron hallazgos estructurados en esta captura.");
+  for (const finding of findings) {
+    lines.push(
+      `### ${exportText(statusLabel(finding.severity))} — ${exportText(finding.title)}`,
+      "",
+      `- Código: \`${exportText(finding.code)}\``,
+      `- Área: ${exportText(finding.category)}`,
+      "",
+      "**Evidencia**",
+      "",
+      exportBlock(finding.evidence),
+      "",
+      "**Qué revisar**",
+      "",
+      exportBlock(finding.recommendation),
+      ""
+    );
+  }
+  if ((report.findings ?? []).length > findings.length) {
+    lines.push(`Se omitieron ${(report.findings ?? []).length - findings.length} hallazgos adicionales del resumen exportado.`, "");
+  }
+  lines.push("## Secuencia sugerida de revisión", "");
+  if (triage.length === 0) lines.push("No hay pasos de revisión estructurados para esta captura.", "");
+  for (const step of triage) {
+    lines.push(
+      `### ${step.order}. ${exportText(step.title)}`,
+      "",
+      `- Prioridad: ${exportText(statusLabel(step.priority))}`,
+      `- Señales agrupadas: ${step.finding_count}`,
+      exportBlock(step.reason),
+      "",
+      ...(step.checks ?? []).slice(0, 12).map(check => `- ${exportText(check)}`),
+      `- Ejecución automática: ${step.execution_enabled ? "habilitada" : "deshabilitada"}`,
+      ""
+    );
+  }
+  lines.push(
+    "## Alcance y límites",
+    "",
+    exportBlock(report.scope_note),
+    "",
+    exportBlock(report.interpretation_note),
+    "",
+    "## Privacidad y uso del documento",
+    "",
+    "Este resumen no incluye el archivo SMART original, números de serie, WWN, hostname, argumentos de procesos ni registros nativos en bruto. Incluye información técnica del equipo, mediciones agregadas, códigos/nombres de dispositivos reportados y texto resumido de hallazgos. Revisá el documento antes de compartirlo con el cliente o terceros.",
+    "",
+    "Este archivo es un resumen exportado de una captura de diagnóstico. No crea una intervención persistente, no registra por sí mismo cliente/técnico responsable ni aprobación, y no constituye una certificación de causa raíz.",
+    "",
+    "SOPTRAZ Field · Solo lectura · No aplica reparaciones ni modificaciones.",
+    ""
+  );
+  return lines.join("\\n");
+}
+function downloadPCCheckReport(report: PCCheckReport, jobStatus?: string): void {
+  const content = buildPCCheckMarkdown(report, jobStatus);
+  const date = new Date(report.generated_at);
+  const stamp = Number.isNaN(date.getTime()) ? "sin-fecha" : date.toISOString().replace(/[:.]/g, "-").replace(/Z$/, "Z");
+  const blob = new Blob(["\\uFEFF", content], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `soptraz-diagnostico-${stamp}.md`;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
   const [job, setJob] = useState<PCCheckJob | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -251,9 +388,15 @@ export default function DiagnosticPage({ hidden }: { hidden: boolean }) {
           <h2>{report.summary}</h2>
           <p>{host?.os || host?.platform || "Sistema operativo no identificado"} {host?.platform_version ? "· " + host.platform_version : ""} {host?.architecture ? "· " + host.architecture : ""}</p>
         </div>
-        <div className="diag-summary-flags">
-          <span><i className={report.mutations_applied ? "is-warning" : ""}/>{report.mutations_applied ? "Se registraron cambios" : "Sin modificaciones"}</span>
-          <span><i className={report.active_network_tests ? "is-warning" : ""}/>{report.active_network_tests ? "Hubo pruebas de red activas" : "Sin pruebas de red activas"}</span>
+        <div className="diag-summary-actions">
+          <div className="diag-summary-flags">
+            <span><i className={report.mutations_applied ? "is-warning" : ""}/>{report.mutations_applied ? "Se registraron cambios" : "Sin modificaciones"}</span>
+            <span><i className={report.active_network_tests ? "is-warning" : ""}/>{report.active_network_tests ? "Hubo pruebas de red activas" : "Sin pruebas de red activas"}</span>
+          </div>
+          <button className="diag-export-button" type="button" onClick={() => downloadPCCheckReport(report, job?.status)}>
+            Descargar informe (.md)
+          </button>
+          <small className="diag-export-note">Resumen técnico revisable; no incluye la captura SMART original ni registros nativos en bruto.</small>
         </div>
       </section>
 

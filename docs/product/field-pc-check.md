@@ -89,6 +89,8 @@ La captura PnP está integrada en `pc-check` en Windows y disponible con mayor d
 5. Verificar el resultado y comparar contra el baseline inicial.
 6. Recién después, pasar a DNS, adaptadores, gateway, rutas y pruebas activas de red.
 
+Desde la vista Desktop, el técnico puede descargar un resumen Markdown del diagnóstico. Incluye el estado de la captura, equipo, mediciones agregadas, cobertura por fuente, hallazgos y secuencia sugerida. No incluye la captura SMART original, números de serie, hostname, argumentos de procesos ni logs nativos en bruto; aun así contiene datos técnicos que deben revisarse antes de compartir. El archivo es un resumen de diagnóstico, no una intervención persistente: todavía no incorpora cliente, responsable, notas de trabajo, aprobaciones ni firma del técnico.
+
 No hay reparación automática habilitada por esta utilidad.
 
 
