@@ -593,11 +593,11 @@ func addMemoryProcessContextFinding(report *Report, memory fieldinventory.Memory
 		evidence += "; el inventario de procesos fue parcial o limitado"
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code:     "cross_source_memory_process_context",
-		Severity: SeverityInfo,
-		Category: "correlation",
-		Title:    "La ocupación de RAM tiene contexto en los procesos con mayor memoria residente",
-		Evidence: evidence,
+		Code:           "cross_source_memory_process_context",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "La ocupación de RAM tiene contexto en los procesos con mayor memoria residente",
+		Evidence:       evidence,
 		Recommendation: "Usar el ranking de RSS como punto de partida, no como atribución de causa. La memoria residente de cada proceso puede incluir páginas compartidas y no equivale a una suma exacta de la RAM usada por el sistema. Repetir la medición mientras ocurre la lentitud y contrastar CPU/RAM por proceso, presión de memoria y swap con el informe de actividad. No finalizar procesos ni aplicar limpiadores de RAM por este ranking.",
 	})
 }
