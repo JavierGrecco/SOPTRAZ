@@ -382,7 +382,7 @@ func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Repo
 		}
 		driverEventCount++
 		if len(eventLabels) < 3 {
-			eventLabels = append(eventLabels, eventEvidenceLabel(item))
+			eventLabels = append(eventLabels, eventEvidenceTimestampLabel(item))
 		}
 	}
 	if driverEventCount == 0 {
@@ -438,7 +438,7 @@ func addCrossSourceServiceFailureFinding(report *Report, services servicereport.
 		}
 		serviceFailureEvents++
 		if len(eventLabels) < 3 {
-			eventLabels = append(eventLabels, eventEvidenceLabel(item))
+			eventLabels = append(eventLabels, eventEvidenceTimestampLabel(item))
 		}
 	}
 	if serviceFailureEvents == 0 {
@@ -474,6 +474,17 @@ func eventEvidenceLabel(item eventlogreport.Event) string {
 		return fmt.Sprintf("%s / categoría %s", item.Provider, item.NativeCategory)
 	}
 	return item.Provider
+}
+
+// eventEvidenceTimestampLabel exposes the event's exact UTC timestamp in
+// cross-source findings so technicians can compare chronology without
+// implying that the records identify the same device or service.
+func eventEvidenceTimestampLabel(item eventlogreport.Event) string {
+	label := eventEvidenceLabel(item)
+	if item.TimeCreated == nil {
+		return label + " (hora no disponible)"
+	}
+	return fmt.Sprintf("%s @ %s", label, item.TimeCreated.UTC().Format(time.RFC3339))
 }
 
 func finalizeAssessment(report *Report) {

@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/batteryreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
@@ -674,13 +675,14 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *tes
 			Name: "Adaptador de red", Class: "Net", ProblemCode: 10, ProblemName: "CM_PROB_FAILED_START",
 		}},
 	}
+	eventAt := time.Date(2026, 12, 11, 18, 25, 0, 0, time.UTC)
 	events := eventlogreport.Report{
 		CollectionStatus: eventlogreport.CollectionPartial,
 		WindowHours:      24,
 		Truncated:        true,
 		Events: []eventlogreport.Event{{
 			Channel: "System", Provider: "Microsoft-Windows-Kernel-PnP", EventID: 219,
-			Severity: "warning", Category: eventlogreport.CategoryDeviceDriver,
+			Severity: "warning", Category: eventlogreport.CategoryDeviceDriver, TimeCreated: &eventAt,
 			Summary: "Windows registró un evento relacionado con un controlador o dispositivo.",
 		}},
 	}
@@ -698,6 +700,7 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *tes
 			!strings.Contains(finding.Evidence, "1 dispositivo") ||
 			!strings.Contains(finding.Evidence, "1 evento") ||
 			!strings.Contains(finding.Evidence, "24 h") ||
+			!strings.Contains(finding.Evidence, "2026-12-11T18:25:00Z") ||
 			!strings.Contains(finding.Recommendation, "no prueba causalidad") &&
 				!strings.Contains(finding.Recommendation, "no prueba") {
 			t.Fatalf("unexpected cross-source finding: %#v", finding)
@@ -772,12 +775,14 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceServiceFailureSignal(t *t
 			{Name: "W32Time", State: "failed"},
 		},
 	}
+	eventAt := time.Date(2026, 12, 11, 18, 25, 0, 0, time.UTC)
+	olderEventAt := eventAt.Add(-3 * time.Minute)
 	events := eventlogreport.Report{
 		CollectionStatus: eventlogreport.CollectionPartial,
 		WindowHours:      24,
 		Events: []eventlogreport.Event{
-			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Severity: "error", Category: eventlogreport.CategoryServiceFailure},
-			{Channel: "System", Provider: "Service Control Manager", EventID: 7000, Severity: "error", Category: eventlogreport.CategoryServiceFailure},
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7031, Severity: "error", Category: eventlogreport.CategoryServiceFailure, TimeCreated: &eventAt},
+			{Channel: "System", Provider: "Service Control Manager", EventID: 7000, Severity: "error", Category: eventlogreport.CategoryServiceFailure, TimeCreated: &olderEventAt},
 		},
 	}
 	report := AssessWithEventLogs(
@@ -795,7 +800,9 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceServiceFailureSignal(t *t
 			!strings.Contains(finding.Evidence, "2 servicio(s)") ||
 			!strings.Contains(finding.Evidence, "Spooler, W32Time") ||
 			!strings.Contains(finding.Evidence, "2 evento(s)") ||
-			!strings.Contains(finding.Evidence, "24 h") {
+			!strings.Contains(finding.Evidence, "24 h") ||
+			!strings.Contains(finding.Evidence, "2026-12-11T18:25:00Z") ||
+			!strings.Contains(finding.Evidence, "2026-12-11T18:22:00Z") {
 			t.Fatalf("unexpected service correlation: %#v", finding)
 		}
 		if !strings.Contains(finding.Recommendation, "no conserva aquí una identidad") ||
