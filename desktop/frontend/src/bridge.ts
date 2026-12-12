@@ -1,5 +1,6 @@
 import { ActivityReviewBinding, PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob } from "./types";
+import type { ActivityReviewJob, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport } from "./types";
+import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
   StartPCCheck(): Promise<PCCheckJob>;
@@ -72,4 +73,15 @@ export const activityReviewAPI: ActivityReviewAPI = {
   StartActivityReview: (intervalSeconds, limit) => activityReviewBinding.StartActivityReview(intervalSeconds, limit),
   GetActivityReviewJob: (id) => activityReviewBinding.GetActivityReviewJob(id),
   CancelActivityReview: (id) => activityReviewBinding.CancelActivityReview(id),
+};
+
+
+interface WindowsMaintenanceAPI {
+  GetWindowsMaintenanceReport(): Promise<WindowsMaintenanceReport>;
+}
+
+const windowsMaintenanceBinding = WindowsMaintenanceBinding as unknown as WindowsMaintenanceAPI;
+
+export const windowsMaintenanceAPI: WindowsMaintenanceAPI = {
+  GetWindowsMaintenanceReport: () => windowsMaintenanceBinding.GetWindowsMaintenanceReport(),
 };

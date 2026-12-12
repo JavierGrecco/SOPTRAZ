@@ -596,3 +596,113 @@ export interface ActivityReviewWarning {
   count: number;
   message: string;
 }
+
+
+export interface WindowsOptimizationServiceRecommendation {
+  id: string;
+  service_name: string;
+  display_name: string;
+  presence: string;
+  current_state: string;
+  current_start_mode: string;
+  configuration_status: string;
+  delayed_auto_start?: boolean | null;
+  trigger_start?: boolean | null;
+  dependencies: string[];
+  dependencies_known: boolean;
+  dependent_service_count: number;
+  dependent_services_known: boolean;
+  review_status: string;
+  what_it_does: string;
+  recommended_decision: string;
+  expected_performance: string;
+  consequences: string;
+  when_to_review: string;
+  risk: string;
+  profiles: string[];
+  execution_enabled: boolean;
+}
+
+export interface WindowsOptimizationReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  windows: {
+    family: string;
+    release: string;
+    edition?: string;
+    architecture?: string;
+    build: number;
+    revision?: number;
+    recognized: boolean;
+    support_note: string;
+  };
+  service_collection: string;
+  service_config_warnings: string[];
+  recommendations: WindowsOptimizationServiceRecommendation[];
+  do_not_disable: Array<{ service_name: string; reason: string }>;
+  profile_guidance: string[];
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+  performance_note: string;
+}
+
+export interface WindowsStartupEntry {
+  source: string;
+  name: string;
+  kind: string;
+  scope: string;
+  registry_view: string;
+  value_type: string;
+  approval_state: string;
+}
+
+export interface WindowsScheduledTask {
+  name: string;
+  task_enabled: boolean;
+  task_enabled_known: boolean;
+  boot_trigger_count: number;
+  enabled_boot_trigger_count: number;
+  logon_trigger_count: number;
+  enabled_logon_trigger_count: number;
+  boot_trigger_enabled_known: boolean;
+  logon_trigger_enabled_known: boolean;
+  triggers_complete: boolean;
+}
+
+export interface WindowsStartupReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  inspected_keys: number;
+  missing_keys: number;
+  inspected_folders: number;
+  missing_folders: number;
+  inspected_task_folders: number;
+  inspected_tasks: number;
+  unclassified_tasks: number;
+  entry_count: number;
+  scheduled_task_count: number;
+  truncated: boolean;
+  entries: WindowsStartupEntry[];
+  scheduled_tasks: WindowsScheduledTask[];
+  warnings: Array<{ code: string; message: string }>;
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}
+
+export interface WindowsMaintenanceReport {
+  schema_version: string;
+  generated_at: Date | string;
+  platform: string;
+  status: string;
+  optimization?: WindowsOptimizationReport | null;
+  startup?: WindowsStartupReport | null;
+  warnings: string[];
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+}

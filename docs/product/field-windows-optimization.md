@@ -1,7 +1,8 @@
 # Informe de recomendaciones de optimización Windows
 
-**Comando en desarrollo (PR #142):** `soptraz windows-optimization-report [--json]`  
-**Estado:** primera versión del motor read-only de servicios. Todavía no está integrado en `main`.  
+**Comandos CLI en PR #142:** `soptraz windows-optimization-report [--json]` y `soptraz windows-startup-report [--json]`  
+**Desktop:** panel Mantenimiento Windows conectado al mismo núcleo Go (PR #142; todavía no integrado en `main`).  
+**Estado:** motor y pantalla de consulta de solo lectura; no cambia servicios, aplicaciones ni tareas.  
 **Objetivo:** ofrecer recomendaciones según la versión/build, la edición y la configuración real del equipo, sin presets ciegos ni promesas universales de rendimiento.
 
 ## Qué detecta esta primera versión

@@ -1,6 +1,6 @@
 # Experiencia de escritorio de SOPTRAZ Field
 
-**Estado:** primer prototipo ejecutable Wails v3 + React/TypeScript en PR #142 (no integrado en `main`). Incluye Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad. Las pantallas de mantenimiento, discos, red y Toolbox, el empaquetado y los instaladores firmados siguen pendientes.
+**Estado:** prototipo ejecutable Wails v3 + React/TypeScript en PR #142 (no integrado en `main`). Incluye Resumen, Diagnóstico integral, Actividad de procesos/equipo, Orientación técnica, Centro de seguridad y un panel de Mantenimiento Windows de solo lectura. Las pantallas especializadas de discos, red y Toolbox, el empaquetado y los instaladores firmados siguen pendientes.
 
 ## Objetivo
 
