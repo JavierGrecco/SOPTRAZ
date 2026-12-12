@@ -35,7 +35,8 @@ func testSnapshot(at time.Time, cpu *CPUCounters) Snapshot {
 		CapturedAt:        at,
 		CPU:               cpu,
 		Memory:            &MemoryCounters{TotalBytes: 1000, AvailableBytes: 400, UsedBytes: 600, UsedPercent: 60},
-		Swap:              &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
+		Swap:                  &SwapCounters{TotalBytes: 200, FreeBytes: 150, UsedBytes: 50, UsedPercent: 25},
+		MemoryPressureStatus: MemoryPressureUnsupported,
 		Disks:             []DiskCounters{{Name: "disk0", ReadBytes: 1000, WriteBytes: 2000, ReadOperations: 10, WriteOperations: 20, ReadTimeMilliseconds: 10, WriteTimeMilliseconds: 20}},
 		NetworkInterfaces: []NetworkCounters{{Name: "eth0", BytesReceived: 10000, BytesSent: 5000, PacketsReceived: 100, PacketsSent: 50}},
 		Warnings:          []Warning{},
@@ -345,6 +346,74 @@ func TestCollectRejectsInvalidIntervalAndNonFiniteMetrics(t *testing.T) {
 	}
 }
 
+
+func TestCollectComputesLinuxMemoryPressureFromRealSampleInterval(t *testing.T) {
+	start := time.Unix(900, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	first.MemoryPressureStatus = MemoryPressureAvailable
+	second.MemoryPressureStatus = MemoryPressureAvailable
+	first.MemoryPressure = &MemoryPressureCounters{
+		Source: "linux-proc-pressure-memory",
+		Some: PressureStallCounters{Avg10Percent: 1.5, Avg60Percent: 0.5, Avg300Percent: 0.25, TotalStallMicroseconds: 1_000_000},
+		Full: &PressureStallCounters{Avg10Percent: 0.25, Avg60Percent: 0.1, Avg300Percent: 0.05, TotalStallMicroseconds: 100_000},
+	}
+	second.MemoryPressure = &MemoryPressureCounters{
+		Source: "linux-proc-pressure-memory",
+		Some: PressureStallCounters{Avg10Percent: 2.5, Avg60Percent: 1.5, Avg300Percent: 0.75, TotalStallMicroseconds: 2_000_000},
+		Full: &PressureStallCounters{Avg10Percent: 0.5, Avg60Percent: 0.2, Avg300Percent: 0.1, TotalStallMicroseconds: 300_000},
+	}
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+	pressure := report.MemoryPressure
+	if pressure.Status != MemoryPressureAvailable || pressure.Some == nil || pressure.Full == nil {
+		t.Fatalf("pressure report = %#v", pressure)
+	}
+	if pressure.Some.Avg10Percent == nil || *pressure.Some.Avg10Percent != 2.5 ||
+		pressure.Some.StallDeltaMicroseconds == nil || *pressure.Some.StallDeltaMicroseconds != 1_000_000 ||
+		pressure.Some.StallPercentOfInterval == nil || math.Abs(*pressure.Some.StallPercentOfInterval-50) > 0.0001 {
+		t.Fatalf("some PSI = %#v", pressure.Some)
+	}
+	if pressure.Full.StallDeltaMicroseconds == nil || *pressure.Full.StallDeltaMicroseconds != 200_000 ||
+		pressure.Full.StallPercentOfInterval == nil || math.Abs(*pressure.Full.StallPercentOfInterval-10) > 0.0001 {
+		t.Fatalf("full PSI = %#v", pressure.Full)
+	}
+	if report.CollectionStatus != CollectionOK {
+		t.Fatalf("optional PSI support should not degrade valid system collection: %q %#v", report.CollectionStatus, report.Warnings)
+	}
+}
+
+func TestCollectDoesNotInferUnsupportedMemoryPressure(t *testing.T) {
+	start := time.Unix(950, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	first.MemoryPressureStatus = MemoryPressureUnsupported
+	second.MemoryPressureStatus = MemoryPressureUnsupported
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+	if report.MemoryPressure.Status != MemoryPressureUnsupported || report.MemoryPressure.Some != nil || report.MemoryPressure.Full != nil {
+		t.Fatalf("unsupported pressure was inferred: %#v", report.MemoryPressure)
+	}
+	if report.CollectionStatus != CollectionOK {
+		t.Fatalf("unsupported optional signal degraded core collection: %q", report.CollectionStatus)
+	}
+}
+
+func TestCollectOmitsPressureDeltaWhenCountersReset(t *testing.T) {
+	start := time.Unix(975, 0)
+	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
+	second := testSnapshot(start.Add(2*time.Second), &CPUCounters{User: 110, System: 110, Idle: 880})
+	first.MemoryPressureStatus = MemoryPressureAvailable
+	second.MemoryPressureStatus = MemoryPressureAvailable
+	first.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 2_000_000}}
+	second.MemoryPressure = &MemoryPressureCounters{Some: PressureStallCounters{TotalStallMicroseconds: 1_000}}
+	report := collectWithWait(context.Background(), &sequenceSource{snapshots: []Snapshot{first, second}}, 2*time.Second, noWait)
+	if report.MemoryPressure.Some == nil || report.MemoryPressure.Some.StallDeltaMicroseconds != nil {
+		t.Fatalf("reset PSI counter produced a delta: %#v", report.MemoryPressure)
+	}
+	if !hasWarning(report.Warnings, "memory_pressure_counter_reset") {
+		t.Fatalf("missing PSI reset warning: %#v", report.Warnings)
+	}
+}
+
 func TestReportJSONUsesExplicitScopeAndNoNetworkAddresses(t *testing.T) {
 	start := time.Unix(800, 0)
 	first := testSnapshot(start, &CPUCounters{User: 100, System: 100, Idle: 800})
@@ -356,14 +425,14 @@ func TestReportJSONUsesExplicitScopeAndNoNetworkAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	if report.SchemaVersion != "1.1.0" {
-		t.Fatalf("schema version = %q, want 1.1.0", report.SchemaVersion)
+	if report.SchemaVersion != "1.2.0" {
+		t.Fatalf("schema version = %q, want 1.2.0", report.SchemaVersion)
 	}
 	if report.DiskTimingNote == "" {
 		t.Fatal("disk timing scope note is empty")
 	}
 	value := string(raw)
-	for _, expected := range []string{"schema_version", "utilization_percent", "available_delta_bytes", "disk_counter_scope", "disk_timing_note", "read_time_ms_per_operation", "network_interfaces", "mutations_applied"} {
+	for _, expected := range []string{"schema_version", "utilization_percent", "available_delta_bytes", "disk_counter_scope", "disk_timing_note", "read_time_ms_per_operation", "network_interfaces", "memory_pressure", "mutations_applied"} {
 		if !strings.Contains(value, expected) {
 			t.Errorf("JSON missing %q: %s", expected, value)
 		}

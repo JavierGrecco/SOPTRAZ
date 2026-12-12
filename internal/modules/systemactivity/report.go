@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	SchemaVersion        = "1.1.0"
+	SchemaVersion        = "1.2.0"
 	DefaultInterval      = 3 * time.Second
 	MinInterval          = time.Second
 	MaxInterval          = 30 * time.Second
@@ -24,6 +24,13 @@ const (
 	CollectionOK          = "ok"
 	CollectionPartial     = "partial"
 	CollectionUnavailable = "unavailable"
+)
+
+const (
+	MemoryPressureAvailable  = "available"
+	MemoryPressurePartial    = "partial"
+	MemoryPressureUnavailable = "unavailable"
+	MemoryPressureUnsupported = "unsupported"
 )
 
 // CPUCounters contains cumulative seconds returned by the operating system.
@@ -53,6 +60,21 @@ type SwapCounters struct {
 	FreeBytes   uint64
 	UsedBytes   uint64
 	UsedPercent float64
+}
+
+// PressureStallCounters are the averages and cumulative stall time exported
+// by Linux PSI. TotalStallMicroseconds is cumulative since boot.
+type PressureStallCounters struct {
+	Avg10Percent           float64
+	Avg60Percent           float64
+	Avg300Percent          float64
+	TotalStallMicroseconds uint64
+}
+
+type MemoryPressureCounters struct {
+	Source string
+	Some   PressureStallCounters
+	Full   *PressureStallCounters
 }
 
 // DiskCounters are cumulative counters for one operating-system disk object.
@@ -90,11 +112,13 @@ type Warning struct {
 }
 
 type Snapshot struct {
-	CapturedAt        time.Time
-	CPU               *CPUCounters
-	Memory            *MemoryCounters
-	Swap              *SwapCounters
-	Disks             []DiskCounters
+	CapturedAt           time.Time
+	CPU                  *CPUCounters
+	Memory               *MemoryCounters
+	Swap                 *SwapCounters
+	MemoryPressure       *MemoryPressureCounters
+	MemoryPressureStatus string
+	Disks                []DiskCounters
 	NetworkInterfaces []NetworkCounters
 	Warnings          []Warning
 }
@@ -132,6 +156,23 @@ type SwapReport struct {
 	UsedPercentDelta *float64 `json:"used_percent_delta,omitempty"`
 }
 
+type MemoryPressureLevelReport struct {
+	Avg10Percent           *float64 `json:"avg10_percent,omitempty"`
+	Avg60Percent           *float64 `json:"avg60_percent,omitempty"`
+	Avg300Percent          *float64 `json:"avg300_percent,omitempty"`
+	TotalStallMicroseconds uint64   `json:"total_stall_microseconds"`
+	StallDeltaMicroseconds *uint64  `json:"stall_delta_microseconds,omitempty"`
+	StallPercentOfInterval *float64 `json:"stall_percent_of_interval,omitempty"`
+}
+
+type MemoryPressureReport struct {
+	Status string                     `json:"status"`
+	Source string                     `json:"source,omitempty"`
+	Some   *MemoryPressureLevelReport `json:"some,omitempty"`
+	Full   *MemoryPressureLevelReport `json:"full,omitempty"`
+	Note   string                     `json:"note"`
+}
+
 type DiskActivity struct {
 	Name                     string   `json:"name"`
 	CounterScope             string   `json:"counter_scope"`
@@ -165,7 +206,8 @@ type Report struct {
 	ElapsedSeconds           float64           `json:"elapsed_seconds"`
 	CPU                      CPUReport         `json:"cpu"`
 	Memory                   MemoryReport      `json:"memory"`
-	Swap                     SwapReport        `json:"swap"`
+	Swap                     SwapReport          `json:"swap"`
+	MemoryPressure           MemoryPressureReport `json:"memory_pressure"`
 	DiskCounterScope         string            `json:"disk_counter_scope"`
 	DiskScopeNote            string            `json:"disk_scope_note"`
 	DiskTimingNote           string            `json:"disk_timing_note"`
@@ -246,6 +288,7 @@ func collectWithWait(ctx context.Context, source Source, interval time.Duration,
 	compareCPU(&report, first.CPU, second.CPU)
 	compareMemory(&report, first.Memory, second.Memory)
 	compareSwap(&report, first.Swap, second.Swap)
+	compareMemoryPressure(&report, first.MemoryPressure, second.MemoryPressure, report.ElapsedSeconds)
 	compareDisks(&report, first.Disks, second.Disks, report.ElapsedSeconds)
 	compareNetwork(&report, first.NetworkInterfaces, second.NetworkInterfaces, report.ElapsedSeconds)
 	report.CollectionStatus = statusFor(report, true)
@@ -259,8 +302,12 @@ func newReport(interval time.Duration) Report {
 		CollectionStatus:         CollectionUnavailable,
 		RequestedIntervalSeconds: interval.Seconds(),
 		CPU:                      CPUReport{},
-		Memory:                   MemoryReport{},
-		Swap:                     SwapReport{},
+		Memory: MemoryReport{},
+		Swap:   SwapReport{},
+		MemoryPressure: MemoryPressureReport{
+			Status: MemoryPressureUnsupported,
+			Note:   "La presión de memoria PSI solo está implementada para Linux. No se infiere a partir de RAM usada, swap ni page faults.",
+		},
 		DiskCounterScope:         diskCounterScope(),
 		DiskScopeNote:            diskScopeNote(),
 		DiskTimingNote:           diskTimingNote(),
@@ -310,6 +357,80 @@ func setCurrentSnapshot(report *Report, snapshot Snapshot) {
 			addWarning(report, Warning{Source: "memory", Code: "swap_percentage_invalid", Message: "La fuente de memoria virtual devolvió un porcentaje no válido."})
 		}
 	}
+	report.MemoryPressure = memoryPressureReport(snapshot)
+}
+
+func memoryPressureReport(snapshot Snapshot) MemoryPressureReport {
+	status := snapshot.MemoryPressureStatus
+	if status == "" {
+		status = MemoryPressureUnsupported
+	}
+	report := MemoryPressureReport{Status: status, Note: memoryPressureStatusNote(status)}
+	if snapshot.MemoryPressure == nil {
+		return report
+	}
+	report.Source = snapshot.MemoryPressure.Source
+	some := pressureLevelReport(snapshot.MemoryPressure.Some)
+	report.Some = &some
+	if snapshot.MemoryPressure.Full != nil {
+		full := pressureLevelReport(*snapshot.MemoryPressure.Full)
+		report.Full = &full
+	}
+	return report
+}
+
+func pressureLevelReport(counters PressureStallCounters) MemoryPressureLevelReport {
+	return MemoryPressureLevelReport{
+		Avg10Percent:           validPercentPointer(counters.Avg10Percent),
+		Avg60Percent:           validPercentPointer(counters.Avg60Percent),
+		Avg300Percent:          validPercentPointer(counters.Avg300Percent),
+		TotalStallMicroseconds: counters.TotalStallMicroseconds,
+	}
+}
+
+func memoryPressureStatusNote(status string) string {
+	switch status {
+	case MemoryPressureAvailable:
+		return "PSI informa el tiempo en que tareas del sistema quedaron detenidas por presión de memoria. Los promedios avg10/avg60/avg300 son ventanas del kernel; la variación de captura se calcula entre las dos muestras de SOPTRAZ."
+	case MemoryPressurePartial:
+		return "El kernel expuso la línea some pero no full. Se conserva la señal disponible y no se infiere la métrica ausente."
+	case MemoryPressureUnavailable:
+		return "Linux no expuso /proc/pressure/memory o no fue posible leer un formato válido en esta captura."
+	default:
+		return "Esta plataforma no tiene un adaptador de presión de memoria validado en SOPTRAZ. RAM usada, swap y page faults no sustituyen esta señal."
+	}
+}
+
+func compareMemoryPressure(report *Report, first, second *MemoryPressureCounters, elapsedSeconds float64) {
+	if first == nil || second == nil {
+		return
+	}
+	elapsedMicroseconds := elapsedSeconds * 1_000_000
+	if !finite(elapsedMicroseconds) || elapsedMicroseconds <= 0 {
+		return
+	}
+	comparePressureLevel(report, "some", first.Some, second.Some, &report.MemoryPressure.Some, elapsedMicroseconds)
+	if first.Full != nil && second.Full != nil && report.MemoryPressure.Full != nil {
+		comparePressureLevel(report, "full", *first.Full, *second.Full, &report.MemoryPressure.Full, elapsedMicroseconds)
+	}
+}
+
+func comparePressureLevel(report *Report, level string, first, second PressureStallCounters, target **MemoryPressureLevelReport, elapsedMicroseconds float64) {
+	if second.TotalStallMicroseconds < first.TotalStallMicroseconds {
+		addWarning(report, Warning{Source: "memory_pressure", Code: "memory_pressure_counter_reset", Message: "El contador acumulado de PSI se reinició; no se calcula su variación para " + level + "."})
+		return
+	}
+	delta := second.TotalStallMicroseconds - first.TotalStallMicroseconds
+	percentValue := float64(delta) / elapsedMicroseconds * 100
+	if !finite(percentValue) || percentValue < 0 || percentValue > 100 {
+		addWarning(report, Warning{Source: "memory_pressure", Code: "memory_pressure_delta_out_of_range", Message: "La variación PSI de " + level + " no es compatible con el tiempo real entre capturas."})
+		return
+	}
+	if *target == nil {
+		return
+	}
+	(*target).StallDeltaMicroseconds = uint64Pointer(delta)
+	(*target).StallPercentOfInterval = floatPointer(percentValue)
 }
 
 func compareCPU(report *Report, first, second *CPUCounters) {

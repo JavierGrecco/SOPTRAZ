@@ -28,7 +28,8 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 	}
 	snapshot := Snapshot{
 		CapturedAt:        time.Now(),
-		Disks:             []DiskCounters{},
+		MemoryPressureStatus: MemoryPressureUnsupported,
+		Disks:                []DiskCounters{},
 		NetworkInterfaces: []NetworkCounters{},
 		Warnings:          []Warning{},
 	}
@@ -76,6 +77,18 @@ func (nativeSource) Capture(ctx context.Context) (Snapshot, error) {
 			UsedPercent: swap.UsedPercent,
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		snapshot.CapturedAt = time.Now()
+		return snapshot, err
+	}
+
+	pressure, pressureStatus, pressureErr := captureMemoryPressure(ctx)
+	if pressureErr != nil {
+		snapshot.CapturedAt = time.Now()
+		return snapshot, pressureErr
+	}
+	snapshot.MemoryPressure = pressure
+	snapshot.MemoryPressureStatus = pressureStatus
 	if err := ctx.Err(); err != nil {
 		snapshot.CapturedAt = time.Now()
 		return snapshot, err
