@@ -64,3 +64,35 @@ func TestBuildWindowsMaintenanceReportRejectsOtherPlatforms(t *testing.T) {
 		t.Fatal("unsupported report must not enable execution")
 	}
 }
+
+func TestBuildWindowsMaintenanceReportPreservesUnsupportedBuildStatus(t *testing.T) {
+	optimization := &windowsoptimize.Report{
+		Status: "unsupported_build",
+		Windows: windowsoptimize.WindowsVersion{
+			Build:      99999,
+			Recognized: false,
+		},
+		Recommendations:  []windowsoptimize.Recommendation{},
+		ExecutionEnabled: false,
+		MutationsApplied: false,
+	}
+	startup := &windowsstartup.Report{
+		Status:           "available",
+		ExecutionEnabled: false,
+		MutationsApplied: false,
+	}
+
+	report := buildWindowsMaintenanceReport(time.Now(), "windows", optimization, startup, nil)
+	if report.Status != "partial" {
+		t.Fatalf("status = %q, want partial for an unsupported catalog build", report.Status)
+	}
+	if report.Optimization == nil || report.Optimization.Windows.Recognized {
+		t.Fatal("unsupported build metadata must remain visible and unrecognized")
+	}
+	if len(report.Optimization.Recommendations) != 0 {
+		t.Fatalf("unsupported build produced %d recommendations", len(report.Optimization.Recommendations))
+	}
+	if report.ExecutionEnabled || report.MutationsApplied {
+		t.Fatal("unsupported build must remain read-only")
+	}
+}

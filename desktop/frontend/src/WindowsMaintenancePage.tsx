@@ -14,22 +14,28 @@ function text(value?: string | null): string {
 function label(value?: string | null): string {
   const labels: Record<string, string> = {
     available: "Disponible", partial: "Parcial", unsupported: "No soportado",
-    unsupported_build: "Build no reconocido", unavailable: "No disponible",
+    unsupported_build: "Build fuera del catálogo validado", unavailable: "No disponible",
+    ok: "Completo", not_observed: "No observado", not_found: "No instalado",
+    permission_denied: "Permiso denegado", access_denied: "Acceso denegado",
+    query_failed: "Falló la consulta", timed_out: "Tiempo agotado",
     running: "En ejecución", stopped: "Detenido", paused: "Pausado",
+    start_pending: "Iniciando", stop_pending: "Deteniendo", unknown: "Desconocido",
     automatic: "Automático", automatic_delayed: "Automático retrasado",
-    manual: "Manual / bajo demanda", disabled: "Deshabilitado",
-    present: "Presente", not_present: "No instalado", unknown: "Desconocido",
+    manual: "Manual / bajo demanda", disabled: "Deshabilitado", system: "Sistema", boot: "Arranque",
+    present: "Presente", not_present: "No instalado",
     conditional_review: "Revisión condicional", measure_before_change: "Medir antes de cambiar",
     tune_before_service_change: "Ajustar indexación primero", not_applicable: "No aplica",
     insufficient_evidence: "Evidencia insuficiente", observe_only: "Solo observación",
     low: "Bajo", medium: "Medio", high: "Alto",
+    bajo: "Riesgo bajo", medio: "Riesgo medio", alto: "Riesgo alto",
     registry: "Registro", startup_folder: "Carpeta de inicio",
     run: "Inicio recurrente", run_once: "Inicio una vez",
     startup_shortcut: "Acceso directo", startup_script: "Script",
     startup_executable: "Ejecutable", startup_file: "Archivo",
     current_user: "Usuario actual", machine: "Equipo",
     enabled: "Habilitada", disabled_approval: "Deshabilitada",
-    not_recorded: "Sin registro", unknown_approval: "Desconocida",
+    not_recorded: "Sin registro de aprobación", unknown_approval: "Desconocida",
+    not_applicable_approval: "No aplica",
   };
   return labels[value ?? ""] ?? text(value);
 }
@@ -39,10 +45,19 @@ function dateLabel(value: Date | string): string {
   return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 function statusTone(value?: string): string {
-  if (["available", "running", "present", "low"].includes(value ?? "")) return "success";
-  if (["partial", "conditional_review", "measure_before_change", "tune_before_service_change", "medium"].includes(value ?? "")) return "warning";
-  if (["high", "insufficient_evidence", "unsupported_build"].includes(value ?? "")) return "danger";
+  if (["available", "running", "present", "low", "bajo"].includes(value ?? "")) return "success";
+  if (["partial", "conditional_review", "measure_before_change", "tune_before_service_change", "medium", "medio"].includes(value ?? "")) return "warning";
+  if (["high", "alto", "insufficient_evidence", "unsupported_build", "permission_denied", "access_denied"].includes(value ?? "")) return "danger";
   return "neutral";
+}
+function profileLabel(value: string): string {
+  const labels: Record<string, string> = {
+    minimo: "Mínimo",
+    equilibrado: "Equilibrado",
+    gaming: "Gaming",
+    bateria: "Batería",
+  };
+  return labels[value] ?? value;
 }
 function Pill({ value }: { value?: string }) {
   return <span className={"wm-pill " + statusTone(value)}>{label(value)}</span>;
@@ -69,6 +84,7 @@ function ServiceCard({ item }: { item: WindowsOptimizationServiceRecommendation 
       <section><h4>Cuándo revisarlo</h4><p>{item.when_to_review}</p></section>
       <section><h4>Dependencias declaradas</h4><p>{item.dependencies_known ? (item.dependencies.length ? item.dependencies.join(", ") : "Ninguna declarada") : "No se pudieron verificar por completo."}</p></section>
     </div>
+    {item.profiles.length > 0 && <div className="wm-profile-tags"><span>Perfiles relacionados</span>{item.profiles.map((profile) => <span className="wm-profile-chip" key={profile}>{profileLabel(profile)}</span>)}</div>}
   </article>;
 }
 function StartupEntryRow({ item }: { item: WindowsStartupEntry }) {
@@ -143,14 +159,19 @@ export default function WindowsMaintenancePage({ hidden }: { hidden: boolean }) 
           <Pill value={optimization.status}/>
         </div>
         <div className="wm-version">
-          <div><span>Versión</span><strong>{optimization.windows.family} {optimization.windows.release}</strong></div>
+          <div><span>Versión</span><strong>{text(optimization.windows.family)} {text(optimization.windows.release)}</strong></div>
           <div><span>Build</span><strong>{optimization.windows.build}.{optimization.windows.revision ?? 0}</strong></div>
           <div><span>Edición</span><strong>{text(optimization.windows.edition)}</strong></div>
           <div><span>Arquitectura</span><strong>{text(optimization.windows.architecture)}</strong></div>
         </div>
         <p className="wm-support-note">{optimization.windows.support_note}</p>
+        {!optimization.windows.recognized && <div className="wm-alert danger">Este build no está incluido en el catálogo de SOPTRAZ revisado. No se ofrecen recomendaciones específicas ni se infiere que un servicio sea prescindible. Primero verificá la versión y el ciclo de soporte en la documentación oficial.</div>}
         <div className="wm-collection-note">Inventario de servicios: {label(optimization.service_collection)} · {optimization.recommendations.length} candidatos revisados.</div>
         {optimization.recommendations.map((item) => <ServiceCard key={item.id} item={item}/>)}
+        {optimization.windows.recognized && optimization.profile_guidance.length > 0 && <section className="wm-profile-guidance">
+          <div><span className="wm-kicker">ORIENTACIÓN POR USO</span><h3>Perfiles de configuración</h3><p>Son criterios de revisión, no presets ni cambios automáticos. La configuración se decide según el uso real y la política de la organización.</p></div>
+          <ul>{optimization.profile_guidance.map((guidance, index) => <li key={index}>{guidance}</li>)}</ul>
+        </section>}
         {optimization.service_config_warnings.map((warning, index) => <div className="wm-alert" key={index}>{warning}</div>)}
         <details className="wm-protected">
           <summary>Servicios protegidos que no se deben deshabilitar como optimización ({optimization.do_not_disable.length})</summary>
