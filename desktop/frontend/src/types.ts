@@ -1,0 +1,712 @@
+export interface OrganizationBusinessContext {
+  data_sensitivity: string;
+  removable_media_policy: string;
+  shared_resource_role: string;
+  central_log_strategy: string;
+  target_central_retention_days: number;
+}
+export type OrganizationControlIntentLevel = "required" | "preferred" | "optional" | "not_required" | "review";
+export interface OrganizationControlIntent {
+  control_id: string;
+  intent: OrganizationControlIntentLevel;
+  rationale: string;
+  scope_reference?: string;
+}
+export interface OrganizationProfile {
+  schema_version: string;
+  id: string;
+  name: string;
+  version: string;
+  base_profile: string;
+  context: OrganizationBusinessContext;
+  controls?: OrganizationControlIntent[];
+}
+export interface OrganizationProfileRecord {
+  profile: OrganizationProfile;
+  updated_at: Date | string;
+}
+export interface OrganizationContextConsideration {
+  id: string;
+  priority: string;
+  title: string;
+  context: string;
+  recommendation: string;
+  rationale: string;
+  validation_steps: string[];
+  related_controls: string[];
+}
+export interface SecurityCenterRequest {
+  profile: string;
+  organization_profile?: OrganizationProfile;
+  window_hours: number;
+  limit: number;
+  include_processes: boolean;
+  process_collection_acknowledged: boolean;
+}
+export interface SecurityCenterJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: SecurityCenterReport;
+}
+export interface SecurityCenterReport {
+  generated_at: Date | string;
+  request: SecurityCenterRequest;
+  current_posture: SecurityPostureReport;
+  historical_evidence: SecurityEvidenceReport;
+}
+export interface SecurityPostureReport {
+  generated_at: Date | string;
+  platform: string;
+  profile: string;
+  profile_name: string;
+  source?: string;
+  policy_scope?: string;
+  collection_status: string;
+  organization_profile?: {
+    id: string;
+    name: string;
+    version: string;
+    base_profile: string;
+    context: OrganizationBusinessContext;
+    verification_status: string;
+  };
+  organization_context_considerations?: OrganizationContextConsideration[];
+  controls: SecurityControl[];
+  warnings: string[];
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+  privacy_note: string;
+}
+export interface SecurityControl {
+  id: string;
+  name: string;
+  current_state: string;
+  recommendation_coverage: string;
+  success_audited?: boolean;
+  failure_audited?: boolean;
+  suggested_success_audit?: boolean;
+  suggested_failure_audit?: boolean;
+  recommendation: string;
+  reason: string;
+  what_it_records: string;
+  operational_impact: string;
+  privacy_considerations: string;
+  prerequisites: string;
+  organization_intent?: string;
+  organization_alignment?: string;
+  organization_rationale?: string;
+  organization_scope_reference?: string;
+}
+export interface SecurityEvidenceReport {
+  generated_at: Date | string;
+  window_hours: number;
+  limit: number;
+  profile: string;
+  profile_name: string;
+  include_processes: boolean;
+  event_ids_queried: number[];
+  source?: string;
+  collection_status: string;
+  inspected_count: number;
+  returned_count: number;
+  truncated: boolean;
+  oldest_event_at?: Date | string;
+  newest_event_at?: Date | string;
+  events: SecurityEvidenceEvent[];
+  warnings: SecurityEvidenceWarning[];
+  mutations_applied: boolean;
+  execution_enabled: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}
+export interface SecurityEvidenceEvent {
+  event_id: number;
+  record_id?: number;
+  time_created: Date | string;
+  previous_time?: Date | string;
+  new_time?: Date | string;
+  category: string;
+  severity: string;
+  summary: string;
+  recommendation: string;
+  actor?: SecurityIdentity;
+  target?: SecurityIdentity;
+  source_address?: string;
+  workstation?: string;
+  process_name?: string;
+  parent_process_name?: string;
+}
+export interface SecurityIdentity { sid?: string; name?: string; domain?: string; }
+export interface SecurityEvidenceWarning { code: string; count: number; message: string; }
+
+export interface PCCheckJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: PCCheckReport;
+}
+export interface PCCheckStorageReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  device: { model?: string; firmware?: string; type?: string; protocol?: string };
+  source: { provider?: string; version?: string };
+  smart_available?: boolean | null;
+  smart_enabled?: boolean | null;
+  smart_passed?: boolean | null;
+  device_health_data_available: boolean;
+  ata_thresholds_available: boolean;
+  attributes_truncated: boolean;
+  ata_attribute_alerts?: Array<{
+    id: number; name?: string; current?: number | null; worst?: number | null;
+    threshold?: number | null; condition: string; severity: string;
+  }> | null;
+  nvme?: {
+    critical_warning?: number | null;
+    temperature_celsius?: number | null;
+    available_spare_percent?: number | null;
+    available_spare_threshold_percent?: number | null;
+    percentage_used_estimate?: number | null;
+    media_errors?: number | null;
+    error_log_entries?: number | null;
+    power_on_hours?: number | null;
+    unsafe_shutdowns?: number | null;
+  } | null;
+  findings: Array<{ code: string; severity: string; title: string; description: string }> | null;
+  scope_note: string;
+  privacy_note: string;
+  preservation_plan: {
+    priority: string; title: string; reason: string; execution_enabled: boolean;
+    keep_source_read_only: boolean; recommend_disk_image: boolean; mapfile_required: boolean;
+  };
+}
+export interface PCCheckReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  summary: string;
+  host: PCCheckHostSummary;
+  memory: PCCheckMemory;
+  volumes: PCCheckVolume[] | null;
+  processes: PCCheckProcessSummary;
+  services: PCCheckServiceSummary;
+  device_errors?: PCCheckDeviceErrorSummary | null;
+  battery?: PCCheckBatteryReport | null;
+  thermal?: PCCheckThermalReport | null;
+  event_logs?: PCCheckEventLogSummary | null;
+  storage?: PCCheckStorageReport | null;
+  collections: PCCheckCollectionSummary;
+  findings: PCCheckFinding[] | null;
+  triage?: PCCheckTriageStep[] | null;
+  mutations_applied: boolean;
+  active_network_tests: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckHostSummary {
+  os?: string;
+  platform?: string;
+  platform_version?: string;
+  architecture?: string;
+  cpu_model?: string;
+  physical_cores?: number | null;
+  logical_cores?: number | null;
+}
+export interface PCCheckMemory {
+  available: boolean;
+  total_bytes: number;
+  available_bytes: number;
+  used_bytes: number;
+  used_percent: number;
+  swap_available: boolean;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  swap_used_percent: number;
+}
+export interface PCCheckVolume {
+  mount_point: string;
+  file_system?: string;
+  total_bytes: number;
+  free_bytes: number;
+  used_bytes: number;
+  used_percent: number;
+}
+export interface PCCheckProcessSummary {
+  total: number;
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+}
+export interface PCCheckServiceSummary {
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+}
+export interface PCCheckDeviceErrorItem {
+  name: string;
+  class?: string;
+  problem_code: number;
+  problem_name: string;
+}
+export interface PCCheckDeviceErrorSummary {
+  inspected: number;
+  returned: number;
+  limit: number;
+  truncated: boolean;
+  issues: PCCheckDeviceErrorItem[] | null;
+}
+export interface PCCheckBatteryReport {
+  collection_status: string;
+  power_source: string;
+  battery_present?: boolean | null;
+  battery_count: number;
+  batteries: PCCheckBattery[] | null;
+  warnings: PCCheckWarning[] | null;
+  mutations_applied: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckBattery {
+  name: string;
+  state: string;
+  charge_percent?: number | null;
+  is_charging?: boolean | null;
+}
+export interface PCCheckThermalReport {
+  collection_status: string;
+  system_thermal_state: string;
+  sensor_count: number;
+  sensors: PCCheckThermalSensor[] | null;
+  warnings: PCCheckWarning[] | null;
+  mutations_applied: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckThermalSensor {
+  name: string;
+  temperature_celsius: number;
+}
+export interface PCCheckEventLogSummary {
+  collection_status: string;
+  window_hours: number;
+  inspected_count: number;
+  returned_count: number;
+  truncated: boolean;
+  category_counts: Record<string, number> | null;
+  recent: PCCheckEvent[] | null;
+}
+export interface PCCheckEvent {
+  channel: string;
+  provider: string;
+  native_category?: string;
+  event_id?: number;
+  level: number;
+  severity: string;
+  record_id?: number;
+  time_created?: Date | string | null;
+  category: string;
+  summary: string;
+  recommendation: string;
+}
+export interface PCCheckCollectionSummary {
+  system: string;
+  processes: string;
+  services: string;
+  device_errors?: string;
+  battery?: string;
+  thermal?: string;
+  event_logs?: string;
+  storage?: string;
+}
+export interface PCCheckFinding {
+  code: string;
+  severity: string;
+  category: string;
+  title: string;
+  evidence: string;
+  recommendation: string;
+}
+
+export interface PCCheckTriageStep {
+  order: number;
+  priority: "immediate" | "high" | "review" | "verify" | string;
+  severity: string;
+  category: string;
+  title: string;
+  reason: string;
+  finding_count: number;
+  finding_codes: string[];
+  checks: string[];
+  execution_enabled: boolean;
+}
+export interface PCCheckWarning {
+  code: string;
+  count: number;
+  message: string;
+}
+
+
+export interface ProcessActivityJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  limit: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: ProcessActivityReport;
+}
+export interface ProcessActivityReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  requested_interval_seconds: number;
+  elapsed_seconds: number;
+  logical_cpu_count: number;
+  first_process_count: number;
+  second_process_count: number;
+  first_inspected_count: number;
+  second_inspected_count: number;
+  started_process_count: number;
+  finished_process_count: number;
+  pid_reuse_count: number;
+  returned_count: number;
+  limit: number;
+  truncated: boolean;
+  processes: ProcessActivityItem[] | null;
+  warnings: ProcessActivityWarning[] | null;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}
+export interface ProcessActivityItem {
+  pid: number;
+  name: string;
+  interval_state: string;
+  cpu_percent_total_capacity?: number;
+  cpu_user_delta_seconds?: number;
+  cpu_system_delta_seconds?: number;
+  rss_bytes?: number;
+  rss_delta_bytes?: number;
+  io_counter_scope?: string;
+  process_io_read_bytes_delta?: number;
+  process_io_write_bytes_delta?: number;
+  process_io_read_bytes_per_second?: number;
+  process_io_write_bytes_per_second?: number;
+  disk_io_read_bytes_delta?: number;
+  disk_io_write_bytes_delta?: number;
+  disk_io_read_bytes_per_second?: number;
+  disk_io_write_bytes_per_second?: number;
+}
+export interface ProcessActivityWarning {
+  code: string;
+  count: number;
+  message: string;
+}
+
+
+export interface SystemActivityJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: SystemActivityReport;
+}
+export interface SystemActivityReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  requested_interval_seconds: number;
+  elapsed_seconds: number;
+  cpu: SystemActivityCPU;
+  memory: SystemActivityMemory;
+  swap: SystemActivitySwap;
+  memory_pressure?: SystemActivityMemoryPressure;
+  disk_counter_scope: string;
+  disk_scope_note: string;
+  disk_timing_note: string;
+  disks: SystemActivityDisk[] | null;
+  network_scope_note: string;
+  network_interfaces: SystemActivityNetwork[] | null;
+  warnings: SystemActivityWarning[] | null;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  interpretation_note: string;
+}
+
+export interface SystemActivityMemoryPressureLevel {
+  avg10_percent?: number;
+  avg60_percent?: number;
+  avg300_percent?: number;
+  total_stall_microseconds: number;
+  stall_delta_microseconds?: number;
+  stall_percent_of_interval?: number;
+}
+export interface SystemActivityMemoryPressure {
+  status: "available" | "partial" | "unavailable" | "unsupported";
+  source?: string;
+  some?: SystemActivityMemoryPressureLevel;
+  full?: SystemActivityMemoryPressureLevel;
+  note: string;
+}
+
+export interface SystemActivityCPU {
+  available: boolean;
+  utilization_percent?: number;
+  user_percent?: number;
+  system_percent?: number;
+  io_wait_percent?: number;
+}
+export interface SystemActivityMemory {
+  available: boolean;
+  total_bytes?: number;
+  used_bytes?: number;
+  available_bytes?: number;
+  used_percent?: number;
+  available_delta_bytes?: number;
+  used_delta_bytes?: number;
+  used_percent_delta?: number;
+}
+export interface SystemActivitySwap {
+  available: boolean;
+  total_bytes?: number;
+  used_bytes?: number;
+  free_bytes?: number;
+  used_percent?: number;
+  used_delta_bytes?: number;
+  used_percent_delta?: number;
+}
+export interface SystemActivityDisk {
+  name: string;
+  counter_scope: string;
+  baseline_available: boolean;
+  read_bytes_per_second?: number;
+  write_bytes_per_second?: number;
+  read_operations_per_second?: number;
+  write_operations_per_second?: number;
+  read_time_ms_per_operation?: number;
+  write_time_ms_per_operation?: number;
+}
+export interface SystemActivityNetwork {
+  name: string;
+  baseline_available: boolean;
+  receive_bytes_per_second?: number;
+  send_bytes_per_second?: number;
+  receive_packets_per_second?: number;
+  send_packets_per_second?: number;
+  receive_errors_delta?: number;
+  send_errors_delta?: number;
+  receive_drops_delta?: number;
+  send_drops_delta?: number;
+}
+export interface SystemActivityWarning {
+  source: string;
+  code: string;
+  count: number;
+  message: string;
+}
+
+
+export interface ActivityReviewJob {
+  id: string;
+  status: "running" | "completed" | "cancelled";
+  interval_seconds: number;
+  limit: number;
+  started_at: Date | string;
+  finished_at?: Date | string;
+  report?: ActivityReviewReport;
+}
+export interface ActivityReviewReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  alignment: ActivityReviewAlignment;
+  measurements: ActivityReviewMeasurements;
+  trend?: ActivityReviewTrend;
+  observations: ActivityReviewObservation[] | null;
+  recommendations: ActivityReviewRecommendation[] | null;
+  warnings: ActivityReviewWarning[] | null;
+  mutations_applied: boolean;
+  thresholds_note: string;
+  scope_note: string;
+  interpretation_note: string;
+}
+
+export interface ActivityReviewMeasurements {
+  cpu_utilization_percent?: number;
+  memory_used_percent?: number;
+  swap_used_percent?: number;
+}
+export interface ActivityReviewMetricTrend {
+  sample_count: number;
+  first_percent: number;
+  latest_percent: number;
+  minimum_percent: number;
+  maximum_percent: number;
+  change_percentage_points: number;
+}
+export interface ActivityReviewTrend {
+  sample_count: number;
+  started_at: Date | string;
+  finished_at: Date | string;
+  cpu?: ActivityReviewMetricTrend;
+  memory?: ActivityReviewMetricTrend;
+  swap?: ActivityReviewMetricTrend;
+  note: string;
+}
+
+export interface ActivityReviewAlignment {
+  status: string;
+  system_started_at?: Date | string;
+  system_finished_at?: Date | string;
+  process_started_at?: Date | string;
+  process_finished_at?: Date | string;
+  overlap_seconds: number;
+  coverage_percent: number;
+  required_coverage_percent: number;
+  note: string;
+}
+export interface ActivityReviewObservation {
+  code: string;
+  severity: string;
+  category: string;
+  title: string;
+  evidence: string;
+  interpretation: string;
+  processes: ActivityReviewObservedProcess[] | null;
+}
+export interface ActivityReviewObservedProcess {
+  pid: number;
+  name: string;
+  cpu_percent?: number;
+  rss_bytes?: number;
+}
+export interface ActivityReviewRecommendation {
+  id: string;
+  priority: string;
+  title: string;
+  reason: string;
+  steps: string[] | null;
+}
+export interface ActivityReviewWarning {
+  source: string;
+  code: string;
+  count: number;
+  message: string;
+}
+
+
+export interface WindowsOptimizationServiceRecommendation {
+  id: string;
+  service_name: string;
+  display_name: string;
+  presence: string;
+  current_state: string;
+  current_start_mode: string;
+  configuration_status: string;
+  delayed_auto_start?: boolean | null;
+  trigger_start?: boolean | null;
+  dependencies: string[];
+  dependencies_known: boolean;
+  dependent_service_count: number;
+  dependent_services_known: boolean;
+  review_status: string;
+  what_it_does: string;
+  recommended_decision: string;
+  expected_performance: string;
+  consequences: string;
+  when_to_review: string;
+  risk: string;
+  profiles: string[];
+  execution_enabled: boolean;
+}
+
+export interface WindowsOptimizationReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  windows: {
+    family: string;
+    release: string;
+    edition?: string;
+    architecture?: string;
+    build: number;
+    revision?: number;
+    recognized: boolean;
+    support_note: string;
+  };
+  service_collection: string;
+  service_config_warnings: string[];
+  recommendations: WindowsOptimizationServiceRecommendation[];
+  do_not_disable: Array<{ service_name: string; reason: string }>;
+  profile_guidance: string[];
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+  performance_note: string;
+}
+
+export interface WindowsStartupEntry {
+  source: string;
+  name: string;
+  kind: string;
+  scope: string;
+  registry_view: string;
+  value_type: string;
+  approval_state: string;
+}
+
+export interface WindowsScheduledTask {
+  name: string;
+  task_enabled: boolean;
+  task_enabled_known: boolean;
+  boot_trigger_count: number;
+  enabled_boot_trigger_count: number;
+  logon_trigger_count: number;
+  enabled_logon_trigger_count: number;
+  boot_trigger_enabled_known: boolean;
+  logon_trigger_enabled_known: boolean;
+  triggers_complete: boolean;
+}
+
+export interface WindowsStartupReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  inspected_keys: number;
+  missing_keys: number;
+  inspected_folders: number;
+  missing_folders: number;
+  inspected_task_folders: number;
+  inspected_tasks: number;
+  unclassified_tasks: number;
+  entry_count: number;
+  scheduled_task_count: number;
+  truncated: boolean;
+  entries: WindowsStartupEntry[];
+  scheduled_tasks: WindowsScheduledTask[];
+  warnings: Array<{ code: string; message: string }>;
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}
+
+export interface WindowsMaintenanceReport {
+  schema_version: string;
+  generated_at: Date | string;
+  platform: string;
+  status: string;
+  optimization?: WindowsOptimizationReport | null;
+  startup?: WindowsStartupReport | null;
+  warnings: string[];
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+}

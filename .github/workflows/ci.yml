@@ -39,6 +39,44 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/dev/check-env.ps1
+      - name: Probe PackageManager from an unpackaged process (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: tests/windows-packagemanager-probe
+        env:
+          DOTNET_NOLOGO: "true"
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+        run: |
+          dotnet build --configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --configuration Release --no-build --no-launch-profile |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\soptraz-packagemanager-csharp.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Probe PackageManager through the pinned Go WinRT binding (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        working-directory: tests/windows-packagemanager-go-probe
+        run: |
+          go mod tidy
+          go mod download all
+          go mod verify
+          $goProbe = Join-Path $env:RUNNER_TEMP "soptraz-packagemanager-go.exe"
+          go build -trimpath -o $goProbe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $goProbe | Tee-Object -FilePath "$env:RUNNER_TEMP\soptraz-packagemanager-go.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare Go and C# PackageManager probes
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/compare-windows-packagemanager-probes.ps1
+      - name: Probe PackageManager with a temporary standard user (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/run-windows-packagemanager-standard-user.ps1
+      - name: Compare PackageManager probes under a standard user (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/compare-windows-packagemanager-probes.ps1 -Context standard_user
       - name: Verify local development environment (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
@@ -66,6 +104,21 @@ jobs:
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build ./...
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/processinventory-darwin-amd64.test" ./internal/modules/processinventory
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/eventlogreport-darwin-amd64.test" ./internal/modules/eventlogreport
+      - name: Verify isolated AMD64-only Go PackageManager probe
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: tests/windows-packagemanager-go-probe
+        run: |
+          set -euo pipefail
+          go mod tidy
+          go mod download all
+          go mod verify
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/soptraz-packagemanager-go-amd64.exe" .
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_MOD_BEGIN"
+          cat go.mod
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_SUM_BEGIN"
+          cat go.sum
+          echo "SOPTRAZ_PACKAGE_MANAGER_PROBE_GO_SUM_END"
       - name: Verify formatting
         shell: bash
         run: |
@@ -154,8 +207,10 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzGenerationManifestDigestBindsCanonicalFields -fuzztime=5s -parallel=2 ./internal/storage/sqlitetuf
       - name: Fuzz ATA IDENTIFY identity parser
         run: go test -run=^a^ -fuzz=FuzzParseATAIdentifyDevice -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
-      - name: Fuzz NVMe Identify Namespace parser and identity scope
-        run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyNamespace -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Namespace identity parser
+        run: go test -run=^a^ -fuzz=^FuzzParseNVMeIdentifyNamespace$ -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
+      - name: Fuzz NVMe Identify Namespace response layout
+        run: go test -run=^a^ -fuzz=^FuzzParseNVMeIdentifyNamespaceResponse$ -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
       - name: Fuzz NVMe Identify Controller parser and redaction
         run: go test -run=^a^ -fuzz=FuzzParseNVMeIdentifyController -fuzztime=5s -parallel=2 ./internal/modules/diskinventory
       - name: Fuzz SCSI VPD 0x83 descriptor parser and association scope
@@ -166,3 +221,7 @@ jobs:
         run: go test -run=^a^ -fuzz=FuzzParseDarwinKernelPanicIPS -fuzztime=5s -parallel=2 ./internal/modules/eventlogreport
       - name: Fuzz bounded process output validation
         run: go test -run=^a^ -fuzz=FuzzValidateCapturedOutputDoesNotPanic -fuzztime=5s -parallel=2 ./internal/modules/supervisor
+      - name: Fuzz bounded AppxManifest StartupTask parser
+        run: go test -run=^a^ -fuzz=^FuzzParseStartupTaskDeclarations$ -fuzztime=5s -parallel=2 ./internal/modules/windowsstartup
+      - name: Fuzz bounded Windows service dependency parser
+        run: go test -run=^a^ -fuzz=^FuzzParseServiceDependencyMultiSZ$ -fuzztime=5s -parallel=2 ./internal/modules/windowsoptimize

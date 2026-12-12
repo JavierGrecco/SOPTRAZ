@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=for-the-badge" alt="Windows, macOS y Linux">
     <img src="https://img.shields.io/badge/Field-Offline--first-2563EB?style=for-the-badge" alt="Field offline first">
     <img src="https://img.shields.io/badge/CLI-Disponible-15803D?style=for-the-badge" alt="CLI disponible">
-    <img src="https://img.shields.io/badge/Desktop-En%20dise%C3%B1o-64748B?style=for-the-badge" alt="Aplicación de escritorio en diseño">
+    <img src="https://img.shields.io/badge/Desktop-Prototipo%20en%20PR-64748B?style=for-the-badge" alt="Prototipo Desktop en pull request">
   </p>
 </div>
 
@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio, la integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
+SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio está en prototipo dentro del PR #142: ahora incorpora orientación técnica determinista que relaciona mediciones coincidentes sin atribuir causas no demostradas. La integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
 
 ## 🎨 Identidad visual
 
@@ -146,7 +146,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 
 | Herramienta | Uso del técnico | Alcance y límites |
 |---|---|---|
-| `pc-check` | Primera evaluación local del equipo | Combina sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. No requiere Internet ni realiza cambios; las fuentes no soportadas quedan visibles. |
+| `pc-check` | Primera evaluación local del equipo | Combina sistema/recursos, procesos, servicios, batería, térmica, errores PnP y eventos. Con RAM elevada relaciona la memoria del sistema con los procesos de mayor RSS como contexto, sin atribuir causa. No requiere Internet ni realiza cambios; las fuentes no soportadas quedan visibles. |
 | `system-report` / `device-profile` | Conocer el equipo y sus datos disponibles | Sistema, arquitectura, CPU, RAM, volúmenes y datos permitidos por cada adaptador. Omite identificadores sensibles por defecto. |
 | `process-report` | Revisar procesos y consumo de recursos | Inventario acotado y de solo lectura. No lee argumentos, entorno, rutas ejecutables ni permite terminar procesos. |
 | `service-report` | Revisar servicios del sistema | Windows SCM y Linux systemd/D-Bus; macOS declara la fuente como no soportada. No inicia, detiene ni reconfigura servicios. |
@@ -154,24 +154,42 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `device-errors-report` | Investigar errores de dispositivos | Códigos PnP de Windows. Un código orienta la investigación; no demuestra causa raíz ni instala controladores. |
 | `event-log-report` | Revisar fallos y eventos del sistema | Windows Event Log, macOS Unified Logging/Diagnostic Reports e informes Linux systemd journal. Cobertura parcial; no interpreta todos los formatos históricos. |
 | `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
-| `disk-inventory` | Comprobar topología de origen y destino | Linux: inventario read-only dentro de una allowlist conservadora. macOS: captura parcial y bloqueada hasta resolver toda la topología física. Windows: todavía no soportado. |
+| `disk-inventory` | Comprobar topología de origen y destino | Linux/Windows: inventario read-only con gates conservadores. macOS: parcial/bloqueado; PR #142 incorpora Identify Controller y un probe experimental en Physical Stores APFS. El colector lee el roster v2 AppleRAID publicado en IOKit y contrasta UUID de miembros con contadores redactados; los padres adicionales no se presumen spares y los sets legacy/incompletos siguen bloqueados. AppleLVMGroup continúa sin mapa de extents por volumen por evitar el UserClient exclusivo. No completa identidad física ni habilita rescate. NVMe consulta solo el NSID observado y la cota NN del mismo provider; no enumera namespaces ni certifica SSD. |
 | `recovery-plan` | Revisar un plan de preservación/rescate | Comprueba datos declarados, rutas, colisiones y precondiciones. No consulta discos, mide espacio real, abre dispositivos ni ejecuta GNU ddrescue. |
 | `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
 | `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
+
+### En desarrollo: optimización Windows e inventario de inicio (PR #142)
+
+El PR incorpora prototipos read-only de `windows-optimization-report` y `windows-startup-report`: el primero identifica build/edición e inspecciona servicios conocidos; el segundo revisa Run/RunOnce, las carpetas Startup personal/común y tareas programadas con triggers BOOT/LOGON mediante Task Scheduler COM local. Separa `Enabled` de la tarea del estado de cada trigger y contabiliza lo que no puede clasificar. No lee comandos, acciones, XML ni usuario configurado, y no aplica ajustes ni ejecuta tareas. **Todavía no forman parte de `main`**; ver [optimización Windows](docs/product/field-windows-optimization.md) e [inventario de inicio](docs/product/field-windows-startup-report.md).
+
+La primera entrega no promete FPS ni ahorro porcentual por apagar servicios. El inventario de inicio tampoco lee comandos, acciones ni XML, ni determina si una entrada se ejecutó: Run/RunOnce solo indican configuración declarada y RunOnce es transitoria. También inspecciona el primer nivel de las carpetas Startup personal y común mediante Known Folder API; bloquea rutas remotas y no resuelve accesos directos ni lee archivos. Para Run y StartupFolder agrega una correlación read-only con `StartupApproved`: solo acepta `REG_BINARY` de 12 bytes y marcadores observados (`0x02`/`0x06` habilitado; `0x03`/`0x07` deshabilitado); cualquier patrón dudoso queda `unknown` y `not_recorded` nunca se interpreta como habilitado. No expone las marcas temporales ni prueba que la entrada haya llegado a ejecutarse. Como preparación de UWP/StartupTask, PR #142 añade un parser portable y acotado de declaraciones del manifiesto AppxManifest, con una campaña de fuzzing propia para entradas XML arbitrarias (CI #1471: 7/7); no enumera paquetes ni se conecta todavía al CLI, y nunca toma `Enabled` del manifiesto como estado efectivo. Siguen pendientes el adaptador de producción para descubrimiento seguro, lectura validada de manifiestos y consulta documentada del estado efectivo; también procesos residentes, medición por intervalos y comparaciones antes/después. El adaptador COM aún requiere pruebas adicionales en VM Windows para permisos, tareas ocultas y estados del servicio.
+
+**Validación UWP/MSIX en CI (CI #1469, Desktop #140):** los probes C# y Go se compararon en Windows Server 2025 x64 bajo el token elevado del runner y bajo una cuenta local temporal del grupo `Users`. La cuenta estándar quedó confirmada por C# como `not_elevated`; ambos probes coincidieron: **36** paquetes de todos los tipos, **33** `Main` y **1** por familia. En el contexto elevado de la misma imagen, los conteos fueron 46/40/1. Las seis consultas terminaron `ok`, sin truncamiento ni mutaciones. Son resultados dependientes de esa imagen CI, no valores esperados para equipos técnicos. El probe continúa aislado de Field: no se añade .NET/WinRT al producto, no publica inventario de inicio ni estado efectivo, y la proyección Go `v0.6.1` de PackageManager sigue limitada a AMD64. La matriz Windows 10/11 cliente, ARM64 y estado runtime sigue pendiente. [CI #1469](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48466757236) · [Desktop #140](https://github.com/JavierGrecco/SOPTRAZ/actions/runs/48466757240).
+
+La Toolbox propia de SOPTRAZ se diseñará como un catálogo agrupado por tareas, con navegación nativa y accesos a diagnósticos. La integración en Explorer será opcional y posterior: el menú solo abrirá Field y enviará IDs de acciones registradas; no contendrá scripts ni lógica mutante. La GUI completa y el menú contextual todavía no están implementados.
+
+**Informe de actividad de procesos (PR #142):** `soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]` compara dos capturas read-only e informa CPU normalizada, RAM actual/variación y tasas de lectura/escritura por proceso. Conserva separadas las transferencias generales (Windows), E/S general y de disco (Linux) y E/S de disco (macOS); no confunde bytes lógicos con actividad física. PID + tiempo de inicio identifican la misma instancia. La lectura y la escritura se validan de forma independiente. CI #1483 aprobó 7/7 y Desktop #156 aprobó 4/4 sobre la cabeza `8aadc7c`, incluidos los smoke tests nativos en Windows, Linux y macOS Intel; las cargas físicas y la prueba x86_64 bajo Rosetta siguen pendientes. Todavía no forma parte de `main`. Ver [informe de actividad de procesos](docs/product/field-process-activity-report.md).
+
+**Informe de actividad del equipo (PR #142):** `soptraz system-activity-report [--interval 1s..30s] [--json]` mide CPU agregada, variación de RAM/memoria virtual y tasas por dispositivo/interfaz entre dos capturas. Añade tiempo medio acumulado por operación de disco cuando la fuente permite calcularlo; no lo confunde con latencia de aplicación ni tiempo de cola. No suma capas de disco ni interfaces virtuales. Sigue en PR #142 y no forma parte de `main`. Ver [informe de actividad del equipo](docs/product/field-system-activity-report.md).
+
+**Seguridad y auditoría (PR #142):** `security-posture-report` revisa 13 subcategorías de política en Windows y separa configuración actual, objetivo sugerido, cobertura por perfil y prioridad cualitativa de atención (base, por rol, definir alcance, opcional o no aplicable; sin puntaje de riesgo). `security-evidence-report` consulta eventos históricos conservados en el canal `Security` mediante una lista cerrada, ventana y límite configurables; 4688 es opcional y nunca captura argumentos de línea de comandos. Ambos son read-only, no elevan permisos y no forman parte de `main`. macOS/Linux aún declaran `unsupported` para estas dos capacidades hasta tener adaptadores nativos. Ver [postura](docs/product/field-security-posture-report.md), [evidencia histórica](docs/product/field-security-evidence-report.md), [ADR-0026](docs/decisions/ADR-0026-enterprise-audit-posture.md) y [ADR-0027](docs/decisions/ADR-0027-windows-security-evidence-report.md).
 
 ### Cobertura de almacenamiento por plataforma
 
 | Plataforma | Inventario físico | Estado |
 |---|---|---|
 | Linux | Topología sysfs, particiones, capas device-mapper/LVM/RAID, montajes y medios respaldantes | Disponible en modo read-only; no prueba exclusividad ni ausencia de escritores |
-| macOS | Montajes, ascendencia IOKit y enumeración APFS Physical Stores | Parcial y `blocked`: falta resolver todos los medios físicos de respaldo y sus identidades |
-| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge #1351 7/7 + Desktop #22 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD con sintaxis estricta (NAA 3 localmente asignado rechazado), cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
+| macOS | Montajes, APFS Physical Stores, capas AppleRAID/AppleLVM y probes ATA/NVMe acotados | `partial/blocked`: contrasta roster v2 AppleRAID y UUID de miembros con contadores, sin inferir spares desde padres adicionales. Sets legacy/incompletos y extents LVM siguen bloqueados; el UserClient exclusivo no se invoca. Falta laboratorio físico, reconexión y mapa estable; no habilita recuperación |
+| Windows | Provider nativo integrado en `main` (PR #138); CI post-merge 7/7 + Desktop 4/4; smoke de volumen/extents/IOCTL en runner | `partial/blocked`; identidad VPD estricta, cancelación best-effort, uso del origen y ACL/creación no comprobados; USB/RAID/SAN/virtuales bloqueados. Falta laboratorio físico |
 
 La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. Debe tratarse como metadato sensible. Ningún resultado de inventario autoriza por sí mismo un rescate.
 
 ### Field Desktop
 
-El servicio de aplicación y su adaptador Wails están integrados y validados en Windows, Linux, macOS Apple Silicon e Intel. Todavía no existe un entrypoint Wails, frontend React/TypeScript, aplicación gráfica empaquetable ni instaladores firmados. La CLI portable no depende de ese módulo.
+**Primer prototipo ejecutable en PR #142 (no integrado en main):** host Wails v3 independiente, frontend React/TypeScript, navegación en español, portada Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad. La nueva vista de procesos reutiliza el colector del núcleo, mide entre dos capturas, permite cancelar y no termina procesos ni cambia prioridades. Reutiliza el caso de uso PC Check del núcleo Go mediante tareas asíncronas cancelables; la captura incluye sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están disponibles, batería, térmica y registros. El Centro de seguridad consulta postura de auditoría y evidencia histórica en Windows; macOS/Linux devuelven `unsupported` hasta disponer de proveedores nativos. CI #1537 aprobó 7/7 y Desktop #208 aprobó 4/4 sobre `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. Esto valida compilación y tests multiplataforma, no instaladores firmados ni pruebas de usuario en hardware real.
+
+Las áreas Mantenimiento, Discos, Red, actividad agregada del equipo y Toolbox todavía no tienen pantallas operativas en Desktop. La validación de la nueva vista de procesos debe aprobar CI y Desktop sobre su propio commit antes de considerarla validada. La CLI portable continúa independiente de Wails.
 
 ### Todavía no habilitado
 
@@ -180,7 +198,7 @@ El servicio de aplicación y su adaptador Wails están integrados y validados en
 - Tool Packs ejecutables de osquery, smartmontools u otras herramientas externas. Los locks de origen/versiones no significan que esos binarios estén materializados o autorizados para ejecutarse.
 - Rescate con GNU ddrescue, escritura sobre discos o modificación del origen.
 - Instalación automática de controladores o uso de actualizadores genéricos.
-- Interfaz gráfica completa y sincronización operativa Field → Hub.
+- Empaquetado y firma de instaladores; vistas completas de mantenimiento, discos, red y Toolbox; sincronización operativa Field → Hub.
 
 La materialización privada de artefactos y el supervisor conservan gates separados. Integrar sus fundamentos no elimina la necesidad de revisión de seguridad independiente, pruebas físicas y una autorización de ejecución futura.
 ---
@@ -267,10 +285,11 @@ La CI del repositorio valida el núcleo en Windows, Ubuntu y macOS (Intel y Appl
 
 ### Estado de integración
 
-- Rama principal: `main`.
-- Rama única de integración Field: `feat/field-process-report`.
-- PR de integración: [#133](https://github.com/JavierGrecco/SOPTRAZ/pull/133).
-- Los cambios de la rama no se consideran disponibles en `main` hasta que el PR sea revisado e integrado.
+- Rama principal: `main`; no se modificó durante este trabajo.
+- Única rama activa: `feat/macos-nvme-controller-identify`.
+- PR en revisión: [#142](https://github.com/JavierGrecco/SOPTRAZ/pull/142), todavía Draft por los ensayos de hardware y la revisión independiente pendientes.
+- CI #48363304017: **7/7 aprobados** · Desktop #48363304102: **4/4 aprobados** sobre `fdd1289d6a06bed98f132388be9cc53c85a121bc`, incluidos Apple Silicon, Windows, Ubuntu e Intel. La matriz valida la primera entrega Run/RunOnce; la ampliación posterior a las carpetas Startup todavía necesita su propia ejecución. Los sets legacy/incompletos y los extents LVM por volumen siguen bloqueados; macOS continúa `partial/blocked`.
+- Los cambios del PR #142 no están disponibles en `main` hasta que se revisen e integren.
 
 No se declara una herramienta estable solo porque compile. Debe contar con pruebas, documentación de cobertura y evidencia compatible con el tipo de hardware al que se aplica.
 
@@ -288,6 +307,8 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Errores de dispositivos](docs/product/field-device-errors.md)
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
+- [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
+- [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
 
 ### Arquitectura y seguridad

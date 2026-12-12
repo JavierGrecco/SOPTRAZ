@@ -1,0 +1,23 @@
+.system-activity-page { display: flex; flex-direction: column; gap: 22px; }
+.system-activity-heading-status { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+.system-activity-heading-status small { color: var(--muted, #64748b); font-size: 12px; }
+.system-activity-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.system-activity-metric { min-width: 0; padding: 18px; border: 1px solid var(--border, #e2e8f0); border-radius: 14px; background: var(--surface, #fff); display: flex; flex-direction: column; gap: 9px; }
+.system-activity-metric > span { color: var(--muted, #64748b); font-size: 12px; font-weight: 650; }
+.system-activity-metric > strong { color: var(--ink, #0f172a); font-size: 25px; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.system-activity-metric > small { color: var(--muted, #64748b); font-size: 11px; line-height: 1.5; }
+.system-activity-panel { border: 1px solid var(--border, #e2e8f0); border-radius: 16px; background: var(--surface, #fff); padding: 20px; min-width: 0; }
+.system-activity-scope-note { margin-top: 14px; padding: 12px 14px; border-radius: 9px; background: var(--soft, #f8fafc); color: var(--muted, #64748b); font-size: 12px; line-height: 1.6; }
+.system-activity-page .activity-table { min-width: 980px; }
+.system-activity-page .activity-empty-inline { padding: 22px 10px; color: var(--muted, #64748b); font-size: 13px; }
+@media (max-width: 1100px) { .system-activity-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .system-activity-heading-status { align-items: flex-start; }
+  .system-activity-metrics { grid-template-columns: 1fr; }
+  .system-activity-panel { padding: 14px; }
+}
+
+.system-memory-pressure-panel .pressure-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
+.system-memory-pressure-panel .pressure-metrics .system-activity-metric { padding: 14px; }
+@media (max-width: 1100px) { .system-memory-pressure-panel .pressure-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .system-memory-pressure-panel .pressure-metrics { grid-template-columns: 1fr; } }

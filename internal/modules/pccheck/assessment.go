@@ -15,10 +15,11 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.4.0"
+const SchemaVersion = "1.6.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -41,6 +42,7 @@ type CollectionSummary struct {
 	Battery      string `json:"battery,omitempty"`
 	Thermal      string `json:"thermal,omitempty"`
 	EventLogs    string `json:"event_logs,omitempty"`
+	Storage      string `json:"storage,omitempty"`
 }
 
 type HostSummary struct {
@@ -116,12 +118,18 @@ type Report struct {
 	Battery            *batteryreport.Report       `json:"battery,omitempty"`
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	EventLogs          *EventLogSummary            `json:"event_logs,omitempty"`
+	Storage            *smartreport.Report         `json:"storage,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
+	Triage             []TriageStep                `json:"triage"`
 	MutationsApplied   bool                        `json:"mutations_applied"`
 	ActiveNetworkTests bool                        `json:"active_network_tests"`
 	ScopeNote          string                      `json:"scope_note"`
 	InterpretationNote string                      `json:"interpretation_note"`
+
+	// storageEventCandidates are retained only so an explicitly attached SMART
+	// capture can be compared with storage events. They are never serialized.
+	storageEventCandidates []eventlogreport.Event
 }
 
 // Assess applies intentionally conservative, transparent heuristics to
@@ -166,6 +174,11 @@ func AssessWithEventLogs(
 	eventLogs eventlogreport.Report,
 ) Report {
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, deviceErrors)
+	for _, item := range eventLogs.Events {
+		if item.Category == eventlogreport.CategoryStorageIO && item.TimeCreated != nil {
+			report.storageEventCandidates = append(report.storageEventCandidates, item)
+		}
+	}
 	summary := EventLogSummary{
 		CollectionStatus: eventLogs.CollectionStatus,
 		WindowHours:      eventLogs.WindowHours,
@@ -192,8 +205,186 @@ func AssessWithEventLogs(
 		})
 	}
 	addEventLogFindings(&report, eventLogs)
+	addCrossSourceDeviceDriverFinding(&report, deviceErrors, eventLogs)
+	addCrossSourceServiceFailureFinding(&report, services, eventLogs)
 	finalizeAssessment(&report)
 	return report
+}
+
+// WithStorageReport adds an explicitly supplied SMART assessment to the
+// existing PC-check snapshot. It never discovers or opens a device itself.
+func WithStorageReport(report Report, storage smartreport.Report) Report {
+	report.Storage = &storage
+	report.Collections.Storage = storage.Status
+
+	hasCritical, hasWarning := false, false
+	for index, item := range storage.Findings {
+		severity := SeverityUnknown
+		switch item.Severity {
+		case "critical":
+			severity = SeverityCritical
+			hasCritical = true
+		case "warning":
+			severity = SeverityWarning
+			hasWarning = true
+		case "info":
+			severity = SeverityInfo
+		}
+		code := strings.TrimSpace(item.Code)
+		if code == "" {
+			code = fmt.Sprintf("finding_%d", index+1)
+		}
+		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			title = "Hallazgo SMART sin título"
+		}
+		evidence := strings.TrimSpace(item.Description)
+		if evidence == "" {
+			evidence = "La captura contiene un hallazgo SMART sin descripción."
+		}
+		report.Findings = append(report.Findings, Finding{
+			Code: "storage_" + code, Severity: severity, Category: "storage",
+			Title: title, Evidence: evidence, Recommendation: storageFindingRecommendation(severity),
+		})
+	}
+
+	switch storage.Status {
+	case smartreport.StatusCritical:
+		if !hasCritical {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_status_critical", Severity: SeverityCritical, Category: "storage",
+				Title:          "El almacenamiento comunica una condición SMART crítica",
+				Evidence:       "El informe especializado clasifica el estado como crítico, aunque no ofrece un hallazgo crítico individual para mostrar.",
+				Recommendation: storageFindingRecommendation(SeverityCritical),
+			})
+		}
+	case smartreport.StatusAttention:
+		if !hasCritical && !hasWarning {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_status_attention", Severity: SeverityWarning, Category: "storage",
+				Title:          "El almacenamiento requiere revisión SMART",
+				Evidence:       "El informe especializado clasifica la captura como atención, pero no ofrece un hallazgo individual.",
+				Recommendation: storageFindingRecommendation(SeverityWarning),
+			})
+		}
+	case smartreport.StatusHealthy:
+		if len(storage.Findings) == 0 {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
+				Title:          "Sin alertas SMART en los campos disponibles",
+				Evidence:       "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
+				Recommendation: "Conservar la captura como línea base y mantener backups periódicos verificados en otro dispositivo físico. La ausencia de alertas en los campos disponibles no certifica la salud física del dispositivo; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
+			})
+		}
+	default:
+		if len(storage.Findings) == 0 {
+			report.Findings = append(report.Findings, Finding{
+				Code: "storage_smart_not_conclusive", Severity: SeverityUnknown, Category: "storage",
+				Title:          "No se puede concluir el estado SMART del almacenamiento",
+				Evidence:       "La fuente no aporta datos suficientes, no está disponible o el protocolo queda fuera del alcance del analizador.",
+				Recommendation: storageFindingRecommendation(SeverityUnknown),
+			})
+		}
+	}
+	report.ScopeNote += " Se incorporó una captura SMART solicitada explícitamente por el técnico; SOPTRAZ no buscó otros discos ni inició reparaciones."
+	addCrossSourceStorageEventFinding(&report, storage)
+	report.storageEventCandidates = nil
+	finalizeAssessment(&report)
+	return report
+}
+
+const storageEventCorrelationWindow = 30 * time.Minute
+const storageCaptureFutureTolerance = 5 * time.Minute
+
+// addCrossSourceStorageEventFinding creates a deliberately weak temporal hint:
+// the SMART source timestamp and storage I/O events are close in time, but the
+// report has no verified machine or physical-device identity linking them.
+func addCrossSourceStorageEventFinding(report *Report, storage smartreport.Report) {
+	if storage.CapturedAt == nil || storage.CapturedAt.IsZero() || report.EventLogs == nil {
+		return
+	}
+	if report.EventLogs.CollectionStatus != eventlogreport.CollectionOK &&
+		report.EventLogs.CollectionStatus != eventlogreport.CollectionPartial {
+		return
+	}
+	if report.GeneratedAt.IsZero() ||
+		report.EventLogs.WindowHours < eventlogreport.MinWindowHours ||
+		report.EventLogs.WindowHours > eventlogreport.MaxWindowHours {
+		return
+	}
+
+	capturedAt := storage.CapturedAt.UTC()
+	windowStart := report.GeneratedAt.Add(-time.Duration(report.EventLogs.WindowHours) * time.Hour)
+	windowEnd := report.GeneratedAt.Add(storageCaptureFutureTolerance)
+	if capturedAt.Before(windowStart) || capturedAt.After(windowEnd) {
+		return
+	}
+
+	matches := make([]eventlogreport.Event, 0, len(report.storageEventCandidates))
+	for _, item := range report.storageEventCandidates {
+		if item.Category != eventlogreport.CategoryStorageIO || item.TimeCreated == nil {
+			continue
+		}
+		delta := item.TimeCreated.Sub(capturedAt)
+		if delta < -storageEventCorrelationWindow || delta > storageEventCorrelationWindow {
+			continue
+		}
+		matches = append(matches, item)
+	}
+	if len(matches) == 0 {
+		return
+	}
+
+	sort.SliceStable(matches, func(i, j int) bool {
+		left := matches[i].TimeCreated.Sub(capturedAt)
+		right := matches[j].TimeCreated.Sub(capturedAt)
+		if left < 0 {
+			left = -left
+		}
+		if right < 0 {
+			right = -right
+		}
+		return left < right
+	})
+
+	labels := make([]string, 0, min(3, len(matches)))
+	for _, item := range matches {
+		if len(labels) == 3 {
+			break
+		}
+		labels = append(labels, eventEvidenceTimestampLabel(item))
+	}
+	evidence := fmt.Sprintf(
+		"marca temporal informada por la captura SMART: %s UTC; %d evento(s) de almacenamiento dentro de ±%d min: %s",
+		capturedAt.Format(time.RFC3339),
+		len(matches),
+		int(storageEventCorrelationWindow/time.Minute),
+		strings.Join(labels, "; "),
+	)
+	if report.EventLogs.CollectionStatus == eventlogreport.CollectionPartial || report.EventLogs.Truncated {
+		evidence += "; la consulta de eventos fue parcial o limitada"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:           "cross_source_storage_event_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "La captura SMART y los eventos de almacenamiento coinciden temporalmente",
+		Evidence:       evidence,
+		Recommendation: "Verificar que el archivo SMART fue obtenido en este mismo equipo y que corresponde al dispositivo que se está inspeccionando. SOPTRAZ no dispone de una identidad de equipo/disco compartida que vincule ambas fuentes; una captura adjunta podría proceder de otro equipo. Comparar el horario UTC, el protocolo/modelo cuando estén disponibles y el síntoma reportado. La proximidad temporal no demuestra que los eventos pertenezcan al disco de la captura ni identifica una causa raíz; no autoriza reparaciones ni escrituras.",
+	})
+}
+
+func storageFindingRecommendation(severity string) string {
+	switch severity {
+	case SeverityCritical:
+		return "Detener reparaciones y escrituras sobre el origen. Confirmar la importancia de los datos, verificar un backup restaurable y evaluar preservación/imagen hacia un destino físico separado por personal capacitado. Este aviso no autoriza ejecutar ddrescue ni otra operación automáticamente."
+	case SeverityWarning:
+		return "Informar la advertencia, verificar un backup en un dispositivo físico separado y revisar la evidencia junto con los errores del sistema operativo antes de realizar mantenimiento con escritura."
+	case SeverityInfo:
+		return "Conservar la captura como línea base y mantener backups periódicos verificados. La ausencia de alertas en los campos disponibles no certifica la salud física del dispositivo."
+	default:
+		return "No inferir que el dispositivo está sano. Verificar acceso, protocolo, permisos y cobertura de la captura; preservar los datos importantes antes de cualquier intervención."
+	}
 }
 
 func addEventLogFindings(report *Report, source eventlogreport.Report) {
@@ -265,6 +456,152 @@ func addEventLogFindings(report *Report, source eventlogreport.Report) {
 	}
 }
 
+// addCrossSourceDeviceDriverFinding highlights a useful triage relationship
+// without claiming that a historical event belongs to a currently affected
+// device. Event records intentionally omit device instance IDs and raw payloads.
+func addCrossSourceDeviceDriverFinding(report *Report, devices deviceerrors.Report, events eventlogreport.Report) {
+	if (devices.CollectionStatus != deviceerrors.CollectionOK && devices.CollectionStatus != deviceerrors.CollectionPartial) ||
+		(events.CollectionStatus != eventlogreport.CollectionOK && events.CollectionStatus != eventlogreport.CollectionPartial) ||
+		len(devices.Issues) == 0 {
+		return
+	}
+
+	driverEventCount := 0
+	eventLabels := make([]string, 0, 3)
+	for _, item := range events.Events {
+		if item.Category != eventlogreport.CategoryDeviceDriver {
+			continue
+		}
+		driverEventCount++
+		if len(eventLabels) < 3 {
+			eventLabels = append(eventLabels, eventEvidenceTimestampLabel(item))
+		}
+	}
+	if driverEventCount == 0 {
+		return
+	}
+
+	evidence := fmt.Sprintf(
+		"%d dispositivo(s) con código de problema en la captura PnP; %d evento(s) de controlador en la ventana consultada de %d h; registros: %s",
+		len(devices.Issues), driverEventCount, events.WindowHours, strings.Join(eventLabels, "; "),
+	)
+	if devices.Truncated || events.Truncated {
+		evidence += "; una o ambas fuentes tienen resultados limitados"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:           "cross_source_device_driver_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "Señales PnP y de controladores requieren revisión conjunta",
+		Evidence:       evidence,
+		Recommendation: "Comparar manualmente las fechas de los eventos, el dispositivo afectado y los cambios recientes de hardware/controlador. Los registros históricos no conservan aquí una identidad que permita demostrar que pertenecen al mismo dispositivo; la coincidencia no prueba causalidad ni autoriza actualizar o reemplazar un controlador.",
+	})
+}
+
+// addCrossSourceServiceFailureFinding connects a current failed-service
+// snapshot with historical service-failure events as a triage hint only.
+// Event records do not retain a service identity, so no one-to-one match is claimed.
+func addCrossSourceServiceFailureFinding(report *Report, services servicereport.Report, events eventlogreport.Report) {
+	if (services.CollectionStatus != servicereport.CollectionOK && services.CollectionStatus != servicereport.CollectionPartial) ||
+		(events.CollectionStatus != eventlogreport.CollectionOK && events.CollectionStatus != eventlogreport.CollectionPartial) {
+		return
+	}
+
+	failedServices := make([]string, 0)
+	for _, service := range services.Services {
+		if service.State != "failed" {
+			continue
+		}
+		name := strings.TrimSpace(service.Name)
+		if name != "" {
+			failedServices = append(failedServices, name)
+		}
+	}
+	if len(failedServices) == 0 {
+		return
+	}
+	sort.Strings(failedServices)
+
+	serviceFailureEvents := 0
+	eventLabels := make([]string, 0, 3)
+	for _, item := range events.Events {
+		if item.Category != eventlogreport.CategoryServiceFailure {
+			continue
+		}
+		serviceFailureEvents++
+		if len(eventLabels) < 3 {
+			eventLabels = append(eventLabels, eventEvidenceTimestampLabel(item))
+		}
+	}
+	if serviceFailureEvents == 0 {
+		return
+	}
+
+	serviceLabels := failedServices
+	if len(serviceLabels) > 5 {
+		serviceLabels = serviceLabels[:5]
+	}
+	evidence := fmt.Sprintf(
+		"%d servicio(s) en estado failed en la captura actual: %s; %d evento(s) históricos de fallo de servicio en las últimas %d h: %s",
+		len(failedServices), strings.Join(serviceLabels, ", "), serviceFailureEvents, events.WindowHours, strings.Join(eventLabels, "; "),
+	)
+	if services.Truncated || events.Truncated {
+		evidence += "; una o ambas fuentes tienen resultados limitados"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:           "cross_source_service_failure_signals",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "Servicios fallidos y eventos históricos requieren revisión conjunta",
+		Evidence:       evidence,
+		Recommendation: "Revisar la función y las dependencias de cada servicio, y contrastar manualmente la hora de los eventos con el inicio del fallo observado. El evento histórico no conserva aquí una identidad que permita demostrar que corresponde al mismo servicio; un servicio detenido no equivale a uno fallido, y la coincidencia no prueba causalidad ni autoriza reiniciar o reconfigurar servicios.",
+	})
+}
+
+// addMemoryProcessContextFinding links elevated system memory use with the
+// largest resident process samples. RSS is contextual evidence only: it is not
+// directly additive to system memory because shared pages and kernel/cache
+// accounting differ, and the snapshots do not prove process-level causation.
+func addMemoryProcessContextFinding(report *Report, memory fieldinventory.MemoryInfo, processes processinventory.Report) {
+	if !memory.Available || memory.TotalBytes == 0 ||
+		!validPercent(memory.UsedPercent) || memory.UsedPercent < 85 {
+		return
+	}
+	if processes.CollectionStatus != processinventory.CollectionOK &&
+		processes.CollectionStatus != processinventory.CollectionPartial {
+		return
+	}
+
+	largest := largestProcesses(processes.Processes, 3)
+	entries := make([]string, 0, len(largest))
+	for _, process := range largest {
+		if process.RSSBytes == nil {
+			continue
+		}
+		name := nonEmpty(strings.TrimSpace(process.Name), "proceso sin nombre")
+		entries = append(entries, fmt.Sprintf("%s (PID %d, RSS %s)", name, process.PID, formatBytes(*process.RSSBytes)))
+	}
+	if len(entries) == 0 {
+		return
+	}
+
+	evidence := fmt.Sprintf(
+		"RAM ocupada: %.1f%% (%s disponibles de %s); mayores procesos por memoria residente en la muestra: %s",
+		memory.UsedPercent, formatBytes(memory.AvailableBytes), formatBytes(memory.TotalBytes), strings.Join(entries, "; "),
+	)
+	if processes.Truncated || processes.CollectionStatus == processinventory.CollectionPartial {
+		evidence += "; el inventario de procesos fue parcial o limitado"
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:           "cross_source_memory_process_context",
+		Severity:       SeverityInfo,
+		Category:       "correlation",
+		Title:          "La ocupación de RAM tiene contexto en los procesos con mayor memoria residente",
+		Evidence:       evidence,
+		Recommendation: "El ranking de RSS no demuestra que un proceso sea la causa del síntoma; usarlo solo como punto de partida para investigar. La memoria residente de cada proceso puede incluir páginas compartidas y no equivale a una suma exacta de la RAM usada por el sistema. Repetir la medición mientras ocurre la lentitud y contrastar CPU/RAM por proceso, presión de memoria y swap con el informe de actividad. No finalizar procesos ni aplicar limpiadores de RAM por este ranking.",
+	})
+}
+
 func eventEvidenceLabel(item eventlogreport.Event) string {
 	if item.EventID != 0 {
 		return fmt.Sprintf("%s / ID %d", item.Provider, item.EventID)
@@ -273,6 +610,17 @@ func eventEvidenceLabel(item eventlogreport.Event) string {
 		return fmt.Sprintf("%s / categoría %s", item.Provider, item.NativeCategory)
 	}
 	return item.Provider
+}
+
+// eventEvidenceTimestampLabel exposes the event's exact UTC timestamp in
+// cross-source findings so technicians can compare chronology without
+// implying that the records identify the same device or service.
+func eventEvidenceTimestampLabel(item eventlogreport.Event) string {
+	label := eventEvidenceLabel(item)
+	if item.TimeCreated == nil {
+		return label + " (hora no disponible)"
+	}
+	return fmt.Sprintf("%s @ %s", label, item.TimeCreated.UTC().Format(time.RFC3339))
 }
 
 func finalizeAssessment(report *Report) {
@@ -286,6 +634,7 @@ func finalizeAssessment(report *Report) {
 		}
 		return left.Code < right.Code
 	})
+	report.Triage = buildTriage(report.Findings)
 	hasAttention, hasIncomplete := false, false
 	for _, finding := range report.Findings {
 		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {
@@ -491,39 +840,9 @@ func assess(
 			})
 		}
 	}
+	addMemoryProcessContextFinding(&report, system.Memory, processes)
 
-	sort.Slice(report.Findings, func(i, j int) bool {
-		left, right := report.Findings[i], report.Findings[j]
-		if severityRank(left.Severity) != severityRank(right.Severity) {
-			return severityRank(left.Severity) < severityRank(right.Severity)
-		}
-		if left.Category != right.Category {
-			return left.Category < right.Category
-		}
-		return left.Code < right.Code
-	})
-
-	hasAttention := false
-	hasIncomplete := false
-	for _, finding := range report.Findings {
-		if finding.Severity == SeverityCritical || finding.Severity == SeverityWarning {
-			hasAttention = true
-		}
-		if finding.Severity == SeverityUnknown {
-			hasIncomplete = true
-		}
-	}
-	switch {
-	case hasAttention:
-		report.Status = StatusAttention
-		report.Summary = "Se detectaron señales que conviene revisar antes de optimizar o intervenir."
-	case hasIncomplete:
-		report.Status = StatusIncomplete
-		report.Summary = "La captura no cubre todas las fuentes; no hay base suficiente para concluir que el equipo esté sano."
-	default:
-		report.Status = StatusNoMajorFindings
-		report.Summary = "No se detectaron señales de alta prioridad en esta captura; esto no certifica el estado general del equipo."
-	}
+	finalizeAssessment(&report)
 	return report
 }
 

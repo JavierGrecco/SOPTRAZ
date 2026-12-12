@@ -58,6 +58,11 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 	}
 
 	summary.NodeCount = len(graph.Nodes)
+	aggregateEvidence := summarizeDarwinAggregateBackingEvidence(graph)
+	summary.AppleRAIDSetCount = aggregateEvidence.AppleRAIDSetCount
+	summary.AppleLVMGroupCount = aggregateEvidence.AppleLVMGroupCount
+	summary.AppleLVMVolumeCount = aggregateEvidence.AppleLVMVolumeCount
+	summary.RAIDRoster = aggregateEvidence.RAIDRoster
 	summary.GraphComplete = len(graph.Nodes) > 0 && !graph.CycleDetected
 	var rootFound bool
 	for _, node := range graph.Nodes {
@@ -102,6 +107,13 @@ func (darwinNativeRegistryInspector) InspectAPFSStoreGraph(
 		summary.ATAIdentifyTargetDiscoveryComplete = true
 		summary.ATAIdentifyTargetCount = len(targets)
 		summary.ATAIdentifyTargets = targets
+	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
+		return summary, targetErr
+	}
+	if targets, targetErr := discoverDarwinNVMeIdentifyTargets(ctx, graph, storeBSDName); targetErr == nil {
+		summary.NVMeIdentifyTargetDiscoveryComplete = true
+		summary.NVMeIdentifyTargetCount = len(targets)
+		summary.NVMeIdentifyTargets = targets
 	} else if errors.Is(targetErr, context.Canceled) || errors.Is(targetErr, context.DeadlineExceeded) {
 		return summary, targetErr
 	}

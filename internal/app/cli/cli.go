@@ -61,8 +61,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSystemReport(args, stdout, stderr)
 	case "process-report":
 		return runProcessReport(args, stdout, stderr)
+	case "process-activity-report":
+		return runProcessActivityReport(args, stdout, stderr)
+	case "system-activity-report":
+		return runSystemActivityReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
+	case "windows-optimization-report":
+		return runWindowsOptimizationReport(args, stdout, stderr)
+	case "windows-startup-report":
+		return runWindowsStartupReport(args, stdout, stderr)
+	case "security-posture-report":
+		return runSecurityPostureReport(args, stdout, stderr)
+	case "security-evidence-report":
+		return runSecurityEvidenceReport(args, stdout, stderr)
 	case "battery-report":
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":
@@ -97,7 +109,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|organization-security-profile> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -277,7 +289,13 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz system-activity-report [--interval 1s..30s] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
+	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]")
+	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
@@ -289,7 +307,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
-	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
+	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|organization-security-profile> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

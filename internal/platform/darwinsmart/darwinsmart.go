@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	ATADataSize         = 512
-	ATAIdentifyDataSize = 512
-	NVMeDataSize        = 512
+	ATADataSize          = 512
+	ATAIdentifyDataSize  = 512
+	NVMeDataSize         = 512
+	NVMeIdentifyDataSize = 4096
 )
 
 var (
@@ -19,8 +20,9 @@ var (
 	ErrReadFailed                = errors.New("no se pudo leer la información SMART del disco")
 	ErrUnsupported               = errors.New("la captura SMART nativa solo está disponible en macOS")
 	ErrCGODisabled               = errors.New("la captura SMART nativa requiere una compilación macOS con cgo habilitado")
-	ErrInvalidProviderRegistryID = errors.New("el RegistryEntryID esperado del provider ATA no es válido")
-	ErrProviderChanged           = errors.New("el provider ATA cambió o no coincide con el RegistryEntryID esperado")
+	ErrInvalidProviderRegistryID = errors.New("el RegistryEntryID esperado del provider IOKit no es válido")
+	ErrProviderChanged           = errors.New("el provider IOKit cambió o no coincide con el RegistryEntryID esperado")
+	ErrInvalidNamespaceID        = errors.New("el NSID NVMe observado no es válido")
 )
 
 type NVMeCapture struct {
@@ -31,6 +33,36 @@ type NVMeCapture struct {
 // Callers must parse it locally and must not serialize or log the raw buffer.
 type ATAIdentifyCapture struct {
 	Data [ATAIdentifyDataSize]byte `json:"-"`
+}
+
+// NVMeControllerIdentifyCapture is the 4096-byte Identify Controller response
+// returned by GetIdentifyData with NSID=0. It is controller-scoped, not a
+// namespace or physical-media identity. Raw bytes must not be logged/exported.
+type NVMeControllerIdentifyCapture struct {
+	Data [NVMeIdentifyDataSize]byte `json:"-"`
+}
+
+// NVMeNamespaceIdentifyCapture is an experimental namespace-scoped 4 KiB
+// Identify response read only for an NSID already observed on the exact IOKit
+// provider. Raw bytes must never be logged or exported.
+type NVMeNamespaceIdentifyCapture struct {
+	Data [NVMeIdentifyDataSize]byte `json:"-"`
+}
+
+func (capture NVMeNamespaceIdentifyCapture) String() string {
+	return "NVMeNamespaceIdentifyCapture{Data:<redacted>}"
+}
+
+func (capture NVMeNamespaceIdentifyCapture) GoString() string {
+	return capture.String()
+}
+
+func (capture NVMeControllerIdentifyCapture) String() string {
+	return "NVMeControllerIdentifyCapture{Data:<redacted>}"
+}
+
+func (capture NVMeControllerIdentifyCapture) GoString() string {
+	return capture.String()
 }
 
 func (capture ATAIdentifyCapture) String() string {

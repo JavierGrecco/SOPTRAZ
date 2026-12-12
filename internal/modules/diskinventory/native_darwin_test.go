@@ -330,6 +330,7 @@ func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testin
 		summaries: map[string]darwinAPFSStoreGraphSummary{
 			"disk2s2": {
 				NodeCount: 15, MediaNodeCount: 4, DriverCount: 1, ProviderCount: 1, ResolvedDriverCount: 1,
+				AppleRAIDSetCount: 1, AppleLVMGroupCount: 1, AppleLVMVolumeCount: 1,
 				GraphComplete: true, RootMediaPropertiesValid: true, ProvidersResolved: true,
 				StorageProjectionComplete: true, ProjectedNodeCount: 3, ProjectedEdgeCount: 2, Complete: true,
 			},
@@ -374,6 +375,10 @@ func TestDarwinSourceInspectsEveryAPFSStoreGraphButKeepsBackingBlocked(t *testin
 	}
 	if snapshot.CollectionStatus != CollectionPartial || snapshot.TopologyComplete {
 		t.Fatalf("Store graph observations incorrectly completed physical topology: %#v", snapshot)
+	}
+	if !hasDarwinFinding(snapshot.Findings, "darwin_appleraid_member_roles_unresolved") ||
+		!hasDarwinFinding(snapshot.Findings, "darwin_applelvm_extent_mapping_unavailable") {
+		t.Fatalf("aggregate backing-role blockers were not reported for APFS destination: %#v", snapshot.Findings)
 	}
 	if len(snapshot.Source.PhysicalMedia) != 0 || len(snapshot.Destination.PhysicalMedia) != 0 {
 		t.Fatal("observed Store graph nodes were promoted to PhysicalMedia")

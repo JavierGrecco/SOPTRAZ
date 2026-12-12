@@ -1,0 +1,87 @@
+import { ActivityReviewBinding, PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport } from "./types";
+import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+
+interface PCCheckAPI {
+  StartPCCheck(): Promise<PCCheckJob>;
+  StartPCCheckWithStorageCapture(rawJSON: string): Promise<PCCheckJob>;
+  GetPCCheckJob(id: string): Promise<PCCheckJob>;
+  CancelPCCheck(id: string): Promise<void>;
+}
+interface ProcessActivityAPI {
+  StartProcessActivity(intervalSeconds: number, limit: number): Promise<ProcessActivityJob>;
+  GetProcessActivityJob(id: string): Promise<ProcessActivityJob>;
+  CancelProcessActivity(id: string): Promise<void>;
+}
+interface ActivityReviewAPI {
+  StartActivityReview(intervalSeconds: number, limit: number): Promise<ActivityReviewJob>;
+  GetActivityReviewJob(id: string): Promise<ActivityReviewJob>;
+  CancelActivityReview(id: string): Promise<void>;
+}
+interface SystemActivityAPI {
+  StartSystemActivity(intervalSeconds: number): Promise<SystemActivityJob>;
+  GetSystemActivityJob(id: string): Promise<SystemActivityJob>;
+  CancelSystemActivity(id: string): Promise<void>;
+}
+interface SecurityCenterAPI {
+  StartSecurityCenter(request: SecurityCenterRequest): Promise<SecurityCenterJob>;
+  GetSecurityCenterJob(id: string): Promise<SecurityCenterJob>;
+  CancelSecurityCenter(id: string): Promise<void>;
+  ListOrganizationProfiles(): Promise<OrganizationProfileRecord[]>;
+  SaveOrganizationProfile(profile: OrganizationProfile): Promise<OrganizationProfileRecord>;
+  ImportOrganizationProfile(rawJSON: string): Promise<OrganizationProfileRecord>;
+  DeleteOrganizationProfile(id: string, version: string): Promise<void>;
+}
+
+const pcCheckBinding = PCCheckBinding as unknown as PCCheckAPI;
+const securityCenterBinding = SecurityCenterBinding as unknown as SecurityCenterAPI;
+const processActivityBinding = ProcessActivityBinding as unknown as ProcessActivityAPI;
+const systemActivityBinding = SystemActivityBinding as unknown as SystemActivityAPI;
+const activityReviewBinding = ActivityReviewBinding as unknown as ActivityReviewAPI;
+
+export const pcCheckAPI: PCCheckAPI = {
+  StartPCCheck: () => pcCheckBinding.StartPCCheck(),
+  StartPCCheckWithStorageCapture: (rawJSON) => pcCheckBinding.StartPCCheckWithStorageCapture(rawJSON),
+  GetPCCheckJob: (id) => pcCheckBinding.GetPCCheckJob(id),
+  CancelPCCheck: (id) => pcCheckBinding.CancelPCCheck(id),
+};
+
+export const securityCenterAPI: SecurityCenterAPI = {
+  StartSecurityCenter: (request) => securityCenterBinding.StartSecurityCenter(request),
+  GetSecurityCenterJob: (id) => securityCenterBinding.GetSecurityCenterJob(id),
+  CancelSecurityCenter: (id) => securityCenterBinding.CancelSecurityCenter(id),
+  ListOrganizationProfiles: () => securityCenterBinding.ListOrganizationProfiles(),
+  SaveOrganizationProfile: (profile) => securityCenterBinding.SaveOrganizationProfile(profile),
+  ImportOrganizationProfile: (rawJSON) => securityCenterBinding.ImportOrganizationProfile(rawJSON),
+  DeleteOrganizationProfile: (id, version) => securityCenterBinding.DeleteOrganizationProfile(id, version),
+};
+
+export const processActivityAPI: ProcessActivityAPI = {
+  StartProcessActivity: (intervalSeconds, limit) => processActivityBinding.StartProcessActivity(intervalSeconds, limit),
+  GetProcessActivityJob: (id) => processActivityBinding.GetProcessActivityJob(id),
+  CancelProcessActivity: (id) => processActivityBinding.CancelProcessActivity(id),
+};
+
+export const systemActivityAPI: SystemActivityAPI = {
+  StartSystemActivity: (intervalSeconds) => systemActivityBinding.StartSystemActivity(intervalSeconds),
+  GetSystemActivityJob: (id) => systemActivityBinding.GetSystemActivityJob(id),
+  CancelSystemActivity: (id) => systemActivityBinding.CancelSystemActivity(id),
+};
+
+
+export const activityReviewAPI: ActivityReviewAPI = {
+  StartActivityReview: (intervalSeconds, limit) => activityReviewBinding.StartActivityReview(intervalSeconds, limit),
+  GetActivityReviewJob: (id) => activityReviewBinding.GetActivityReviewJob(id),
+  CancelActivityReview: (id) => activityReviewBinding.CancelActivityReview(id),
+};
+
+
+interface WindowsMaintenanceAPI {
+  GetWindowsMaintenanceReport(): Promise<WindowsMaintenanceReport>;
+}
+
+const windowsMaintenanceBinding = WindowsMaintenanceBinding as unknown as WindowsMaintenanceAPI;
+
+export const windowsMaintenanceAPI: WindowsMaintenanceAPI = {
+  GetWindowsMaintenanceReport: () => windowsMaintenanceBinding.GetWindowsMaintenanceReport(),
+};

@@ -23,13 +23,13 @@ concurrency:
 
 jobs:
   desktop-module:
-    name: Wails service adapter (${{ matrix.os }})
+    name: Wails application (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,11 +43,30 @@ jobs:
           cache-dependency-path: |
             desktop/go.sum
             go.sum
+      - name: Set up Node.js
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 22.16.0
       - name: Install Linux WebKit and GTK build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Install frontend dependencies
+        working-directory: desktop/frontend
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Download Wails module before binding generation
+        working-directory: desktop
+        run: go mod download github.com/wailsapp/wails/v3
+      - name: Verify Desktop Go module is tidy
+        working-directory: desktop
+        run: go mod tidy -diff
+      - name: Generate typed Wails bindings
+        working-directory: desktop
+        run: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings -ts -time-type=Date -d frontend/bindings
+      - name: Build React frontend
+        working-directory: desktop/frontend
+        run: npm run build
       - name: Verify Go formatting
         shell: bash
         run: |
@@ -63,22 +82,13 @@ jobs:
           go mod download
           go mod download -json github.com/wailsapp/wails/v3
           go mod verify
-      - name: Generate typed Wails bindings when desktop host exists
-        working-directory: desktop
-        shell: bash
-        run: |
-          if ! find . -maxdepth 1 -type f -name '*.go' -print -quit | grep -q .; then
-            echo "::notice::Skipping Wails binding generation: the desktop host entrypoint is not implemented yet."
-            exit 0
-          fi
-          go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -clean -b -noevents -time-type=Date -d "$RUNNER_TEMP/soptraz-bindings"
-      - name: Vet Wails adapter
+      - name: Vet Wails application
         working-directory: desktop
         run: go vet ./...
-      - name: Test Wails adapter
+      - name: Test Wails application
         working-directory: desktop
         run: go test -count=1 ./...
-      - name: Race-test Wails adapter
+      - name: Race-test Wails application
         if: runner.os == 'Linux'
         working-directory: desktop
         run: go test -race -count=1 ./...

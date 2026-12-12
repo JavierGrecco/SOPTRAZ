@@ -93,8 +93,11 @@ type nvmeControllerIdentity struct {
 	VendorID           uint16
 	SubsystemVendorID  uint16
 	IEEEOrganizationID uint32
-	SerialNumber       string `json:"-"`
-	ModelNumber        string `json:"-"`
+	// MaximumValidNamespaceID is the Identify Controller NN field: the upper
+	// bound of the valid NSID range, not the number of active namespaces.
+	MaximumValidNamespaceID uint32
+	SerialNumber            string `json:"-"`
+	ModelNumber             string `json:"-"`
 }
 
 func (identity nvmeControllerIdentity) String() string {
@@ -107,9 +110,9 @@ func (identity nvmeControllerIdentity) String() string {
 func (identity nvmeControllerIdentity) GoString() string { return identity.String() }
 
 // parseNVMeIdentifyController parses the 4 KiB Identify Controller structure.
-// It does not imply that Apple IONVMeSMARTInterface.GetIdentifyData returns an
-// Identify Namespace structure; that API's native response scope must be
-// established separately before this parser is connected to IOKit.
+// The native macOS adapter calls GetIdentifyData with NSID=0 and this parser
+// consumes that controller-scoped response only. It never parses Namespace
+// Identify data or promotes controller fields to a physical-media identity.
 func parseNVMeIdentifyController(data []byte) (nvmeControllerIdentity, error) {
 	if len(data) != nvmeIdentifyDataSize {
 		return nvmeControllerIdentity{}, fmt.Errorf(
@@ -117,11 +120,12 @@ func parseNVMeIdentifyController(data []byte) (nvmeControllerIdentity, error) {
 		)
 	}
 	return nvmeControllerIdentity{
-		VendorID:           binary.LittleEndian.Uint16(data[0:2]),
-		SubsystemVendorID:  binary.LittleEndian.Uint16(data[2:4]),
-		SerialNumber:       parseNVMeASCIIField(data[4:24]),
-		ModelNumber:        parseNVMeASCIIField(data[24:64]),
-		IEEEOrganizationID: uint32(data[73])<<16 | uint32(data[74])<<8 | uint32(data[75]),
+		VendorID:                binary.LittleEndian.Uint16(data[0:2]),
+		SubsystemVendorID:       binary.LittleEndian.Uint16(data[2:4]),
+		SerialNumber:            parseNVMeASCIIField(data[4:24]),
+		ModelNumber:             parseNVMeASCIIField(data[24:64]),
+		IEEEOrganizationID:      uint32(data[73])<<16 | uint32(data[74])<<8 | uint32(data[75]),
+		MaximumValidNamespaceID: binary.LittleEndian.Uint32(data[516:520]),
 	}, nil
 }
 
@@ -181,6 +185,37 @@ func (identity nvmeNamespaceIdentifier) correlationFingerprint() (string, bool) 
 // fields from a 4 KiB Identify Namespace response. The bytes are big-endian
 // identifiers. NGUID is preferred because it is 128 bits; EUI-64 is fallback.
 // Neither value proves that two namespaces belong to different physical SSDs.
+// parseNVMeIdentifyNamespaceResponse first checks fields that distinguish a
+// plausible Identify Namespace structure from a 4 KiB buffer of another type.
+// It is used only on native GetIdentifyData responses; the lower-level parser
+// remains available for offline inspection of the identity fields alone.
+func parseNVMeIdentifyNamespaceResponse(data []byte) (nvmeNamespaceIdentifier, bool, error) {
+	if len(data) != nvmeIdentifyDataSize {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace data must be exactly %d bytes", nvmeIdentifyDataSize,
+		)
+	}
+	nsze := binary.LittleEndian.Uint64(data[0:8])
+	ncap := binary.LittleEndian.Uint64(data[8:16])
+	nuse := binary.LittleEndian.Uint64(data[16:24])
+	nlbaf := data[25]
+	lbaFormat := data[26] & 0x0f
+	if nsze == 0 || ncap == 0 || ncap > nsze || nuse > ncap ||
+		nlbaf > 63 || lbaFormat > nlbaf {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace geometry or active LBA format is invalid",
+		)
+	}
+	lbaFormatOffset := 128 + int(lbaFormat)*4
+	lbaDataSizeExponent := data[lbaFormatOffset+2]
+	if lbaDataSizeExponent == 0 || lbaDataSizeExponent > 63 {
+		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(
+			"NVMe Identify Namespace active LBA data-size exponent is invalid",
+		)
+	}
+	return parseNVMeIdentifyNamespace(data)
+}
+
 func parseNVMeIdentifyNamespace(data []byte) (nvmeNamespaceIdentifier, bool, error) {
 	if len(data) != nvmeIdentifyDataSize {
 		return nvmeNamespaceIdentifier{}, false, fmt.Errorf(

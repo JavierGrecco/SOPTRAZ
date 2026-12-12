@@ -1,6 +1,6 @@
 # Experiencia de escritorio de SOPTRAZ Field
 
-**Estado:** dirección de producto y contrato de experiencia inicial. No implica que la aplicación de escritorio esté implementada.
+**Estado:** prototipo ejecutable Wails v3 + React/TypeScript en PR #142 (no integrado en `main`). Incluye Resumen, Diagnóstico integral, Actividad de procesos/equipo, Orientación técnica, Centro de seguridad y un panel de Mantenimiento Windows de solo lectura. Las pantallas especializadas de discos, red y Toolbox, el empaquetado y los instaladores firmados siguen pendientes.
 
 ## Objetivo
 
@@ -95,14 +95,12 @@ El informe debe preservar los estados parciales y las notas interpretativas. No 
 
 ### Etapa 1 — Núcleo compartido y shell de escritorio
 
-- La orquestación compartida de `pc-check` ya está extraída en `internal/usecases/pccheck` en la rama de integración; CLI y Desktop pueden consumir la misma evaluación.
-- El servicio de escritorio mantiene el trabajo fuera del hilo de UI: inicia una captura, devuelve un ID, permite consultar el estado y cancelar la ejecución, y conserva el resultado parcial si se interrumpe.
-- Extraer la recolección de `pc-check` a un caso de uso reutilizable por CLI y Desktop.
-- Crear un entrypoint independiente `cmd/soptraz-desktop`; no reemplazar `cmd/soptraz`.
-- Añadir `frontend/` con React, TypeScript y Vite, y un host Wails separado.
-- Exponer un servicio Go de lectura para metadatos del host y diagnóstico inicial.
-- Construir navegación, estados de captura, panel de hallazgos, accesibilidad y manejo de errores.
-- Mantener los builds y comandos CLI sin dependencias del WebView.
+- **Implementado en PR #142:** entrypoint Wails independiente en `desktop/`, frontend React/TypeScript/Vite y bindings Go tipados; no reemplaza `cmd/soptraz`.
+- **Implementado en PR #142:** PC Check reutilizado por CLI/Desktop, ejecutado fuera del hilo de UI con ID de trabajo, consulta de estado, cancelación y retención acotada en memoria.
+- **Implementado en PR #142:** vistas Resumen, Diagnóstico integral, Actividad de procesos/equipo, Orientación técnica, Centro de seguridad y Mantenimiento Windows de solo lectura. El panel de mantenimiento reutiliza el catálogo de servicios por build y el inventario de inicio; expone riesgos, perfiles relacionados, orientación general de uso, cobertura y límites sin aplicar cambios. También incluye perfiles empresariales locales versionados y consultas read-only de postura/evidencia Windows.
+- **Validación previa del shell:** CI #1540 7/7 y Desktop #211 4/4 sobre `fc27c31e1ba6698bba891addd3f918a421945dae`. La integración de Actividad de procesos es posterior y requiere su propia matriz CI; ninguna de estas matrices valida instaladores firmados ni experiencia en hardware real.
+- **Pendiente:** vistas operativas de mantenimiento, discos, red, toolbox, actividad agregada del equipo, informes exportables y sesiones; accesibilidad/end-to-end con usuarios y empaquetado/firmas nativas.
+- La CLI sigue funcionando sin depender de Wails, WebView o frontend.
 
 ### Etapa 2 — Herramientas diarias
 
