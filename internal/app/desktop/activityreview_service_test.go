@@ -128,7 +128,6 @@ func TestActivityReviewServiceCloseCancelsRunner(t *testing.T) {
 	}
 }
 
-
 func TestCloneActivityReviewReportClonesStructuredTrendData(t *testing.T) {
 	cpu := 15.0
 	trendCPU := activityreview.MetricTrend{SampleCount: 3, LatestPercent: 15}
