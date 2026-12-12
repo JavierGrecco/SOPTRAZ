@@ -79,13 +79,13 @@ const (
 )
 
 type ActivityReviewJob struct {
-	ID              string                   `json:"id"`
-	Status          ActivityReviewJobStatus  `json:"status"`
-	IntervalSeconds int                      `json:"interval_seconds"`
-	Limit           int                      `json:"limit"`
-	StartedAt       time.Time                `json:"started_at"`
-	FinishedAt      *time.Time               `json:"finished_at,omitempty"`
-	Report          *activityreview.Report   `json:"report,omitempty"`
+	ID              string                  `json:"id"`
+	Status          ActivityReviewJobStatus `json:"status"`
+	IntervalSeconds int                     `json:"interval_seconds"`
+	Limit           int                     `json:"limit"`
+	StartedAt       time.Time               `json:"started_at"`
+	FinishedAt      *time.Time              `json:"finished_at,omitempty"`
+	Report          *activityreview.Report  `json:"report,omitempty"`
 }
 
 type ActivityReviewService struct {

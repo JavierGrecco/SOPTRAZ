@@ -39,9 +39,9 @@ func TestActivityReviewServiceReturnsDetachedResults(t *testing.T) {
 	runner := ActivityReviewRunnerFunc(func(context.Context, time.Duration, int) activityreview.Report {
 		return activityreview.Report{
 			CollectionStatus: activityreview.CollectionOK,
-			Observations: []activityreview.Observation{{Code: "cpu", Processes: []activityreview.ObservedProcess{{PID: 12, Name: "worker"}}}},
-			Recommendations: []activityreview.Recommendation{{ID: "review", Steps: []string{"one"}}},
-			Warnings: []activityreview.Warning{{Code: "warning", Count: 1}},
+			Observations:     []activityreview.Observation{{Code: "cpu", Processes: []activityreview.ObservedProcess{{PID: 12, Name: "worker"}}}},
+			Recommendations:  []activityreview.Recommendation{{ID: "review", Steps: []string{"one"}}},
+			Warnings:         []activityreview.Warning{{Code: "warning", Count: 1}},
 		}
 	})
 	service, err := NewActivityReviewService(runner)

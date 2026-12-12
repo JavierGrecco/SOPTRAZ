@@ -13,17 +13,17 @@ import (
 )
 
 const (
-	SchemaVersion                = "1.0.0"
-	CollectionOK                 = "ok"
-	CollectionPartial            = "partial"
-	CollectionUnavailable        = "unavailable"
-	WindowComparable             = "comparable"
-	WindowInsufficientOverlap    = "insufficient_overlap"
-	WindowUnavailable            = "unavailable"
-	MinimumWindowOverlap         = 0.80
-	HostCPUReviewThreshold       = 85.0
-	HostMemoryReviewThreshold    = 90.0
-	SwapReviewThreshold          = 80.0
+	SchemaVersion                 = "1.0.0"
+	CollectionOK                  = "ok"
+	CollectionPartial             = "partial"
+	CollectionUnavailable         = "unavailable"
+	WindowComparable              = "comparable"
+	WindowInsufficientOverlap     = "insufficient_overlap"
+	WindowUnavailable             = "unavailable"
+	MinimumWindowOverlap          = 0.80
+	HostCPUReviewThreshold        = 85.0
+	HostMemoryReviewThreshold     = 90.0
+	SwapReviewThreshold           = 80.0
 	ProcessCPUVisibilityThreshold = 5.0
 	maxObservedProcesses          = 3
 	maxWarnings                   = 64
@@ -94,8 +94,8 @@ func Analyze(system systemactivity.Report, processes processactivity.Report) Rep
 		SchemaVersion: SchemaVersion, GeneratedAt: laterTime(system.GeneratedAt, processes.GeneratedAt),
 		CollectionStatus: CollectionUnavailable, Observations: []Observation{},
 		Recommendations: []Recommendation{}, Warnings: []Warning{}, MutationsApplied: false,
-		ThresholdsNote: "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
-		ScopeNote: "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
+		ThresholdsNote:     "Umbrales orientativos de esta versión: CPU agregada >= 85%, RAM usada >= 90% y memoria virtual usada >= 80%. No son límites universales ni diagnósticos; deben interpretarse según el equipo, la carga y el problema informado.",
+		ScopeNote:          "La muestra de procesos está limitada por el colector y puede estar truncada. Las tasas de E/S por proceso y por dispositivo no se suman ni se atribuyen entre sí: su alcance cambia entre Windows, macOS y Linux. Esta revisión no identifica discos físicos, conexiones ni destinos.",
 		InterpretationNote: "La coincidencia temporal permite decir que dos señales ocurrieron durante ventanas superpuestas. No demuestra que un proceso haya causado el uso de CPU/RAM, ni que un disco, servicio o componente esté defectuoso. No recomienda finalizar procesos ni desactivar servicios.",
 	}
 	report.Alignment = alignWindows(system, processes)
@@ -115,7 +115,7 @@ func Analyze(system systemactivity.Report, processes processactivity.Report) Rep
 		}
 		report.Recommendations = []Recommendation{{
 			ID: "repeat_synchronized_measurement", Priority: "medium",
-			Title: "Repetir la medición conjunta",
+			Title:  "Repetir la medición conjunta",
 			Reason: "Sin ventanas temporales comparables no es fiable relacionar actividad del equipo y procesos.",
 			Steps: []string{
 				"Ejecutar nuevamente esta revisión conjunta con el mismo intervalo.",
@@ -133,7 +133,7 @@ func Analyze(system systemactivity.Report, processes processactivity.Report) Rep
 		})
 		report.Recommendations = []Recommendation{{
 			ID: "review_collection_coverage", Priority: "medium",
-			Title: "Revisar la cobertura de las fuentes",
+			Title:  "Revisar la cobertura de las fuentes",
 			Reason: "No se dispone de dos informes utilizables para una orientación conjunta.",
 			Steps: []string{
 				"Revisar las advertencias de cada fuente.",
@@ -155,16 +155,16 @@ func Analyze(system systemactivity.Report, processes processactivity.Report) Rep
 	if len(report.Observations) == 0 {
 		report.Observations = append(report.Observations, Observation{
 			Code: "no_review_threshold_exceeded", Severity: "info", Category: "general",
-			Title: "No se superaron los umbrales orientativos",
-			Evidence: "Las métricas disponibles no superaron los umbrales de revisión de esta versión durante la ventana medida.",
+			Title:          "No se superaron los umbrales orientativos",
+			Evidence:       "Las métricas disponibles no superaron los umbrales de revisión de esta versión durante la ventana medida.",
 			Interpretation: "Esto no descarta problemas intermitentes, picos fuera de la captura, fallas de hardware ni limitaciones de cobertura.",
-			Processes: []ObservedProcess{},
+			Processes:      []ObservedProcess{},
 		})
 	}
 	if len(report.Recommendations) == 0 {
 		report.Recommendations = []Recommendation{{
 			ID: "repeat_under_relevant_load", Priority: "low",
-			Title: "Repetir durante el problema observado",
+			Title:  "Repetir durante el problema observado",
 			Reason: "Una captura breve sin señales destacadas no descarta un problema intermitente.",
 			Steps: []string{
 				"Repetir la revisión mientras ocurre la lentitud o falla.",
@@ -224,25 +224,25 @@ func buildObservations(system systemactivity.Report, processes processactivity.R
 		}
 		observations = append(observations, Observation{
 			Code: "host_cpu_review", Severity: "warning", Category: "cpu",
-			Title: "Uso agregado de CPU elevado",
-			Evidence: formatPercent(*value) + " de capacidad lógica total durante la ventana medida.",
-			Interpretation: interpretation, Processes: observed,
+			Title:          "Uso agregado de CPU elevado",
+			Evidence:       formatPercent(*value) + " de capacidad lógica total durante la ventana medida.",
+			Interpretation: interpretation, Processes:      observed,
 		})
 	}
 	if value := system.Memory.UsedPercent; validPercent(value) && *value >= HostMemoryReviewThreshold {
 		observations = append(observations, Observation{
 			Code: "host_memory_occupancy_review", Severity: "warning", Category: "memory",
-			Title: "Ocupación de RAM elevada",
-			Evidence: formatPercent(*value) + " de RAM usada en la segunda muestra.",
+			Title:          "Ocupación de RAM elevada",
+			Evidence:       formatPercent(*value) + " de RAM usada en la segunda muestra.",
 			Interpretation: "La ocupación alta no demuestra por sí sola presión de memoria, una fuga ni falta de RAM. La caché y el comportamiento del sistema operativo influyen en estos valores. Los procesos listados son solo los incluidos en la muestra acotada.",
-			Processes: observedRSSProcesses(processes.Processes),
+			Processes:      observedRSSProcesses(processes.Processes),
 		})
 	}
 	if value := system.Swap.UsedPercent; validPercent(value) && *value >= SwapReviewThreshold {
 		observations = append(observations, Observation{
 			Code: "host_swap_occupancy_review", Severity: "review", Category: "memory",
-			Title: "Uso elevado de memoria virtual",
-			Evidence: formatPercent(*value) + " de memoria virtual usada en la segunda muestra.",
+			Title:          "Uso elevado de memoria virtual",
+			Evidence:       formatPercent(*value) + " de memoria virtual usada en la segunda muestra.",
 			Interpretation: "El uso de swap/memoria virtual no demuestra por sí solo lentitud ni presión activa. Revisar paginación y respuesta del equipo durante el síntoma.",
 			Processes: []ObservedProcess{},
 		})
@@ -252,8 +252,8 @@ func buildObservations(system systemactivity.Report, processes processactivity.R
 		if len(observed) > 0 {
 			observations = append(observations, Observation{
 				Code: "process_cpu_activity_observed", Severity: "info", Category: "cpu",
-				Title: "Actividad de CPU visible por proceso",
-				Evidence: "Se observó actividad superior al umbral de visibilidad por proceso en la muestra devuelta.",
+				Title:          "Actividad de CPU visible por proceso",
+				Evidence:       "Se observó actividad superior al umbral de visibilidad por proceso en la muestra devuelta.",
 				Interpretation: "Estos valores describen actividad durante el intervalo y no implican que el proceso sea anómalo o responsable de un síntoma.",
 				Processes: observed,
 			})

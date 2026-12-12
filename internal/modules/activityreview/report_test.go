@@ -15,9 +15,9 @@ func alignedInputs() (systemactivity.Report, processactivity.Report) {
 	rssA, rssB := uint64(900*1024*1024), uint64(500*1024*1024)
 	systemReport := systemactivity.Report{
 		GeneratedAt: end, CollectionStatus: systemactivity.CollectionOK, ElapsedSeconds: 3,
-		CPU: systemactivity.CPUReport{Available: true, UtilizationPercent: &cpu},
-		Memory: systemactivity.MemoryReport{Available: true, UsedPercent: &memory},
-		Swap: systemactivity.SwapReport{Available: true, UsedPercent: &swap},
+		CPU:              systemactivity.CPUReport{Available: true, UtilizationPercent: &cpu},
+		Memory:           systemactivity.MemoryReport{Available: true, UsedPercent: &memory},
+		Swap:             systemactivity.SwapReport{Available: true, UsedPercent: &swap},
 		MutationsApplied: false,
 	}
 	processReport := processactivity.Report{
