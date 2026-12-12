@@ -125,6 +125,101 @@ func TestAssessReportsFailedServicesAndLargestProcesses(t *testing.T) {
 	}
 }
 
+func TestAssessAddsMemoryProcessContextWithoutAttributingCause(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 91
+	system.Memory.UsedBytes = 91 * system.Memory.TotalBytes / 100
+	system.Memory.AvailableBytes = system.Memory.TotalBytes - system.Memory.UsedBytes
+	rssFirst, rssSecond := uint64(700*1024*1024), uint64(300*1024*1024)
+	processes.Processes = []processinventory.ProcessInfo{
+		{PID: 44, Name: "browser", RSSBytes: &rssSecond},
+		{PID: 22, Name: "editor", RSSBytes: &rssFirst},
+	}
+
+	report := Assess(system, processes, services)
+	var contextFinding *Finding
+	for index := range report.Findings {
+		if report.Findings[index].Code == "cross_source_memory_process_context" {
+			contextFinding = &report.Findings[index]
+			break
+		}
+	}
+	if contextFinding == nil {
+		t.Fatalf("missing memory/process context finding: %#v", report.Findings)
+	}
+	if contextFinding.Severity != SeverityInfo || contextFinding.Category != "correlation" {
+		t.Fatalf("finding severity/category = %q/%q, want info/correlation", contextFinding.Severity, contextFinding.Category)
+	}
+	if !strings.Contains(contextFinding.Evidence, "91.0%") ||
+		strings.Index(contextFinding.Evidence, "editor") > strings.Index(contextFinding.Evidence, "browser") {
+		t.Fatalf("evidence does not preserve system RAM and ordered process context: %q", contextFinding.Evidence)
+	}
+	if !strings.Contains(contextFinding.Recommendation, "no demuestra") ||
+		!strings.Contains(contextFinding.Recommendation, "páginas compartidas") ||
+		!strings.Contains(contextFinding.Recommendation, "No finalizar procesos") {
+		t.Fatalf("recommendation overstates process causality or misses safety limits: %q", contextFinding.Recommendation)
+	}
+	if report.MutationsApplied {
+		t.Fatal("memory/process context unexpectedly applied mutations")
+	}
+
+	var triage *TriageStep
+	for index := range report.Triage {
+		if report.Triage[index].Category == "memory_process" {
+			triage = &report.Triage[index]
+			break
+		}
+	}
+	if triage == nil || triage.ExecutionEnabled || len(triage.Checks) < 3 {
+		t.Fatalf("missing dedicated safe memory/process triage: %#v", report.Triage)
+	}
+}
+
+func TestAssessDoesNotAddMemoryProcessContextWithoutBothSignals(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*fieldinventory.Report, *processinventory.Report)
+	}{
+		{
+			name: "memory below threshold",
+			mutate: func(system *fieldinventory.Report, _ *processinventory.Report) {
+				system.Memory.UsedPercent = 84.9
+			},
+		},
+		{
+			name: "memory unavailable",
+			mutate: func(system *fieldinventory.Report, _ *processinventory.Report) {
+				system.Memory.Available = false
+			},
+		},
+		{
+			name: "process inventory unsupported",
+			mutate: func(_ *fieldinventory.Report, processes *processinventory.Report) {
+				processes.CollectionStatus = processinventory.CollectionUnavailable
+			},
+		},
+		{
+			name: "no resident memory values",
+			mutate: func(_ *fieldinventory.Report, processes *processinventory.Report) {
+				processes.Processes = []processinventory.ProcessInfo{{PID: 3, Name: "unknown-rss"}}
+			},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			system, processes, services := baselineReports()
+			system.Memory.UsedPercent = 90
+			testCase.mutate(&system, &processes)
+			report := Assess(system, processes, services)
+			for _, finding := range report.Findings {
+				if finding.Code == "cross_source_memory_process_context" {
+					t.Fatalf("unexpected context finding without both reliable signals: %#v", finding)
+				}
+			}
+		})
+	}
+}
+
 func TestAssessIgnoresInvalidPercentages(t *testing.T) {
 	system, processes, services := baselineReports()
 	system.Memory.UsedPercent = math.NaN()
