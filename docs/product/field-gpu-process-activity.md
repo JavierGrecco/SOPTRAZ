@@ -1,43 +1,44 @@
 # Actividad GPU por proceso
 
-**Estado:** parser DRM fdinfo Linux aislado y testeado por fixtures en la rama de trabajo; todavía no está integrado al muestreo de `process-activity-report`, ni validado en hardware real. No debe interpretarse como telemetría disponible en todos los drivers.
+**Estado:** parser DRM fdinfo y recolector Linux de solo lectura incorporados en la rama de trabajo; aún no integrados al informe de usuario `process-activity-report` ni validados con hardware GPU real.
 
-## Primera pieza: parser estándar DRM
+## Parser DRM
 
-La API `ParseLinuxFDInfo` consume el contenido de un único `/proc/<pid>/fdinfo/<fd>`. Reconoce exclusivamente:
+La API `ParseLinuxFDInfo` consume un único registro de `/proc/<pid>/fdinfo/<fd>`. `drm-driver` es obligatorio; `drm-pdev`, `drm-client-id` y los contadores `drm-engine-*` son opcionales en el contrato del kernel.
 
-- `drm-driver`, campo obligatorio del formato.
-- `drm-pdev`, cuando el cliente identifica un dispositivo PCI.
-- `drm-client-id`, opcional; cuando falta, el parser conserva el registro DRM, pero el agregador no atribuye ni deduplica esa actividad por proceso.
-- `drm-engine-<motor>`, opcional; cuando falta, el cliente puede identificarse, pero no se informa utilización ni se interpreta como cero.
-- `drm-engine-capacity-<motor>`, capacidad positiva del motor; se supone 1 si no se informa.
+- Sin `drm-client-id`: se conserva el registro como DRM, pero no se atribuye actividad a un PID ni se deduplica por descriptor.
+- Con `drm-client-id` pero sin motores: se registra la presencia del cliente sin afirmar actividad cero.
+- Con ID y motores: se puede deduplicar por identidad de cliente y comparar contadores entre muestras.
+- Un descriptor sin claves `drm-*` se clasifica como normal (`ErrLinuxFDInfoNotDRM`), sin advertencia de GPU.
 
-Las claves específicas de fabricante y otros contadores DRM se ignoran. Un fdinfo sin claves `drm-*` se devuelve como `ErrLinuxFDInfoNotDRM`. El contrato del kernel exige `drm-driver`, pero considera opcionales `drm-client-id` y las métricas por motor: su ausencia no es un error de parseo. Sin client ID, los contadores quedan sin atribución para evitar doble conteo; con ID pero sin motores, solo se registra la presencia del cliente, no actividad cero. No se infieren métricas ausentes ni se transforma un contador acumulado en un porcentaje hasta comparar muestras compatibles.
+## Recolector Linux procfs
 
-## Identidad y deduplicación
+`CollectLinuxFDInfo` recibe procesos que el inventario de SOPTRAZ ya observó, con PID y hora de inicio. Comprueba esa identidad antes y después de enumerar los FD; si cambia o no puede verificarse, descarta todas las observaciones de ese proceso para no asociar datos tras una reutilización de PID.
 
-La clave de cliente es `(drm-pdev, drm-client-id)` si existe PCI BDF. Sin `drm-pdev`, se usa `drm-client-id` como identificador global, conforme al contrato del kernel. La agregación fusiona descriptores duplicados tomando el máximo observado por motor; nunca suma contadores de dos FD del mismo cliente.
+El recolector:
+- Abre solo `/proc/<pid>/fdinfo` y nombres de FD numéricos; no visita `/proc/<pid>/fd`, no llama a `Readlink` ni lee destino, ruta, argumentos, entorno, sockets o nombres de usuario.
+- Lee cada archivo con tope de 16 KiB y enumera directorios con `ReadDir(1)`, evitando cargar de una vez todos los descriptores.
+- Conserva el orden de prioridad de los procesos entregado por el llamador.
+- Tiene límites configurables con topes duros: 128 procesos, 128 FD por proceso y 1024 FD en total por captura.
+- Omite descriptor ordinario; contabiliza por separado permisos denegados, descriptor cerrado durante lectura, proceso cambiado, registro DRM inválido, ID ausente y métricas por motor ausentes.
+- No eleva privilegios, no habilita telemetría por escritura y no ejecuta procesos externos.
 
-Cada observación requiere PID y tiempo de inicio del proceso. Si el mismo cliente DRM aparece asociado a más de una identidad de proceso, se marca `Shared=true` y no debe atribuirse a un PID individual. El tiempo de inicio evita mezclar instancias distintas tras reutilización de PID.
+El resultado tiene estado `ok`, `partial` o `unavailable`. Cualquier truncamiento, pérdida de permisos, carrera de proceso/descriptor o falta de información DRM opcional produce cobertura parcial. Nunca se infiere uso cero por falta de datos.
 
-Los contadores de motor pueden retroceder temporalmente. `RetainLinuxMonotonicCounter` conserva el máximo anterior mientras la lectura nueva no lo alcance; no convierte ese retroceso en una tasa negativa.
+## Identidad, deduplicación y cálculo
 
-## Límites y seguridad
+La clave de cliente es `(drm-pdev, drm-client-id)` si el ID es único por dispositivo; si es global, basta el ID. Los descriptores duplicados no se suman: se conserva el mayor contador por motor. Si el mismo cliente aparece desde distintos PID + inicio, se marca compartido y no debe atribuirse a un único proceso. Los contadores que retroceden temporalmente conservan el máximo observado hasta que la lectura lo alcance.
 
-- Máximo 16 KiB por fdinfo, 512 bytes por línea DRM estándar, 256 líneas y 64 motores. Las líneas ajenas al espacio `drm-*` se ignoran dentro del límite global, sin exigirles el mismo tamaño.
-- Parseo decimal sin signo y con detección de overflow.
-- Se rechazan claves duplicadas, capacidades cero, unidades distintas de `ns`, BDF inválido y capacidad sin contador correspondiente.
-- No se leen enlaces simbólicos de `/proc/<pid>/fd`, rutas de archivos, argumentos, entorno, sockets ni nombres de usuario.
-- El parser no abre archivos por sí mismo, no inicia procesos, no activa telemetría en sysfs y no requiere privilegios.
-- Las pruebas con fixtures/fuzzing validan el parser, no prueban que un controlador físico publique estadísticas.
+Las tasas y porcentajes requieren dos muestras compatibles, mismo cliente, proceso estable y ventana temporal válida. Los motores se mantienen separados; no se suman motores concurrentes como si fueran un único porcentaje.
 
-## Próximas integraciones
+## Límites conocidos y próximos pasos
 
-1. Recolector Linux de solo lectura que enumere FD de forma acotada y lea únicamente `fdinfo`.
-2. Correlación con las dos capturas de `process-activity-report`, control de cambios de adaptador y retención del máximo por cliente/motor.
-3. Cobertura de controladores según claves realmente observadas, no por marca comercial.
-4. Mantener macOS como `unsupported` para actividad de aplicaciones externas hasta contar con API pública apropiada; investigar PDH nativo por instancia en Windows por separado.
+- La recogida Linux es una pieza aislada; aún no forma parte de `pc-check` ni de la presentación de `process-activity-report`.
+- El soporte depende de que el driver publique estadísticas estándar de motor. Xe expone una familia de ciclos diferente y no se interpreta con este parser.
+- Falta validación en equipos físicos con i915/AMD y otros controladores; fixtures y fuzzing no prueban disponibilidad del hardware.
+- Próximo paso: integrar las dos capturas GPU con las muestras de CPU/RAM/E/S del informe de actividad, sin elevar la carga del chequeo rápido general.
+- macOS permanece sin telemetría general de otras aplicaciones; Windows PDH por instancia queda como adaptador independiente.
 
 ## Referencia normativa
 
-- [Kernel Linux: DRM client usage stats](https://docs.kernel.org/gpu/drm-usage-stats.html): formato de fdinfo, unicidad de client ID, contadores por motor y capacidad.
+- [Kernel Linux: DRM client usage stats](https://docs.kernel.org/gpu/drm-usage-stats.html): formato, optionalidad de identificación, unicidad de cliente, contadores y capacidad.
