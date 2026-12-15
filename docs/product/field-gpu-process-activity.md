@@ -8,11 +8,11 @@ La API `ParseLinuxFDInfo` consume el contenido de un único `/proc/<pid>/fdinfo/
 
 - `drm-driver`, campo obligatorio del formato.
 - `drm-pdev`, cuando el cliente identifica un dispositivo PCI.
-- `drm-client-id`, necesario para deduplicar descriptores.
-- `drm-engine-<motor>`, contador acumulado de tiempo ocupado en nanosegundos.
+- `drm-client-id`, opcional; cuando falta, el parser conserva el registro DRM, pero el agregador no atribuye ni deduplica esa actividad por proceso.
+- `drm-engine-<motor>`, opcional; cuando falta, el cliente puede identificarse, pero no se informa utilización ni se interpreta como cero.
 - `drm-engine-capacity-<motor>`, capacidad positiva del motor; se supone 1 si no se informa.
 
-Las claves específicas de fabricante y otros contadores DRM se ignoran. Un fdinfo sin claves `drm-*` se devuelve como `ErrLinuxFDInfoNotDRM` para que el recolector pueda omitir descriptores ordinarios sin llenar el informe de advertencias. No se infieren métricas ausentes ni se transforma un contador acumulado en un porcentaje hasta comparar muestras compatibles.
+Las claves específicas de fabricante y otros contadores DRM se ignoran. Un fdinfo sin claves `drm-*` se devuelve como `ErrLinuxFDInfoNotDRM`. El contrato del kernel exige `drm-driver`, pero considera opcionales `drm-client-id` y las métricas por motor: su ausencia no es un error de parseo. Sin client ID, los contadores quedan sin atribución para evitar doble conteo; con ID pero sin motores, solo se registra la presencia del cliente, no actividad cero. No se infieren métricas ausentes ni se transforma un contador acumulado en un porcentaje hasta comparar muestras compatibles.
 
 ## Identidad y deduplicación
 

@@ -28,9 +28,7 @@ var (
 	ErrLinuxFDInfoInvalidUTF8    = errors.New("DRM fdinfo is not valid UTF-8")
 	ErrLinuxFDInfoTooManyLines   = errors.New("DRM fdinfo exceeds the line limit")
 	ErrLinuxFDInfoMalformed      = errors.New("malformed DRM fdinfo")
-	ErrLinuxFDInfoMissingDriver  = errors.New("DRM fdinfo is missing drm-driver")
-	ErrLinuxFDInfoMissingClient  = errors.New("DRM fdinfo is missing drm-client-id")
-	ErrLinuxFDInfoMissingEngines = errors.New("DRM fdinfo contains no standard engine counters")
+	ErrLinuxFDInfoMissingDriver = errors.New("DRM fdinfo is missing drm-driver")
 )
 
 // LinuxClientIdentity follows the DRM fdinfo uniqueness rules. A client ID
@@ -56,6 +54,8 @@ type LinuxEngineUsage struct {
 }
 
 // LinuxFDInfo is the standardised subset SOPTRAZ consumes from one DRM fdinfo.
+// drm-client-id and engine counters are optional in the kernel contract;
+// their absence is represented explicitly rather than treated as parse failure.
 // Driver-specific keys and other DRM statistics are intentionally ignored.
 type LinuxFDInfo struct {
 	Driver          string
@@ -80,7 +80,6 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 	scanner.Buffer(make([]byte, 256), LinuxFDInfoMaxBytes)
 	seen := map[string]struct{}{}
 	capacities := map[string]uint64{}
-	hasClientID := false
 	hasDRMFields := false
 	lineNumber := 0
 
@@ -144,7 +143,6 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 				return result, fmt.Errorf("%w at line %d: invalid drm-client-id", ErrLinuxFDInfoMalformed, lineNumber)
 			}
 			result.Identity.ClientID = clientID
-			hasClientID = true
 			result.clientIDPresent = true
 
 		case strings.HasPrefix(key, "drm-engine-capacity-"):
@@ -191,12 +189,6 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 	}
 	if result.Driver == "" {
 		return result, ErrLinuxFDInfoMissingDriver
-	}
-	if !hasClientID {
-		return result, ErrLinuxFDInfoMissingClient
-	}
-	if len(result.Engines) == 0 {
-		return result, ErrLinuxFDInfoMissingEngines
 	}
 	for engine, capacity := range capacities {
 		usage, ok := result.Engines[engine]
@@ -297,8 +289,10 @@ type LinuxClientAggregate struct {
 }
 
 type LinuxAggregation struct {
-	Clients             []LinuxClientAggregate
-	InvalidObservations int
+	Clients                    []LinuxClientAggregate
+	InvalidObservations        int
+	UnidentifiableObservations int
+	NoEngineObservations       int
 }
 
 type linuxAggregateState struct {
@@ -319,10 +313,16 @@ func AggregateLinuxFDObservations(observations []LinuxFDObservation) LinuxAggreg
 
 	for _, observation := range observations {
 		if observation.Process.PID <= 0 || observation.Process.StartTimeUnixNano <= 0 ||
-			observation.Info.Driver == "" || !observation.Info.clientIDPresent ||
-			len(observation.Info.Engines) == 0 {
+			observation.Info.Driver == "" {
 			result.InvalidObservations++
 			continue
+		}
+		if !observation.Info.clientIDPresent {
+			result.UnidentifiableObservations++
+			continue
+		}
+		if len(observation.Info.Engines) == 0 {
+			result.NoEngineObservations++
 		}
 		key := observation.Info.Identity.Key()
 		state := states[key]

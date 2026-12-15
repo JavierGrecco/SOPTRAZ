@@ -32,6 +32,58 @@ func TestParseLinuxFDInfoReadsStandardEngineCounters(t *testing.T) {
 	}
 }
 
+func TestParseLinuxFDInfoAcceptsOptionalClientAndEngineFields(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		wantClientID bool
+		wantEngines  int
+	}{
+		{"driver only", "drm-driver: i915\n", false, 0},
+		{"client without engine metrics", "drm-driver: i915\ndrm-client-id: 7\n", true, 0},
+		{"engine metrics without client identity", "drm-driver: i915\ndrm-engine-render: 10 ns\n", false, 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			info, err := ParseLinuxFDInfo([]byte(test.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.clientIDPresent != test.wantClientID || len(info.Engines) != test.wantEngines {
+				t.Fatalf("parsed optional fields = clientID:%v engines:%d", info.clientIDPresent, len(info.Engines))
+			}
+		})
+	}
+}
+
+func TestAggregateLinuxFDObservationsDoesNotAttributeWithoutClientID(t *testing.T) {
+	info, err := ParseLinuxFDInfo([]byte("drm-driver: i915\ndrm-engine-render: 10 ns\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
+		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
+		Info: info,
+	}})
+	if result.UnidentifiableObservations != 1 || len(result.Clients) != 0 {
+		t.Fatalf("client without identity was attributed: %#v", result)
+	}
+}
+
+func TestAggregateLinuxFDObservationsKeepsClientWithoutEngineMetrics(t *testing.T) {
+	info, err := ParseLinuxFDInfo([]byte("drm-driver: i915\ndrm-client-id: 7\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
+		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
+		Info: info,
+	}})
+	if result.NoEngineObservations != 1 || len(result.Clients) != 1 || len(result.Clients[0].Engines) != 0 {
+		t.Fatalf("client without activity counters was treated as parse failure or zero use: %#v", result)
+	}
+}
+
 func TestParseLinuxFDInfoAcceptsGlobalClientIDWithoutPCIAddress(t *testing.T) {
 	input := "drm-driver: panfrost\ndrm-client-id: 0\ndrm-engine-fragment: 10 ns\n"
 	info, err := ParseLinuxFDInfo([]byte(input))
@@ -50,8 +102,6 @@ func TestParseLinuxFDInfoRejectsMalformedOrAmbiguousStandardFields(t *testing.T)
 		want  error
 	}{
 		{"missing driver", "drm-client-id: 1\ndrm-engine-render: 1 ns\n", ErrLinuxFDInfoMissingDriver},
-		{"missing client", "drm-driver: i915\ndrm-engine-render: 1 ns\n", ErrLinuxFDInfoMissingClient},
-		{"missing engines", "drm-driver: i915\ndrm-client-id: 1\n", ErrLinuxFDInfoMissingEngines},
 		{"invalid PCI address", "drm-driver: i915\ndrm-pdev: 0000:03:00.0junk\ndrm-client-id: 1\ndrm-engine-render: 1 ns\n", ErrLinuxFDInfoMalformed},
 		{"capacity zero", "drm-driver: i915\ndrm-client-id: 1\ndrm-engine-render: 1 ns\ndrm-engine-capacity-render: 0\n", ErrLinuxFDInfoMalformed},
 		{"capacity without engine", "drm-driver: i915\ndrm-client-id: 1\ndrm-engine-capacity-render: 2\ndrm-engine-copy: 1 ns\n", ErrLinuxFDInfoMalformed},
