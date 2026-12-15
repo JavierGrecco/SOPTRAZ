@@ -1,7 +1,7 @@
 # Informe gráfico/GPU de Field
 
-**Estado:** primera fase implementada en la rama de trabajo; pendiente de validación CI y revisión antes de integrarse en \`main\`.  
-**Comando:** \`soptraz graphics-report [--json]\`.
+**Estado:** primera fase implementada en la rama de trabajo; pendiente de validación CI y revisión antes de integrarse en `main`.  
+**Comando:** `soptraz graphics-report [--json]`.
 
 ## Alcance de esta primera fase
 
@@ -10,7 +10,7 @@ El informe realiza un inventario local y de solo lectura de los adaptadores grá
 | Sistema | Fuente | Datos iniciales |
 |---|---|---|
 | Linux | DRM/sysfs | Dispositivo asociado al nodo DRM, IDs PCI cuando existen, nombre de producto si el driver lo publica, driver de kernel y versión de módulo cuando está disponible |
-| macOS | API pública Metal (\`MTLCopyAllDevices\`) | Nombre lógico del dispositivo, presencia en Metal y estado de memoria unificada cuando el SDK/API lo expone |
+| macOS | API pública Metal (`MTLCopyAllDevices`) | Nombre lógico del dispositivo, presencia en Metal y estado de memoria unificada cuando el SDK/API lo expone |
 | Windows | SetupAPI / Configuration Manager (clase Display) | Adaptadores PnP presentes, nombre, fabricante, IDs PCI extraídos de Hardware IDs, proveedor/versión del driver y código de problema PnP cuando está disponible |
 
 No se publica una identidad persistente del adaptador. El informe no recopila seriales, RegistryEntryID, rutas de dispositivos, IDs de instancia PnP, BSD names ni nombres de procesos.
@@ -24,11 +24,11 @@ No se publica una identidad persistente del adaptador. El informe no recopila se
 - Linux sysfs no garantiza que todos los drivers publiquen IDs PCI o versión; los dispositivos no PCI, como algunos SoC, conservan nombre/driver si la fuente los expone.
 - Metal indica que el dispositivo está disponible mediante la API; no demuestra que Metal sea el renderer activo de cada aplicación.
 
-El contrato representa la aceleración como \`unknown\` hasta incorporar una fuente que pruebe estado de renderizado/renderer activo. Un valor ausente no se convierte en cero, falso ni estado saludable.
+El contrato representa la aceleración como `unknown` hasta incorporar una fuente que pruebe estado de renderizado/renderer activo. Un valor ausente no se convierte en cero, falso ni estado saludable.
 
 ## Límites de seguridad
 
-No ejecuta \`glxinfo\`, \`vulkaninfo\`, \`system_profiler\`, \`nvidia-smi\`, \`dxdiag\` ni shells. No instala ni cambia controladores/ICD, no solicita elevación, no modifica sysfs/registro/firmware, no crea carga gráfica y no realiza benchmarks. No ofrece un puntaje genérico de salud GPU.
+No ejecuta `glxinfo`, `vulkaninfo`, `system_profiler`, `nvidia-smi`, `dxdiag` ni shells. No instala ni cambia controladores/ICD, no solicita elevación, no modifica sysfs/registro/firmware, no crea carga gráfica y no realiza benchmarks. No ofrece un puntaje genérico de salud GPU.
 
 ## Siguientes incrementos
 
@@ -36,6 +36,6 @@ No ejecuta \`glxinfo\`, \`vulkaninfo\`, \`system_profiler\`, \`nvidia-smi\`, \`d
 2. **Telemetría por ámbito:** Linux DRM fdinfo cuando el driver publique contadores; Windows DXGI/PDH con presupuesto de memoria y motor bien delimitados; macOS Metal limitado al proceso que consulta.
 3. **Evidencia de fallos:** GPU reset/hang, TDR y eventos gráficos, con privacidad y límites.
 4. **Correlación temporal:** unir muestras GPU con proceso, CPU/RAM, presión de memoria, térmica y eventos solo cuando timestamp y ámbito sean comparables.
-5. **Integración:** sumar resumen a \`pc-check\` y una tarjeta Desktop después de validar contrato y adaptadores.
+5. **Integración:** sumar resumen a `pc-check` y una tarjeta Desktop después de validar contrato y adaptadores.
 
 CI en máquinas virtuales valida compilación, contrato y fixtures; no acredita aceleración, rendimiento ni telemetría real de una GPU física.

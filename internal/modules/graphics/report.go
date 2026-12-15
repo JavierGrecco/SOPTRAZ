@@ -34,27 +34,27 @@ var (
 	ErrSourcePermissionDenied = errors.New("graphics source permission denied")
 )
 
-var pciIDPattern = regexp.MustCompile(\`^[0-9a-f]{4}$\`)
+var pciIDPattern = regexp.MustCompile(`^[0-9a-f]{4}$`)
 
 // Adapter contains only non-serial inventory data. Missing optional fields
 // stay absent; they are never changed into false, zero, or a guessed value.
 type Adapter struct {
-	Name          string   \`json:"name"\`
-	Vendor        string   \`json:"vendor,omitempty"\`
-	VendorID      string   \`json:"vendor_id,omitempty"\`
-	DeviceID      string   \`json:"device_id,omitempty"\`
-	DriverName    string   \`json:"driver_name,omitempty"\`
-	DriverVersion string   \`json:"driver_version,omitempty"\`
-	DriverLayer   string   \`json:"driver_layer,omitempty"\`
-	UnifiedMemory *bool    \`json:"unified_memory,omitempty"\`
-	APIs          []string \`json:"apis"\`
-	ProblemCode   *uint32  \`json:"pnp_problem_code,omitempty"\`
+	Name          string   `json:"name"`
+	Vendor        string   `json:"vendor,omitempty"`
+	VendorID      string   `json:"vendor_id,omitempty"`
+	DeviceID      string   `json:"device_id,omitempty"`
+	DriverName    string   `json:"driver_name,omitempty"`
+	DriverVersion string   `json:"driver_version,omitempty"`
+	DriverLayer   string   `json:"driver_layer,omitempty"`
+	UnifiedMemory *bool    `json:"unified_memory,omitempty"`
+	APIs          []string `json:"apis"`
+	ProblemCode   *uint32  `json:"pnp_problem_code,omitempty"`
 }
 
 type Warning struct {
-	Code    string \`json:"code"\`
-	Count   int    \`json:"count"\`
-	Message string \`json:"message"\`
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
+	Message string `json:"message"`
 }
 
 type Snapshot struct {
@@ -69,17 +69,17 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion      string    \`json:"schema_version"\`
-	GeneratedAt        time.Time \`json:"generated_at"\`
-	CollectionStatus   string    \`json:"collection_status"\`
-	Source             string    \`json:"source,omitempty"\`
-	AdapterCount       int       \`json:"adapter_count"\`
-	Adapters           []Adapter \`json:"adapters"\`
-	AccelerationStatus string    \`json:"acceleration_status"\`
-	Warnings           []Warning \`json:"warnings"\`
-	MutationsApplied   bool      \`json:"mutations_applied"\`
-	ScopeNote          string    \`json:"scope_note"\`
-	InterpretationNote string    \`json:"interpretation_note"\`
+	SchemaVersion      string    `json:"schema_version"`
+	GeneratedAt        time.Time `json:"generated_at"`
+	CollectionStatus   string    `json:"collection_status"`
+	Source             string    `json:"source,omitempty"`
+	AdapterCount       int       `json:"adapter_count"`
+	Adapters           []Adapter `json:"adapters"`
+	AccelerationStatus string    `json:"acceleration_status"`
+	Warnings           []Warning `json:"warnings"`
+	MutationsApplied   bool      `json:"mutations_applied"`
+	ScopeNote          string    `json:"scope_note"`
+	InterpretationNote string    `json:"interpretation_note"`
 }
 
 // Collect normalizes native observations. It deliberately does not infer the
