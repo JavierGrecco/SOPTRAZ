@@ -326,8 +326,10 @@ func TestCollectLinuxFDInfoBoundsTargetList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.Truncated || calls != LinuxProcMaxTargets {
-		t.Fatalf("target input was not bounded: truncated=%v reads=%d", result.Truncated, calls)
+	if !result.Truncated || result.ProcessTargets != LinuxProcMaxTargets+1 ||
+		calls != LinuxProcMaxProcesses || result.InspectedProcesses != 0 {
+		t.Fatalf("target and process limits were not enforced independently: targets=%d truncated=%v reads=%d inspected=%d",
+			result.ProcessTargets, result.Truncated, calls, result.InspectedProcesses)
 	}
 }
 
