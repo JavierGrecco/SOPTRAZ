@@ -31,6 +31,18 @@ La clave de cliente es `(drm-pdev, drm-client-id)` si el ID es único por dispos
 
 Las tasas y porcentajes requieren dos muestras compatibles, mismo cliente, proceso estable y ventana temporal válida. Los motores se mantienen separados; no se suman motores concurrentes como si fueran un único porcentaje.
 
+## Comparación segura de dos muestras
+
+`CompareLinuxClientActivity` compara dos agregados del mismo cliente DRM. Solo produce porcentaje cuando coinciden la identidad del cliente, el driver, la capacidad del motor y el PID más tiempo de inicio del proceso; además exige que el cliente pertenezca a un único proceso en ambas muestras.
+
+El porcentaje por motor es:
+
+`delta_busy_ns / (tiempo_real_ns × capacidad_del_motor) × 100`
+
+Una variación de contador hacia abajo se marca como parcial y no se transforma en 0 %. Un delta que supera la capacidad temporal del motor también se rechaza. Los motores ausentes o con capacidad cambiante quedan desconocidos sin invalidar métricas independientes válidas.
+
+La API es deliberadamente por cliente DRM. Todavía no suma varios clientes de un mismo proceso ni combina motores de adaptadores diferentes; esa agregación requiere mantener la identidad del dispositivo y de cada motor para no mezclar GPUs ni sobrecontar descriptores.
+
 ## Límites conocidos y próximos pasos
 
 - La recogida Linux es una pieza aislada; aún no forma parte de `pc-check` ni de la presentación de `process-activity-report`.
