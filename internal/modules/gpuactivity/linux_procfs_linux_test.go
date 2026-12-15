@@ -295,6 +295,71 @@ func TestCollectLinuxFDInfoRejectsInvalidLimitsAndRoot(t *testing.T) {
 	}
 }
 
+func TestCollectLinuxFDInfoEmptyTargetsAreUnavailable(t *testing.T) {
+	result, err := collectLinuxFDInfo(
+		context.Background(),
+		t.TempDir(),
+		nil,
+		DefaultLinuxProcLimits(),
+		func(context.Context, int32) (time.Time, error) { return time.Time{}, nil },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CollectionStatus != LinuxProcCollectionUnavailable || result.InspectedProcesses != 0 {
+		t.Fatalf("empty target list reported as a successful collection: %#v", result)
+	}
+}
+
+func TestCollectLinuxFDInfoBoundsTargetList(t *testing.T) {
+	started := time.UnixMilli(1760000000123).UTC()
+	targets := make([]LinuxProcessTarget, LinuxProcMaxTargets+1)
+	for index := range targets {
+		targets[index] = LinuxProcessTarget{PID: int32(index + 1), StartTime: started}
+	}
+	calls := 0
+	reader := func(context.Context, int32) (time.Time, error) {
+		calls++
+		return time.Time{}, fs.ErrNotExist
+	}
+	result, err := collectLinuxFDInfo(context.Background(), t.TempDir(), targets, DefaultLinuxProcLimits(), reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Truncated || calls != LinuxProcMaxTargets {
+		t.Fatalf("target input was not bounded: truncated=%v reads=%d", result.Truncated, calls)
+	}
+}
+
+func TestCollectLinuxFDInfoCountsProcessDisappearanceOnce(t *testing.T) {
+	root := t.TempDir()
+	started := time.UnixMilli(1760000000123).UTC()
+	writeLinuxFDInfoFixture(t, root, 42, map[string]string{
+		"3": "drm-driver: i915\ndrm-client-id: 3\ndrm-engine-render: 1 ns\n",
+	})
+	calls := 0
+	reader := func(context.Context, int32) (time.Time, error) {
+		calls++
+		if calls == 1 {
+			return started, nil
+		}
+		return time.Time{}, fs.ErrNotExist
+	}
+	result, err := collectLinuxFDInfo(
+		context.Background(),
+		root,
+		[]LinuxProcessTarget{{PID: 42, StartTime: started}},
+		DefaultLinuxProcLimits(),
+		reader,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ProcessesChanged != 1 || result.PermissionDenied != 0 || len(result.Observations) != 0 {
+		t.Fatalf("process disappearance was miscounted: %#v", result)
+	}
+}
+
 func TestCollectLinuxFDInfoHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

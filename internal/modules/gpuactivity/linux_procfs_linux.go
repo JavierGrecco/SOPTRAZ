@@ -19,6 +19,7 @@ import (
 
 const (
 	LinuxProcMaxProcesses          = 128
+	LinuxProcMaxTargets            = 1024
 	LinuxProcMaxFDsPerProcess      = 128
 	LinuxProcMaxFDsTotal           = 1024
 	LinuxProcCollectionOK          = "ok"
@@ -113,7 +114,15 @@ func collectLinuxFDInfo(
 		result.Interrupted = true
 		return result, nil
 	}
+	if len(targets) == 0 {
+		result.CollectionStatus = LinuxProcCollectionUnavailable
+		return result, nil
+	}
 	result.CollectionStatus = LinuxProcCollectionOK
+	if len(targets) > LinuxProcMaxTargets {
+		targets = targets[:LinuxProcMaxTargets]
+		result.Truncated = true
+	}
 
 	// Ambiguous duplicate PIDs are rejected in full; choosing one start time
 	// would make a stale process target indistinguishable from PID reuse.
@@ -246,7 +255,7 @@ func collectLinuxFDInfo(
 
 		after, afterErr := readStartTime(ctx, target.PID)
 		if afterErr != nil || after.UnixMilli() != target.StartTime.UTC().UnixMilli() {
-			if afterErr != nil {
+			if afterErr != nil && !errors.Is(afterErr, fs.ErrNotExist) {
 				classifyLinuxProcessReadError(&result, afterErr)
 			}
 			result.ProcessesChanged++
@@ -323,9 +332,18 @@ func isNumericLinuxFDName(value string) bool {
 // directory and refuses symlinks. This prevents numeric-looking fixture or
 // namespace entries from redirecting the collector to arbitrary files.
 func readLinuxFDInfoFile(directory *os.File, name string) ([]byte, error) {
-	fd, err := unix.Openat(int(directory.Fd()), name, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	fd, err := unix.Openat(int(directory.Fd()), name, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
+	}
+	var metadata unix.Stat_t
+	if err := unix.Fstat(fd, &metadata); err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	if metadata.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = unix.Close(fd)
+		return nil, errors.New("fdinfo entry is not a regular file")
 	}
 	file := os.NewFile(uintptr(fd), name)
 	if file == nil {
