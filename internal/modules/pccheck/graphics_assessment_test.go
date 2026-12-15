@@ -11,13 +11,13 @@ func TestWithGraphicsReportPreservesUnknownAccelerationWithoutDeclaringHealthy(t
 	system, processes, services := baselineReports()
 	base := Assess(system, processes, services)
 	snapshot := graphics.Report{
-		SchemaVersion: graphics.SchemaVersion,
-		CollectionStatus: graphics.CollectionAvailable,
-		AdapterCount: 1,
-		Adapters: []graphics.Adapter{{Name: "Integrated GPU", APIs: []string{}}},
+		SchemaVersion:      graphics.SchemaVersion,
+		CollectionStatus:   graphics.CollectionAvailable,
+		AdapterCount:       1,
+		Adapters:           []graphics.Adapter{{Name: "Integrated GPU", APIs: []string{}}},
 		AccelerationStatus: graphics.AccelerationUnknown,
-		Warnings: []graphics.Warning{},
-		MutationsApplied: false,
+		Warnings:           []graphics.Warning{},
+		MutationsApplied:   false,
 	}
 	report := WithGraphicsReport(base, snapshot)
 	if report.Graphics == nil || report.Collections.Graphics != graphics.CollectionAvailable {
@@ -40,15 +40,15 @@ func TestWithGraphicsReportPreservesUnknownAccelerationWithoutDeclaringHealthy(t
 func TestWithGraphicsReportCreatesSafeTriageForPnPProblem(t *testing.T) {
 	problemCode := uint32(43)
 	snapshot := graphics.Report{
-		SchemaVersion: graphics.SchemaVersion,
+		SchemaVersion:    graphics.SchemaVersion,
 		CollectionStatus: graphics.CollectionAvailable,
-		AdapterCount: 1,
+		AdapterCount:     1,
 		Adapters: []graphics.Adapter{{
-			Name: "Discrete GPU",
-			Vendor: "Vendor",
-			DriverName: "Package provider",
+			Name:          "Discrete GPU",
+			Vendor:        "Vendor",
+			DriverName:    "Package provider",
 			DriverVersion: "1.2.3",
-			ProblemCode: &problemCode,
+			ProblemCode:   &problemCode,
 		}},
 		AccelerationStatus: graphics.AccelerationUnknown,
 	}
@@ -82,10 +82,10 @@ func TestWithGraphicsReportCreatesSafeTriageForPnPProblem(t *testing.T) {
 
 func TestWithGraphicsReportKeepsUnsupportedInventoryAsUnknownCoverage(t *testing.T) {
 	report := WithGraphicsReport(Report{Findings: []Finding{}, Triage: []TriageStep{}}, graphics.Report{
-		SchemaVersion: graphics.SchemaVersion,
-		CollectionStatus: graphics.CollectionUnsupported,
-		Adapters: []graphics.Adapter{},
-		Warnings: []graphics.Warning{},
+		SchemaVersion:      graphics.SchemaVersion,
+		CollectionStatus:   graphics.CollectionUnsupported,
+		Adapters:           []graphics.Adapter{},
+		Warnings:           []graphics.Warning{},
 		AccelerationStatus: graphics.AccelerationUnknown,
 	})
 	if report.Status != StatusIncomplete || report.Collections.Graphics != graphics.CollectionUnsupported {

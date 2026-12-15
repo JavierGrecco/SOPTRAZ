@@ -226,9 +226,11 @@ func WithGraphicsReport(report Report, snapshot graphics.Report) Report {
 	if snapshot.CollectionStatus != graphics.CollectionAvailable || snapshot.AdapterCount == 0 {
 		evidence := fmt.Sprintf("Estado de la fuente gráfica: %s; adaptadores observados: %d.", nonEmpty(snapshot.CollectionStatus, "desconocido"), snapshot.AdapterCount)
 		report.Findings = append(report.Findings, Finding{
-			Code: "graphics_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
-			Title: "Inventario gráfico incompleto o no disponible",
-			Evidence: evidence,
+			Code:           "graphics_inventory_incomplete",
+			Severity:       SeverityUnknown,
+			Category:       "coverage",
+			Title:          "Inventario gráfico incompleto o no disponible",
+			Evidence:       evidence,
 			Recommendation: "Revisar las advertencias y la cobertura del adaptador gráfico nativo. La falta de inventario no significa que el equipo carezca de GPU ni que esté funcionando correctamente. No instalar ni cambiar controladores por una captura incompleta.",
 		})
 	}
@@ -237,14 +239,18 @@ func WithGraphicsReport(report Report, snapshot graphics.Report) Report {
 			continue
 		}
 		evidence := fmt.Sprintf("%s informa código de problema PnP %d.", nonEmpty(adapter.Name, "Adaptador gráfico sin nombre"), *adapter.ProblemCode)
-		if adapter.Vendor != "" { evidence += " Fabricante informado: " + adapter.Vendor + "." }
+		if adapter.Vendor != "" {
+			evidence += " Fabricante informado: " + adapter.Vendor + "."
+		}
 		if adapter.DriverName != "" || adapter.DriverVersion != "" {
 			evidence += " Proveedor/controlador: " + nonEmpty(adapter.DriverName, "desconocido") + "; versión: " + nonEmpty(adapter.DriverVersion, "desconocida") + "."
 		}
 		report.Findings = append(report.Findings, Finding{
-			Code: fmt.Sprintf("graphics_pnp_problem_%02d", index+1), Severity: SeverityWarning, Category: "graphics",
-			Title: "Un adaptador gráfico informa un problema PnP",
-			Evidence: evidence,
+			Code:           fmt.Sprintf("graphics_pnp_problem_%02d", index+1),
+			Severity:       SeverityWarning,
+			Category:       "graphics",
+			Title:          "Un adaptador gráfico informa un problema PnP",
+			Evidence:       evidence,
 			Recommendation: "Registrar el código exacto y contrastarlo con eventos del sistema, el modelo del adaptador y la versión del controlador. Verificar el controlador original publicado por el fabricante del equipo o de la GPU antes de considerar una intervención. No reinstalar, actualizar ni desinstalar controladores automáticamente.",
 		})
 	}

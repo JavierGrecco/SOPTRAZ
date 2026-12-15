@@ -274,7 +274,7 @@ func readWindowsProblemCode(handle uintptr, info *displayDeviceInfo) *uint32 {
 	var propertyType uint32
 	var requiredSize uint32
 	var value int32
-	ok, _, _ := setupDiGetDeviceProperty.Call(
+	_, _, _ = setupDiGetDeviceProperty.Call(
 		handle, uintptr(unsafe.Pointer(info)), uintptr(unsafe.Pointer(&problemCodeKey)),
 		uintptr(unsafe.Pointer(&propertyType)), uintptr(unsafe.Pointer(&value)),
 		unsafe.Sizeof(value), uintptr(unsafe.Pointer(&requiredSize)), 0,

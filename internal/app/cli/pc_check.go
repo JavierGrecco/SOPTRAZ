@@ -184,7 +184,7 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 			fmt.Fprintln(w, "  No se recibieron códigos de problema para los dispositivos visibles consultados.")
 		}
 	}
-		fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "GRÁFICOS / GPU")
 	if report.Graphics == nil {
 		fmt.Fprintln(w, "  Inventario gráfico: no incluido")

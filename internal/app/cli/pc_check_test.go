@@ -123,17 +123,16 @@ func TestPCCheckRejectsInvalidSMARTCapture(t *testing.T) {
 	}
 }
 
-
 func TestPCCheckTextShowsGPUInventoryWithoutClaimingAcceleration(t *testing.T) {
 	unified := true
 	problemCode := uint32(43)
 	report := pccheck.Report{
-		Status: pccheck.StatusIncomplete,
-		Summary: "La captura incluye inventario gráfico.",
+		Status:      pccheck.StatusIncomplete,
+		Summary:     "La captura incluye inventario gráfico.",
 		Collections: pccheck.CollectionSummary{Graphics: "partial"},
 		Graphics: &graphics.Report{
-			CollectionStatus: graphics.CollectionPartial,
-			AdapterCount: 1,
+			CollectionStatus:   graphics.CollectionPartial,
+			AdapterCount:       1,
 			AccelerationStatus: graphics.AccelerationUnknown,
 			Adapters: []graphics.Adapter{{
 				Name: "GPU de prueba", Vendor: "Fabricante",
@@ -141,10 +140,10 @@ func TestPCCheckTextShowsGPUInventoryWithoutClaimingAcceleration(t *testing.T) {
 				UnifiedMemory: &unified, ProblemCode: &problemCode,
 				APIs: []string{"Metal"},
 			}},
-			Warnings: []graphics.Warning{{Code: "partial", Count: 1, Message: "Cobertura parcial"}},
+			Warnings:           []graphics.Warning{{Code: "partial", Count: 1, Message: "Cobertura parcial"}},
 			InterpretationNote: "No se mide utilización ni temperatura global.",
 		},
-		ScopeNote: "Solo lectura.",
+		ScopeNote:          "Solo lectura.",
 		InterpretationNote: "No certifica salud.",
 	}
 	var output bytes.Buffer

@@ -30,7 +30,6 @@ func TestSplitWindowsMultiSZStopsAtDoubleTerminator(t *testing.T) {
 	}
 }
 
-
 func TestNormalizeWindowsProblemCodeRequiresExactTypeAndSize(t *testing.T) {
 	zero := normalizeWindowsProblemCode(devpropTypeInt32, 4, 0)
 	if zero == nil || *zero != 0 {
@@ -41,9 +40,9 @@ func TestNormalizeWindowsProblemCodeRequiresExactTypeAndSize(t *testing.T) {
 		t.Fatalf("nonzero problem code should be preserved: %#v", nonzero)
 	}
 	for _, test := range []struct {
-		name string
-		kind uint32
-		size uint32
+		name  string
+		kind  uint32
+		size  uint32
 		value int32
 	}{
 		{name: "wrong property type", kind: devpropTypeString, size: 4, value: 43},
