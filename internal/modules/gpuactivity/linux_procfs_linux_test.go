@@ -92,6 +92,32 @@ func TestCollectLinuxFDInfoDoesNotFollowNumericDescriptorSymlinks(t *testing.T) 
 	}
 }
 
+func TestCollectLinuxFDInfoCountsOversizedRecordsWithoutParsingThem(t *testing.T) {
+	root := t.TempDir()
+	started := time.UnixMilli(1760000000123).UTC()
+	directory := filepath.Join(root, "42", "fdinfo")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "3"), make([]byte, LinuxFDInfoMaxBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reader := func(context.Context, int32) (time.Time, error) { return started, nil }
+	result, err := collectLinuxFDInfo(
+		context.Background(),
+		root,
+		[]LinuxProcessTarget{{PID: 42, StartTime: started}},
+		DefaultLinuxProcLimits(),
+		reader,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.OversizedDescriptors != 1 || result.MalformedDRMDescriptors != 0 || len(result.Observations) != 0 {
+		t.Fatalf("oversized record was parsed or misclassified: %#v", result)
+	}
+}
+
 func TestCollectLinuxFDInfoDiscardsObservationsWhenPIDIdentityChanges(t *testing.T) {
 	root := t.TempDir()
 	started := time.UnixMilli(1760000000123).UTC()

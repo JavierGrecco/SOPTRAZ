@@ -289,10 +289,10 @@ type LinuxClientAggregate struct {
 }
 
 type LinuxAggregation struct {
-	Clients                    []LinuxClientAggregate
-	InvalidObservations        int
-	UnidentifiableObservations int
-	NoEngineObservations       int
+	Clients                     []LinuxClientAggregate
+	InvalidObservations         int
+	UnidentifiableObservations  int
+	NoEngineObservations        int
 }
 
 type linuxAggregateState struct {

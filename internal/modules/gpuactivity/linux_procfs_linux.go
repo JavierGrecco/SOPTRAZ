@@ -31,16 +31,16 @@ var ErrLinuxProcInvalidConfiguration = errors.New("invalid Linux procfs collecti
 // LinuxProcessTarget is a process already observed by SOPTRAZ's process
 // inventory. StartTime is the UTC creation time from that inventory snapshot.
 type LinuxProcessTarget struct {
-	PID       int32
-	StartTime time.Time
+	PID        int32
+	StartTime  time.Time
 }
 
 // LinuxProcLimits bounds process and fdinfo enumeration. Targets retain caller
 // order so the caller can prioritize processes already ranked by activity.
 type LinuxProcLimits struct {
-	MaxProcesses     int
-	MaxFDsPerProcess int
-	MaxFDsTotal      int
+	MaxProcesses      int
+	MaxFDsPerProcess  int
+	MaxFDsTotal       int
 }
 
 func DefaultLinuxProcLimits() LinuxProcLimits {
@@ -54,8 +54,8 @@ func DefaultLinuxProcLimits() LinuxProcLimits {
 // LinuxProcCollection is a metadata-only summary. It intentionally excludes
 // FD numbers, paths, client names, command lines and raw fdinfo contents.
 type LinuxProcCollection struct {
-	CollectionStatus             string
-	ProcessTargets               int
+	CollectionStatus              string
+	ProcessTargets                int
 	InspectedProcesses            int
 	InspectedFDs                  int
 	DRMDescriptors                int
