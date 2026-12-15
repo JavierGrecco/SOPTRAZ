@@ -24,6 +24,7 @@ const (
 
 var (
 	ErrLinuxFDInfoTooLarge       = errors.New("DRM fdinfo exceeds the size limit")
+	ErrLinuxFDInfoNotDRM         = errors.New("fdinfo does not describe a DRM client")
 	ErrLinuxFDInfoInvalidUTF8    = errors.New("DRM fdinfo is not valid UTF-8")
 	ErrLinuxFDInfoTooManyLines   = errors.New("DRM fdinfo exceeds the line limit")
 	ErrLinuxFDInfoMalformed      = errors.New("malformed DRM fdinfo")
@@ -57,9 +58,10 @@ type LinuxEngineUsage struct {
 // LinuxFDInfo is the standardised subset SOPTRAZ consumes from one DRM fdinfo.
 // Driver-specific keys and other DRM statistics are intentionally ignored.
 type LinuxFDInfo struct {
-	Driver   string
-	Identity LinuxClientIdentity
-	Engines  map[string]LinuxEngineUsage
+	Driver           string
+	Identity         LinuxClientIdentity
+	Engines          map[string]LinuxEngineUsage
+	clientIDPresent  bool
 }
 
 // ParseLinuxFDInfo parses one bounded /proc/<pid>/fdinfo/<fd> payload.
@@ -75,10 +77,11 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 	}
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 256), linuxFDInfoMaxLine)
+	scanner.Buffer(make([]byte, 256), LinuxFDInfoMaxBytes)
 	seen := map[string]struct{}{}
 	capacities := map[string]uint64{}
 	hasClientID := false
+	hasDRMFields := false
 	lineNumber := 0
 
 	for scanner.Scan() {
@@ -87,6 +90,12 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 			return result, ErrLinuxFDInfoTooManyLines
 		}
 		line := strings.TrimSuffix(scanner.Text(), "\r")
+		if strings.HasPrefix(line, "drm-") {
+			hasDRMFields = true
+		}
+		if strings.HasPrefix(line, "drm-") && len(line) > linuxFDInfoMaxLine {
+			return result, fmt.Errorf("%w at line %d: DRM field exceeds the line limit", ErrLinuxFDInfoMalformed, lineNumber)
+		}
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
@@ -136,6 +145,7 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 			}
 			result.Identity.ClientID = clientID
 			hasClientID = true
+			result.clientIDPresent = true
 
 		case strings.HasPrefix(key, "drm-engine-capacity-"):
 			if err := markLinuxFDInfoKey(seen, key, lineNumber); err != nil {
@@ -175,6 +185,9 @@ func ParseLinuxFDInfo(data []byte) (LinuxFDInfo, error) {
 	}
 	if err := scanner.Err(); err != nil {
 		return result, fmt.Errorf("%w: line too long", ErrLinuxFDInfoMalformed)
+	}
+	if !hasDRMFields {
+		return result, ErrLinuxFDInfoNotDRM
 	}
 	if result.Driver == "" {
 		return result, ErrLinuxFDInfoMissingDriver
@@ -260,8 +273,8 @@ func hasControlCharacters(value string) bool {
 // LinuxProcessIdentity is internal correlation identity. StartTimeUnixNano is
 // required so a reused PID is never treated as the same process.
 type LinuxProcessIdentity struct {
-	PID                int32
-	StartTimeUnixNano  int64
+	PID               int32
+	StartTimeUnixNano int64
 }
 
 // LinuxFDObservation represents one fdinfo read. Multiple descriptors may
@@ -284,15 +297,16 @@ type LinuxClientAggregate struct {
 }
 
 type LinuxAggregation struct {
-	Clients              []LinuxClientAggregate
-	InvalidObservations  int
+	Clients             []LinuxClientAggregate
+	InvalidObservations int
 }
 
 type linuxAggregateState struct {
-	client       LinuxClientAggregate
-	processes    map[LinuxProcessIdentity]struct{}
-	invalidEngine map[string]struct{}
-	warnings     map[string]struct{}
+	client         LinuxClientAggregate
+	processes      map[LinuxProcessIdentity]struct{}
+	invalidEngine  map[string]struct{}
+	warnings       map[string]struct{}
+	driverConflict bool
 }
 
 // AggregateLinuxFDObservations deduplicates repeated/shared descriptors by
@@ -305,7 +319,7 @@ func AggregateLinuxFDObservations(observations []LinuxFDObservation) LinuxAggreg
 
 	for _, observation := range observations {
 		if observation.Process.PID <= 0 || observation.Process.StartTimeUnixNano <= 0 ||
-			observation.Info.Driver == "" || observation.Info.Identity.ClientID == 0 && observation.Info.Identity.Key() == "" ||
+			observation.Info.Driver == "" || !observation.Info.clientIDPresent ||
 			len(observation.Info.Engines) == 0 {
 			result.InvalidObservations++
 			continue
@@ -316,20 +330,28 @@ func AggregateLinuxFDObservations(observations []LinuxFDObservation) LinuxAggreg
 			state = &linuxAggregateState{
 				client: LinuxClientAggregate{
 					Identity: observation.Info.Identity,
-					Driver: observation.Info.Driver,
-					Engines: map[string]LinuxEngineUsage{},
+					Driver:   observation.Info.Driver,
+					Engines:  map[string]LinuxEngineUsage{},
 				},
-				processes: map[LinuxProcessIdentity]struct{}{},
+				processes:     map[LinuxProcessIdentity]struct{}{},
 				invalidEngine: map[string]struct{}{},
-				warnings: map[string]struct{}{},
+				warnings:      map[string]struct{}{},
 			}
 			states[key] = state
 		} else if state.client.Driver != observation.Info.Driver {
 			state.client.Driver = ""
+			state.driverConflict = true
+			for engine := range state.client.Engines {
+				delete(state.client.Engines, engine)
+				state.invalidEngine[engine] = struct{}{}
+			}
 			state.warnings["driver_conflict"] = struct{}{}
 		}
 
 		state.processes[observation.Process] = struct{}{}
+		if state.driverConflict {
+			continue
+		}
 		for engine, usage := range observation.Info.Engines {
 			if _, invalid := state.invalidEngine[engine]; invalid {
 				continue

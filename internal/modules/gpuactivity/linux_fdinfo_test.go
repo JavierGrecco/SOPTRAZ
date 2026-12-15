@@ -2,10 +2,19 @@ package gpuactivity
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
 const validLinuxFDInfo = "drm-driver: i915\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 42\ndrm-engine-render: 1200 ns\ndrm-engine-capacity-render: 2\ndrm-engine-copy: 300 ns\ni915-engine-other: ignored\n"
+
+func TestParseLinuxFDInfoIdentifiesNonDRMDescriptors(t *testing.T) {
+	input := "pos:\t0\nflags:\t02000002\nmnt_id:\t23\nino:\t12345\n"
+	_, err := ParseLinuxFDInfo([]byte(input))
+	if !errors.Is(err, ErrLinuxFDInfoNotDRM) {
+		t.Fatalf("non-DRM fdinfo error = %v, want ErrLinuxFDInfoNotDRM", err)
+	}
+}
 
 func TestParseLinuxFDInfoReadsStandardEngineCounters(t *testing.T) {
 	info, err := ParseLinuxFDInfo([]byte(validLinuxFDInfo))
@@ -36,9 +45,9 @@ func TestParseLinuxFDInfoAcceptsGlobalClientIDWithoutPCIAddress(t *testing.T) {
 
 func TestParseLinuxFDInfoRejectsMalformedOrAmbiguousStandardFields(t *testing.T) {
 	tests := []struct {
-		name string
+		name  string
 		input string
-		want error
+		want  error
 	}{
 		{"missing driver", "drm-client-id: 1\ndrm-engine-render: 1 ns\n", ErrLinuxFDInfoMissingDriver},
 		{"missing client", "drm-driver: i915\ndrm-engine-render: 1 ns\n", ErrLinuxFDInfoMissingClient},
@@ -68,6 +77,14 @@ func TestParseLinuxFDInfoEnforcesInputBoundsAndEncoding(t *testing.T) {
 	if _, err := ParseLinuxFDInfo([]byte{0xff, 0xfe}); !errors.Is(err, ErrLinuxFDInfoInvalidUTF8) {
 		t.Fatalf("invalid UTF-8 error = %v", err)
 	}
+	longUnknown := "drm-driver: i915\ndrm-client-id: 1\ndrm-engine-render: 1 ns\nvendor-extension: " + strings.Repeat("x", 700) + "\n"
+	if _, err := ParseLinuxFDInfo([]byte(longUnknown)); err != nil {
+		t.Fatalf("long unrelated field should be ignored within the total file bound: %v", err)
+	}
+	longDRM := "drm-driver: i915\ndrm-client-id: 1\ndrm-engine-render: " + strings.Repeat("9", 600) + " ns\n"
+	if _, err := ParseLinuxFDInfo([]byte(longDRM)); !errors.Is(err, ErrLinuxFDInfoMalformed) {
+		t.Fatalf("oversized standard DRM field error = %v", err)
+	}
 }
 
 func TestAggregateLinuxFDObservationsDeduplicatesAndMarksSharedClients(t *testing.T) {
@@ -75,7 +92,7 @@ func TestAggregateLinuxFDObservationsDeduplicatesAndMarksSharedClients(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	infoB, err := ParseLinuxFDInfo([]byte("drm-driver: i915\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 42\ndrm-engine-render: 1100 ns\ndrm-engine-copy: 500 ns\n"))
+	infoB, err := ParseLinuxFDInfo([]byte("drm-driver: i915\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 42\ndrm-engine-render: 1100 ns\ndrm-engine-capacity-render: 2\ndrm-engine-copy: 500 ns\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +116,97 @@ func TestAggregateLinuxFDObservationsDeduplicatesAndMarksSharedClients(t *testin
 	if got := client.Engines["copy"].BusyNanoseconds; got != 500 {
 		t.Fatalf("engine maximum = %d, want 500", got)
 	}
+}
+
+func TestAggregateLinuxFDObservationsRejectsConflictingEngineCapacity(t *testing.T) {
+	first, err := ParseLinuxFDInfo([]byte(validLinuxFDInfo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ParseLinuxFDInfo([]byte("drm-driver: i915\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 42\ndrm-engine-render: 1300 ns\ndrm-engine-capacity-render: 3\ndrm-engine-copy: 600 ns\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{
+		{Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100}, Info: first},
+		{Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100}, Info: second},
+	})
+	if len(result.Clients) != 1 {
+		t.Fatalf("client count = %d", len(result.Clients))
+	}
+	client := result.Clients[0]
+	if _, exists := client.Engines["render"]; exists {
+		t.Fatalf("conflicting render capacity must be unavailable: %#v", client.Engines)
+	}
+	if got := client.Engines["copy"].BusyNanoseconds; got != 600 {
+		t.Fatalf("unaffected copy engine = %d, want 600", got)
+	}
+	if !containsLinuxWarning(client.Warnings, "engine_capacity_conflict") {
+		t.Fatalf("missing capacity conflict warning: %#v", client.Warnings)
+	}
+}
+
+func TestAggregateLinuxFDObservationsRejectsDriverConflictWithoutMetrics(t *testing.T) {
+	first, err := ParseLinuxFDInfo([]byte(validLinuxFDInfo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ParseLinuxFDInfo([]byte("drm-driver: amdgpu\ndrm-pdev: 0000:03:00.0\ndrm-client-id: 42\ndrm-engine-render: 1300 ns\ndrm-engine-capacity-render: 2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{
+		{Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100}, Info: first},
+		{Process: LinuxProcessIdentity{PID: 20, StartTimeUnixNano: 200}, Info: second},
+	})
+	if len(result.Clients) != 1 {
+		t.Fatalf("client count = %d", len(result.Clients))
+	}
+	client := result.Clients[0]
+	if client.Driver != "" || len(client.Engines) != 0 || !containsLinuxWarning(client.Warnings, "driver_conflict") {
+		t.Fatalf("contradictory driver metadata must invalidate activity: %#v", client)
+	}
+}
+
+func TestAggregateLinuxFDObservationsAcceptsZeroClientID(t *testing.T) {
+	info, err := ParseLinuxFDInfo([]byte("drm-driver: panfrost\ndrm-client-id: 0\ndrm-engine-fragment: 10 ns\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
+		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
+		Info:    info,
+	}})
+	if result.InvalidObservations != 0 || len(result.Clients) != 1 {
+		t.Fatalf("zero client ID was rejected: %#v", result)
+	}
+	if result.Clients[0].Identity.Key() != "global-client:0" {
+		t.Fatalf("identity = %q", result.Clients[0].Identity.Key())
+	}
+}
+
+func TestAggregateLinuxFDObservationsRejectsUnparsedClientIdentity(t *testing.T) {
+	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
+		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
+		Info: LinuxFDInfo{
+			Driver:  "i915",
+			Engines: map[string]LinuxEngineUsage{
+				"render": {BusyNanoseconds: 100, Capacity: 1},
+			},
+		},
+	}})
+	if result.InvalidObservations != 1 || len(result.Clients) != 0 {
+		t.Fatalf("unparsed identity was accepted: %#v", result)
+	}
+}
+
+func containsLinuxWarning(values []string, expected string) bool {
+	for _, value := range values {
+		if value == expected {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAggregateLinuxFDObservationsSeparatesPerDeviceClientIDs(t *testing.T) {
@@ -141,6 +249,7 @@ func TestRetainLinuxMonotonicCounter(t *testing.T) {
 
 func FuzzParseLinuxFDInfo(f *testing.F) {
 	f.Add([]byte(validLinuxFDInfo))
+	f.Add([]byte("pos:\t0\nflags:\t02000002\n"))
 	f.Add([]byte("drm-driver: panfrost\ndrm-client-id: 1\ndrm-engine-fragment: 9 ns\n"))
 	f.Add([]byte("drm-driver: xe\ndrm-client-id: 1\ndrm-engine-render: 2 ns\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {

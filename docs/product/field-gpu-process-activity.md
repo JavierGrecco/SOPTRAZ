@@ -12,7 +12,7 @@ La API `ParseLinuxFDInfo` consume el contenido de un único `/proc/<pid>/fdinfo/
 - `drm-engine-<motor>`, contador acumulado de tiempo ocupado en nanosegundos.
 - `drm-engine-capacity-<motor>`, capacidad positiva del motor; se supone 1 si no se informa.
 
-Las claves específicas de fabricante y otros contadores DRM se ignoran. No se infieren métricas ausentes ni se transforma un contador acumulado en un porcentaje hasta comparar muestras compatibles.
+Las claves específicas de fabricante y otros contadores DRM se ignoran. Un fdinfo sin claves `drm-*` se devuelve como `ErrLinuxFDInfoNotDRM` para que el recolector pueda omitir descriptores ordinarios sin llenar el informe de advertencias. No se infieren métricas ausentes ni se transforma un contador acumulado en un porcentaje hasta comparar muestras compatibles.
 
 ## Identidad y deduplicación
 
@@ -24,7 +24,7 @@ Los contadores de motor pueden retroceder temporalmente. `RetainLinuxMonotonicCo
 
 ## Límites y seguridad
 
-- Máximo 16 KiB por fdinfo, 512 bytes por línea, 256 líneas y 64 motores.
+- Máximo 16 KiB por fdinfo, 512 bytes por línea DRM estándar, 256 líneas y 64 motores. Las líneas ajenas al espacio `drm-*` se ignoran dentro del límite global, sin exigirles el mismo tamaño.
 - Parseo decimal sin signo y con detección de overflow.
 - Se rechazan claves duplicadas, capacidades cero, unidades distintas de `ns`, BDF inválido y capacidad sin contador correspondiente.
 - No se leen enlaces simbólicos de `/proc/<pid>/fd`, rutas de archivos, argumentos, entorno, sockets ni nombres de usuario.
