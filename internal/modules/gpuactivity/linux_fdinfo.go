@@ -23,11 +23,11 @@ const (
 )
 
 var (
-	ErrLinuxFDInfoTooLarge       = errors.New("DRM fdinfo exceeds the size limit")
-	ErrLinuxFDInfoNotDRM         = errors.New("fdinfo does not describe a DRM client")
-	ErrLinuxFDInfoInvalidUTF8    = errors.New("DRM fdinfo is not valid UTF-8")
-	ErrLinuxFDInfoTooManyLines   = errors.New("DRM fdinfo exceeds the line limit")
-	ErrLinuxFDInfoMalformed      = errors.New("malformed DRM fdinfo")
+	ErrLinuxFDInfoTooLarge      = errors.New("DRM fdinfo exceeds the size limit")
+	ErrLinuxFDInfoNotDRM        = errors.New("fdinfo does not describe a DRM client")
+	ErrLinuxFDInfoInvalidUTF8   = errors.New("DRM fdinfo is not valid UTF-8")
+	ErrLinuxFDInfoTooManyLines  = errors.New("DRM fdinfo exceeds the line limit")
+	ErrLinuxFDInfoMalformed     = errors.New("malformed DRM fdinfo")
 	ErrLinuxFDInfoMissingDriver = errors.New("DRM fdinfo is missing drm-driver")
 )
 
@@ -289,10 +289,10 @@ type LinuxClientAggregate struct {
 }
 
 type LinuxAggregation struct {
-	Clients                     []LinuxClientAggregate
-	InvalidObservations         int
-	UnidentifiableObservations  int
-	NoEngineObservations        int
+	Clients                    []LinuxClientAggregate
+	InvalidObservations        int
+	UnidentifiableObservations int
+	NoEngineObservations       int
 }
 
 type linuxAggregateState struct {

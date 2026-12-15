@@ -34,8 +34,8 @@ func TestParseLinuxFDInfoReadsStandardEngineCounters(t *testing.T) {
 
 func TestParseLinuxFDInfoAcceptsOptionalClientAndEngineFields(t *testing.T) {
 	tests := []struct {
-		name  string
-		input string
+		name         string
+		input        string
 		wantClientID bool
 		wantEngines  int
 	}{
@@ -63,7 +63,7 @@ func TestAggregateLinuxFDObservationsDoesNotAttributeWithoutClientID(t *testing.
 	}
 	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
 		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
-		Info: info,
+		Info:    info,
 	}})
 	if result.UnidentifiableObservations != 1 || len(result.Clients) != 0 {
 		t.Fatalf("client without identity was attributed: %#v", result)
@@ -77,7 +77,7 @@ func TestAggregateLinuxFDObservationsKeepsClientWithoutEngineMetrics(t *testing.
 	}
 	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
 		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
-		Info: info,
+		Info:    info,
 	}})
 	if result.NoEngineObservations != 1 || len(result.Clients) != 1 || len(result.Clients[0].Engines) != 0 {
 		t.Fatalf("client without activity counters was treated as parse failure or zero use: %#v", result)
