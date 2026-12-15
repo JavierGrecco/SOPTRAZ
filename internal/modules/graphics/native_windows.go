@@ -269,9 +269,19 @@ func parseWindowsGraphicsPCIIDs(hardwareIDs []string) (string, string) {
 
 func windowsGraphicsIDAfter(value, marker string) string {
 	index := strings.Index(value, marker)
-	if index < 0 || index+len(marker)+4 > len(value) {
+	if index < 0 {
 		return ""
 	}
-	candidate := strings.ToLower(value[index+len(marker) : index+len(marker)+4])
+	start := index + len(marker)
+	end := start + 4
+	if end > len(value) {
+		return ""
+	}
+	// PCI VEN_/DEV_ components are four hexadecimal digits followed by
+	// a field delimiter. Do not accept a valid-looking prefix of a longer ID.
+	if end < len(value) && value[end] != '&' && value[end] != '\\' {
+		return ""
+	}
+	candidate := strings.ToLower(value[start:end])
 	return normalizePCIIdentifier(candidate)
 }
