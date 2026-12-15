@@ -22,7 +22,7 @@ No se publica una identidad persistente del adaptador. El informe no recopila se
 - No se consulta utilización global, actividad por motor, consumo global de VRAM, frecuencia, potencia ni temperatura de GPU.
 - Windows SetupAPI es inventario PnP; no reemplaza a DXGI ni demuestra feature levels o uso de Direct3D.
 - Linux sysfs no garantiza que todos los drivers publiquen IDs PCI o versión; los dispositivos no PCI, como algunos SoC, conservan nombre/driver si la fuente los expone.
-- Metal indica que el dispositivo está disponible mediante la API; no demuestra que Metal sea el renderer activo de cada aplicación.
+- Metal indica que el dispositivo está disponible mediante la API; no demuestra que Metal sea el renderer activo de cada aplicación. La enumeración Metal no identifica por sí sola al fabricante: una eGPU de terceros no debe etiquetarse como Apple.
 
 El contrato representa la aceleración como `unknown` hasta incorporar una fuente que pruebe estado de renderizado/renderer activo. Un valor ausente no se convierte en cero, falso ni estado saludable.
 

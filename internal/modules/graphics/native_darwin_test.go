@@ -22,8 +22,8 @@ func TestNativeDarwinSnapshotIsBoundedAndDoesNotInventUsage(t *testing.T) {
 		t.Fatalf("unexpected Metal inventory: %#v", snapshot)
 	}
 	for _, adapter := range snapshot.Adapters {
-		if adapter.Vendor != "Apple" || len(adapter.APIs) != 1 || adapter.APIs[0] != "Metal" {
-			t.Errorf("unexpected Metal adapter: %#v", adapter)
+		if adapter.Vendor != "" || len(adapter.APIs) != 1 || adapter.APIs[0] != "Metal" {
+			t.Errorf("Metal must not guess a manufacturer from device enumeration: %#v", adapter)
 		}
 		if adapter.DriverName != "" || adapter.DriverVersion != "" {
 			t.Errorf("collector invented driver metadata: %#v", adapter)

@@ -46,7 +46,6 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		}
 		adapter := Adapter{
 			Name:   C.GoString(&native[index].name[0]),
-			Vendor: "Apple",
 			APIs:   []string{"Metal"},
 		}
 		switch int32(native[index].unified_memory) {
