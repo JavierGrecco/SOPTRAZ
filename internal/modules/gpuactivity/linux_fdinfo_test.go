@@ -245,8 +245,8 @@ func TestAggregateLinuxFDObservationsRejectsUnparsedClientIdentity(t *testing.T)
 			},
 		},
 	}})
-	if result.InvalidObservations != 1 || len(result.Clients) != 0 {
-		t.Fatalf("unparsed identity was accepted: %#v", result)
+	if result.InvalidObservations != 0 || result.UnidentifiableObservations != 1 || len(result.Clients) != 0 {
+		t.Fatalf("unparsed identity was attributed: %#v", result)
 	}
 }
 
