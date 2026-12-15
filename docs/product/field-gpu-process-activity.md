@@ -16,7 +16,7 @@ La API `ParseLinuxFDInfo` consume un único registro de `/proc/<pid>/fdinfo/<fd>
 `CollectLinuxFDInfo` recibe procesos que el inventario de SOPTRAZ ya observó, con PID y hora de inicio. Comprueba esa identidad antes y después de enumerar los FD; si cambia o no puede verificarse, descarta todas las observaciones de ese proceso para no asociar datos tras una reutilización de PID.
 
 El recolector:
-- Abre solo `/proc/<pid>/fdinfo` y nombres de FD numéricos; no visita `/proc/<pid>/fd`, no llama a `Readlink` ni lee destino, ruta, argumentos, entorno, sockets o nombres de usuario.
+- Abre solo `/proc/<pid>/fdinfo` y nombres de FD numéricos; utiliza `openat` con `O_NOFOLLOW` para no seguir enlaces simbólicos. No visita `/proc/<pid>/fd`, no llama a `Readlink` ni lee destino, ruta, argumentos, entorno, sockets o nombres de usuario.
 - Lee cada archivo con tope de 16 KiB y enumera directorios con `ReadDir(1)`, evitando cargar de una vez todos los descriptores.
 - Conserva el orden de prioridad de los procesos entregado por el llamador.
 - Tiene límites configurables con topes duros: 128 procesos, 128 FD por proceso y 1024 FD en total por captura.

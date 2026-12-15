@@ -14,6 +14,7 @@ import (
 	"time"
 
 	gopsutilprocess "github.com/shirou/gopsutil/v4/process"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -155,9 +156,15 @@ func collectLinuxFDInfo(
 		result.InspectedProcesses++
 
 		fdInfoDir := filepath.Join(procRoot, strconv.FormatInt(int64(target.PID), 10), "fdinfo")
-		directory, err := os.Open(fdInfoDir)
+		directoryFD, err := unix.Open(fdInfoDir, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 		if err != nil {
 			classifyLinuxProcessReadError(&result, err)
+			continue
+		}
+		directory := os.NewFile(uintptr(directoryFD), fdInfoDir)
+		if directory == nil {
+			_ = unix.Close(directoryFD)
+			result.ReadFailures++
 			continue
 		}
 
@@ -194,8 +201,7 @@ func collectLinuxFDInfo(
 
 			inspectedForProcess++
 			result.InspectedFDs++
-			path := filepath.Join(fdInfoDir, name)
-			data, readErr := readLinuxFDInfoFile(path)
+			data, readErr := readLinuxFDInfoFile(directory, name)
 			if errors.Is(readErr, ErrLinuxFDInfoTooLarge) {
 				result.OversizedDescriptors++
 				continue
@@ -304,14 +310,27 @@ func isNumericLinuxFDName(value string) bool {
 	if value == "" || len(value) > 10 {
 		return false
 	}
+	for _, character := range value {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
 	_, err := strconv.ParseUint(value, 10, 31)
 	return err == nil
 }
 
-func readLinuxFDInfoFile(path string) ([]byte, error) {
-	file, err := os.Open(path)
+// readLinuxFDInfoFile opens an fdinfo entry relative to its already-open
+// directory and refuses symlinks. This prevents numeric-looking fixture or
+// namespace entries from redirecting the collector to arbitrary files.
+func readLinuxFDInfoFile(directory *os.File, name string) ([]byte, error) {
+	fd, err := unix.Openat(int(directory.Fd()), name, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), name)
+	if file == nil {
+		_ = unix.Close(fd)
+		return nil, errors.New("could not wrap fdinfo descriptor")
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, LinuxFDInfoMaxBytes+1))
 	closeErr := file.Close()

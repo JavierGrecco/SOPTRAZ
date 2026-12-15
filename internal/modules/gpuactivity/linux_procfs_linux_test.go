@@ -63,6 +63,35 @@ func TestCollectLinuxFDInfoDeduplicatesAndReportsCoverage(t *testing.T) {
 	}
 }
 
+func TestCollectLinuxFDInfoDoesNotFollowNumericDescriptorSymlinks(t *testing.T) {
+	root := t.TempDir()
+	started := time.UnixMilli(1760000000123).UTC()
+	writeLinuxFDInfoFixture(t, root, 42, map[string]string{
+		"3": "drm-driver: i915\ndrm-client-id: 9\ndrm-engine-render: 100 ns\n",
+	})
+	fdInfoDir := filepath.Join(root, "42", "fdinfo")
+	if err := os.Symlink("/etc/passwd", filepath.Join(fdInfoDir, "4")); err != nil {
+		t.Skipf("symlinks unavailable in this test environment: %v", err)
+	}
+	reader := func(context.Context, int32) (time.Time, error) { return started, nil }
+	result, err := collectLinuxFDInfo(
+		context.Background(),
+		root,
+		[]LinuxProcessTarget{{PID: 42, StartTime: started}},
+		DefaultLinuxProcLimits(),
+		reader,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.InspectedFDs != 2 || result.ReadFailures != 1 || len(result.Observations) != 1 {
+		t.Fatalf("numeric symlink was followed or not reported safely: %#v", result)
+	}
+	if len(result.Aggregation.Clients) != 1 || result.Aggregation.Clients[0].Identity.ClientID != 9 {
+		t.Fatalf("symlink contents affected GPU observations: %#v", result.Aggregation)
+	}
+}
+
 func TestCollectLinuxFDInfoDiscardsObservationsWhenPIDIdentityChanges(t *testing.T) {
 	root := t.TempDir()
 	started := time.UnixMilli(1760000000123).UTC()
