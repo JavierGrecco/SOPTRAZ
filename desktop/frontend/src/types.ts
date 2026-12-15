@@ -199,11 +199,37 @@ export interface PCCheckReport {
   thermal?: PCCheckThermalReport | null;
   event_logs?: PCCheckEventLogSummary | null;
   storage?: PCCheckStorageReport | null;
+  graphics?: PCCheckGraphicsReport | null;
   collections: PCCheckCollectionSummary;
   findings: PCCheckFinding[] | null;
   triage?: PCCheckTriageStep[] | null;
   mutations_applied: boolean;
   active_network_tests: boolean;
+  scope_note: string;
+  interpretation_note: string;
+}
+export interface PCCheckGraphicsAdapter {
+  name: string;
+  vendor?: string;
+  vendor_id?: string;
+  device_id?: string;
+  driver_name?: string;
+  driver_version?: string;
+  driver_layer?: string;
+  unified_memory?: boolean | null;
+  apis: string[] | null;
+  pnp_problem_code?: number | null;
+}
+export interface PCCheckGraphicsReport {
+  schema_version: string;
+  generated_at: Date | string;
+  collection_status: string;
+  source?: string;
+  adapter_count: number;
+  adapters: PCCheckGraphicsAdapter[] | null;
+  acceleration_status: string;
+  warnings: PCCheckWarning[] | null;
+  mutations_applied: boolean;
   scope_note: string;
   interpretation_note: string;
 }
@@ -323,6 +349,7 @@ export interface PCCheckCollectionSummary {
   thermal?: string;
   event_logs?: string;
   storage?: string;
+  graphics?: string;
 }
 export interface PCCheckFinding {
   code: string;

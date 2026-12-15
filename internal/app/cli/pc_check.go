@@ -113,6 +113,7 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 		valueOrUnknown(report.Collections.Services), batteryCollectionLabel(report.Collections.Battery))
 	fmt.Fprintf(w, "  Recolección térmica: %s\n", thermalCollectionLabel(report.Collections.Thermal))
 	fmt.Fprintf(w, "  Recolección PnP: %s\n", deviceErrorsCollectionLabel(report.Collections.DeviceErrors))
+	fmt.Fprintf(w, "  Recolección gráfica / GPU: %s\n", graphicsCollectionLabel(report.Collections.Graphics))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "RECURSOS")
 	if report.Memory.Available {
@@ -182,6 +183,43 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 		if report.DeviceErrors.Returned == 0 && report.Collections.DeviceErrors == deviceerrors.CollectionOK {
 			fmt.Fprintln(w, "  No se recibieron códigos de problema para los dispositivos visibles consultados.")
 		}
+	}
+		fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "GRÁFICOS / GPU")
+	if report.Graphics == nil {
+		fmt.Fprintln(w, "  Inventario gráfico: no incluido")
+	} else {
+		fmt.Fprintf(w, "  Recolección: %s | adaptadores: %d | aceleración: %s\n",
+			graphicsCollectionLabel(report.Graphics.CollectionStatus),
+			report.Graphics.AdapterCount,
+			valueOrUnknown(report.Graphics.AccelerationStatus))
+		for index, adapter := range report.Graphics.Adapters {
+			fmt.Fprintf(w, "  %02d. %s\n", index+1, adapter.Name)
+			if adapter.Vendor != "" {
+				fmt.Fprintf(w, "      Fabricante: %s\n", adapter.Vendor)
+			}
+			fmt.Fprintf(w, "      Proveedor/controlador: %s | versión: %s\n",
+				valueOrUnknown(adapter.DriverName), valueOrUnknown(adapter.DriverVersion))
+			if len(adapter.APIs) > 0 {
+				fmt.Fprintf(w, "      API informada: %s\n", strings.Join(adapter.APIs, ", "))
+			} else {
+				fmt.Fprintln(w, "      API gráfica: no consultada por esta fuente")
+			}
+			if adapter.UnifiedMemory == nil {
+				fmt.Fprintln(w, "      Memoria unificada: desconocida")
+			} else if *adapter.UnifiedMemory {
+				fmt.Fprintln(w, "      Memoria unificada: sí")
+			} else {
+				fmt.Fprintln(w, "      Memoria unificada: no")
+			}
+			if adapter.ProblemCode != nil && *adapter.ProblemCode != 0 {
+				fmt.Fprintf(w, "      Código de problema PnP: %d\n", *adapter.ProblemCode)
+			}
+		}
+		for _, warning := range report.Graphics.Warnings {
+			fmt.Fprintf(w, "  Advertencia %s (%d): %s\n", warning.Code, warning.Count, warning.Message)
+		}
+		fmt.Fprintln(w, "  Aceleración activa, utilización global, VRAM global y temperatura GPU no se deducen del inventario.")
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "ALMACENAMIENTO / SMART")

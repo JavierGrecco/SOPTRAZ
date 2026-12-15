@@ -22,6 +22,7 @@ const (
 	spdrpFriendlyName     = 0x0000000c
 	regSZ                 = 1
 	regMultiSZ            = 7
+	devpropTypeInt32      = 0x00000006
 	devpropTypeString     = 0x00000012
 )
 
@@ -61,6 +62,13 @@ var (
 			Data4: [8]byte{0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6},
 		},
 		Pid: 9,
+	}
+	problemCodeKey = displayDevpropKey{
+		FmtID: windows.GUID{
+			Data1: 0x4340a6c5, Data2: 0x93fa, Data3: 0x4706,
+			Data4: [8]byte{0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7},
+		},
+		Pid: 3,
 	}
 )
 
@@ -141,6 +149,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			DriverName:    readWindowsDisplayDevicePropertyString(handle, &info, driverProviderKey),
 			DriverVersion: readWindowsDisplayDevicePropertyString(handle, &info, driverVersionKey),
 			DriverLayer:   "package_provider",
+			ProblemCode:   readWindowsProblemCode(handle, &info),
 			APIs:          []string{},
 		}
 		snapshot.Adapters = append(snapshot.Adapters, adapter)
@@ -154,6 +163,12 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
 				Code: "windows_gpu_driver_metadata_partial", Count: 1,
 				Message: "Windows no expuso proveedor o versión del paquete de controlador para un adaptador.",
+			})
+		}
+		if adapter.ProblemCode == nil {
+			snapshot.Warnings = append(snapshot.Warnings, Warning{
+				Code: "windows_gpu_problem_state_unknown", Count: 1,
+				Message: "Windows no expuso un código de problema PnP legible para un adaptador.",
 			})
 		}
 	}
@@ -253,6 +268,30 @@ func readWindowsDisplayDevicePropertyString(handle uintptr, info *displayDeviceI
 		return ""
 	}
 	return strings.TrimSpace(windows.UTF16ToString(buffer))
+}
+
+func readWindowsProblemCode(handle uintptr, info *displayDeviceInfo) *uint32 {
+	var propertyType uint32
+	var requiredSize uint32
+	var value int32
+	ok, _, _ := setupDiGetDeviceProperty.Call(
+		handle, uintptr(unsafe.Pointer(info)), uintptr(unsafe.Pointer(&problemCodeKey)),
+		uintptr(unsafe.Pointer(&propertyType)), uintptr(unsafe.Pointer(&value)),
+		unsafe.Sizeof(value), uintptr(unsafe.Pointer(&requiredSize)), 0,
+	)
+	runtime.KeepAlive(info)
+	runtime.KeepAlive(&problemCodeKey)
+	runtime.KeepAlive(&value)
+	runtime.KeepAlive(&requiredSize)
+	return normalizeWindowsProblemCode(propertyType, requiredSize, value)
+}
+
+func normalizeWindowsProblemCode(propertyType, requiredSize uint32, value int32) *uint32 {
+	if propertyType != devpropTypeInt32 || requiredSize != 4 || value < 0 {
+		return nil
+	}
+	normalized := uint32(value)
+	return &normalized
 }
 
 func parseWindowsGraphicsPCIIDs(hardwareIDs []string) (string, string) {

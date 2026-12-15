@@ -105,7 +105,7 @@ func triageCategory(finding Finding) string {
 		default:
 			return "storage"
 		}
-	case "memory", "processes", "services", "devices", "thermal", "battery", "events", "correlation", "coverage":
+	case "memory", "processes", "services", "devices", "graphics", "thermal", "battery", "events", "correlation", "coverage":
 		return finding.Category
 	default:
 		return "general"
@@ -135,24 +135,26 @@ func triageCategoryRank(category string) int {
 		return 2
 	case "devices":
 		return 3
-	case "events":
+	case "graphics":
 		return 4
-	case "services":
+	case "events":
 		return 5
-	case "volumes":
+	case "services":
 		return 6
-	case "memory":
+	case "volumes":
 		return 7
-	case "memory_process":
+	case "memory":
 		return 8
-	case "processes":
+	case "memory_process":
 		return 9
-	case "correlation":
+	case "processes":
 		return 10
+	case "correlation":
+		return 11
 	case "coverage":
-		return 11
+		return 12
 	default:
-		return 11
+		return 12
 	}
 }
 
@@ -214,6 +216,12 @@ func triageGuidance(category, severity string) (string, string, []string) {
 			"Registrar el nombre, clase y código exacto del dispositivo afectado.",
 			"Contrastar modelo, hardware y versión del sistema con el controlador original del fabricante.",
 			"No instalar paquetes genéricos ni actualizar varios controladores a la vez; validar cada cambio con aprobación y rollback.",
+		}
+	case "graphics":
+		return "Inspeccionar los adaptadores gráficos", "La fuente gráfica puede informar un problema PnP o una cobertura parcial. La enumeración no demuestra qué GPU utiliza una aplicación ni confirma una causa raíz.", []string{
+			"Registrar el adaptador, el código PnP y el proveedor/versión del controlador cuando estén disponibles.",
+			"Contrastar el código con eventos del sistema, el síntoma observado y el modelo exacto del equipo o GPU.",
+			"Verificar el controlador original del fabricante antes de proponer cambios; no usar paquetes genéricos ni modificar controladores automáticamente.",
 		}
 	case "events":
 		return "Construir la cronología de eventos", "La fuente histórica conserva eventos que merecen correlación temporal con el síntoma.", []string{

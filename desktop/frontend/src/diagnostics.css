@@ -176,3 +176,34 @@
 .diag-finding-followup button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; background: transparent; color: #2477b5; font-size: 9px; font-weight: 700; cursor: pointer; }
 .diag-finding-followup button:hover { color: #165b91; text-decoration: underline; }
 .diag-finding-followup button:focus-visible { outline: 2px solid #3988c8; outline-offset: 3px; border-radius: 2px; }
+
+
+.diag-graphics-list {
+  display: grid;
+  gap: 14px;
+}
+.diag-graphics-item {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.22);
+}
+.diag-graphics-item:last-child {
+  border-bottom: 0;
+}
+.diag-graphics-item .diag-host-list {
+  margin-top: 10px;
+}
+.diag-graphics-warnings {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.diag-graphics-warnings strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.diag-graphics-warnings p {
+  margin: 6px 0 0;
+  color: var(--muted, inherit);
+  font-size: 0.9em;
+}

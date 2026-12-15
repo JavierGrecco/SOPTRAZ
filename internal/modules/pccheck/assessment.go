@@ -13,13 +13,14 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/graphics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.6.0"
+const SchemaVersion = "1.7.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -43,6 +44,7 @@ type CollectionSummary struct {
 	Thermal      string `json:"thermal,omitempty"`
 	EventLogs    string `json:"event_logs,omitempty"`
 	Storage      string `json:"storage,omitempty"`
+	Graphics     string `json:"graphics,omitempty"`
 }
 
 type HostSummary struct {
@@ -119,6 +121,7 @@ type Report struct {
 	Thermal            *thermalreport.Report       `json:"thermal,omitempty"`
 	EventLogs          *EventLogSummary            `json:"event_logs,omitempty"`
 	Storage            *smartreport.Report         `json:"storage,omitempty"`
+	Graphics           *graphics.Report            `json:"graphics,omitempty"`
 	Collections        CollectionSummary           `json:"collections"`
 	Findings           []Finding                   `json:"findings"`
 	Triage             []TriageStep                `json:"triage"`
@@ -207,6 +210,44 @@ func AssessWithEventLogs(
 	addEventLogFindings(&report, eventLogs)
 	addCrossSourceDeviceDriverFinding(&report, deviceErrors, eventLogs)
 	addCrossSourceServiceFailureFinding(&report, services, eventLogs)
+	finalizeAssessment(&report)
+	return report
+}
+
+// WithGraphicsReport adds a bounded, read-only GPU inventory to an existing
+// PC-check assessment. It never turns adapter presence into proof of active
+// acceleration, global VRAM usage, temperature, or a healthy GPU.
+func WithGraphicsReport(report Report, snapshot graphics.Report) Report {
+	report.Graphics = &snapshot
+	report.Collections.Graphics = snapshot.CollectionStatus
+	report.ScopeNote += " Se incorporó inventario gráfico mediante fuentes nativas locales de solo lectura."
+	report.InterpretationNote += " La presencia de un adaptador o un controlador no demuestra que una aplicación use aceleración por hardware. Esta fase no mide uso GPU global, actividad por motor, consumo global de VRAM, frecuencia, potencia ni temperatura; la ausencia de códigos PnP tampoco certifica que la GPU esté sana."
+
+	if snapshot.CollectionStatus != graphics.CollectionAvailable || snapshot.AdapterCount == 0 {
+		evidence := fmt.Sprintf("Estado de la fuente gráfica: %s; adaptadores observados: %d.", nonEmpty(snapshot.CollectionStatus, "desconocido"), snapshot.AdapterCount)
+		report.Findings = append(report.Findings, Finding{
+			Code: "graphics_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Title: "Inventario gráfico incompleto o no disponible",
+			Evidence: evidence,
+			Recommendation: "Revisar las advertencias y la cobertura del adaptador gráfico nativo. La falta de inventario no significa que el equipo carezca de GPU ni que esté funcionando correctamente. No instalar ni cambiar controladores por una captura incompleta.",
+		})
+	}
+	for index, adapter := range snapshot.Adapters {
+		if adapter.ProblemCode == nil || *adapter.ProblemCode == 0 {
+			continue
+		}
+		evidence := fmt.Sprintf("%s informa código de problema PnP %d.", nonEmpty(adapter.Name, "Adaptador gráfico sin nombre"), *adapter.ProblemCode)
+		if adapter.Vendor != "" { evidence += " Fabricante informado: " + adapter.Vendor + "." }
+		if adapter.DriverName != "" || adapter.DriverVersion != "" {
+			evidence += " Proveedor/controlador: " + nonEmpty(adapter.DriverName, "desconocido") + "; versión: " + nonEmpty(adapter.DriverVersion, "desconocida") + "."
+		}
+		report.Findings = append(report.Findings, Finding{
+			Code: fmt.Sprintf("graphics_pnp_problem_%02d", index+1), Severity: SeverityWarning, Category: "graphics",
+			Title: "Un adaptador gráfico informa un problema PnP",
+			Evidence: evidence,
+			Recommendation: "Registrar el código exacto y contrastarlo con eventos del sistema, el modelo del adaptador y la versión del controlador. Verificar el controlador original publicado por el fabricante del equipo o de la GPU antes de considerar una intervención. No reinstalar, actualizar ni desinstalar controladores automáticamente.",
+		})
+	}
 	finalizeAssessment(&report)
 	return report
 }

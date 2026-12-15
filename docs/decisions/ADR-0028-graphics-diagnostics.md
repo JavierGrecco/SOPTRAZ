@@ -1,6 +1,6 @@
 # ADR-0028: Diagnóstico gráfico/GPU multiplataforma de solo lectura
 
-- Estado: **Propuesta en ejecución — inventario inicial implementado en la rama de trabajo; ADR completa pendiente de los hitos siguientes**.
+- Estado: **Propuesta en ejecución — inventario inicial integrado en pc-check y Desktop; telemetría y renderer activo siguen pendientes**.
 - Fecha: 2026-12-15.
 - Relacionada: ADR-0024 (adaptadores nativos), ADR-0018 (diagnósticos locales), ADR-0021 (señales por sistema operativo).
 
@@ -71,3 +71,8 @@ La propuesta no declara ningún comando GPU implementado hasta que el primer hit
 La primera implementación de `graphics-report` incorpora el inventario de adaptadores y metadatos nativos, aún sin declarar aceleración activa ni telemetría de uso. Linux consulta DRM/sysfs; macOS usa la API pública Metal para enumerar dispositivos; Windows consulta la clase Display mediante SetupAPI y propiedades PnP. La salida común mantiene fuente, cobertura, warnings y los campos ausentes como desconocidos. La CLI no ejecuta procesos externos. Los detalles y límites están en [field-graphics-report.md](../product/field-graphics-report.md).
 
 Esta implementación no satisface todavía los hitos de renderer activo, telemetría, fallos ni correlación temporal. La ADR continúa propuesta hasta que los adaptadores pasen CI en las tres familias de SO, se completen pruebas con hardware real y exista revisión independiente.
+
+
+## Seguimiento de integración con pc-check
+
+El informe común incorpora el inventario GPU, la cobertura de su fuente y los códigos PnP no nulos como hallazgos de revisión cuando Windows puede leerlos. El triage gráfico recomienda contrastar el código con eventos, modelo y controlador original; no instala, actualiza ni desinstala paquetes. Desktop presenta adaptadores, fabricante/IDs cuando están disponibles, proveedor/versión, API informada, memoria unificada y advertencias de cobertura. Aceleración activa y telemetría global permanecen desconocidas.

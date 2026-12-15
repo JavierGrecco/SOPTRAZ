@@ -134,7 +134,7 @@ SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equ
 | **Dispositivos** | Detección de códigos de problema PnP y contexto para investigar controladores |
 | **Eventos y registros** | Fallos de aplicaciones, errores del sistema, apagados inesperados y eventos relevantes |
 | **Batería y térmica** | Estado de alimentación, carga informada y señales térmicas expuestas por el sistema |
-| **Gráficos / GPU** | Inventario de adaptadores mediante DRM/sysfs, Metal o SetupAPI; proveedor/controlador cuando la fuente lo publica y límites explícitos de cobertura |
+| **Gráficos / GPU** | Inventario integrado en `pc-check`; DRM/sysfs, Metal y SetupAPI; códigos PnP de Windows cuando están disponibles. Aceleración activa y métricas globales siguen desconocidas |
 | **Red** | Pruebas dirigidas de DNS/TCP cuando el diagnóstico local ya permite avanzar |
 | **Intervenciones** | Evidencias, aprobaciones, auditoría y verificación de resultados como base del flujo de reparación |
 

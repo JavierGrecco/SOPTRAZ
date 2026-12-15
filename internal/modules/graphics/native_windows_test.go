@@ -29,3 +29,29 @@ func TestSplitWindowsMultiSZStopsAtDoubleTerminator(t *testing.T) {
 		t.Fatalf("splitWindowsMultiSZ() = %#v", got)
 	}
 }
+
+
+func TestNormalizeWindowsProblemCodeRequiresExactTypeAndSize(t *testing.T) {
+	zero := normalizeWindowsProblemCode(devpropTypeInt32, 4, 0)
+	if zero == nil || *zero != 0 {
+		t.Fatalf("zero problem code should be preserved: %#v", zero)
+	}
+	nonzero := normalizeWindowsProblemCode(devpropTypeInt32, 4, 43)
+	if nonzero == nil || *nonzero != 43 {
+		t.Fatalf("nonzero problem code should be preserved: %#v", nonzero)
+	}
+	for _, test := range []struct {
+		name string
+		kind uint32
+		size uint32
+		value int32
+	}{
+		{name: "wrong property type", kind: devpropTypeString, size: 4, value: 43},
+		{name: "wrong size", kind: devpropTypeInt32, size: 8, value: 43},
+		{name: "negative value", kind: devpropTypeInt32, size: 4, value: -1},
+	} {
+		if got := normalizeWindowsProblemCode(test.kind, test.size, test.value); got != nil {
+			t.Errorf("%s unexpectedly returned %#v", test.name, *got)
+		}
+	}
+}

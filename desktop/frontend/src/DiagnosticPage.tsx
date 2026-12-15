@@ -134,6 +134,7 @@ function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string
     ["Térmica", report.collections.thermal],
     ["Registros del sistema", report.collections.event_logs],
     ["Almacenamiento SMART", report.collections.storage],
+    ["Gráficos / GPU", report.collections.graphics],
   ] as const;
   const findings = (report.findings ?? []).slice(0, 50);
   const triage = (report.triage ?? []).slice(0, 30);
@@ -165,6 +166,7 @@ function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string
     `- Dispositivos con código de problema: ${report.device_errors?.returned ?? "Fuente no disponible"}`,
     `- Eventos: ${report.event_logs ? report.event_logs.returned_count + " devueltos en " + report.event_logs.window_hours + " h" + (report.event_logs.truncated ? " (muestra truncada)" : "") : "Fuente no disponible"}`,
     `- Captura SMART adjunta: ${report.storage ? exportText(statusLabel(report.storage.status)) : "No adjuntada"}`,
+    `- Inventario gráfico: ${report.graphics ? report.graphics.adapter_count + " adaptador(es) · aceleración " + statusLabel(report.graphics.acceleration_status) : "No disponible"}`,
     "",
     "## Cobertura de las fuentes",
     "",
@@ -173,6 +175,20 @@ function buildPCCheckMarkdown(report: PCCheckReport, jobStatus?: string): string
     "## Hallazgos",
     "",
   ];
+  if (report.graphics) {
+    lines.push(
+      "## Inventario gráfico / GPU",
+      "",
+      "- Cobertura: " + exportText(statusLabel(report.graphics.collection_status)),
+      "- Aceleración activa: " + exportText(statusLabel(report.graphics.acceleration_status)),
+      "- Adaptadores observados: " + report.graphics.adapter_count,
+      ""
+    );
+    for (const adapter of (report.graphics.adapters ?? []).slice(0, 16)) {
+      lines.push("- " + exportText(adapter.name) + " · " + exportText(adapter.vendor) + " · proveedor " + exportText(adapter.driver_name) + " · versión " + exportText(adapter.driver_version));
+    }
+    lines.push(exportBlock(report.graphics.interpretation_note), "");
+  }
   if (findings.length === 0) lines.push("No se generaron hallazgos estructurados en esta captura.");
   for (const finding of findings) {
     lines.push(
@@ -313,6 +329,7 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
   const eventCounts = report?.event_logs?.category_counts ?? {};
   const eventCategoryList = Object.entries(eventCounts).sort((a, b) => b[1] - a[1]);
   const storage = report?.storage;
+  const graphicsReport = report?.graphics;
 
   const collectionItems = collections ? [
     ["Sistema", collections.system],
@@ -323,6 +340,7 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
     ["Temperatura", collections.thermal],
     ["Registros", collections.event_logs],
     ["Almacenamiento SMART", collections.storage || "not_requested"],
+    ["Gráficos / GPU", collections.graphics],
   ] as const : [];
 
   return <div className="page-content diag-page" hidden={hidden}>
@@ -385,7 +403,7 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
     {!report ? <section className="diag-empty">
       <div className="diag-empty-mark">S</div>
       <strong>Listo para revisar este equipo</strong>
-      <p>Iniciá el diagnóstico para obtener información del sistema, memoria, volúmenes, procesos, servicios, dispositivos, batería, temperatura y registros soportados. También podés adjuntar una captura SMART JSON existente.</p>
+      <p>Iniciá el diagnóstico para obtener información del sistema, memoria, volúmenes, procesos, servicios, dispositivos, gráficos/GPU, batería, temperatura y registros soportados. También podés adjuntar una captura SMART JSON existente.</p>
     </section> : <>
       <section className="diag-summary">
         <div className="diag-summary-copy">
@@ -410,6 +428,7 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
         <Metric label="Procesos" value={String(report.processes.total)} detail={report.processes.truncated ? "Inventario limitado / truncado" : report.processes.inspected + " inspeccionados"}/>
         <Metric label="Servicios" value={String(report.services.returned)} detail={report.services.truncated ? "Inventario limitado / truncado" : report.services.inspected + " inspeccionados"}/>
         <Metric label="Errores PnP" value={String(report.device_errors?.returned ?? "—")} detail={report.device_errors ? (report.device_errors.truncated ? "Consulta truncada" : "Dispositivos con código de problema") : "Fuente no disponible"}/>
+        <Metric label="Adaptadores GPU" value={String(graphicsReport?.adapter_count ?? "—")} detail={graphicsReport ? "Aceleración: " + statusLabel(graphicsReport.acceleration_status) : "Fuente no disponible"}/>
       </section>
 
       <section className="diag-grid">
@@ -443,6 +462,36 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
             </div>)}
           </div>}
           <p className="diag-subnote">Esto muestra sistemas de archivos montados. No es un inventario físico certificado ni una lectura SMART.</p>
+        </article>
+
+
+        <article className="diag-panel">
+          <div className="diag-panel-heading">
+            <div><div className="panel-kicker">GRÁFICOS</div><h2>Adaptadores y controladores GPU</h2></div>
+            <Pill value={graphicsReport?.collection_status || report.collections.graphics || "unavailable"}/>
+          </div>
+          {!graphicsReport ? <div className="diag-empty-inline">Esta captura no incluyó inventario gráfico.</div> : <>
+            <div className="diag-event-summary">{graphicsReport.adapter_count} adaptador(es) · Aceleración: {statusLabel(graphicsReport.acceleration_status)}</div>
+            {(graphicsReport.adapters ?? []).length === 0 ? <div className="diag-empty-inline">No se enumeraron adaptadores. Revisá la cobertura; no equivale a confirmar que no exista una GPU.</div> :
+              <div className="diag-graphics-list">
+                {(graphicsReport.adapters ?? []).map((adapter, index) => <div className="diag-graphics-item" key={adapter.name + "-" + (adapter.vendor_id || index) + "-" + index}>
+                  <div className="diag-volume-title"><strong>{adapter.name}</strong><span>{adapter.vendor || "Fabricante no identificado"}</span></div>
+                  <dl className="diag-host-list">
+                    <div><dt>PCI</dt><dd>{adapter.vendor_id || "—"} / {adapter.device_id || "—"}</dd></div>
+                    <div><dt>Proveedor/controlador</dt><dd>{adapter.driver_name || "No informado"}</dd></div>
+                    <div><dt>Versión</dt><dd>{adapter.driver_version || "No informada"}</dd></div>
+                    <div><dt>API informada</dt><dd>{adapter.apis?.length ? adapter.apis.join(", ") : "No consultada por esta fuente"}</dd></div>
+                    <div><dt>Memoria unificada</dt><dd>{adapter.unified_memory == null ? "Desconocida" : adapter.unified_memory ? "Sí" : "No"}</dd></div>
+                    {adapter.pnp_problem_code != null && <div><dt>Código PnP</dt><dd>{adapter.pnp_problem_code}</dd></div>}
+                  </dl>
+                </div>)}
+              </div>}
+            {(graphicsReport.warnings ?? []).length > 0 && <div className="diag-graphics-warnings">
+              <strong>Limitaciones de la fuente</strong>
+              {(graphicsReport.warnings ?? []).map((warning, index) => <p key={warning.code + "-" + index}>{warning.message}</p>)}
+            </div>}
+            <p className="diag-subnote">{graphicsReport.interpretation_note}</p>
+          </>}
         </article>
 
         <article className="diag-panel">
