@@ -79,6 +79,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":
 		return runThermalReport(args, stdout, stderr)
+	case "graphics-report":
+		return runGraphicsReport(args, stdout, stderr)
 	case "pc-check":
 		return runPCCheck(args, stdout, stderr)
 	case "storage-report":
@@ -298,6 +300,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
+	fmt.Fprintln(w, "  soptraz graphics-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
 	fmt.Fprintln(w, "  soptraz scsi-vpd-report --input captura-vpd83.bin [--json]")

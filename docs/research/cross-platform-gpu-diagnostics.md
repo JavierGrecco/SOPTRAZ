@@ -156,3 +156,16 @@ Esta función puede convertir SOPTRAZ en una herramienta de diagnóstico mucho m
 
 No reemplaza herramientas de análisis profundo como PIX/GPUView ni las utilidades del fabricante. El valor de SOPTRAZ es el diagnóstico inicial consistente, portable, local y explicado, que reúne las pistas sin exigir al técnico dominar cada API gráfica.
 
+
+
+## 8. Estado de implementación SOPTRAZ — primera fase
+
+La fase de inventario ya está implementada en la rama de trabajo mediante \`graphics-report [--json]\` y el contrato \`internal/modules/graphics\`:
+
+- Linux consulta nodos DRM de tipo \`cardN\` y atributos sysfs asociados. IDs PCI y driver/version se incluyen solo cuando existen; no se infiere un modelo o identidad física desde el nombre del nodo.
+- macOS enumera \`MTLDevice\` con \`MTLCopyAllDevices()\`. Solo informa nombre lógico, API Metal y \`hasUnifiedMemory\` cuando está disponible. No convierte memoria unificada en VRAM ni lee un identificador persistente.
+- Windows enumera dispositivos PnP presentes de la clase Display con SetupAPI. Puede obtener fabricante, Hardware IDs PCI, proveedor/versión del paquete y código de problema, sin cambiar configuración ni solicitar elevación.
+- La salida común expone cobertura, warnings, inventario y \`acceleration_status=unknown\`. No afirma renderer activo, Direct3D/OpenGL/Vulkan disponibles, utilización, VRAM global, temperatura, potencia o frecuencia.
+- La nueva guía de producto documenta los alcances y los siguientes hitos: [field-graphics-report.md](../product/field-graphics-report.md).
+
+La implementación debe completar CI y pruebas por plataforma antes de elevar el estado. Los runners virtuales no prueban aceleración ni telemetría de una GPU física.

@@ -1,6 +1,6 @@
 # ADR-0028: Diagnóstico gráfico/GPU multiplataforma de solo lectura
 
-- Estado: **Propuesta**.
+- Estado: **Propuesta en ejecución — inventario inicial implementado en la rama de trabajo; ADR completa pendiente de los hitos siguientes**.
 - Fecha: 2026-12-15.
 - Relacionada: ADR-0024 (adaptadores nativos), ADR-0018 (diagnósticos locales), ADR-0021 (señales por sistema operativo).
 
@@ -64,3 +64,10 @@ Las pruebas activas, si se consideran en el futuro, pertenecerán a un procedimi
 La capacidad ampliará el diagnóstico de equipos de trabajo, PCs de gaming y Apple Silicon sin convertir SOPTRAZ en un benchmark ni en un gestor de controladores. La cobertura será desigual por plataforma y fabricante; esa desigualdad se hará visible en lugar de ocultarse con estimaciones.
 
 La propuesta no declara ningún comando GPU implementado hasta que el primer hito se integre y valide.
+
+
+## Seguimiento de implementación — primera fase
+
+La primera implementación de \`graphics-report\` incorpora el inventario de adaptadores y metadatos nativos, aún sin declarar aceleración activa ni telemetría de uso. Linux consulta DRM/sysfs; macOS usa la API pública Metal para enumerar dispositivos; Windows consulta la clase Display mediante SetupAPI y propiedades PnP. La salida común mantiene fuente, cobertura, warnings y los campos ausentes como desconocidos. La CLI no ejecuta procesos externos. Los detalles y límites están en [field-graphics-report.md](../product/field-graphics-report.md).
+
+Esta implementación no satisface todavía los hitos de renderer activo, telemetría, fallos ni correlación temporal. La ADR continúa propuesta hasta que los adaptadores pasen CI en las tres familias de SO, se completen pruebas con hardware real y exista revisión independiente.

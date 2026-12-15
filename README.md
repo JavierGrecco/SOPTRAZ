@@ -88,6 +88,7 @@ go run ./cmd/soptraz process-report
 go run ./cmd/soptraz service-report
 go run ./cmd/soptraz battery-report
 go run ./cmd/soptraz thermal-report
+go run ./cmd/soptraz graphics-report
 go run ./cmd/soptraz device-errors-report
 go run ./cmd/soptraz event-log-report
 
@@ -133,6 +134,7 @@ SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equ
 | **Dispositivos** | Detección de códigos de problema PnP y contexto para investigar controladores |
 | **Eventos y registros** | Fallos de aplicaciones, errores del sistema, apagados inesperados y eventos relevantes |
 | **Batería y térmica** | Estado de alimentación, carga informada y señales térmicas expuestas por el sistema |
+| **Gráficos / GPU** | Inventario de adaptadores mediante DRM/sysfs, Metal o SetupAPI; proveedor/controlador cuando la fuente lo publica y límites explícitos de cobertura |
 | **Red** | Pruebas dirigidas de DNS/TCP cuando el diagnóstico local ya permite avanzar |
 | **Intervenciones** | Evidencias, aprobaciones, auditoría y verificación de resultados como base del flujo de reparación |
 
@@ -151,6 +153,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `process-report` | Revisar procesos y consumo de recursos | Inventario acotado y de solo lectura. No lee argumentos, entorno, rutas ejecutables ni permite terminar procesos. |
 | `service-report` | Revisar servicios del sistema | Windows SCM y Linux systemd/D-Bus; macOS declara la fuente como no soportada. No inicia, detiene ni reconfigura servicios. |
 | `battery-report` / `thermal-report` | Revisar alimentación y señales térmicas | Usa APIs nativas disponibles. No inventa salud/ciclos/autonomía de batería ni temperaturas que el sistema no exponga. |
+| `graphics-report` | Inventario inicial de adaptadores y controladores gráficos | Linux DRM/sysfs, macOS Metal y Windows SetupAPI. Aceleración activa, uso GPU, VRAM global, temperatura y frecuencia quedan desconocidos/no consultados en esta fase. |
 | `device-errors-report` | Investigar errores de dispositivos | Códigos PnP de Windows. Un código orienta la investigación; no demuestra causa raíz ni instala controladores. |
 | `event-log-report` | Revisar fallos y eventos del sistema | Windows Event Log, macOS Unified Logging/Diagnostic Reports e informes Linux systemd journal. Cobertura parcial; no interpreta todos los formatos históricos. |
 | `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
