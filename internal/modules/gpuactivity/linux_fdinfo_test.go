@@ -189,7 +189,7 @@ func TestAggregateLinuxFDObservationsRejectsUnparsedClientIdentity(t *testing.T)
 	result := AggregateLinuxFDObservations([]LinuxFDObservation{{
 		Process: LinuxProcessIdentity{PID: 10, StartTimeUnixNano: 100},
 		Info: LinuxFDInfo{
-			Driver:  "i915",
+			Driver: "i915",
 			Engines: map[string]LinuxEngineUsage{
 				"render": {BusyNanoseconds: 100, Capacity: 1},
 			},

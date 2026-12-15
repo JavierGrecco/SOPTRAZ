@@ -225,3 +225,5 @@ jobs:
         run: go test -run=^a^ -fuzz=^FuzzParseStartupTaskDeclarations$ -fuzztime=5s -parallel=2 ./internal/modules/windowsstartup
       - name: Fuzz bounded Windows service dependency parser
         run: go test -run=^a^ -fuzz=^FuzzParseServiceDependencyMultiSZ$ -fuzztime=5s -parallel=2 ./internal/modules/windowsoptimize
+      - name: Fuzz Linux DRM fdinfo parser
+        run: go test -run=^a^ -fuzz=^FuzzParseLinuxFDInfo$ -fuzztime=5s -parallel=2 ./internal/modules/gpuactivity

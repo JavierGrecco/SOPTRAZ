@@ -58,10 +58,10 @@ type LinuxEngineUsage struct {
 // LinuxFDInfo is the standardised subset SOPTRAZ consumes from one DRM fdinfo.
 // Driver-specific keys and other DRM statistics are intentionally ignored.
 type LinuxFDInfo struct {
-	Driver           string
-	Identity         LinuxClientIdentity
-	Engines          map[string]LinuxEngineUsage
-	clientIDPresent  bool
+	Driver          string
+	Identity        LinuxClientIdentity
+	Engines         map[string]LinuxEngineUsage
+	clientIDPresent bool
 }
 
 // ParseLinuxFDInfo parses one bounded /proc/<pid>/fdinfo/<fd> payload.
