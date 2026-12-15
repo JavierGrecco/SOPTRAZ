@@ -12,7 +12,7 @@ import (
 
 type graphicsFixtureSource struct {
 	snapshot graphics.Snapshot
-	err error
+	err      error
 }
 
 func (source graphicsFixtureSource) Snapshot(context.Context) (graphics.Snapshot, error) {
@@ -21,7 +21,7 @@ func (source graphicsFixtureSource) Snapshot(context.Context) (graphics.Snapshot
 
 func TestGraphicsReportJSONKeepsUnknownAcceleration(t *testing.T) {
 	source := graphicsFixtureSource{snapshot: graphics.Snapshot{
-		Source: "fixture",
+		Source:   "fixture",
 		Adapters: []graphics.Adapter{{Name: "Apple GPU", Vendor: "Apple", APIs: []string{"Metal"}}},
 	}}
 	var stdout, stderr bytes.Buffer

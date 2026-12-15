@@ -15,36 +15,36 @@ import (
 
 const (
 	windowsGraphicsSource = "windows-setupapi-display-class"
-	digcfPresent = 0x00000002
-	spdrpDeviceDesc = 0x00000000
-	spdrpHardwareID = 0x00000001
-	spdrpMfg = 0x0000000b
-	spdrpFriendlyName = 0x0000000c
-	regSZ = 1
-	regMultiSZ = 7
-	devpropTypeString = 0x00000012
+	digcfPresent          = 0x00000002
+	spdrpDeviceDesc       = 0x00000000
+	spdrpHardwareID       = 0x00000001
+	spdrpMfg              = 0x0000000b
+	spdrpFriendlyName     = 0x0000000c
+	regSZ                 = 1
+	regMultiSZ            = 7
+	devpropTypeString     = 0x00000012
 )
 
 type displayDeviceInfo struct {
-	CbSize uint32
+	CbSize    uint32
 	ClassGUID windows.GUID
-	DevInst uint32
-	Reserved uintptr
+	DevInst   uint32
+	Reserved  uintptr
 }
 
 type displayDevpropKey struct {
 	FmtID windows.GUID
-	Pid uint32
+	Pid   uint32
 }
 
 var (
-	graphicsSetupAPI = windows.NewLazySystemDLL("setupapi.dll")
-	setupDiGetClassDevs = graphicsSetupAPI.NewProc("SetupDiGetClassDevsW")
-	setupDiEnumDeviceInfo = graphicsSetupAPI.NewProc("SetupDiEnumDeviceInfo")
-	setupDiDestroyDeviceInfoList = graphicsSetupAPI.NewProc("SetupDiDestroyDeviceInfoList")
+	graphicsSetupAPI                 = windows.NewLazySystemDLL("setupapi.dll")
+	setupDiGetClassDevs              = graphicsSetupAPI.NewProc("SetupDiGetClassDevsW")
+	setupDiEnumDeviceInfo            = graphicsSetupAPI.NewProc("SetupDiEnumDeviceInfo")
+	setupDiDestroyDeviceInfoList     = graphicsSetupAPI.NewProc("SetupDiDestroyDeviceInfoList")
 	setupDiGetDeviceRegistryProperty = graphicsSetupAPI.NewProc("SetupDiGetDeviceRegistryPropertyW")
-	setupDiGetDeviceProperty = graphicsSetupAPI.NewProc("SetupDiGetDevicePropertyW")
-	displayClassGUID = windows.GUID{
+	setupDiGetDeviceProperty         = graphicsSetupAPI.NewProc("SetupDiGetDevicePropertyW")
+	displayClassGUID                 = windows.GUID{
 		Data1: 0x4d36e968, Data2: 0xe325, Data3: 0x11ce,
 		Data4: [8]byte{0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18},
 	}
@@ -96,7 +96,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	defer func() { _, _, _ = setupDiDestroyDeviceInfoList.Call(handle) }()
 
 	snapshot := Snapshot{
-		Source: windowsGraphicsSource,
+		Source:   windowsGraphicsSource,
 		Adapters: []Adapter{},
 		Warnings: []Warning{},
 	}
@@ -134,14 +134,14 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		ids := readWindowsDisplayMultiString(handle, &info, spdrpHardwareID)
 		vendorID, deviceID := parseWindowsGraphicsPCIIDs(ids)
 		adapter := Adapter{
-			Name: name,
-			Vendor: readWindowsDisplayString(handle, &info, spdrpMfg),
-			VendorID: vendorID,
-			DeviceID: deviceID,
-			DriverName: readWindowsDisplayDevicePropertyString(handle, &info, driverProviderKey),
+			Name:          name,
+			Vendor:        readWindowsDisplayString(handle, &info, spdrpMfg),
+			VendorID:      vendorID,
+			DeviceID:      deviceID,
+			DriverName:    readWindowsDisplayDevicePropertyString(handle, &info, driverProviderKey),
 			DriverVersion: readWindowsDisplayDevicePropertyString(handle, &info, driverVersionKey),
-			DriverLayer: "package_provider",
-			APIs: []string{},
+			DriverLayer:   "package_provider",
+			APIs:          []string{},
 		}
 		snapshot.Adapters = append(snapshot.Adapters, adapter)
 		if vendorID == "" || deviceID == "" {
