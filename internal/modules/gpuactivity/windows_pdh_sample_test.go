@@ -44,7 +44,7 @@ func TestNormalizeWindowsGPUCounterSampleDoesNotInventZero(t *testing.T) {
 
 func TestNormalizeWindowsGPUCounterSampleRejectsInvalidCounterValues(t *testing.T) {
 	raw := []windowsGPUCounterRawValue{
-		{InstanceName:  "pid_123_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", CounterStatus: 7, UtilizationPercent: 20},
+		{InstanceName: "pid_123_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", CounterStatus: 7, UtilizationPercent: 20},
 		{InstanceName: "pid_123_luid_0x00000000_0x00000001_phys_0_eng_1_engtype_Copy", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 101},
 		{InstanceName: "pid_123_luid_0x00000000_0x00000001_phys_0_eng_2_engtype_VideoDecode", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: math.NaN()},
 		{InstanceName: "not-a-pdh-instance", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 20},
@@ -62,7 +62,7 @@ func TestNormalizeWindowsGPUCounterSampleRejectsInvalidCounterValues(t *testing.
 
 func TestNormalizeWindowsGPUCounterSampleDeduplicatesCaseInsensitiveNames(t *testing.T) {
 	raw := []windowsGPUCounterRawValue{
-		{InstanceName:  "pid_123_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 25},
+		{InstanceName: "pid_123_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 25},
 		{InstanceName: "PID_123_LUID_0X00000000_0X00000001_PHYS_0_ENG_0_ENGTYPE_3D", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 35},
 	}
 	result := normalizeWindowsGPUCounterSample(raw, 2, []int32{123}, time.Now(), time.Second, false, nil)

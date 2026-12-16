@@ -27,14 +27,14 @@ type WindowsGPUCounterValue struct {
 }
 
 type WindowsGPUCounterSample struct {
-	CollectionStatus   string
-	CapturedAt         time.Time
-	Elapsed            time.Duration
+	CollectionStatus    string
+	CapturedAt          time.Time
+	Elapsed             time.Duration
 	EnumeratedInstances int
-	ReturnedInstances  int
-	Truncated          bool
-	Activities         []WindowsGPUCounterValue
-	Warnings           []string
+	ReturnedInstances   int
+	Truncated           bool
+	Activities          []WindowsGPUCounterValue
+	Warnings            []string
 }
 
 type windowsGPUCounterRawValue struct {
