@@ -41,7 +41,9 @@ El porcentaje por motor es:
 
 Una variación de contador hacia abajo se marca como parcial y no se transforma en 0 %. Un delta que supera la capacidad temporal del motor también se rechaza. Los motores ausentes o con capacidad cambiante quedan desconocidos sin invalidar métricas independientes válidas.
 
-La API es deliberadamente por cliente DRM. Todavía no suma varios clientes de un mismo proceso ni combina motores de adaptadores diferentes; esa agregación requiere mantener la identidad del dispositivo y de cada motor para no mezclar GPUs ni sobrecontar descriptores.
+La API `AggregateLinuxProcessActivity` puede sumar clientes DRM distintos de un mismo proceso cuando se conserva la misma identidad PID + inicio, la misma dirección PCI, el driver y la capacidad del motor. La agregación se realiza por GPU y motor; no combina adaptadores diferentes. Cuando falta `drm-pdev`, mantiene filas separadas por cliente y marca el alcance como parcial: no supone que dos clientes con el mismo nombre de motor pertenezcan a la misma GPU.
+
+Los resultados duplicados del mismo cliente se descartan, los conflictos de driver/capacidad invalidan el grupo afectado y los desbordamientos o porcentajes por encima de la capacidad no se publican. Se conserva la identidad del proceso completa para que una reutilización de PID no mezcle instancias.
 
 ## Límites conocidos y próximos pasos
 
