@@ -43,12 +43,12 @@ func TestPDHNativeHeaderLayouts(t *testing.T) {
 }
 
 func TestWindowsGPUInstanceNameFromPDHCounterPath(t *testing.T) {
-	path := `\COMPUTERGPU Engine(pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_1_engtype_3D)Utilization Percentage`
+	path := `\\COMPUTER\GPU Engine(pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_1_engtype_3D)\Utilization Percentage`
 	name, ok := windowsGPUInstanceNameFromCounterPath(path)
 	if !ok || name != "pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_1_engtype_3D" {
 		t.Fatalf("parsed path instance = %q, ok=%v", name, ok)
 	}
-	if _, ok := windowsGPUInstanceNameFromCounterPath(`\COMPUTERGPU EngineUtilization Percentage`); ok {
+	if _, ok := windowsGPUInstanceNameFromCounterPath(`\\COMPUTER\GPU Engine\Utilization Percentage`); ok {
 		t.Fatal("counter path without an instance was accepted")
 	}
 }
