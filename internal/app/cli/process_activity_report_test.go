@@ -120,7 +120,6 @@ func TestProcessActivityReportTextShowsScopeAndWarnings(t *testing.T) {
 	}
 }
 
-
 func TestWindowsGPUActivityTextDoesNotReportMissingBusyTimeAsZero(t *testing.T) {
 	report := &processactivity.GPUActivityReport{
 		Source:              "windows_pdh_gpu_engine",
