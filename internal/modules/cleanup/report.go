@@ -98,11 +98,12 @@ type scanOptions struct {
 }
 
 type scanState struct {
-	report    *Report
-	options   scanOptions
-	now       time.Time
-	warningBy map[string]struct{}
-	stop      bool
+	report        *Report
+	options       scanOptions
+	now           time.Time
+	warningBy     map[string]struct{}
+	partialEvents int
+	stop          bool
 }
 
 var defaultScanOptions = scanOptions{
@@ -215,10 +216,14 @@ func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
 
 		beforeEntries := report.InspectedEntries
 		beforeCandidates := len(report.Candidates)
+		beforePartialEvents := state.partialEvents
 		if err := state.walk(ctx, root, canonical, canonical, 0); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			state.markPartial("cleanup_root_scan_failed", "No se pudo completar la inspección de una carpeta temporal; los datos faltantes permanecen desconocidos.")
 		}
 		rootSummary.Status = statusAvailable
+		if state.partialEvents > beforePartialEvents {
+			rootSummary.Status = statusPartial
+		}
 		rootSummary.Entries = report.InspectedEntries - beforeEntries
 		rootSummary.Candidates = len(report.Candidates) - beforeCandidates
 		report.RootsInspected++
@@ -423,6 +428,9 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 func (state *scanState) addWarning(code, message string, partial bool) {
 	if code == "" || message == "" {
 		return
+	}
+	if partial {
+		state.partialEvents++
 	}
 	if _, exists := state.warningBy[code]; exists {
 		return

@@ -137,6 +137,30 @@ func TestCollectMarksEntryLimitPartial(t *testing.T) {
 	}
 }
 
+func TestCollectReportsPartialRootCoverageAtDepthLimit(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	deep := root
+	for index := 0; index <= MaxDepth; index++ {
+		deep = filepath.Join(deep, "level-"+string(rune('a'+index)))
+		if err := os.Mkdir(deep, 0o700); err != nil {
+			t.Fatalf("Mkdir: %v", err)
+		}
+	}
+	writeOldFile(t, filepath.Join(deep, "not-reached.tmp"), 64, now)
+
+	report := Collect(context.Background(), testSource(root), now)
+	if !report.Truncated || report.Status != statusPartial {
+		t.Fatalf("expected a truncated partial report, got %+v", report)
+	}
+	if len(report.Roots) != 1 || report.Roots[0].Status != statusPartial {
+		t.Fatalf("root coverage status = %+v, want one partial root", report.Roots)
+	}
+	if report.CandidateCount != 0 {
+		t.Fatalf("scanner reached content beyond the configured depth: %+v", report.Candidates)
+	}
+}
+
 func TestCollectHonorsCancelledContext(t *testing.T) {
 	root := t.TempDir()
 	writeOldFile(t, filepath.Join(root, "old.tmp"), 20, time.Now().UTC())
