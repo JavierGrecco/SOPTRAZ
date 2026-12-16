@@ -61,8 +61,26 @@ func TestAnalyzeWindowsBootSequenceBuildsBoundedRestartTimeline(t *testing.T) {
 		t.Fatalf("nearby service/storage evidence was not correlated: %#v", report.RestartMarkers)
 	}
 	if !strings.Contains(report.Summary, "no confirma un bucle") ||
-		!strings.Contains(report.InterpretationNote, "no demuestra") {
+		!strings.Contains(report.InterpretationNote, "relación causal demostrada") {
 		t.Fatalf("causality limitations missing: %#v", report)
+	}
+}
+
+func TestAnalyzeWindowsBootSequenceDeduplicatesPairedBootAndShutdownMarkers(t *testing.T) {
+	start := time.Date(2026, 12, 16, 7, 0, 0, 0, time.UTC)
+	at := func(minutes int) *time.Time {
+		value := start.Add(time.Duration(minutes) * time.Minute)
+		return &value
+	}
+	report := AnalyzeWindowsBootSequence(windowsBootSequenceSource, CollectionOK, 24, false, []Event{
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6005, Category: CategorySystem, TimeCreated: at(0)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-General", EventID: 12, Category: CategorySystem, TimeCreated: at(1)},
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6006, Category: CategorySystem, TimeCreated: at(60)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-General", EventID: 13, Category: CategorySystem, TimeCreated: at(61)},
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6005, Category: CategorySystem, TimeCreated: at(120)},
+	})
+	if report.BootStartMarkers != 2 || report.NormalShutdownMarkers != 1 {
+		t.Fatalf("paired transition markers were double-counted: %#v", report)
 	}
 }
 

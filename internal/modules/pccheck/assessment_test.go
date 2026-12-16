@@ -1234,7 +1234,6 @@ func TestFinalizeAssessmentBuildsEmptyTriageForNoFindings(t *testing.T) {
 	}
 }
 
-
 func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 	system, processes, services := baselineReports()
 	system.Host.Platform = "windows"
@@ -1242,9 +1241,9 @@ func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 	first := start.Add(2 * time.Hour)
 	second := start.Add(8 * time.Hour)
 	events := eventlogreport.Report{
-		Source: "windows-event-log-api",
+		Source:           "windows-event-log-api",
 		CollectionStatus: eventlogreport.CollectionOK,
-		WindowHours: 24,
+		WindowHours:      24,
 		Events: []eventlogreport.Event{
 			{Channel: eventlogreport.ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41,
 				Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
@@ -1270,7 +1269,7 @@ func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 		if finding.Code == "event_log_repeated_unexpected_restarts" {
 			found = true
 			if finding.Severity != SeverityWarning ||
-				!strings.Contains(finding.Recommendation, "no confirma un bucle") {
+				!strings.Contains(finding.Recommendation, "ni confirma un bucle") {
 				t.Fatalf("restart finding overstates or hides the signal: %#v", finding)
 			}
 		}

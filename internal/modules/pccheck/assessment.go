@@ -88,13 +88,13 @@ type DeviceErrorSummary struct {
 }
 
 type EventLogSummary struct {
-	CollectionStatus string                                      `json:"collection_status"`
-	WindowHours      int                                         `json:"window_hours"`
-	InspectedCount   int                                         `json:"inspected_count"`
-	ReturnedCount    int                                         `json:"returned_count"`
-	Truncated        bool                                        `json:"truncated"`
-	CategoryCounts   map[string]int                              `json:"category_counts"`
-	Recent           []eventlogreport.Event                      `json:"recent"`
+	CollectionStatus string                                     `json:"collection_status"`
+	WindowHours      int                                        `json:"window_hours"`
+	InspectedCount   int                                        `json:"inspected_count"`
+	ReturnedCount    int                                        `json:"returned_count"`
+	Truncated        bool                                       `json:"truncated"`
+	CategoryCounts   map[string]int                             `json:"category_counts"`
+	Recent           []eventlogreport.Event                     `json:"recent"`
 	BootSequence     *eventlogreport.WindowsBootSequenceSummary `json:"boot_sequence,omitempty"`
 }
 
@@ -450,11 +450,11 @@ func addRepeatedWindowsRestartFinding(report *Report, sequence *eventlogreport.W
 		evidence += " La captura de eventos no está completa."
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code:     "event_log_repeated_unexpected_restarts",
-		Severity: SeverityWarning,
-		Category: "events",
-		Title:    "Se observaron señales repetidas de reinicio inesperado",
-		Evidence: evidence,
+		Code:           "event_log_repeated_unexpected_restarts",
+		Severity:       SeverityWarning,
+		Category:       "events",
+		Title:          "Se observaron señales repetidas de reinicio inesperado",
+		Evidence:       evidence,
 		Recommendation: "Revisar la hora de cada reinicio y los eventos cercanos de BugCheck, servicios, PnP, almacenamiento, hardware y actualizaciones. La coincidencia temporal no demuestra causa raíz ni confirma un bucle de inicio. No revertir actualizaciones, cambiar controladores ni modificar firmware sin identificar primero la evidencia y obtener aprobación.",
 	})
 }

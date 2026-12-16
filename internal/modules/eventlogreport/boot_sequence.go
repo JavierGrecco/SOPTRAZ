@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	windowsBootSequenceSource          = "windows-event-log-api"
+	windowsBootSequenceSource         = "windows-event-log-api"
 	WindowsBootSequenceAvailable      = "available"
 	WindowsBootSequencePartial        = "partial"
 	WindowsBootSequenceInsufficient   = "insufficient_evidence"
@@ -20,17 +20,17 @@ const (
 )
 
 type WindowsBootSequenceSummary struct {
-	Status                           string                     "json:\"status\""
-	WindowHours                      int                        "json:\"window_hours\""
-	BootStartMarkers                 int                        "json:\"boot_start_markers\""
-	NormalShutdownMarkers            int                        "json:\"normal_shutdown_markers\""
-	PlannedShutdownRequests          int                        "json:\"planned_shutdown_requests\""
-	UnexpectedShutdownMarkers        int                        "json:\"unexpected_shutdown_markers\""
-	BugcheckMarkers                  int                        "json:\"bugcheck_markers\""
-	RepeatedUnexpectedRestartPattern bool                       "json:\"repeated_unexpected_restart_pattern\""
-	RestartMarkers                   []WindowsRestartMarker     "json:\"restart_markers\""
-	Summary                          string                     "json:\"summary\""
-	InterpretationNote               string                     "json:\"interpretation_note\""
+	Status                           string                 "json:\"status\""
+	WindowHours                      int                    "json:\"window_hours\""
+	BootStartMarkers                 int                    "json:\"boot_start_markers\""
+	NormalShutdownMarkers            int                    "json:\"normal_shutdown_markers\""
+	PlannedShutdownRequests          int                    "json:\"planned_shutdown_requests\""
+	UnexpectedShutdownMarkers        int                    "json:\"unexpected_shutdown_markers\""
+	BugcheckMarkers                  int                    "json:\"bugcheck_markers\""
+	RepeatedUnexpectedRestartPattern bool                   "json:\"repeated_unexpected_restart_pattern\""
+	RestartMarkers                   []WindowsRestartMarker "json:\"restart_markers\""
+	Summary                          string                 "json:\"summary\""
+	InterpretationNote               string                 "json:\"interpretation_note\""
 }
 
 type WindowsRestartMarker struct {
@@ -108,12 +108,14 @@ func AnalyzeWindowsBootSequence(source, collectionStatus string, windowHours int
 
 	unexpected := make([]windowsBootMarker, 0)
 	restartAnchors := make([]windowsBootMarker, 0)
+	bootStarts := make([]windowsBootMarker, 0)
+	normalShutdowns := make([]windowsBootMarker, 0)
 	for _, marker := range markers {
 		switch marker.kind {
 		case "boot_started":
-			summary.BootStartMarkers++
+			bootStarts = append(bootStarts, marker)
 		case "normal_shutdown":
-			summary.NormalShutdownMarkers++
+			normalShutdowns = append(normalShutdowns, marker)
 		case "planned_shutdown_request":
 			summary.PlannedShutdownRequests++
 		case "unexpected_shutdown":
@@ -123,8 +125,10 @@ func AnalyzeWindowsBootSequence(source, collectionStatus string, windowHours int
 			restartAnchors = append(restartAnchors, marker)
 		}
 	}
+	summary.BootStartMarkers = len(deduplicateWindowsMarkerPairs(bootStarts, 12, 6005))
+	summary.NormalShutdownMarkers = len(deduplicateWindowsMarkerPairs(normalShutdowns, 13, 6006))
 
-	unexpected = deduplicateKernelPowerAndEventLogPairs(unexpected)
+	unexpected = deduplicateWindowsMarkerPairs(unexpected, 41, 6008)
 	summary.UnexpectedShutdownMarkers = len(unexpected)
 	restartAnchors = append(restartAnchors, unexpected...)
 	sort.SliceStable(restartAnchors, func(i, j int) bool {
@@ -191,7 +195,7 @@ func windowsBootMarkerKind(event Event) string {
 	}
 }
 
-func deduplicateKernelPowerAndEventLogPairs(markers []windowsBootMarker) []windowsBootMarker {
+func deduplicateWindowsMarkerPairs(markers []windowsBootMarker, preferredEventID, secondaryEventID uint32) []windowsBootMarker {
 	if len(markers) < 2 {
 		return markers
 	}
@@ -199,10 +203,10 @@ func deduplicateKernelPowerAndEventLogPairs(markers []windowsBootMarker) []windo
 	for _, marker := range markers {
 		if len(result) > 0 {
 			previous := result[len(result)-1]
-			complementaryPair := (previous.eventID == 41 && marker.eventID == 6008) ||
-				(previous.eventID == 6008 && marker.eventID == 41)
+			complementaryPair := (previous.eventID == preferredEventID && marker.eventID == secondaryEventID) ||
+				(previous.eventID == secondaryEventID && marker.eventID == preferredEventID)
 			if complementaryPair && marker.timeCreated.Sub(previous.timeCreated) <= windowsRestartPairWindow {
-				if marker.eventID == 41 {
+				if marker.eventID == preferredEventID {
 					result[len(result)-1] = marker
 				}
 				continue
@@ -261,12 +265,12 @@ func correlateWindowsRestartMarker(anchor windowsBootMarker, events []Event) Win
 		return left < right
 	})
 	result := WindowsRestartMarker{
-		TimeCreated: anchor.timeCreated,
-		Kind:        anchor.kind,
-		Provider:    anchor.provider,
-		EventID:     anchor.eventID,
-		RelatedSignalCount: len(related),
-		RelatedSignals:     []WindowsRestartRelatedSignal{},
+		TimeCreated:             anchor.timeCreated,
+		Kind:                    anchor.kind,
+		Provider:                anchor.provider,
+		EventID:                 anchor.eventID,
+		RelatedSignalCount:      len(related),
+		RelatedSignals:          []WindowsRestartRelatedSignal{},
 		RelatedSignalsTruncated: len(related) > maxWindowsRelatedSignalsPerMarker,
 	}
 	if len(related) > maxWindowsRelatedSignalsPerMarker {

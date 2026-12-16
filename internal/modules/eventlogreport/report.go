@@ -77,22 +77,22 @@ type Warning struct {
 }
 
 type Report struct {
-	SchemaVersion    string          `json:"schema_version"`
-	GeneratedAt      time.Time       `json:"generated_at"`
-	WindowHours      int             `json:"window_hours"`
-	CollectionStatus string          `json:"collection_status"`
-	Source           string          `json:"source,omitempty"`
-	InspectedCount   int             `json:"inspected_count"`
-	ReturnedCount    int             `json:"returned_count"`
-	Limit            int             `json:"limit"`
-	Truncated        bool            `json:"truncated"`
-	Channels         []ChannelStatus `json:"channels"`
-	Events           []Event         `json:"events"`
-	Warnings         []Warning       `json:"warnings"`
+	SchemaVersion    string                      `json:"schema_version"`
+	GeneratedAt      time.Time                   `json:"generated_at"`
+	WindowHours      int                         `json:"window_hours"`
+	CollectionStatus string                      `json:"collection_status"`
+	Source           string                      `json:"source,omitempty"`
+	InspectedCount   int                         `json:"inspected_count"`
+	ReturnedCount    int                         `json:"returned_count"`
+	Limit            int                         `json:"limit"`
+	Truncated        bool                        `json:"truncated"`
+	Channels         []ChannelStatus             `json:"channels"`
+	Events           []Event                     `json:"events"`
+	Warnings         []Warning                   `json:"warnings"`
 	BootSequence     *WindowsBootSequenceSummary `json:"boot_sequence,omitempty"`
-	MutationsApplied bool            `json:"mutations_applied"`
-	PrivacyNotice    string          `json:"privacy_notice"`
-	ScopeNote        string          `json:"scope_note"`
+	MutationsApplied bool                        `json:"mutations_applied"`
+	PrivacyNotice    string                      `json:"privacy_notice"`
+	ScopeNote        string                      `json:"scope_note"`
 }
 
 // RawEvent contains only fields extracted from the native event envelope.
