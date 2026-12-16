@@ -255,6 +255,7 @@ func writePCCheckText(w io.Writer, report pccheck.Report) {
 		for _, item := range report.EventLogs.Recent {
 			fmt.Fprintf(w, "  [%s] %s / ID %d — %s\n", item.Channel, item.Provider, item.EventID, item.Summary)
 		}
+		writeWindowsBootSequenceText(w, report.EventLogs.BootSequence)
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "HALLAZGOS")

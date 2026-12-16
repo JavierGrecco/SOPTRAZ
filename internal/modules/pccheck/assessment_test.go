@@ -1233,3 +1233,49 @@ func TestFinalizeAssessmentBuildsEmptyTriageForNoFindings(t *testing.T) {
 		t.Fatalf("triage = %#v, want an empty non-nil list", report.Triage)
 	}
 }
+
+
+func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Host.Platform = "windows"
+	start := time.Date(2026, 12, 16, 7, 0, 0, 0, time.UTC)
+	first := start.Add(2 * time.Hour)
+	second := start.Add(8 * time.Hour)
+	events := eventlogreport.Report{
+		Source: "windows-event-log-api",
+		CollectionStatus: eventlogreport.CollectionOK,
+		WindowHours: 24,
+		Events: []eventlogreport.Event{
+			{Channel: eventlogreport.ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41,
+				Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
+				Recommendation: "Revisar señales próximas.", TimeCreated: &first},
+			{Channel: eventlogreport.ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41,
+				Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
+				Recommendation: "Revisar señales próximas.", TimeCreated: &second},
+		},
+	}
+	report := AssessWithEventLogs(
+		system, processes, services,
+		batteryreport.Report{CollectionStatus: batteryreport.CollectionUnavailable},
+		thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported},
+		deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported},
+		events,
+	)
+	if report.EventLogs == nil || report.EventLogs.BootSequence == nil ||
+		!report.EventLogs.BootSequence.RepeatedUnexpectedRestartPattern {
+		t.Fatalf("boot sequence missing from PC-check: %#v", report.EventLogs)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "event_log_repeated_unexpected_restarts" {
+			found = true
+			if finding.Severity != SeverityWarning ||
+				!strings.Contains(finding.Recommendation, "no confirma un bucle") {
+				t.Fatalf("restart finding overstates or hides the signal: %#v", finding)
+			}
+		}
+	}
+	if !found || report.MutationsApplied {
+		t.Fatalf("repeated restart finding missing or mutations enabled: %#v", report)
+	}
+}

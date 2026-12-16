@@ -20,7 +20,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
 )
 
-const SchemaVersion = "1.7.0"
+const SchemaVersion = "1.8.0"
 
 const deviceErrorDisplayLimit = 5
 
@@ -88,13 +88,14 @@ type DeviceErrorSummary struct {
 }
 
 type EventLogSummary struct {
-	CollectionStatus string                 `json:"collection_status"`
-	WindowHours      int                    `json:"window_hours"`
-	InspectedCount   int                    `json:"inspected_count"`
-	ReturnedCount    int                    `json:"returned_count"`
-	Truncated        bool                   `json:"truncated"`
-	CategoryCounts   map[string]int         `json:"category_counts"`
-	Recent           []eventlogreport.Event `json:"recent"`
+	CollectionStatus string                                      `json:"collection_status"`
+	WindowHours      int                                         `json:"window_hours"`
+	InspectedCount   int                                         `json:"inspected_count"`
+	ReturnedCount    int                                         `json:"returned_count"`
+	Truncated        bool                                        `json:"truncated"`
+	CategoryCounts   map[string]int                              `json:"category_counts"`
+	Recent           []eventlogreport.Event                      `json:"recent"`
+	BootSequence     *eventlogreport.WindowsBootSequenceSummary `json:"boot_sequence,omitempty"`
 }
 
 type Finding struct {
@@ -197,6 +198,11 @@ func AssessWithEventLogs(
 			summary.Recent = append(summary.Recent, item)
 		}
 	}
+	bootSequence := eventLogs.BootSequence
+	if bootSequence == nil {
+		bootSequence = eventlogreport.AnalyzeWindowsBootSequence(eventLogs.Source, eventLogs.CollectionStatus, eventLogs.WindowHours, eventLogs.Truncated, eventLogs.Events)
+	}
+	summary.BootSequence = bootSequence
 	report.EventLogs = &summary
 	report.Collections.EventLogs = eventLogs.CollectionStatus
 	if eventLogs.CollectionStatus != eventlogreport.CollectionOK {
@@ -208,6 +214,7 @@ func AssessWithEventLogs(
 		})
 	}
 	addEventLogFindings(&report, eventLogs)
+	addRepeatedWindowsRestartFinding(&report, bootSequence, eventLogs)
 	addCrossSourceDeviceDriverFinding(&report, deviceErrors, eventLogs)
 	addCrossSourceServiceFailureFinding(&report, services, eventLogs)
 	finalizeAssessment(&report)
@@ -432,6 +439,24 @@ func storageFindingRecommendation(severity string) string {
 	default:
 		return "No inferir que el dispositivo está sano. Verificar acceso, protocolo, permisos y cobertura de la captura; preservar los datos importantes antes de cualquier intervención."
 	}
+}
+
+func addRepeatedWindowsRestartFinding(report *Report, sequence *eventlogreport.WindowsBootSequenceSummary, events eventlogreport.Report) {
+	if sequence == nil || !sequence.RepeatedUnexpectedRestartPattern {
+		return
+	}
+	evidence := sequence.Summary
+	if events.CollectionStatus != eventlogreport.CollectionOK || events.Truncated {
+		evidence += " La captura de eventos no está completa."
+	}
+	report.Findings = append(report.Findings, Finding{
+		Code:     "event_log_repeated_unexpected_restarts",
+		Severity: SeverityWarning,
+		Category: "events",
+		Title:    "Se observaron señales repetidas de reinicio inesperado",
+		Evidence: evidence,
+		Recommendation: "Revisar la hora de cada reinicio y los eventos cercanos de BugCheck, servicios, PnP, almacenamiento, hardware y actualizaciones. La coincidencia temporal no demuestra causa raíz ni confirma un bucle de inicio. No revertir actualizaciones, cambiar controladores ni modificar firmware sin identificar primero la evidencia y obtener aprobación.",
+	})
 }
 
 func addEventLogFindings(report *Report, source eventlogreport.Report) {

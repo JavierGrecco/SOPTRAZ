@@ -28,6 +28,8 @@ El flujo empieza antes de que el equipo averiado pueda ejecutar SOPTRAZ: el téc
 
 **Regla:** “no enciende”, “no hace POST”, “no muestra imagen” y “no inicia el sistema operativo” son estados diferentes. SOPTRAZ no debe llevar al técnico a una ISO como respuesta universal.
 
+Cuando Windows consigue iniciar en modo normal o seguro, `pc-check` puede aprovechar el informe local de eventos para ordenar marcadores de inicio, apagados, reinicios inesperados y BugCheck, además de mostrar señales cercanas de servicios, PnP, almacenamiento y actualizaciones. Esta captura pertenece al Windows que está ejecutando SOPTRAZ: todavía no equivale a leer un archivo EVTX offline de otro volumen. Si la instalación no puede iniciar, Field Rescue continúa por WinRE/WinPE y la evidencia disponible allí; no se debe atribuir al equipo averiado la captura obtenida desde la PC del técnico.
+
 ### Casos eléctricos
 
 La guía puede indicar comprobaciones externas seguras: tomacorriente conocido, cable, cargador compatible, indicadores, periféricos, batería extraíble solo cuando el fabricante lo permite y prueba con fuente/cargador correcto. Un medidor USB-C PD, multímetro o fuente de laboratorio pueden ser necesarios; SOPTRAZ no debe inferir voltajes ni sugerir puentes eléctricos genéricos.

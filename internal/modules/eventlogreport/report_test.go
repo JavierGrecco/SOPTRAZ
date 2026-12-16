@@ -17,6 +17,92 @@ func (source fakeSource) Snapshot(context.Context, int, int) (Snapshot, error) {
 	return source.snapshot, source.err
 }
 
+func TestAnalyzeWindowsBootSequenceBuildsBoundedRestartTimeline(t *testing.T) {
+	start := time.Date(2026, 12, 16, 7, 0, 0, 0, time.UTC)
+	at := func(hours, minutes int) *time.Time {
+		value := start.Add(time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute)
+		return &value
+	}
+	report := AnalyzeWindowsBootSequence(windowsBootSequenceSource, CollectionOK, 24, false, []Event{
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: CategoryUnexpectedShutdown, TimeCreated: at(8, 0)},
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6005, Category: CategorySystem, TimeCreated: at(0, 1)},
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6008, Category: CategoryUnexpectedShutdown, TimeCreated: at(8, 1)},
+		{Channel: ChannelSystem, Provider: "Service Control Manager", EventID: 7031, Category: CategoryServiceFailure, TimeCreated: at(7, 50)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-General", EventID: 12, Category: CategorySystem, TimeCreated: at(8, 2)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-General", EventID: 13, Category: CategorySystem, TimeCreated: at(10, 0)},
+		{Channel: ChannelSystem, Provider: "User32", EventID: 1074, Category: CategoryPlannedShutdown, TimeCreated: at(12, 0)},
+		{Channel: ChannelSystem, Provider: "EventLog", EventID: 6006, Category: CategorySystem, TimeCreated: at(12, 1)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: CategoryUnexpectedShutdown, TimeCreated: at(14, 0)},
+		{Channel: ChannelSystem, Provider: "Disk", EventID: 7, Category: CategoryStorageIO, TimeCreated: at(13, 45)},
+		{Channel: ChannelSystem, Provider: "Microsoft-Windows-WER-SystemErrorReporting", EventID: 1001, Category: CategoryBugcheck, TimeCreated: at(14, 2)},
+		{Channel: ChannelApplication, Provider: "Application Error", EventID: 1000, Category: CategoryApplicationCrash, TimeCreated: at(7, 55)},
+	})
+	if report == nil {
+		t.Fatal("Windows source should produce a boot sequence summary")
+	}
+	if report.Status != WindowsBootSequenceAvailable || !report.RepeatedUnexpectedRestartPattern {
+		t.Fatalf("unexpected boot-sequence status or restart pattern: %#v", report)
+	}
+	if report.BootStartMarkers != 2 || report.NormalShutdownMarkers != 2 ||
+		report.PlannedShutdownRequests != 1 || report.UnexpectedShutdownMarkers != 2 || report.BugcheckMarkers != 1 {
+		t.Fatalf("unexpected marker counts: %#v", report)
+	}
+	if len(report.RestartMarkers) != 3 {
+		t.Fatalf("restart marker count = %d, want 3: %#v", len(report.RestartMarkers), report.RestartMarkers)
+	}
+	foundService, foundStorage := false, false
+	for _, marker := range report.RestartMarkers {
+		for _, related := range marker.RelatedSignals {
+			foundService = foundService || related.Category == CategoryServiceFailure
+			foundStorage = foundStorage || related.Category == CategoryStorageIO
+		}
+	}
+	if !foundService || !foundStorage {
+		t.Fatalf("nearby service/storage evidence was not correlated: %#v", report.RestartMarkers)
+	}
+	if !strings.Contains(report.Summary, "no confirma un bucle") ||
+		!strings.Contains(report.InterpretationNote, "no demuestra") {
+		t.Fatalf("causality limitations missing: %#v", report)
+	}
+}
+
+func TestAnalyzeWindowsBootSequenceKeepsPartialAndInsufficientEvidenceExplicit(t *testing.T) {
+	created := time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC)
+	event := Event{Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41, Category: CategoryUnexpectedShutdown, TimeCreated: &created}
+	partial := AnalyzeWindowsBootSequence(windowsBootSequenceSource, CollectionPartial, 24, true, []Event{event})
+	if partial.Status != WindowsBootSequencePartial || partial.UnexpectedShutdownMarkers != 1 {
+		t.Fatalf("partial coverage was hidden: %#v", partial)
+	}
+	empty := AnalyzeWindowsBootSequence(windowsBootSequenceSource, CollectionOK, 24, false, []Event{})
+	if empty.Status != WindowsBootSequenceInsufficient || !strings.Contains(empty.Summary, "no descarta") {
+		t.Fatalf("empty evidence was presented as healthy: %#v", empty)
+	}
+}
+
+func TestAnalyzeWindowsBootSequenceIsNotAppliedToOtherPlatforms(t *testing.T) {
+	if got := AnalyzeWindowsBootSequence("linux-systemd-journal", CollectionOK, 24, false, nil); got != nil {
+		t.Fatalf("Linux source received Windows boot analysis: %#v", got)
+	}
+	if got := AnalyzeWindowsBootSequence("macos-unified-log", CollectionOK, 24, false, nil); got != nil {
+		t.Fatalf("macOS source received Windows boot analysis: %#v", got)
+	}
+}
+
+func TestCollectAddsWindowsBootSequenceWithoutChangingReadOnlyContract(t *testing.T) {
+	created := time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC)
+	source := fakeSource{snapshot: Snapshot{
+		Source: windowsBootSequenceSource, CollectionStatus: CollectionOK,
+		Events: []RawEvent{{
+			Channel: ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power",
+			EventID: 41, Level: 1, TimeCreated: &created,
+		}},
+	}}
+	report := Collect(context.Background(), source, 24, 25)
+	if report.BootSequence == nil || report.BootSequence.UnexpectedShutdownMarkers != 1 || report.MutationsApplied {
+		t.Fatalf("Windows boot sequence was not included safely: %#v", report)
+	}
+}
+
 func TestParseEventXMLKeepsOnlySystemEnvelope(t *testing.T) {
 	raw := "<Event><System><Provider Name=\"Microsoft-Windows-Kernel-Power\"/><EventID>41</EventID><Level>1</Level><EventRecordID>1234</EventRecordID><Channel>System</Channel><TimeCreated SystemTime=\"2026-12-03T12:30:00.000Z\"/></System><EventData><Data Name=\"User\">private-user</Data></EventData></Event>"
 	event, err := parseEventXML(raw)

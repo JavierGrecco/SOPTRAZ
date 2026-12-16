@@ -19,13 +19,21 @@ function statusLabel(value?: string): string {
     no_major_findings: "Sin hallazgos importantes", ok: "Completo",
     partial: "Parcial", available: "Disponible", unavailable: "No disponible",
     unsupported: "No soportado", permission_denied: "Permiso denegado",
-    timed_out: "Tiempo agotado", unknown: "Desconocido", critical: "Crítico",
+    timed_out: "Tiempo agotado", insufficient_evidence: "Evidencia insuficiente",
+    unknown: "Desconocido", critical: "Crítico",
     warning: "Advertencia", info: "Informativo", nominal: "Normal informado",
     fair: "Intermedio", serious: "Elevado", charging: "Cargando",
     discharging: "Usando batería", full: "Completa", not_charging: "No cargando",
     ac: "Alimentación externa", battery: "Batería", ups: "UPS",
   };
   return labels[value ?? ""] ?? (value || "Sin datos");
+}
+function bootMarkerLabel(value: string): string {
+  const labels: Record<string, string> = {
+    unexpected_shutdown: "Reinicio inesperado",
+    bugcheck: "BugCheck",
+  };
+  return labels[value] ?? "Marcador de reinicio";
 }
 function statusTone(value?: string): string {
   if (["completed", "no_major_findings", "ok", "available", "nominal", "full", "healthy"].includes(value ?? "")) return "success";
@@ -594,6 +602,27 @@ export default function DiagnosticPage({ hidden, onOpenActivityReview }: { hidde
           {!report.event_logs ? <div className="diag-empty-inline">No se obtuvo un resumen de registros del sistema.</div> : <>
             <div className="diag-event-summary">{report.event_logs.returned_count} eventos · últimos {report.event_logs.window_hours} h · {report.event_logs.inspected_count} inspeccionados</div>
             {report.event_logs.truncated && <div className="diag-inline-warning">La muestra está truncada; la cronología puede estar incompleta.</div>}
+            {report.event_logs.boot_sequence && <div className="diag-boot-sequence">
+              <div className="diag-event-summary">Secuencia de inicio Windows · {statusLabel(report.event_logs.boot_sequence.status)} · últimos {report.event_logs.boot_sequence.window_hours} h</div>
+              <div className="diag-category-list">
+                <span>Inicios <b>{report.event_logs.boot_sequence.boot_start_markers}</b></span>
+                <span>Apagados normales <b>{report.event_logs.boot_sequence.normal_shutdown_markers}</b></span>
+                <span>Solicitudes planificadas <b>{report.event_logs.boot_sequence.planned_shutdown_requests}</b></span>
+                <span>Reinicios inesperados <b>{report.event_logs.boot_sequence.unexpected_shutdown_markers}</b></span>
+                <span>BugCheck <b>{report.event_logs.boot_sequence.bugcheck_markers}</b></span>
+              </div>
+              <p className="diag-subnote">{report.event_logs.boot_sequence.summary}</p>
+              {report.event_logs.boot_sequence.repeated_unexpected_restart_pattern && <div className="diag-inline-warning">Hay señales repetidas de reinicio inesperado en 24 horas. No confirma por sí solo un bucle de inicio ni una causa raíz.</div>}
+              {report.event_logs.boot_sequence.restart_markers.length > 0 && <div className="diag-event-list">
+                {report.event_logs.boot_sequence.restart_markers.map((marker, index) => <div className="diag-event" key={marker.kind + "-" + marker.time_created + "-" + index}>
+                  <div><strong>{bootMarkerLabel(marker.kind)}</strong><Pill value={marker.kind === "bugcheck" ? "warning" : "review"}/></div>
+                  <small>{marker.provider} · ID {marker.event_id ?? "no disponible"} · {dateLabel(marker.time_created)}</small>
+                  {marker.related_signal_count > 0 && <p>Señales cercanas (±30 min): {marker.related_signals.map(signal => signal.provider + (signal.event_id ? " / ID " + signal.event_id : "") + " · " + signal.category.replace(/_/g, " ")).join("; ")}{marker.related_signals_truncated ? " · lista limitada" : ""}.</p>}
+                  {marker.related_signal_count === 0 && <p>No se encontraron señales de las categorías correlacionables dentro de ±30 minutos; la ausencia no descarta otras causas.</p>}
+                </div>)}
+              </div>}
+              <p className="diag-subnote">{report.event_logs.boot_sequence.interpretation_note}</p>
+            </div>}
             {eventCategoryList.length > 0 && <div className="diag-category-list">{eventCategoryList.map(([category, count]) => <span key={category}>{category.replace(/_/g, " ")} <b>{count}</b></span>)}</div>}
             {(events).length === 0 ? <div className="diag-empty-inline">No se encontraron eventos coincidentes. La ausencia de eventos no demuestra que no haya incidentes ni que el equipo esté sano.</div> : <div className="diag-event-list">
               {events.map((event, index) => <div className="diag-event" key={event.channel + "-" + (event.record_id ?? index)}>

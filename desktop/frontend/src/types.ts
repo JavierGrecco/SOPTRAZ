@@ -326,6 +326,35 @@ export interface PCCheckEventLogSummary {
   truncated: boolean;
   category_counts: Record<string, number> | null;
   recent: PCCheckEvent[] | null;
+  boot_sequence?: PCCheckWindowsBootSequenceSummary | null;
+}
+export interface PCCheckWindowsBootSequenceSummary {
+  status: string;
+  window_hours: number;
+  boot_start_markers: number;
+  normal_shutdown_markers: number;
+  planned_shutdown_requests: number;
+  unexpected_shutdown_markers: number;
+  bugcheck_markers: number;
+  repeated_unexpected_restart_pattern: boolean;
+  restart_markers: PCCheckWindowsRestartMarker[];
+  summary: string;
+  interpretation_note: string;
+}
+export interface PCCheckWindowsRestartMarker {
+  time_created: Date | string;
+  kind: string;
+  provider: string;
+  event_id?: number;
+  related_signal_count: number;
+  related_signals: PCCheckWindowsRestartRelatedSignal[];
+  related_signals_truncated: boolean;
+}
+export interface PCCheckWindowsRestartRelatedSignal {
+  time_created: Date | string;
+  category: string;
+  provider: string;
+  event_id?: number;
 }
 export interface PCCheckEvent {
   channel: string;

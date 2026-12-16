@@ -35,6 +35,22 @@ La clasificación combina los campos nativos disponibles según la plataforma (p
 | Actualizaciones | WindowsUpdateClient 19 | Instalación completada para correlación temporal |
 | Inicio/apagado | Kernel-General 12/13; EventLog 6005/6006/6009 | Secuencia de inicio y apagado |
 
+## Secuencia de inicio y reinicios Windows
+
+El mismo informe genera una secuencia resumida cuando la fuente es el adaptador nativo Windows Event Log. Se procesan únicamente marcadores estructurados del canal System:
+
+- Inicio: `Kernel-General 12` y `EventLog 6005`.
+- Apagado normal: `Kernel-General 13` y `EventLog 6006`.
+- Solicitud planificada: `User32 1074`.
+- Reinicio inesperado: `Kernel-Power 41` y `EventLog 6008`.
+- BugCheck: `WER-SystemErrorReporting 1001`.
+
+Cuando `Kernel-Power 41` y `EventLog 6008` aparecen separados por no más de dos minutos se cuentan como un mismo marcador de reinicio para evitar duplicar la señal. El informe señala un patrón repetido cuando hay al menos dos reinicios inesperados distintos dentro de una ventana móvil de 24 horas. No lo denomina “bucle confirmado”.
+
+Para cada marcador de reinicio se muestran hasta cinco señales cercanas en ±30 minutos de las categorías servicio, PnP/controlador, almacenamiento, hardware, actualización o aplicación. Se limita a doce marcadores en la respuesta. La cercanía temporal es solo una pista para revisar, no demuestra que el evento haya causado el reinicio ni que pertenezca a un componente específico.
+
+El estado puede ser parcial o indicar evidencia insuficiente. Una captura truncada, permisos limitados o falta de marcadores no se convierten en un diagnóstico sano. Esta secuencia se incorpora tanto a `event-log-report` como al resumen de eventos de `pc-check` y la vista Desktop.
+
 Los eventos no contienen por sí solos el diagnóstico definitivo. El técnico debe correlacionar sus marcas de tiempo con procesos, servicios, dispositivos PnP, SMART, temperatura, actualizaciones y síntomas relatados.
 
 ## Datos, privacidad y límites
