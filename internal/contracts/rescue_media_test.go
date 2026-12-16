@@ -26,11 +26,42 @@ func replaceRescueMediaFixture(t *testing.T, old, replacement string) string {
 
 func TestRescueMediaManifestRejectsNonCanonicalOrEscapingTargetPath(t *testing.T) {
 	raw := replaceRescueMediaFixture(t,
-		"\"targetPath\": \"rescue/media/example-rescue/1.0.0/example-rescue-1.0.0.iso\"",
+		"\"targetPath\": \"rescue/media/images/example-rescue/example-rescue-1.0.0.iso\"",
 		"\"targetPath\": \"rescue/media/../../outside.iso\"",
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("path traversal in rescue media target must be rejected")
+	}
+}
+
+
+func TestRescueMediaManifestRejectsManifestTargetAsImagePath(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"targetPath\": \"rescue/media/images/example-rescue/example-rescue-1.0.0.iso\"",
+		"\"targetPath\": \"rescue/media/manifests/example-rescue/1.0.0.json\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("an image manifest must not point to a manifest target")
+	}
+}
+
+func TestRescueMediaManifestRejectsImagePathWithoutAssetName(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"targetPath\": \"rescue/media/images/example-rescue/example-rescue-1.0.0.iso\"",
+		"\"targetPath\": \"rescue/media/images/example-rescue/\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("image target must include both source and asset name")
+	}
+}
+
+func TestRescueMediaManifestRejectsNonCanonicalImageSource(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"targetPath\": \"rescue/media/images/example-rescue/example-rescue-1.0.0.iso\"",
+		"\"targetPath\": \"rescue/media/images/../example-rescue.iso\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("image source identifier must be canonical")
 	}
 }
 

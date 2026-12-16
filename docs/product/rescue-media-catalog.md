@@ -12,7 +12,7 @@ Por eso los medios arrancables usan rescue-media-manifest v1, sin reutilizar el 
 
 - Identidad y versión del registro de medio; tipo de imagen o entorno.
 - Proyecto upstream, release, versión, nombre de asset y URL HTTPS exacta.
-- Ruta del target independiente dentro del espacio TUF rescue/media/.
+- Ruta del target de imagen bajo `rescue/media/images/<source>/<asset>`; los manifiestos TUF viven por separado bajo `rescue/media/manifests/`.
 - Sistemas objetivo, arquitecturas de arranque, UEFI/Legacy/Apple Startup Manager/OEM preboot, estado de Secure Boot, requisitos de RAM/USB y enlace a la evidencia de compatibilidad.
 - Checksum upstream opcional (SHA-256/SHA-512) con su fuente; firma upstream opcional con formato, archivo, ancla de confianza e identidad declarada del firmante.
 - Identificador de licencia, enlace a la licencia y política de distribución; una declaración de redistribución aprobada requiere evidencia y fecha de revisión.

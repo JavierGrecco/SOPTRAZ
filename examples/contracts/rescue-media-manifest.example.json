@@ -14,7 +14,7 @@
     "assetName": "example-rescue-1.0.0.iso",
     "assetUrl": "https://example.invalid/project/releases/download/1.0.0/example-rescue-1.0.0.iso"
   },
-  "targetPath": "rescue/media/example-rescue/1.0.0/example-rescue-1.0.0.iso",
+  "targetPath": "rescue/media/images/example-rescue/example-rescue-1.0.0.iso",
   "compatibility": {
     "targetOperatingSystems": ["windows", "linux"],
     "bootArchitectures": ["x64"],

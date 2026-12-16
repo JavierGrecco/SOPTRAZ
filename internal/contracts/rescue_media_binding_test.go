@@ -71,4 +71,3 @@ func TestRescueMediaTargetBindingRejectsInvalidSemVer(t *testing.T) {
 		t.Fatal("binding must reject invalid SemVer")
 	}
 }
-

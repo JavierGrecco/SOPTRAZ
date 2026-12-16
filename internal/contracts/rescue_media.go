@@ -5,8 +5,39 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
+)
+
+
+var (
+	rescueMediaBindingIDComponentPattern = regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)*package contracts
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+)
+	rescueMediaAssetNamePattern          = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,254}package contracts
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+)
 )
 
 type rescueMediaManifest struct {
@@ -70,11 +101,8 @@ func validateRescueMediaManifest(document any) error {
 		return fmt.Errorf("decodificar manifiesto: %w", err)
 	}
 
-	if err := validateToolPackTargetPath(manifest.TargetPath); err != nil {
-		return fmt.Errorf("targetPath no es seguro: %w", err)
-	}
-	if !strings.HasPrefix(manifest.TargetPath, "rescue/media/") || manifest.TargetPath == "rescue/media/" {
-		return fmt.Errorf("targetPath debe estar confinado bajo rescue/media/")
+	if err := validateRescueMediaImageTargetPath(manifest.TargetPath); err != nil {
+		return fmt.Errorf("targetPath debe identificar una imagen dentro de rescue/media/images/: %w", err)
 	}
 	for _, reference := range []struct {
 		name  string
@@ -161,6 +189,28 @@ func validateRescueMediaManifest(document any) error {
 	}
 	if manifest.CatalogState == "blocked" && len(manifest.BlockReasons) == 0 {
 		return fmt.Errorf("un medio bloqueado debe explicar sus motivos")
+	}
+	return nil
+}
+
+
+func validateRescueMediaImageTargetPath(targetPath string) error {
+	const prefix = "rescue/media/images/"
+	if !strings.HasPrefix(targetPath, prefix) {
+		return fmt.Errorf("se requiere el prefijo %q", prefix)
+	}
+	if err := validateToolPackTargetPath(targetPath); err != nil {
+		return err
+	}
+	parts := strings.Split(strings.TrimPrefix(targetPath, prefix), "/")
+	if len(parts) != 2 {
+		return fmt.Errorf("se requiere exactamente un identificador de origen y un nombre de asset")
+	}
+	if !rescueMediaBindingIDComponentPattern.MatchString(parts[0]) {
+		return fmt.Errorf("source debe ser un identificador canónico")
+	}
+	if !rescueMediaAssetNamePattern.MatchString(parts[1]) {
+		return fmt.Errorf("asset debe ser un nombre portable y no una ruta")
 	}
 	return nil
 }

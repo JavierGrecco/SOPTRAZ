@@ -7,7 +7,16 @@ import (
 )
 
 var (
-	rescueMediaBindingIDPattern = regexp.MustCompile(`^soptraz\.field\.media\.[a-z0-9]+([.-][a-z0-9]+)*$`)
+	rescueMediaBindingIDPattern      = regexp.MustCompile(`^soptraz\.field\.media\.[a-z0-9]+([.-][a-z0-9]+)*package contracts
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+)
+
+var (
+	)
 	rescueMediaBindingVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
 )
 
