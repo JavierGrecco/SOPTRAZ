@@ -96,3 +96,8 @@ func isReparsePoint(path string) (bool, error) {
 func sameCanonicalPath(left, right string) bool {
 	return filepath.Clean(left) == filepath.Clean(right)
 }
+
+func validateRootAncestors(string) error {
+	// validateRoot also resolves and compares the full path with EvalSymlinks.
+	return nil
+}

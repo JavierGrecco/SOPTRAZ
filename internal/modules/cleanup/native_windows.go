@@ -4,6 +4,7 @@ package cleanup
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,4 +107,50 @@ func isReparsePoint(path string) (bool, error) {
 
 func sameCanonicalPath(left, right string) bool {
 	return strings.EqualFold(filepath.Clean(left), filepath.Clean(right))
+}
+
+func validateRootAncestors(path string) error {
+	volume := filepath.VolumeName(path)
+	if volume == "" || strings.HasPrefix(path, string(os.PathSeparator)+string(os.PathSeparator)) {
+		return fmt.Errorf("UNC and unqualified paths are not accepted")
+	}
+	volumeRoot := volume + string(os.PathSeparator)
+	rootPointer, err := windows.UTF16PtrFromString(volumeRoot)
+	if err != nil {
+		return err
+	}
+	switch windows.GetDriveType(rootPointer) {
+	case windows.DRIVE_FIXED, windows.DRIVE_RAMDISK:
+	default:
+		return fmt.Errorf("root volume is not a local fixed or RAM disk")
+	}
+
+	current := volumeRoot
+	remaining := strings.TrimLeft(strings.TrimPrefix(path, volume), "/\\")
+	for _, component := range strings.FieldsFunc(remaining, func(r rune) bool {
+		return r == '/' || r == '\\'
+	}) {
+		if component == "" || component == "." {
+			continue
+		}
+		if component == ".." {
+			return fmt.Errorf("parent path components are not accepted")
+		}
+		current = filepath.Join(current, component)
+		pointer, pointerErr := windows.UTF16PtrFromString(current)
+		if pointerErr != nil {
+			return pointerErr
+		}
+		attributes, attrErr := windows.GetFileAttributes(pointer)
+		if attrErr != nil {
+			return attrErr
+		}
+		if attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			return fmt.Errorf("path ancestor is a reparse point")
+		}
+		if attributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+			return fmt.Errorf("path ancestor is not a directory")
+		}
+	}
+	return nil
 }

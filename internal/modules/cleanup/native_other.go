@@ -26,3 +26,7 @@ func isReparsePoint(string) (bool, error) {
 func sameCanonicalPath(left, right string) bool {
 	return left == right
 }
+
+func validateRootAncestors(string) error {
+	return nil
+}

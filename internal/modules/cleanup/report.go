@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	SchemaVersion       = "1.0.0"
+	SchemaVersion        = "1.0.0"
 	MinimumAge           = 7 * 24 * time.Hour
 	MaxRoots             = 4
 	MaxDepth             = 4
@@ -211,7 +211,7 @@ func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
 
 		beforeEntries := report.InspectedEntries
 		beforeCandidates := len(report.Candidates)
-		if err := state.walk(ctx, root, canonical, canonical, "", 0); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		if err := state.walk(ctx, root, canonical, canonical, 0); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			state.markPartial("cleanup_root_scan_failed", "No se pudo completar la inspección de una carpeta temporal; los datos faltantes permanecen desconocidos.")
 		}
 		rootSummary.Status = statusAvailable
@@ -240,7 +240,7 @@ func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
 	return report
 }
 
-func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, directory, relativeDirectory string, depth int) error {
+func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, directory string, depth int) error {
 	if ctx.Err() != nil {
 		state.markPartial("cleanup_collection_interrupted", "La inspección se interrumpió; el resultado contiene solo entradas observadas.")
 		return ctx.Err()
@@ -294,7 +294,11 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 			batchSize = remaining
 		}
 		entries, readErr := handle.ReadDir(batchSize)
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 		for _, entry := range entries {
+			if state.stop {
+				return nil
+			}
 			if ctx.Err() != nil {
 				state.markPartial("cleanup_collection_interrupted", "La inspección se interrumpió; el resultado contiene solo entradas observadas.")
 				return ctx.Err()
@@ -350,9 +354,9 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 			if info.IsDir() {
 				if depth >= state.options.maxDepth {
 					state.markTruncated("cleanup_depth_limit", "Se alcanzó la profundidad máxima; algunas subcarpetas no se inspeccionaron.")
-					continue
+					return nil
 				}
-				if err := state.walk(ctx, root, canonicalRoot, fullPath, relativePath, depth+1); err != nil {
+				if err := state.walk(ctx, root, canonicalRoot, fullPath, depth+1); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						return err
 					}
@@ -473,6 +477,9 @@ func validateRoot(path string) (string, error) {
 	absolute, err := filepath.Abs(clean)
 	if err != nil {
 		return "", err
+	}
+	if err := validateRootAncestors(absolute); err != nil {
+		return "", fmt.Errorf("root path has an untrusted ancestor: %w", err)
 	}
 	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil || !sameCanonicalPath(absolute, resolved) {

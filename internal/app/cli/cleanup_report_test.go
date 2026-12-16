@@ -49,14 +49,14 @@ func TestCleanupReportTextExplainsReadOnlyScope(t *testing.T) {
 	var stdout bytes.Buffer
 	writeCleanupReportText(&stdout, cleanup.Report{
 		SchemaVersion: cleanup.SchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		Platform: "test",
-		Status: "unavailable",
-		Roots: []cleanup.RootSummary{},
-		Candidates: []cleanup.Candidate{},
-		Warnings: []cleanup.Warning{},
-		ScopeNote: "No lee el contenido.",
-		PrivacyNote: "Revisar nombres.",
+		GeneratedAt:   time.Now().UTC(),
+		Platform:      "test",
+		Status:        "unavailable",
+		Roots:         []cleanup.RootSummary{},
+		Candidates:    []cleanup.Candidate{},
+		Warnings:      []cleanup.Warning{},
+		ScopeNote:     "No lee el contenido.",
+		PrivacyNote:   "Revisar nombres.",
 	})
 	for _, expected := range []string{"INSPECCIÓN DE LIMPIEZA", "solo lectura", "Archivos abiertos: no", "No lee el contenido.", "Revisar nombres."} {
 		if !strings.Contains(strings.ToLower(stdout.String()), strings.ToLower(expected)) {
