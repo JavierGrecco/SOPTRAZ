@@ -454,7 +454,7 @@ func readWindowsPDHFormattedValue(counter uintptr) (float64, uint32, bool) {
 }
 
 func readWindowsPDHUTF16Pointer(buffer []byte, address uintptr, maxUnits int) (string, bool) {
-	if len(buffer) == 0 || address == 0 {
+	if len(buffer) == 0 || address == 0 || maxUnits <= 0 {
 		return "", false
 	}
 	base := uintptr(unsafe.Pointer(&buffer[0]))
@@ -462,18 +462,21 @@ func readWindowsPDHUTF16Pointer(buffer []byte, address uintptr, maxUnits int) (s
 	if end < base || address < base || address >= end || (address-base)%2 != 0 {
 		return "", false
 	}
-	units := int((end - address) / 2)
+	offset := int(address - base)
+	units := (len(buffer) - offset) / 2
 	if units > maxUnits {
 		units = maxUnits
 	}
 	if units <= 0 {
 		return "", false
 	}
-	values := unsafe.Slice((*uint16)(unsafe.Pointer(address)), units)
-	for index, value := range values {
+	values := make([]uint16, 0, units)
+	for index := 0; index < units; index++ {
+		value := binary.LittleEndian.Uint16(buffer[offset+index*2 : offset+index*2+2])
 		if value == 0 {
-			return windows.UTF16ToString(values[:index]), true
+			return windows.UTF16ToString(values), true
 		}
+		values = append(values, value)
 	}
 	return "", false
 }

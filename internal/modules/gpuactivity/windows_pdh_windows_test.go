@@ -78,4 +78,22 @@ func TestReadWindowsPDHUTF16PointerBounds(t *testing.T) {
 	if _, ok := readWindowsPDHUTF16Pointer(buffer, base+1, 8); ok {
 		t.Fatal("unaligned UTF-16 pointer accepted")
 	}
+	if _, ok := readWindowsPDHUTF16Pointer(buffer, base, 0); ok {
+		t.Fatal("zero-length UTF-16 read accepted")
+	}
+}
+
+func TestReadWindowsPDHUTF16PointerUsesBoundedBufferOffset(t *testing.T) {
+	buffer := []byte{
+		0xAA, 0x00,
+		0x47, 0x00, 0x50, 0x00, 0x55, 0x00, 0x20, 0x00, 0x94, 0x03, 0x00, 0x00,
+	}
+	base := uintptr(unsafe.Pointer(&buffer[0]))
+	value, ok := readWindowsPDHUTF16Pointer(buffer, base+2, 8)
+	if !ok || value != "GPU Δ" {
+		t.Fatalf("offset UTF-16 string = %q, ok=%v", value, ok)
+	}
+	if _, ok := readWindowsPDHUTF16Pointer(buffer, base+2, 5); ok {
+		t.Fatal("unterminated UTF-16 string accepted when maxUnits truncates it")
+	}
 }
