@@ -15,8 +15,8 @@ const (
 	WindowsGPUCounterMaxTargets            = 128
 	WindowsGPUCounterMaxTargetInput        = 1024
 	WindowsGPUCounterMaxInstances          = 4096
-	windowsPDHCStatusValidData              = 0
-	windowsPDHCStatusNewData                = 1
+	windowsPDHCStatusValidData             = 0
+	windowsPDHCStatusNewData               = 1
 )
 
 var ErrWindowsGPUCounterInvalidTargets = errors.New("Windows GPU counter sample requires at least one valid process ID")

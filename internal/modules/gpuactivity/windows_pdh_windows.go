@@ -35,7 +35,7 @@ var (
 	ErrWindowsGPUCounterPDHFailure     = errors.New("Windows PDH GPU Engine query failed")
 	ErrWindowsGPUCounterPDHBufferLimit = errors.New("Windows PDH expansion buffer exceeded its safety limit")
 
-	windowsPDHDLL                     = windows.NewLazySystemDLL("pdh.dll")
+	windowsPDHDLL                      = windows.NewLazySystemDLL("pdh.dll")
 	windowsPDHOpenQueryW               = windowsPDHDLL.NewProc("PdhOpenQueryW")
 	windowsPDHAddEnglishCounterW       = windowsPDHDLL.NewProc("PdhAddEnglishCounterW")
 	windowsPDHAddCounterW              = windowsPDHDLL.NewProc("PdhAddCounterW")
@@ -60,7 +60,7 @@ type pdhCounterInfoHeader struct {
 }
 
 type pdhFormattedCounterValue struct {
-	status       uint32
+	status      uint32
 	doubleValue float64
 }
 
