@@ -23,17 +23,28 @@ func runRescueReadiness(args []string, stdout, stderr io.Writer) int {
 			writeRescueReadinessUsage(stdout)
 			return 0
 		case "--json":
-			if seen[option] { fmt.Fprintln(stderr, "opción repetida: --json"); return 2 }
+			if seen[option] {
+				fmt.Fprintln(stderr, "opción repetida: --json")
+				return 2
+			}
 			seen[option], jsonOutput = true, true
 		case "--battery-swollen", "--liquid-damage", "--smoke-or-smell", "--unusual-heat", "--electrical-damage":
-			if seen[option] { fmt.Fprintf(stderr, "opción repetida: %s\n", option); return 2 }
+			if seen[option] {
+				fmt.Fprintf(stderr, "opción repetida: %s\n", option)
+				return 2
+			}
 			seen[option] = true
 			switch option {
-			case "--battery-swollen": request.BatterySwollen = true
-			case "--liquid-damage": request.LiquidDamage = true
-			case "--smoke-or-smell": request.SmokeOrSmell = true
-			case "--unusual-heat": request.UnusualHeat = true
-			case "--electrical-damage": request.ElectricalDamage = true
+			case "--battery-swollen":
+				request.BatterySwollen = true
+			case "--liquid-damage":
+				request.LiquidDamage = true
+			case "--smoke-or-smell":
+				request.SmokeOrSmell = true
+			case "--unusual-heat":
+				request.UnusualHeat = true
+			case "--electrical-damage":
+				request.ElectricalDamage = true
 			}
 		case "--scenario", "--os", "--arch", "--data", "--encryption", "--boot-mode", "--secure-boot":
 			if seen[option] || index+1 >= len(args) || args[index+1] == "" || strings.HasPrefix(args[index+1], "--") {
@@ -44,13 +55,20 @@ func runRescueReadiness(args []string, stdout, stderr io.Writer) int {
 			seen[option] = true
 			value := args[index+1]
 			switch option {
-			case "--scenario": request.Scenario = value
-			case "--os": request.TargetOS = value
-			case "--arch": request.Architecture = value
-			case "--data": request.DataPriority = value
-			case "--encryption": request.Encryption = value
-			case "--boot-mode": request.BootMode = value
-			case "--secure-boot": request.SecureBoot = value
+			case "--scenario":
+				request.Scenario = value
+			case "--os":
+				request.TargetOS = value
+			case "--arch":
+				request.Architecture = value
+			case "--data":
+				request.DataPriority = value
+			case "--encryption":
+				request.Encryption = value
+			case "--boot-mode":
+				request.BootMode = value
+			case "--secure-boot":
+				request.SecureBoot = value
 			}
 			index++
 		default:
@@ -69,7 +87,9 @@ func runRescueReadiness(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	report := rescuereadiness.Build(request)
-	if jsonOutput { return writeJSON(stdout, report) }
+	if jsonOutput {
+		return writeJSON(stdout, report)
+	}
 	writeRescueReadinessText(stdout, report)
 	return 0
 }
@@ -91,14 +111,20 @@ func writeRescueReadinessText(w io.Writer, report rescuereadiness.Report) {
 	fmt.Fprintln(w, report.Summary)
 	if len(report.StopReasons) > 0 {
 		fmt.Fprintln(w, "\nDETENER / DERIVAR")
-		for _, reason := range report.StopReasons { fmt.Fprintf(w, "  - %s\n", reason) }
+		for _, reason := range report.StopReasons {
+			fmt.Fprintf(w, "  - %s\n", reason)
+		}
 	}
 	if len(report.MediaOptions) > 0 {
 		fmt.Fprintln(w, "\nMEDIOS Y HERRAMIENTAS")
 		for _, media := range report.MediaOptions {
 			fmt.Fprintf(w, "  [%s] %s — %s\n", media.State, media.Name, media.Reason)
-			if media.SourceURL != "" { fmt.Fprintf(w, "    Fuente oficial: %s\n", media.SourceURL) }
-			for _, warning := range media.Warnings { fmt.Fprintf(w, "    Advertencia: %s\n", warning) }
+			if media.SourceURL != "" {
+				fmt.Fprintf(w, "    Fuente oficial: %s\n", media.SourceURL)
+			}
+			for _, warning := range media.Warnings {
+				fmt.Fprintf(w, "    Advertencia: %s\n", warning)
+			}
 		}
 	}
 	if len(report.Checklist) > 0 {
@@ -109,7 +135,9 @@ func writeRescueReadinessText(w io.Writer, report rescuereadiness.Report) {
 	}
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "\nADVERTENCIAS")
-		for _, warning := range report.Warnings { fmt.Fprintf(w, "  - %s\n", warning) }
+		for _, warning := range report.Warnings {
+			fmt.Fprintf(w, "  - %s\n", warning)
+		}
 	}
 	fmt.Fprintf(w, "\nUSB escrito: %t | Herramientas externas ejecutadas: %t | Escrituras de disco: %t | Cambios aplicados: %t\n",
 		report.USBWriteEnabled, report.ExternalToolsInvoked, report.DiskWritesEnabled, report.MutationsApplied)
@@ -118,8 +146,11 @@ func writeRescueReadinessText(w io.Writer, report rescuereadiness.Report) {
 
 func rescueStatusText(status string) string {
 	switch status {
-	case rescuereadiness.StatusStopAndEscalate: return "detener y derivar por riesgo físico"
-	case rescuereadiness.StatusPreservationFirst: return "preservación prioritaria"
-	default: return "orientación / pruebas pendientes"
+	case rescuereadiness.StatusStopAndEscalate:
+		return "detener y derivar por riesgo físico"
+	case rescuereadiness.StatusPreservationFirst:
+		return "preservación prioritaria"
+	default:
+		return "orientación / pruebas pendientes"
 	}
 }

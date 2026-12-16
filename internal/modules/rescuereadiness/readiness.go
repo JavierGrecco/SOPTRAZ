@@ -38,9 +38,9 @@ const (
 	SecureBootEnabled  = "enabled"
 	SecureBootDisabled = "disabled"
 
-	StatusGuidanceOnly    = "guidance_only"
+	StatusGuidanceOnly      = "guidance_only"
 	StatusPreservationFirst = "preservation_first"
-	StatusStopAndEscalate = "stop_and_escalate"
+	StatusStopAndEscalate   = "stop_and_escalate"
 
 	OptionRecommended    = "recommended"
 	OptionOptional       = "optional"
@@ -125,11 +125,17 @@ func (r Request) Validate() error {
 	}
 	switch r.Encryption {
 	case EncryptionBitLocker:
-		if r.TargetOS != OSTargetWindows { return fmt.Errorf("BitLocker solo corresponde a Windows") }
+		if r.TargetOS != OSTargetWindows {
+			return fmt.Errorf("BitLocker solo corresponde a Windows")
+		}
 	case EncryptionFileVault:
-		if r.TargetOS != OSTargetMacOS { return fmt.Errorf("FileVault solo corresponde a macOS") }
+		if r.TargetOS != OSTargetMacOS {
+			return fmt.Errorf("FileVault solo corresponde a macOS")
+		}
 	case EncryptionLUKS:
-		if r.TargetOS != OSTargetLinux { return fmt.Errorf("LUKS solo corresponde a Linux") }
+		if r.TargetOS != OSTargetLinux {
+			return fmt.Errorf("LUKS solo corresponde a Linux")
+		}
 	}
 	return nil
 }
@@ -169,14 +175,14 @@ func Build(request Request) Report {
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "memtest86-plus", Name: "Memtest86+", State: OptionOptional,
-				Reason: "Puede ayudar a evaluar RAM si el equipo logra arrancar un medio compatible.",
+				Reason:    "Puede ayudar a evaluar RAM si el equipo logra arrancar un medio compatible.",
 				SourceURL: "https://www.memtest.org/",
-				Warnings: []string{"No prueba CPU, placa ni alimentación; evitar pruebas largas ante calor o daño eléctrico."},
+				Warnings:  []string{"No prueba CPU, placa ni alimentación; evitar pruebas largas ante calor o daño eléctrico."},
 			})
 		} else if request.Architecture == ArchitectureARM64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "memtest86-plus-arm64", Name: "Memtest86+ para AArch64", State: OptionConditional,
-				Reason: "Requiere UEFI/ACPI y una plataforma validada; no asumir compatibilidad universal con equipos ARM o Apple silicon.",
+				Reason:    "Requiere UEFI/ACPI y una plataforma validada; no asumir compatibilidad universal con equipos ARM o Apple silicon.",
 				SourceURL: "https://www.memtest.org/",
 			})
 		}
@@ -267,22 +273,22 @@ func buildNoBootMedia(report *Report, request Request) {
 	case OSTargetWindows:
 		report.MediaOptions = append(report.MediaOptions,
 			MediaOption{ID: "winre", Name: "Windows Recovery Environment (WinRE)", State: OptionRecommended,
-				Reason: "Primera ruta para reparación de inicio y recuperación si el entorno está disponible.",
+				Reason:    "Primera ruta para reparación de inicio y recuperación si el entorno está disponible.",
 				SourceURL: "https://support.microsoft.com/windows-recovery-environment"},
 			MediaOption{ID: "winpe", Name: "Windows PE oficial (ADK + WinPE add-on)", State: OptionOptional,
-				Reason: "Permite arrancar fuera del Windows instalado y trabajar offline con herramientas Microsoft y drivers exactos.",
+				Reason:    "Permite arrancar fuera del Windows instalado y trabajar offline con herramientas Microsoft y drivers exactos.",
 				SourceURL: "https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro"},
 		)
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "hirens-pe", Name: "Hiren's BootCD PE x64 (medio externo)", State: OptionOptional,
-				Reason: "Entorno Windows PE con utilidades de disco y diagnóstico, incluyendo Autoruns y Process Explorer; no se redistribuye dentro de SOPTRAZ.",
+				Reason:    "Entorno Windows PE con utilidades de disco y diagnóstico, incluyendo Autoruns y Process Explorer; no se redistribuye dentro de SOPTRAZ.",
 				SourceURL: "https://www.hirensbootcd.org/download/",
-				Warnings: []string{"Verificar requisitos vigentes y licencias de cada componente; no usar para ARM64."},
+				Warnings:  []string{"Verificar requisitos vigentes y licencias de cada componente; no usar para ARM64."},
 			})
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "autoruns-offline", Name: "Microsoft Sysinternals Autoruns offline", State: OptionOptional,
-				Reason: "Puede inspeccionar entradas automáticas de una instalación Windows offline; obtener desde Microsoft, no redistribuir.",
+				Reason:    "Puede inspeccionar entradas automáticas de una instalación Windows offline; obtener desde Microsoft, no redistribuir.",
 				SourceURL: "https://learn.microsoft.com/sysinternals/downloads/autoruns",
 			})
 		} else if request.Architecture == ArchitectureARM64 {
@@ -294,10 +300,10 @@ func buildNoBootMedia(report *Report, request Request) {
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions,
 				MediaOption{ID: "systemrescue", Name: "SystemRescue amd64", State: OptionRecommended,
-					Reason: "Live Linux con utilidades de partición y filesystem. Iniciar de forma conservadora y evitar automontaje/escritura sobre el origen.",
+					Reason:    "Live Linux con utilidades de partición y filesystem. Iniciar de forma conservadora y evitar automontaje/escritura sobre el origen.",
 					SourceURL: "https://www.system-rescue.org/Download/"},
 				MediaOption{ID: "rescuezilla", Name: "Rescuezilla (almacenamiento estable)", State: OptionOptional,
-					Reason: "Interfaz gráfica para imágenes compatibles con Clonezilla; no es la primera opción para discos físicamente inestables.",
+					Reason:    "Interfaz gráfica para imágenes compatibles con Clonezilla; no es la primera opción para discos físicamente inestables.",
 					SourceURL: "https://rescuezilla.com/download.html"},
 			)
 		} else if request.Architecture == ArchitectureARM64 {
@@ -315,13 +321,13 @@ func buildNoBootMedia(report *Report, request Request) {
 	case OSTargetMacOS:
 		report.MediaOptions = append(report.MediaOptions,
 			MediaOption{ID: "macos-recovery", Name: "macOS Recovery", State: OptionRecommended,
-				Reason: "Usar el procedimiento oficial del modelo Intel o Apple silicon; no sustituirlo con una ISO Windows/Linux.",
+				Reason:    "Usar el procedimiento oficial del modelo Intel o Apple silicon; no sustituirlo con una ISO Windows/Linux.",
 				SourceURL: "https://support.apple.com/en-us/102518"},
 			MediaOption{ID: "apple-diagnostics", Name: "Apple Diagnostics", State: OptionOptional,
-				Reason: "Prueba integrada cuyo procedimiento depende del modelo.",
+				Reason:    "Prueba integrada cuyo procedimiento depende del modelo.",
 				SourceURL: "https://support.apple.com/en-us/102550"},
 			MediaOption{ID: "apple-dfu", Name: "DFU Revive (solo modelos compatibles)", State: OptionConditional,
-				Reason: "Puede requerir otra Mac y cable USB-C de datos. Intentar Revive antes de Restore; Restore borra.",
+				Reason:    "Puede requerir otra Mac y cable USB-C de datos. Intentar Revive antes de Restore; Restore borra.",
 				SourceURL: "https://support.apple.com/en-us/108900"},
 		)
 	case OSTargetUnknown:
@@ -367,7 +373,9 @@ func step(id, title, detail, risk string) ChecklistItem {
 
 func oneOf(value string, options ...string) bool {
 	for _, option := range options {
-		if value == option { return true }
+		if value == option {
+			return true
+		}
 	}
 	return false
 }

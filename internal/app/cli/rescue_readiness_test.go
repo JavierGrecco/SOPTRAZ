@@ -12,9 +12,13 @@ import (
 func TestRescueReadinessWindowsGuidanceAndOfflineAutoruns(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"rescue-readiness", "--scenario", "no-boot", "--os", "windows", "--arch", "x64", "--data", "preserve", "--encryption", "bitlocker"}, &stdout, &stderr)
-	if code != 0 { t.Fatalf("Run() = %d, stderr=%q", code, stderr.String()) }
+	if code != 0 {
+		t.Fatalf("Run() = %d, stderr=%q", code, stderr.String())
+	}
 	for _, value := range []string{"Windows Recovery Environment", "Hiren's BootCD PE", "Autoruns", "BitLocker", "Cambios aplicados: false"} {
-		if !strings.Contains(stdout.String(), value) { t.Errorf("missing %q: %s", value, stdout.String()) }
+		if !strings.Contains(stdout.String(), value) {
+			t.Errorf("missing %q: %s", value, stdout.String())
+		}
 	}
 }
 
@@ -29,9 +33,13 @@ func TestRescueReadinessStopsPhysicalHazard(t *testing.T) {
 func TestRescueReadinessJSONKeepsAllActionsDisabled(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"rescue-readiness", "--scenario", "storage-failure", "--data", "preserve", "--json"}, &stdout, &stderr)
-	if code != 0 { t.Fatalf("Run() = %d, stderr=%q", code, stderr.String()) }
+	if code != 0 {
+		t.Fatalf("Run() = %d, stderr=%q", code, stderr.String())
+	}
 	var report rescuereadiness.Report
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
 	if report.Status != rescuereadiness.StatusPreservationFirst || report.USBWriteEnabled || report.ExternalToolsInvoked || report.DiskWritesEnabled || report.MutationsApplied {
 		t.Fatalf("unexpected mutating state: %#v", report)
 	}
@@ -45,7 +53,9 @@ func TestRescueReadinessRejectsInvalidOptions(t *testing.T) {
 		{"rescue-readiness", "--scenario", "no-boot", "--os"},
 	} {
 		var stdout, stderr bytes.Buffer
-		if code := Run(args, &stdout, &stderr); code != 2 { t.Errorf("Run(%v) = %d, want 2", args, code) }
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) = %d, want 2", args, code)
+		}
 	}
 }
 
