@@ -87,3 +87,28 @@ func TestRescueReadinessBindingStopsOnStorageFailureAndShutsDown(t *testing.T) {
 		t.Fatalf("after shutdown error = %v, want %v", err, ErrBindingNotStarted)
 	}
 }
+
+func TestRescueReadinessBindingExposesBootLoopGuidanceWithoutMutations(t *testing.T) {
+	binding := startRescueBinding(t)
+	report, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
+		Scenario: rescuereadiness.ScenarioBootLoop,
+		TargetOS: rescuereadiness.OSTargetLinux,
+		Architecture: rescuereadiness.ArchitectureX64,
+		DataPriority: rescuereadiness.DataPriorityPreserve,
+		Encryption: rescuereadiness.EncryptionLUKS,
+		BootMode: rescuereadiness.BootModeUEFI,
+		SecureBoot: rescuereadiness.SecureBootEnabled,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundPreviousKernel := false
+	for _, option := range report.MediaOptions {
+		if option.ID == "linux-previous-kernel" && option.State == rescuereadiness.OptionRecommended {
+			foundPreviousKernel = true
+		}
+	}
+	if !foundPreviousKernel || report.USBWriteEnabled || report.ExternalToolsInvoked || report.DiskWritesEnabled || report.MutationsApplied {
+		t.Fatalf("unexpected boot-loop desktop guidance: %+v", report)
+	}
+}

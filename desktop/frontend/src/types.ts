@@ -378,7 +378,6 @@ export interface PCCheckWarning {
   message: string;
 }
 
-
 export interface ProcessActivityJob {
   id: string;
   status: "running" | "completed" | "cancelled";
@@ -471,7 +470,6 @@ export interface ProcessActivityWarning {
   count: number;
   message: string;
 }
-
 
 export interface SystemActivityJob {
   id: string;
@@ -574,7 +572,6 @@ export interface SystemActivityWarning {
   count: number;
   message: string;
 }
-
 
 export interface ActivityReviewJob {
   id: string;
@@ -690,7 +687,6 @@ export interface ActivityReviewWarning {
   count: number;
   message: string;
 }
-
 
 export interface WindowsOptimizationServiceRecommendation {
   id: string;
@@ -831,7 +827,7 @@ export interface CleanupReport {
   privacy_note: string;
 }
 
-export type RescueScenario = "no-power" | "no-post" | "no-display" | "no-boot" | "storage-failure";
+export type RescueScenario = "no-power" | "no-post" | "no-display" | "boot-loop" | "no-boot" | "storage-failure";
 export type RescueTargetOS = "windows" | "linux" | "macos" | "unknown";
 export type RescueArchitecture = "x64" | "arm64" | "unknown";
 export type RescueDataPriority = "preserve" | "reinstall" | "unknown";

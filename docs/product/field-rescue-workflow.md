@@ -20,7 +20,8 @@ El flujo empieza antes de que el equipo averiado pueda ejecutar SOPTRAZ: el téc
 | Enciende, pero no completa POST | RAM, firmware, CPU, placa, periféricos o alimentación inestable | Aislar periféricos; registrar códigos/beeps; pruebas OEM y de hardware compatibles. |
 | Parece arrancar pero no hay imagen | Pantalla, backlight, cable, salida gráfica, GPU o un POST que sí continúa | Verificar brillo, pantalla externa y códigos del fabricante. No etiquetar automáticamente como “no POST”. |
 | Entra a UEFI/BIOS, pero no encuentra sistema | Unidad no detectada, orden de arranque, modo UEFI/Legacy, controlador, partición EFI o bootloader | Diagnóstico de almacenamiento y arranque sin escribir primero. |
-| Windows entra en reparación automática o bucle | BCD/EFI, actualizaciones, driver, filesystem, servicio o hardware | WinRE/WinPE; inventario y logs offline; preservar datos antes de reparar. |
+| El sistema comienza a cargar, pero reinicia o vuelve repetidamente a recuperación | Actualización, driver, servicio, kernel, filesystem o hardware; el síntoma no identifica por sí solo la causa | Ruta específica `boot-loop`: WinRE/Modo seguro, kernel anterior o Modo seguro de macOS; registrar etapa y último cambio, preservar datos antes de revertir. |
+| Windows entra en reparación automática o bucle de inicio | BCD/EFI, actualizaciones, driver, filesystem, servicio o hardware | WinRE/WinPE; inventario y logs offline; preservar datos antes de reparar. |
 | Linux falla al iniciar | GRUB/systemd-boot, initramfs, kernel, filesystem, cifrado o driver | Live Linux/Rescue Media y análisis de bootloader, journal y filesystem en modo conservador. |
 | Mac no inicia | Recovery, volumen APFS, firmware, alimentación, seguridad de arranque o hardware | macOS Recovery y diagnóstico Apple específico de Intel, T2 o Apple silicon. |
 | Hay señales de daño físico en un disco | Errores de lectura, desconexiones, ruidos mecánicos, desapariciones o condición crítica | Detener pruebas repetitivas; preservar o derivar a recuperación especializada. No ejecutar reparaciones de filesystem. |
@@ -233,7 +234,7 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 | Hito | Resultado | Dependencias / aceptación |
 |---|---|---|
 | R0 — Diseño funcional | Esta matriz de escenarios, medios, licencias, compatibilidad y riesgos | Documentación revisada y enlazada desde README/roadmap |
-| R1 — Rescue Readiness | Clasificador guiado y checklist de no-power, POST, firmware, boot y preservación desde la PC del técnico | Sin ejecutar herramientas ni escribir medios; lenguaje probado con técnicos junior |
+| R1 — Rescue Readiness | Clasificador guiado y checklist de no-power, POST, firmware, boot, boot-loop y preservación desde la PC del técnico | Sin ejecutar herramientas ni escribir medios; lenguaje probado con técnicos junior |
 | R2a — Contrato de medios | Esquema estricto para medios arrancables, compatibilidad, upstream, procedencia y licencia | Implementada; CI general 7/7 y Desktop 4/4 sobre `c3e6afd`; no acredita bytes, firma upstream ni licencia aprobada |
 | R2b — Catálogo TUF de medios | Targets separados y ligados para manifiesto e imagen, con tipo de evidencia no ejecutable | Diseño en ADR-0029; M1.4 aceptado; misma generación TUF; sin descargas ni escritura USB |
 | R2c — Verificación upstream | Validadores para checksum/firma según el método real de cada proyecto y clave de confianza | Revisión de fuentes, claves y pruebas adversariales por medio; licencia separada |

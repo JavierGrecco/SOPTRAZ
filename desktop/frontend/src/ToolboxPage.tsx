@@ -34,8 +34,8 @@ const catalogItems: CatalogItem[] = [
     category: "Recuperación",
     title: "Asistente de recuperación y rescate",
     status: "available",
-    summary: "Distingue fallas de alimentación, POST, video, arranque y almacenamiento; orienta al técnico sobre el siguiente paso seguro y los medios compatibles.",
-    current: "La guía read-only reutiliza el motor Field Rescue del núcleo. Se basa en datos declarados por el técnico y no inspecciona el equipo objetivo.",
+    summary: "Distingue fallas de alimentación, POST, video, ausencia de arranque, bucles de inicio y almacenamiento; orienta al técnico sobre el siguiente paso seguro y los medios compatibles.",
+    current: "La guía read-only reutiliza el motor Field Rescue del núcleo e incluye una ruta específica para bucles de inicio en Windows, Linux y macOS. Se basa en datos declarados por el técnico y no inspecciona el equipo objetivo.",
     next: "Ampliar la cobertura de recuperación preboot con manifiestos de medios verificados, pruebas de laboratorio y controles de seguridad. No escribe USB ni discos.",
   },
   {
@@ -345,7 +345,8 @@ export default function ToolboxPage({
               <option value="no-power">No enciende / no hay alimentación</option>
               <option value="no-post">Enciende, pero no completa POST</option>
               <option value="no-display">Enciende, pero no hay imagen</option>
-              <option value="no-boot">El sistema operativo no arranca</option>
+              <option value="boot-loop">El sistema empieza a cargar, pero reinicia o entra en reparación repetidamente</option>
+              <option value="no-boot">El sistema operativo no llega a iniciar</option>
               <option value="storage-failure">Posible falla de disco o almacenamiento</option>
             </select>
           </label>

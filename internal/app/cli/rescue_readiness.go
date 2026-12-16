@@ -95,7 +95,7 @@ func runRescueReadiness(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeRescueReadinessUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz rescue-readiness --scenario no-power|no-post|no-display|no-boot|storage-failure [opciones]")
+	fmt.Fprintln(w, "uso: soptraz rescue-readiness --scenario no-power|no-post|no-display|boot-loop|no-boot|storage-failure [opciones]")
 	fmt.Fprintln(w, "  --os windows|linux|macos|unknown --arch x64|arm64|unknown")
 	fmt.Fprintln(w, "  --data preserve|reinstall|unknown --encryption none|bitlocker|filevault|luks|unknown")
 	fmt.Fprintln(w, "  --boot-mode uefi|legacy|unknown --secure-boot enabled|disabled|unknown")

@@ -6,6 +6,7 @@
 
 \`\`\`sh
 soptraz rescue-readiness --scenario no-boot --os windows --arch x64 --data preserve --encryption bitlocker
+soptraz rescue-readiness --scenario boot-loop --os windows --arch x64 --data preserve --encryption bitlocker
 soptraz rescue-readiness --scenario no-power --json
 soptraz rescue-readiness --scenario storage-failure --data preserve --json
 \`\`\`
@@ -17,7 +18,8 @@ soptraz rescue-readiness --scenario storage-failure --data preserve --json
 | \`no-power\` | Sin señales de alimentación | Comprobaciones externas y procedimiento OEM; no sugiere USB |
 | \`no-post\` | Recibe alimentación, no completa POST | Códigos OEM, RAM y diagnóstico preboot |
 | \`no-display\` | No hay imagen visible | Diferencia pantalla/salida gráfica de fallo POST |
-| \`no-boot\` | Firmware aparece, pero el OS no inicia | WinRE/WinPE/Hiren's, SystemRescue, medio ARM64 oficial o Recovery de Apple según sistema |
+| \`boot-loop\` | El sistema comienza a cargar, pero reinicia o vuelve repetidamente a recuperación | WinRE/Modo seguro, kernel anterior o Modo seguro de macOS; registra el último cambio conocido |
+| \`no-boot\` | El sistema operativo no llega a iniciar desde firmware | WinRE/WinPE/Hiren's, SystemRescue, medio ARM64 oficial o Recovery de Apple según sistema |
 | \`storage-failure\` | Sospecha de falla del disco | Preservación primero y detención de reparaciones sobre el origen |
 
 ## Propiedades
@@ -29,6 +31,7 @@ El comando se ejecuta desde la PC del técnico. El sistema y arquitectura son lo
 - SystemRescue se ofrece para Linux x64; ARM64 debe utilizar un medio oficial de la distribución compatible.
 - macOS usa Recovery/Apple Diagnostics; DFU aparece solo como condicional, Revive antes de Restore.
 - No-power no recomienda medio arrancable. No-display no se clasifica automáticamente como fallo POST.
+- Boot-loop se separa de no-boot: primero usa recuperación nativa y pruebas observacionales; no recomienda reinstalar, borrar, cambiar firmware ni ejecutar reparaciones masivas.
 - Una falla de almacenamiento pone la preservación primero y desaconseja usar imaging general como recuperación de discos físicamente inestables.
 - Ante batería hinchada, líquido, humo/olor, calor anormal o daño eléctrico, el estado pasa a detener y derivar.
 

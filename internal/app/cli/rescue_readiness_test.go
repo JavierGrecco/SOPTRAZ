@@ -66,3 +66,19 @@ func TestRescueReadinessRejectsEncryptionPlatformMismatch(t *testing.T) {
 		t.Fatalf("mismatch accepted: code=%d stderr=%q", code, stderr.String())
 	}
 }
+
+func TestRescueReadinessBootLoopWindowsGuidance(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"rescue-readiness", "--scenario", "boot-loop", "--os", "windows", "--arch", "x64", "--data", "preserve", "--encryption", "bitlocker"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("Run() = %d, stderr=%q", code, stderr.String())
+	}
+	for _, value := range []string{"Windows Recovery Environment", "Modo seguro", "actualización", "BitLocker", "Cambios aplicados: false"} {
+		if !strings.Contains(stdout.String(), value) {
+			t.Errorf("missing %q: %s", value, stdout.String())
+		}
+	}
+	if strings.Contains(stdout.String(), "Hiren's BootCD PE") {
+		t.Fatalf("boot-loop route should start with native Windows recovery, got: %s", stdout.String())
+	}
+}

@@ -125,3 +125,85 @@ func TestNoDisplayIsNotMisclassifiedAsNoPOST(t *testing.T) {
 		t.Fatalf("no-display conflated with no-POST: %s", report.Summary)
 	}
 }
+
+func TestBootLoopWindowsStartsWithWinREAndKeepsChangesDisabled(t *testing.T) {
+	request := requestFor(ScenarioBootLoop)
+	request.TargetOS, request.Architecture = OSTargetWindows, ArchitectureX64
+	report := Build(request)
+	states := map[string]string{}
+	for _, option := range report.MediaOptions {
+		states[option.ID] = option.State
+	}
+	if states["winre"] != OptionRecommended || states["winpe"] != OptionOptional {
+		t.Fatalf("unexpected Windows boot-loop media: %#v", report.MediaOptions)
+	}
+	if _, exists := states["hirens-pe"]; exists {
+		t.Fatal("generic third-party rescue bundle should not be the first boot-loop recommendation")
+	}
+	if !containsChecklist(report.Checklist, "loop-windows-safe-mode") || !containsChecklist(report.Checklist, "loop-windows-update") {
+		t.Fatalf("missing Windows safe-mode/update guidance: %#v", report.Checklist)
+	}
+	if report.USBWriteEnabled || report.ExternalToolsInvoked || report.DiskWritesEnabled || report.MutationsApplied {
+		t.Fatalf("boot-loop guidance must remain non-mutating: %#v", report)
+	}
+}
+
+func TestBootLoopLinuxUsesPreviousKernelBeforeExternalImaging(t *testing.T) {
+	request := requestFor(ScenarioBootLoop)
+	request.TargetOS, request.Architecture = OSTargetLinux, ArchitectureX64
+	report := Build(request)
+	if !hasMediaOption(report.MediaOptions, "linux-previous-kernel", OptionRecommended) {
+		t.Fatalf("previous-kernel guidance missing: %#v", report.MediaOptions)
+	}
+	if hasMediaOption(report.MediaOptions, "rescuezilla", OptionRecommended) || hasMediaOption(report.MediaOptions, "systemrescue", OptionRecommended) {
+		t.Fatalf("generic imaging/live media should not be first route for a boot loop: %#v", report.MediaOptions)
+	}
+	if !containsChecklist(report.Checklist, "loop-linux-recovery") {
+		t.Fatalf("recovery evidence step missing: %#v", report.Checklist)
+	}
+}
+
+func TestBootLoopMacOSUsesSafeModeAndNativeRecoveryWithoutDFU(t *testing.T) {
+	request := requestFor(ScenarioBootLoop)
+	request.TargetOS, request.Architecture = OSTargetMacOS, ArchitectureARM64
+	report := Build(request)
+	if !hasMediaOption(report.MediaOptions, "macos-safe-mode", OptionRecommended) ||
+		!hasMediaOption(report.MediaOptions, "macos-recovery", OptionOptional) {
+		t.Fatalf("native macOS boot-loop guidance missing: %#v", report.MediaOptions)
+	}
+	if hasMediaOption(report.MediaOptions, "apple-dfu", OptionRecommended) || hasMediaOption(report.MediaOptions, "apple-dfu", OptionOptional) {
+		t.Fatalf("DFU must not be recommended for a generic boot loop: %#v", report.MediaOptions)
+	}
+}
+
+func TestBootLoopUnknownOSDoesNotSuggestRandomMedia(t *testing.T) {
+	report := Build(requestFor(ScenarioBootLoop))
+	if !hasMediaOption(report.MediaOptions, "identify-os", OptionConditional) || len(report.Checklist) == 0 {
+		t.Fatalf("unknown platform should require identification first: %#v", report)
+	}
+}
+
+func TestBootLoopScenarioValidates(t *testing.T) {
+	request := requestFor(ScenarioBootLoop)
+	if err := request.Validate(); err != nil {
+		t.Fatalf("boot-loop scenario rejected: %v", err)
+	}
+}
+
+func hasMediaOption(options []MediaOption, id, state string) bool {
+	for _, option := range options {
+		if option.ID == id && option.State == state {
+			return true
+		}
+	}
+	return false
+}
+
+func containsChecklist(items []ChecklistItem, id string) bool {
+	for _, item := range items {
+		if item.ID == id {
+			return true
+		}
+	}
+	return false
+}

@@ -8,6 +8,7 @@ const (
 	ScenarioNoPower        = "no-power"
 	ScenarioNoPOST         = "no-post"
 	ScenarioNoDisplay      = "no-display"
+	ScenarioBootLoop       = "boot-loop"
 	ScenarioNoBoot         = "no-boot"
 	ScenarioStorageFailure = "storage-failure"
 
@@ -102,8 +103,8 @@ type Report struct {
 }
 
 func (r Request) Validate() error {
-	if !oneOf(r.Scenario, ScenarioNoPower, ScenarioNoPOST, ScenarioNoDisplay, ScenarioNoBoot, ScenarioStorageFailure) {
-		return fmt.Errorf("escenario inválido; usar no-power, no-post, no-display, no-boot o storage-failure")
+	if !oneOf(r.Scenario, ScenarioNoPower, ScenarioNoPOST, ScenarioNoDisplay, ScenarioBootLoop, ScenarioNoBoot, ScenarioStorageFailure) {
+		return fmt.Errorf("escenario inválido; usar no-power, no-post, no-display, boot-loop, no-boot o storage-failure")
 	}
 	if !oneOf(r.TargetOS, OSTargetUnknown, OSTargetWindows, OSTargetLinux, OSTargetMacOS) {
 		return fmt.Errorf("sistema objetivo inválido")
@@ -204,6 +205,9 @@ func Build(request Request) Report {
 			step("display-signals", "Observar señales de arranque", "Registrar LED, sonidos y códigos sin inferir que el sistema inició solo por el ventilador.", "bajo"),
 			step("display-oem", "Consultar diagnóstico de video OEM", "Seguir instrucciones exactas del fabricante.", "bajo"),
 		)
+	case ScenarioBootLoop:
+		report.Summary = "El sistema comienza a cargar, pero reinicia o vuelve repetidamente a recuperación. Distinguir el punto del ciclo y el último cambio antes de elegir una reparación."
+		buildBootLoopGuidance(&report, request)
 	case ScenarioNoBoot:
 		report.Summary = "El equipo enciende, pero el sistema operativo no inicia. Mantener el modo de firmware original y priorizar la preservación de datos."
 		buildNoBootMedia(&report, request)
@@ -266,6 +270,68 @@ func Build(request Request) Report {
 		"No consulta el hardware objetivo, no descarga ni ejecuta herramientas, no escribe USB ni discos y no aplica reparaciones.",
 	)
 	return report
+}
+
+func buildBootLoopGuidance(report *Report, request Request) {
+	report.Checklist = append(report.Checklist,
+		step("loop-stage", "Registrar en qué punto se repite el ciclo", "Anotar si reinicia antes del logotipo, durante la carga, al iniciar sesión o al entrar en reparación automática. Fotografiar el código exacto si aparece.", "bajo"),
+		step("loop-last-change", "Identificar el último cambio conocido", "Preguntar por actualización, driver, aplicación o cambio de firmware y su fecha. No atribuir la causa sin evidencia.", "bajo"),
+		step("loop-peripherals", "Descartar periféricos externos", "Retirar accesorios no esenciales y realizar una sola prueba controlada; no repetir ciclos indefinidamente.", "bajo"),
+	)
+	switch request.TargetOS {
+	case OSTargetWindows:
+		report.MediaOptions = append(report.MediaOptions,
+			MediaOption{ID: "winre", Name: "Windows Recovery Environment (WinRE)", State: OptionRecommended,
+				Reason: "Empezar por las opciones integradas de inicio y modo seguro; registrar el resultado antes de intentar revertir una actualización.",
+				SourceURL: "https://support.microsoft.com/windows-recovery-environment"},
+		)
+		if request.Architecture == ArchitectureX64 || request.Architecture == ArchitectureARM64 {
+			report.MediaOptions = append(report.MediaOptions, MediaOption{
+				ID: "winpe", Name: "Windows PE oficial (ADK + WinPE add-on)", State: OptionOptional,
+				Reason: "Alternativa offline cuando WinRE no está disponible; confirmar arquitectura, Secure Boot y drivers OEM del almacenamiento antes de preparar un medio.",
+				SourceURL: "https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro",
+			})
+		} else {
+			report.Warnings = append(report.Warnings, "Confirmar arquitectura antes de preparar WinPE; no asumir que un medio x64 sirve para ARM64.")
+		}
+		report.Checklist = append(report.Checklist,
+			step("loop-windows-safe-mode", "Intentar Modo seguro desde WinRE", "Usar Solucionar problemas > Opciones avanzadas > Configuración de inicio. Si entra, registrar primero eventos y cambios recientes; no deshabilitar servicios en bloque.", "medio"),
+			step("loop-windows-update", "Revisar una actualización reciente solo si coincide con el inicio del fallo", "La reversión de la última actualización de calidad desde WinRE es condicional y puede retirar correcciones recientes. Requiere autorización y registro de la decisión.", "alto"),
+		)
+	case OSTargetLinux:
+		report.MediaOptions = append(report.MediaOptions, MediaOption{
+			ID: "linux-previous-kernel", Name: "Kernel anterior o modo recovery de la distribución", State: OptionRecommended,
+			Reason: "Seleccionar temporalmente una entrada anterior del menú de arranque o el modo recovery oficial; no instalar ni actualizar paquetes como primera prueba.",
+		})
+		report.Checklist = append(report.Checklist,
+			step("loop-linux-kernel", "Probar una entrada de kernel anterior una sola vez", "Si el problema comenzó tras una actualización del kernel, elegir una entrada anterior desde el menú existente y registrar el resultado; no eliminar kernels.", "medio"),
+			step("loop-linux-recovery", "Recopilar evidencia desde recovery", "Anotar errores de initramfs, montaje, servicios y filesystem. No ejecutar fsck correctivo ni reparaciones con escritura sobre el origen.", "alto"),
+		)
+	case OSTargetMacOS:
+		report.MediaOptions = append(report.MediaOptions,
+			MediaOption{ID: "macos-safe-mode", Name: "Modo seguro de macOS", State: OptionRecommended,
+				Reason: "Primera comprobación para separar problemas de software que se carga al inicio; el procedimiento cambia entre Apple silicon e Intel."},
+			MediaOption{ID: "macos-recovery", Name: "macOS Recovery", State: OptionOptional,
+				Reason: "Usar si el modo seguro no está disponible; no elegir borrar, restaurar ni reinstalar como diagnóstico inicial.",
+				SourceURL: "https://support.apple.com/en-us/102518"},
+		)
+		report.Checklist = append(report.Checklist,
+			step("loop-macos-safe-mode", "Probar Modo seguro según el modelo", "Seguir la secuencia oficial para Apple silicon o Intel; registrar si el ciclo se detiene. No aplicar cambios de firmware.", "medio"),
+			step("loop-macos-recovery", "Entrar a Recovery sin borrar el volumen", "Confirmar que el volumen aparece y registrar alertas. No ejecutar Erase, Restore ni reinstalación como primer paso.", "alto"),
+		)
+	case OSTargetUnknown:
+		report.MediaOptions = append(report.MediaOptions, MediaOption{
+			ID: "identify-os", Name: "Identificar el sistema antes de elegir una recuperación", State: OptionConditional,
+			Reason: "No seleccionar una ISO al azar. Confirmar sistema, arquitectura y modelo del equipo afectado.",
+		})
+		report.Checklist = append(report.Checklist,
+			step("loop-identify-os", "Confirmar sistema operativo y arquitectura", "Usar la documentación del equipo o la información del firmware sin cambiar su configuración.", "bajo"),
+		)
+	}
+	report.Warnings = append(report.Warnings,
+		"Si el volumen desaparece, hay errores de E/S, desconexiones o señales de falla física del disco, cambiar a storage-failure y priorizar preservación.",
+		"No restablecer TPM, Secure Boot, UEFI/Legacy, VMD/RAID ni borrar/reinstalar para salir del bucle.",
+	)
 }
 
 func buildNoBootMedia(report *Report, request Request) {
