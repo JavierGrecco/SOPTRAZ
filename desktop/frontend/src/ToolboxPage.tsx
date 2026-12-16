@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { cleanupAPI } from "./bridge";
+import type { CleanupReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -41,10 +43,10 @@ const catalogItems: CatalogItem[] = [
     id: "cleanup",
     category: "Limpieza",
     title: "Limpieza segura y espacio recuperable",
-    status: "planned",
-    summary: "Detectará archivos temporales y cachés elegibles, mostrando categoría, antigüedad, tamaño medido y espacio recuperable estimado.",
-    current: "No hay borrado automatizado ni una vista de previsualización implementada.",
-    next: "Crear primero un analizador read-only, exclusiones por tipo y ruta, límites de tamaño y una vista previa. Nunca incluir Descargas, Documentos ni datos de usuario por defecto.",
+    status: "development",
+    summary: "Inspecciona el temporal privado del usuario, enumera archivos regulares antiguos y mide su tamaño sin abrir contenidos ni modificar el equipo.",
+    current: "El primer analizador read-only está integrado en esta rama. La cobertura depende de poder demostrar que la raíz temporal es privada y local.",
+    next: "Ampliar raíces privadas aprobadas y probar la vista previa en equipos reales. No hay borrado ni limpieza de cachés generales.",
   },
   {
     id: "performance",
@@ -136,6 +138,9 @@ export default function ToolboxPage({
   const [tab, setTab] = useState<Tab>("catalog");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Todas");
+  const [cleanupReport, setCleanupReport] = useState<CleanupReport | null>(null);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
 
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("es");
@@ -145,6 +150,37 @@ export default function ToolboxPage({
       return matchesCategory && (!normalized || searchText.includes(normalized));
     });
   }, [category, query]);
+
+  async function inspectTemporaryFiles() {
+    setCleanupBusy(true);
+    setCleanupError(null);
+    try {
+      const next = await cleanupAPI.GetCleanupReport();
+      setCleanupReport(next);
+    } catch (cause) {
+      setCleanupError(cause instanceof Error ? cause.message : "No se pudo inspeccionar la carpeta temporal.");
+    } finally {
+      setCleanupBusy(false);
+    }
+  }
+
+  function bytesLabel(value: number): string {
+    if (!Number.isFinite(value) || value < 0) return "Desconocido";
+    if (value < 1024) return value + " B";
+    const units = ["KB", "MB", "GB", "TB"];
+    let amount = value / 1024;
+    let index = 0;
+    while (amount >= 1024 && index < units.length - 1) {
+      amount /= 1024;
+      index += 1;
+    }
+    return amount.toFixed(1) + " " + units[index];
+  }
+
+  function ageLabel(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds < 0) return "Desconocida";
+    return Math.floor(seconds / 86400) + " días";
+  }
 
   function openDestination(destination?: Destination) {
     if (destination === "maintenance") onOpenMaintenance();
@@ -182,6 +218,32 @@ export default function ToolboxPage({
         <label><span>Categoría</span><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <small>{filteredItems.length} de {catalogItems.length} tareas</small>
       </div>
+      <section className="tb-cleanup-panel">
+        <div className="tb-cleanup-heading">
+          <div><span className="tb-kicker">ANÁLISIS LOCAL · SOLO LECTURA</span><h3>Inspección de archivos temporales</h3><p>Busca candidatos con más de siete días en la carpeta temporal privada admitida por el sistema. No abre su contenido ni realiza cambios.</p></div>
+          <button type="button" className="tb-cleanup-button" onClick={inspectTemporaryFiles} disabled={cleanupBusy}>{cleanupBusy ? "Inspeccionando…" : "Analizar temporales"}</button>
+        </div>
+        {cleanupError && <div className="tb-cleanup-warning" role="alert">{cleanupError}</div>}
+        {cleanupReport && <>
+          <div className="tb-cleanup-metrics">
+            <div><span>Estado de cobertura</span><strong>{cleanupReport.status === "available" ? "Disponible" : cleanupReport.status === "partial" ? "Parcial" : cleanupReport.status === "unsupported" ? "No soportado" : "No disponible"}</strong></div>
+            <div><span>Candidatos</span><strong>{cleanupReport.candidate_count}</strong></div>
+            <div><span>Tamaño medido</span><strong>{bytesLabel(cleanupReport.potential_bytes)}</strong></div>
+            <div><span>Entradas inspeccionadas</span><strong>{cleanupReport.inspected_entries}</strong></div>
+          </div>
+          {cleanupReport.status === "unavailable" && <p className="tb-cleanup-note">Este equipo no presentó una carpeta temporal privada y local que SOPTRAZ pueda justificar. No se escanearon rutas alternativas.</p>}
+          {cleanupReport.status === "partial" && <p className="tb-cleanup-note">La inspección tuvo límites, permisos insuficientes o cambios concurrentes. La lista no representa todos los archivos que podrían existir.</p>}
+          {cleanupReport.candidates.length > 0 && <div className="tb-cleanup-list">
+            <div className="tb-cleanup-list-head"><strong>Archivos candidatos (ruta relativa)</strong><span>Se muestran hasta 50 de {cleanupReport.candidate_count}</span></div>
+            {cleanupReport.candidates.slice(0, 50).map((item) => <div className="tb-cleanup-row" key={item.id}>
+              <code>{item.relative_path}</code><span>{bytesLabel(item.size_bytes)}</span><small>{ageLabel(item.age_seconds)}</small>
+            </div>)}
+          </div>}
+          {cleanupReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
+          <p className="tb-cleanup-privacy">{cleanupReport.scope_note} {cleanupReport.privacy_note}</p>
+          <div className="tb-cleanup-locked">Borrado disponible: no · Archivos abiertos: no · Cambios aplicados: no</div>
+        </>}
+      </section>
       <div className="tb-tool-grid">
         {filteredItems.map((item) => <article className="tb-tool-card" key={item.id}>
           <div className="tb-tool-card-top"><span className="tb-category">{item.category}</span><StatusPill status={item.status}/></div>
