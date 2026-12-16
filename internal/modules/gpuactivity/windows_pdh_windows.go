@@ -180,13 +180,20 @@ func normalizeWindowsGPUTargetPIDs(input []int32) ([]int32, []string, error) {
 // SetTargetPIDs narrows a live query to processes that retained the same PID
 // and start-time identity across the host snapshots.
 func (sampler *WindowsGPUCounterSampler) SetTargetPIDs(targetPIDs []int32) error {
-	if sampler == nil { return ErrWindowsGPUCounterSamplerClosed }
+	if sampler == nil {
+		return ErrWindowsGPUCounterSamplerClosed
+	}
 	targets, warnings, err := normalizeWindowsGPUTargetPIDs(targetPIDs)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	sampler.mu.Lock()
 	defer sampler.mu.Unlock()
-	if sampler.closed || sampler.query == 0 { return ErrWindowsGPUCounterSamplerClosed }
-	sampler.targetPIDs, sampler.targetWarnings = targets, warnings
+	if sampler.closed || sampler.query == 0 {
+		return ErrWindowsGPUCounterSamplerClosed
+	}
+	sampler.targetPIDs = targets
+	sampler.targetWarnings = warnings
 	return nil
 }
 

@@ -13,11 +13,21 @@ import (
 
 type linuxGPUActivitySession struct{}
 
-func newGPUActivitySession() gpuActivitySession { return linuxGPUActivitySession{} }
-func (linuxGPUActivitySession) Capture(ctx context.Context, source processinventory.Source, processes map[int32]processSample) gpuCapture {
+func newGPUActivitySession() gpuActivitySession {
+	return linuxGPUActivitySession{}
+}
+
+func (linuxGPUActivitySession) Capture(
+	ctx context.Context,
+	source processinventory.Source,
+	processes map[int32]processSample,
+) gpuCapture {
 	return captureGPUActivity(ctx, source, processes)
 }
-func (linuxGPUActivitySession) Close() error { return nil }
+
+func (linuxGPUActivitySession) Close() error {
+	return nil
+}
 
 type linuxGPUCaptureData struct {
 	collection gpuactivity.LinuxProcCollection
@@ -59,7 +69,7 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 		return nil
 	}
 	report := &GPUActivityReport{
-		Source: "linux_drm_fdinfo",
+		Source:           "linux_drm_fdinfo",
 		CollectionStatus: CollectionUnavailable,
 		Activities:       []GPUProcessActivity{},
 		Warnings:         []GPUActivityWarning{},

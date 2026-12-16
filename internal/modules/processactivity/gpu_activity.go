@@ -1,16 +1,6 @@
 package processactivity
 
-import (
-	"context"
-	"time"
-
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
-)
-
-type gpuActivitySession interface {
-	Capture(context.Context, processinventory.Source, map[int32]processSample) gpuCapture
-	Close() error
-}
+import "time"
 
 type gpuCapture struct {
 	enabled    bool
@@ -19,7 +9,6 @@ type gpuCapture struct {
 }
 
 type GPUActivityReport struct {
-	Source                     string               `json:"source,omitempty"`
 	CollectionStatus           string               `json:"collection_status"`
 	PreviousCollectionStatus   string               `json:"previous_collection_status,omitempty"`
 	CurrentCollectionStatus    string               `json:"current_collection_status,omitempty"`
@@ -28,8 +17,6 @@ type GPUActivityReport struct {
 	PreviousInspectedFDs       int                  `json:"previous_inspected_fds,omitempty"`
 	CurrentInspectedFDs        int                  `json:"current_inspected_fds,omitempty"`
 	MatchedClients             int                  `json:"matched_clients,omitempty"`
-	EnumeratedInstances        int                  `json:"enumerated_instances,omitempty"`
-	ReturnedInstances          int                  `json:"returned_instances,omitempty"`
 	Activities                 []GPUProcessActivity `json:"activities"`
 	Warnings                   []GPUActivityWarning `json:"warnings"`
 	ScopeNote                  string               `json:"scope_note"`
@@ -39,8 +26,6 @@ type GPUProcessActivity struct {
 	PID                  int32   `json:"pid"`
 	Name                 string  `json:"name"`
 	PCIAddress           string  `json:"pci_address,omitempty"`
-	AdapterID            string  `json:"adapter_id,omitempty"`
-	BusyTimeAvailable    bool    `json:"busy_time_available"`
 	Driver               string  `json:"driver"`
 	Engine               string  `json:"engine"`
 	BusyNanosecondsDelta uint64  `json:"busy_nanoseconds_delta"`

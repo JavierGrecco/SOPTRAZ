@@ -413,7 +413,6 @@ export interface ProcessActivityReport {
   gpu_activity?: GPUActivityReport | null;
 }
 export interface GPUActivityReport {
-  source?: string;
   collection_status: string;
   previous_collection_status?: string;
   current_collection_status?: string;
@@ -422,8 +421,6 @@ export interface GPUActivityReport {
   previous_inspected_fds?: number;
   current_inspected_fds?: number;
   matched_clients?: number;
-  enumerated_instances?: number;
-  returned_instances?: number;
   activities: GPUProcessActivity[] | null;
   warnings: GPUActivityWarning[] | null;
   scope_note: string;
@@ -432,8 +429,6 @@ export interface GPUProcessActivity {
   pid: number;
   name: string;
   pci_address?: string;
-  adapter_id?: string;
-  busy_time_available: boolean;
   driver: string;
   engine: string;
   busy_nanoseconds_delta: number;
