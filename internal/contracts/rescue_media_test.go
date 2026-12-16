@@ -34,7 +34,6 @@ func TestRescueMediaManifestRejectsNonCanonicalOrEscapingTargetPath(t *testing.T
 	}
 }
 
-
 func TestRescueMediaManifestRejectsManifestTargetAsImagePath(t *testing.T) {
 	raw := replaceRescueMediaFixture(t,
 		"\"targetPath\": \"rescue/media/images/example-rescue/example-rescue-1.0.0.iso\"",
