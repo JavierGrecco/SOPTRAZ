@@ -95,6 +95,11 @@ type scanOptions struct {
 	maxEntries    int
 	maxCandidates int
 	minimumAge    time.Duration
+
+	// Hooks make filesystem races deterministic in tests. Production scans
+	// leave them nil and use the operating system directly.
+	beforeDirectoryOpen func(string)
+	beforeFileRecheck   func(string)
 }
 
 type scanState struct {
@@ -124,6 +129,10 @@ const scopeNote = "Análisis local de solo lectura: enumera archivos regulares d
 const privacyNote = "La ubicación absoluta de la carpeta temporal no se incluye en el informe. Las rutas relativas y nombres de archivos pueden revelar información del usuario; revisar antes de compartir o exportar el informe."
 
 func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
+	return collectWithOptions(ctx, source, generatedAt, defaultScanOptions)
+}
+
+func collectWithOptions(ctx context.Context, source Source, generatedAt time.Time, options scanOptions) Report {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -158,7 +167,7 @@ func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
 	report.Status = snapshot.Status
 	state := scanState{
 		report:    &report,
-		options:   defaultScanOptions,
+		options:   options,
 		now:       generatedAt,
 		warningBy: make(map[string]struct{}),
 	}
@@ -275,6 +284,9 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 		state.markPartial("cleanup_directory_unavailable", "No se pudo verificar una carpeta durante la inspección.")
 		return nil
 	}
+	if state.options.beforeDirectoryOpen != nil {
+		state.options.beforeDirectoryOpen(directory)
+	}
 	handle, err := os.Open(directory)
 	if err != nil {
 		state.markPartial("cleanup_directory_open_failed", "No se pudo abrir una carpeta temporal para enumerar sus entradas.")
@@ -385,6 +397,9 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 			age := state.now.Sub(info.ModTime())
 			if age < state.options.minimumAge {
 				continue
+			}
+			if state.options.beforeFileRecheck != nil {
+				state.options.beforeFileRecheck(fullPath)
 			}
 			afterInfo, afterErr := os.Lstat(fullPath)
 			if afterErr != nil || !afterInfo.Mode().IsRegular() || !os.SameFile(info, afterInfo) ||

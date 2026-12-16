@@ -161,6 +161,78 @@ func TestCollectReportsPartialRootCoverageAtDepthLimit(t *testing.T) {
 	}
 }
 
+func TestCollectMarksDirectoryUnavailableDuringTraversalPartial(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	nested := filepath.Join(root, "vanishing")
+	writeOldFile(t, filepath.Join(nested, "old.tmp"), 80, now)
+
+	options := defaultScanOptions
+	options.beforeDirectoryOpen = func(path string) {
+		if path == nested {
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatalf("RemoveAll during scan: %v", err)
+			}
+		}
+	}
+	report := collectWithOptions(context.Background(), testSource(root), now, options)
+	if report.Status != statusPartial || len(report.Roots) != 1 || report.Roots[0].Status != statusPartial {
+		t.Fatalf("disappearing directory was not reported as partial: %+v", report)
+	}
+	if report.CandidateCount != 0 {
+		t.Fatalf("scanner returned candidates from an unavailable directory: %+v", report.Candidates)
+	}
+	if !hasWarning(report.Warnings, "cleanup_directory_open_failed") {
+		t.Fatalf("missing directory-open warning: %+v", report.Warnings)
+	}
+	if report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatal("directory failure must not enable mutations or execution")
+	}
+}
+
+func TestCollectMarksChangedFilePartialAndExcludesIt(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(root, "changing.tmp")
+	writeOldFile(t, path, 64, now)
+
+	mutated := false
+	options := defaultScanOptions
+	options.beforeFileRecheck = func(candidatePath string) {
+		if candidatePath == path && !mutated {
+			mutated = true
+			if err := os.WriteFile(candidatePath, make([]byte, 128), 0o600); err != nil {
+				t.Fatalf("WriteFile during scan: %v", err)
+			}
+		}
+	}
+	report := collectWithOptions(context.Background(), testSource(root), now, options)
+	if !mutated {
+		t.Fatal("test did not mutate the candidate between metadata checks")
+	}
+	if report.Status != statusPartial || len(report.Roots) != 1 || report.Roots[0].Status != statusPartial {
+		t.Fatalf("changed file was not reported as partial: %+v", report)
+	}
+	if report.CandidateCount != 0 || report.PotentialBytes != 0 {
+		t.Fatalf("changed file was included in candidate totals: %+v", report)
+	}
+	if !hasWarning(report.Warnings, "cleanup_file_identity_changed") {
+		t.Fatalf("missing changed-file warning: %+v", report.Warnings)
+	}
+	if report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatal("changed-file report must remain read-only")
+	}
+}
+
+func hasWarning(warnings []Warning, code string) bool {
+	for _, warning := range warnings {
+		if warning.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
 func TestCollectHonorsCancelledContext(t *testing.T) {
 	root := t.TempDir()
 	writeOldFile(t, filepath.Join(root, "old.tmp"), 20, time.Now().UTC())
