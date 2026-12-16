@@ -1,0 +1,39 @@
+package processactivity
+
+type gpuCapture struct {
+	enabled bool
+	data    any
+}
+
+type GPUActivityReport struct {
+	CollectionStatus           string               `json:"collection_status"`
+	PreviousCollectionStatus   string               `json:"previous_collection_status,omitempty"`
+	CurrentCollectionStatus    string               `json:"current_collection_status,omitempty"`
+	PreviousInspectedProcesses int                  `json:"previous_inspected_processes,omitempty"`
+	CurrentInspectedProcesses  int                  `json:"current_inspected_processes,omitempty"`
+	PreviousInspectedFDs       int                  `json:"previous_inspected_fds,omitempty"`
+	CurrentInspectedFDs        int                  `json:"current_inspected_fds,omitempty"`
+	MatchedClients             int                  `json:"matched_clients,omitempty"`
+	Activities                 []GPUProcessActivity `json:"activities"`
+	Warnings                   []GPUActivityWarning `json:"warnings"`
+	ScopeNote                  string               `json:"scope_note"`
+}
+
+type GPUProcessActivity struct {
+	PID                  int32   `json:"pid"`
+	Name                 string  `json:"name"`
+	PCIAddress           string  `json:"pci_address,omitempty"`
+	Driver               string  `json:"driver"`
+	Engine               string  `json:"engine"`
+	BusyNanosecondsDelta uint64  `json:"busy_nanoseconds_delta"`
+	Capacity             uint64  `json:"capacity"`
+	UtilizationPercent   float64 `json:"utilization_percent"`
+	ClientCount          int     `json:"client_count"`
+	ClientScoped         bool    `json:"client_scoped"`
+}
+
+type GPUActivityWarning struct {
+	Code    string `json:"code"`
+	Count   int    `json:"count"`
+	Message string `json:"message"`
+}

@@ -106,6 +106,7 @@ func writeProcessActivityReportText(w io.Writer, report processactivity.Report) 
 		fmt.Fprintf(w, "%-6d %-13s %-13s %-12s %-14s %-14s %-12s %-25s %s\n",
 			item.PID, cpu, memory, delta, readRate, writeRate, ioScope, activityStateLabel(item.IntervalState), item.Name)
 	}
+	writeGPUActivityReportText(w, report.GPUActivity)
 	if len(report.Warnings) > 0 {
 		fmt.Fprintln(w, "")
 		fmt.Fprintln(w, "ADVERTENCIAS")
@@ -155,4 +156,31 @@ func formatRate(value *float64) string {
 		return "no disponible"
 	}
 	return formatBytes(uint64(*value)) + "/s"
+}
+
+func writeGPUActivityReportText(w io.Writer, report *processactivity.GPUActivityReport) {
+	if report == nil {
+		return
+	}
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "ACTIVIDAD GPU POR PROCESO")
+	fmt.Fprintf(w, "Estado: %s | clientes comparables: %d | procesos inspeccionados: %d/%d | fdinfo: %d/%d\n",
+		report.CollectionStatus, report.MatchedClients, report.PreviousInspectedProcesses,
+		report.CurrentInspectedProcesses, report.PreviousInspectedFDs, report.CurrentInspectedFDs)
+	if len(report.Activities) == 0 {
+		fmt.Fprintln(w, "No hay métricas de motores GPU comparables; no significa 0 %.")
+	}
+	for _, item := range report.Activities {
+		device := item.PCIAddress
+		if device == "" {
+			device = "cliente sin PCI"
+		}
+		fmt.Fprintf(w, "PID %-6d %-24s %-16s %-10s %-12s %6.1f%% (%d clientes)\n",
+			item.PID, item.Name, device, item.Driver, item.Engine,
+			item.UtilizationPercent, item.ClientCount)
+	}
+	for _, warning := range report.Warnings {
+		fmt.Fprintf(w, "  - GPU %s (%d): %s\n", warning.Code, warning.Count, warning.Message)
+	}
+	fmt.Fprintf(w, "Alcance GPU: %s\n", report.ScopeNote)
 }

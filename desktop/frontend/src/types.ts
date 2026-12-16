@@ -410,6 +410,37 @@ export interface ProcessActivityReport {
   mutations_applied: boolean;
   privacy_notice: string;
   scope_note: string;
+  gpu_activity?: GPUActivityReport | null;
+}
+export interface GPUActivityReport {
+  collection_status: string;
+  previous_collection_status?: string;
+  current_collection_status?: string;
+  previous_inspected_processes?: number;
+  current_inspected_processes?: number;
+  previous_inspected_fds?: number;
+  current_inspected_fds?: number;
+  matched_clients?: number;
+  activities: GPUProcessActivity[] | null;
+  warnings: GPUActivityWarning[] | null;
+  scope_note: string;
+}
+export interface GPUProcessActivity {
+  pid: number;
+  name: string;
+  pci_address?: string;
+  driver: string;
+  engine: string;
+  busy_nanoseconds_delta: number;
+  capacity: number;
+  utilization_percent: number;
+  client_count: number;
+  client_scoped: boolean;
+}
+export interface GPUActivityWarning {
+  code: string;
+  count: number;
+  message: string;
 }
 export interface ProcessActivityItem {
   pid: number;

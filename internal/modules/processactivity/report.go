@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	SchemaVersion          = "1.1.0"
+	SchemaVersion          = "1.2.0"
 	DefaultInterval        = 3 * time.Second
 	MinInterval            = time.Second
 	MaxInterval            = 30 * time.Second
@@ -48,6 +48,7 @@ type Report struct {
 	MutationsApplied         bool              "json:\"mutations_applied\""
 	PrivacyNotice            string            "json:\"privacy_notice\""
 	ScopeNote                string            "json:\"scope_note\""
+	GPUActivity              *GPUActivityReport "json:\"gpu_activity,omitempty\""
 }
 
 type ProcessActivity struct {
@@ -109,6 +110,7 @@ type snapshot struct {
 	unavailable bool
 	processes   map[int32]processSample
 	warnings    map[string]int
+	gpu         gpuCapture
 }
 
 type sampleResult struct {
@@ -255,6 +257,7 @@ dispatch:
 			result.processes[outcome.item.pid] = outcome.item
 		}
 	}
+	result.gpu = captureGPUActivity(ctx, source, result.processes)
 	if ctx.Err() != nil {
 		result.warnings["interrupted"]++
 	}
@@ -383,6 +386,7 @@ func compare(first, second snapshot, requested time.Duration, logicalCPUs, limit
 	report.Processes = activities
 	report.ReturnedCount = len(activities)
 	report.GeneratedAt = second.capturedAt
+	report.GPUActivity = compareGPUActivity(first.gpu, second.gpu, report.ElapsedSeconds, second.processes)
 	report.Warnings = warnings(combinedWarnings)
 	if len(report.Warnings) > 0 || report.Truncated {
 		report.CollectionStatus = CollectionPartial

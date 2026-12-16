@@ -62,3 +62,10 @@
   .activity-panel-heading > span { display: block; margin-top: 6px; }
 }
 @media (max-width: 430px) { .activity-metrics { gap: 8px; } .activity-metric { padding: 12px; } .activity-metric strong { font-size: 20px; } }
+
+.activity-gpu-panel { overflow: hidden; margin-bottom: 14px; background: #fff; border: 1px solid #e1e9f1; border-radius: 11px; box-shadow: 0 3px 12px rgba(23,48,77,.025); }
+.activity-gpu-table { min-width: 920px; }
+.activity-gpu-warnings { padding: 8px 18px; border-top: 1px solid #edf1f5; }
+.activity-gpu-warnings p { color: #798a9a; font-size: 9px; line-height: 1.5; margin: 6px 0; }
+.activity-gpu-warnings strong { color: #86672f; }
+.activity-gpu-scope { color: #788b9e; background: #f8fafc; font-size: 9px; line-height: 1.6; margin: 0; padding: 12px 16px; }

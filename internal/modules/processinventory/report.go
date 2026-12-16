@@ -93,6 +93,10 @@ type nativeSource struct{}
 // NewNativeSource returns the operating-system-backed process inventory source.
 func NewNativeSource() Source { return &nativeSource{} }
 
+// NativeProcessInventory marks the OS-backed inventory so optional platform telemetry
+// is not collected for injected test or custom sources.
+func (*nativeSource) NativeProcessInventory() {}
+
 func (s *nativeSource) Processes(ctx context.Context) ([]Process, error) {
 	processes, _, err := nativeProcesses(ctx)
 	return processes, err

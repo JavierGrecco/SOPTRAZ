@@ -19,6 +19,16 @@ Para procesos presentes en ambas capturas con el mismo PID y tiempo de inicio, c
 
 Un proceso que ocupa un núcleo completo en un equipo de ocho CPU lógicas equivale aproximadamente a 12,5 % de la capacidad total. No debe confundirse con el porcentaje por núcleo.
 
+## Diagnóstico de actividad GPU por proceso
+
+En Linux, el informe de actividad añade una segunda comparación opcional basada en `/proc/[pid]/fdinfo` y estadísticas DRM que el kernel/controlador publique. Se relacionan las dos capturas por identidad del cliente, proceso y adaptador; solo se informa actividad de motores con contadores compatibles. Los porcentajes se normalizan por la capacidad del motor y no se suman entre motores ni se presentan como un porcentaje global de GPU.
+
+La inspección GPU está acotada a 128 procesos por captura y 1.024 descriptores en total. Para priorizar el presupuesto se ordenan los objetivos por RSS residente descendente; eso es una heurística de muestreo, no una predicción de uso GPU. Los procesos fuera de la muestra quedan sin medición. Los identificadores PCI ausentes conservan filas separadas por cliente, sin asumir que pertenecen al mismo adaptador.
+
+Los clientes nuevos o desaparecidos no reciben una tasa inferida. Los clientes DRM compartidos entre procesos no se atribuyen a un PID. Permisos denegados, contadores regresivos, capacidades en conflicto y métricas ausentes aparecen como advertencias y dejan la actividad afectada desconocida, nunca en 0 %. Se mantiene el informe CPU/RAM/E/S separado: una limitación GPU no rebaja ni falsifica esas métricas.
+
+Windows y macOS informan `unsupported` para esta submedición mientras no haya adaptadores nativos equivalentes. La pantalla y el JSON muestran el estado por plataforma; no se simulan cifras. Esta función no se ejecuta en `pc-check`, no inicia procesos externos y no modifica procesos, controladores ni GPU.
+
 ## Contadores de E/S y diferencias entre plataformas
 
 Se conservan dos familias: `process_io_*` para E/S general contabilizada por proceso y `disk_io_*` para E/S de almacenamiento. El JSON informa deltas enteros exactos, tasas por segundo e `io_counter_scope`.

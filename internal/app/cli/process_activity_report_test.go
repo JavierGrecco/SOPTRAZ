@@ -85,6 +85,11 @@ func TestProcessActivityReportTextShowsScopeAndWarnings(t *testing.T) {
 		Warnings: []processactivity.Warning{{
 			Code: "disk_io_counter_reset", Count: 1, Message: "contador de disco reiniciado",
 		}},
+		GPUActivity: &processactivity.GPUActivityReport{
+			CollectionStatus: "partial", MatchedClients: 1,
+			Activities: []processactivity.GPUProcessActivity{{PID: 42, Name: "worker", Driver: "i915", Engine: "render", UtilizationPercent: 25, ClientCount: 1}},
+			Warnings: []processactivity.GPUActivityWarning{{Code: "engine_counter_missing", Count: 1, Message: "métrica incompleta"}}, ScopeNote: "muestra limitada",
+		},
 		PrivacyNotice: "privacidad",
 		ScopeNote:     "solo lectura",
 	}
@@ -105,6 +110,9 @@ func TestProcessActivityReportTextShowsScopeAndWarnings(t *testing.T) {
 		"observado en ambas",
 		"disk_io_counter_reset",
 		"Cambios aplicados: no",
+		"ACTIVIDAD GPU POR PROCESO",
+		"25.0%",
+		"métrica incompleta",
 	} {
 		if !strings.Contains(got, expected) {
 			t.Errorf("activity report output is missing %q: %s", expected, got)

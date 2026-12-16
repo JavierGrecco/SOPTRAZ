@@ -28,7 +28,7 @@ function dateLabel(value?: Date | string): string {
 function statusLabel(value?: string): string {
   const labels: Record<string, string> = {
     idle: "Sin medición", running: "Midiendo", completed: "Finalizado", cancelled: "Cancelado",
-    ok: "Completo", partial: "Parcial", unavailable: "No disponible",
+    ok: "Completo", partial: "Parcial", unavailable: "No disponible", unsupported: "No compatible en esta plataforma",
     observed_in_both: "Presente en ambas capturas",
     started_during_interval: "Iniciado durante la medición",
     finished_during_interval: "Finalizado durante la medición",
@@ -123,6 +123,16 @@ export default function ProcessActivityPage({ hidden }: { hidden: boolean }) {
         </div>}
         {report.truncated && <div className="activity-inline-warning">La fuente o el límite redujeron la muestra. No se muestran necesariamente todos los procesos.</div>}
       </section>
+      {report.gpu_activity && <section className="activity-gpu-panel">
+        <div className="activity-panel-heading"><div><div className="panel-kicker">GRÁFICOS · ACTIVIDAD POR PROCESO</div><h2>Actividad GPU</h2><p>{statusLabel(report.gpu_activity.collection_status)} · {report.gpu_activity.matched_clients ?? 0} clientes comparables · fdinfo {report.gpu_activity.previous_inspected_fds ?? 0}/{report.gpu_activity.current_inspected_fds ?? 0}</p></div><span>{report.gpu_activity.previous_inspected_processes ?? 0}/{report.gpu_activity.current_inspected_processes ?? 0} procesos inspeccionados</span></div>
+        {(report.gpu_activity.activities ?? []).length === 0 ? <div className="activity-empty-inline">No hay métricas GPU comparables. La ausencia de datos no significa que la GPU esté inactiva.</div> : <div className="activity-table-scroll">
+          <table className="activity-table activity-gpu-table"><thead><tr><th>PID</th><th>Proceso</th><th>Adaptador PCI</th><th>Driver</th><th>Motor</th><th>Δ ocupado</th><th>Actividad</th><th>Clientes</th></tr></thead>
+            <tbody>{(report.gpu_activity.activities ?? []).map((item, index) => <tr key={item.pid + "-" + (item.pci_address ?? "client") + "-" + item.engine + "-" + index}><td className="activity-pid">{item.pid}</td><td className="activity-process-name">{item.name || "Nombre no disponible"}</td><td>{item.pci_address || "Cliente sin PCI"}</td><td>{item.driver}</td><td>{item.engine}</td><td>{new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(item.busy_nanoseconds_delta / 1e6)} ms</td><td>{percentage(item.utilization_percent)}</td><td>{item.client_count}</td></tr>)}</tbody>
+          </table>
+        </div>}
+        {(report.gpu_activity.warnings ?? []).length > 0 && <div className="activity-gpu-warnings">{(report.gpu_activity.warnings ?? []).map((item, index) => <p key={item.code + "-" + index}><strong>{item.code} · {item.count}</strong> — {item.message}</p>)}</div>}
+        <p className="activity-gpu-scope">{report.gpu_activity.scope_note}</p>
+      </section>}
       {warnings.length > 0 && <section className="activity-warning-panel"><h2>Advertencias de la captura</h2>{warnings.map((item, index) => <div key={item.code + "-" + index}><strong>{item.code} · {item.count}</strong><p>{item.message}</p></div>)}</section>}
       <section className="activity-scope-panel"><strong>Cómo interpretar los valores</strong><p>CPU está normalizada contra la capacidad lógica total del equipo: un núcleo ocupado al 100% en una máquina de 8 CPU lógicas equivale aproximadamente al 12,5%. La E/S conserva su alcance: Windows informa transferencias del proceso, Linux puede informar E/S general y de disco, y macOS expone E/S de disco. No son métricas intercambiables ni identifican por sí solas un disco físico.</p><p>{report.privacy_notice} {report.scope_note}</p></section>
     </>}
