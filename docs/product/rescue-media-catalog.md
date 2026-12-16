@@ -1,6 +1,6 @@
 # Field Rescue — contrato y catálogo de medios (R2a)
 
-**Estado:** contrato de catálogo y validación local estructural/semántica. No hay adquisición de ISO, verificación ejecutable de firmas upstream, importación TUF específica para medios, descarga, escritura USB ni aprobación de licencias.
+**Estado:** R2a implementada y validada por CI general **7/7** y Desktop **4/4** sobre `c3e6afd` (2026-12-16). La validación cubre contrato, esquema, lógica y pruebas automatizadas; no sustituye pruebas con medios reales, revisión jurídica de licencias ni ensayos de arranque. No hay adquisición de ISO, verificación ejecutable de firmas upstream, importación TUF específica para medios, descarga, escritura USB ni aprobación general de licencias.
 
 ## Por qué existe un contrato separado
 
@@ -47,9 +47,28 @@ El fixture examples/contracts/rescue-media-manifest.example.json utiliza URLs .i
 
 Las pruebas rechazan traversal de rutas, URLs con credenciales, redistribución sin evidencia y fecha, checksum truncado, medios bloqueados sin explicación y arquitecturas repetidas. El validador general continúa usando JSON estricto y esquemas embebidos, sin referencias remotas.
 
+## Corte de validación R2a — 2026-12-16
+
+La cabeza `c3e6afde41ed2153631e11ef2d7d946fa20fc4c6` obtuvo:
+
+- **CI general: 7/7** — Windows, Ubuntu, macOS Apple Silicon, macOS Intel, race detector, fuzzing/auditoría e higiene de ramas.
+- **Desktop: 4/4** — Windows, Ubuntu, macOS Apple Silicon e Intel.
+
+La suite adicional endureció las pruebas: los reemplazos de fixture exigen una coincidencia exacta, se rechazan SHA-512 truncados, fechas inválidas de revisión de licencia, distribución prohibida sin bloqueo y combinaciones ambiguas de `unknown` con sistemas operativos o firmware específicos.
+
+Esto acredita la validación automatizada del contrato y la compilación multiplataforma. No demuestra que una ISO concreta sea auténtica, legalmente redistribuible o compatible con un equipo físico.
+
+## R2b — diseño TUF separado para medios
+
+La siguiente etapa queda especificada en [ADR-0029](../decisions/ADR-0029-tuf-rescue-media-targets.md). El diseño vincula el manifiesto y la imagen mediante dos targets autenticados, de forma que ambos deban resolverse desde la misma generación TUF. Los medios permanecen separados de los ejecutables y del resolver `artifact`.
+
+**R2b autentica metadata TUF; no descarga ni verifica los bytes de una ISO.** Los hashes y la longitud de la metadata firmada describen el target, pero no prueban que una copia local o descargada coincida hasta verificar sus bytes en una etapa posterior.
+
+La implementación operativa sigue bloqueada por M1.4 (#5). Hasta su aceptación no se habilitan adquisición HTTP, importación/materialización de imágenes, ejecución ni escritura USB.
+
 ## Próxima secuencia
 
-1. Vincular manifiesto y archivo de medio como targets TUF distintos y autenticados.
+1. Implementar el vínculo entre targets TUF de manifiesto e imagen conforme a ADR-0029, solo tras aceptar M1.4.
 2. Implementar límites de tamaño para grandes imágenes, soporte de hashes declarados por TUF, y replay offline usando la misma referencia temporal aceptada.
 3. Añadir verificación upstream por familia de formatos/llaves, sin asumir que todas las fuentes usan OpenPGP.
 4. Revisar licencia y condiciones por release; no usar un permiso global para un ISO con componentes de terceros.

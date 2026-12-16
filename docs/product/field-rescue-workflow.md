@@ -234,8 +234,8 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 |---|---|---|
 | R0 — Diseño funcional | Esta matriz de escenarios, medios, licencias, compatibilidad y riesgos | Documentación revisada y enlazada desde README/roadmap |
 | R1 — Rescue Readiness | Clasificador guiado y checklist de no-power, POST, firmware, boot y preservación desde la PC del técnico | Sin ejecutar herramientas ni escribir medios; lenguaje probado con técnicos junior |
-| R2a — Contrato de medios | Esquema estricto para medios arrancables, compatibilidad, upstream, procedencia y licencia | Validación estructural/semántica; no acredita bytes, firma del upstream ni licencia aprobada |
-| R2b — Catálogo TUF de medios | Manifiesto y target ISO ligados al catálogo autenticado; metadatos y hashes con replay TUF | M1.4 aceptado; root independiente, expiración y hashes autenticados; sin descargas ni escritura USB |
+| R2a — Contrato de medios | Esquema estricto para medios arrancables, compatibilidad, upstream, procedencia y licencia | Implementada; CI general 7/7 y Desktop 4/4 sobre `c3e6afd`; no acredita bytes, firma upstream ni licencia aprobada |
+| R2b — Catálogo TUF de medios | Targets separados y ligados para manifiesto e imagen, con tipo de evidencia no ejecutable | Diseño en ADR-0029; M1.4 aceptado; misma generación TUF; sin descargas ni escritura USB |
 | R2c — Verificación upstream | Validadores para checksum/firma según el método real de cada proyecto y clave de confianza | Revisión de fuentes, claves y pruebas adversariales por medio; licencia separada |
 | R3 — Preparador USB | Selección inequívoca, confirmación destructiva, escritura y verificación del pendrive | Threat model, tests de discos removibles/no removibles, no ambigüedad, hardware real |
 | R4 — Windows Offline | WinRE/WinPE, inspección offline de logs, registro, drivers, servicios, tareas y arranque | Supervisor, parsers endurecidos, cifrado autorizado y fixtures de Windows |
