@@ -3,6 +3,15 @@
 **Actualizado:** 2026-12-16  
 `main` permanece en `93ca478ff01a09da00d65f573c28d194f6484872`. PR #142 (Draft) continúa como único carril de trabajo en `feat/macos-nvme-controller-identify`, con exactamente dos ramas remotas. Se conserva la prioridad de no integrar inventario físico macOS, recuperación ni ejecución externa hasta cerrar ensayos de hardware y revisión independiente. La rama de trabajo conecta ahora el recolector Windows PDH GPU Engine con `process-activity-report` CLI/Desktop: consulta persistente entre dos capturas, correlación por PID + hora de inicio y métricas por motor; el tiempo ocupado absoluto de PDH permanece no disponible. Linux mantiene DRM fdinfo y macOS mantiene el estado explícito `unsupported`. La implementación requiere validación automatizada sobre el SHA final y ensayos físicos antes de considerarse cerrada. El trabajo de Windows no declara métricas GPU disponibles en todos los controladores ni convierte ausencia de telemetría en 0 %.
 
+## Prioridad funcional acordada — P2 Mantenimiento / P3 Tool Packs (2026-12-16)
+
+El siguiente tramo de producto se concentra en **Toolbox, mantenimiento y paquetes offline completos**. La vista Desktop inicial del catálogo muestra el estado real de cada tarea y pack; no habilita acciones ni descarga herramientas. La definición de alcance, controles y aceptación está en [entrega P2/P3](field-p2-p3-delivery.md).
+
+- **P2:** Toolbox por tarea; inventario read-only para limpieza; optimización medida antes/después; perfiles según uso; drivers OEM únicamente desde fuentes y publishers verificables; impresoras/cola con acciones puntuales aprobadas.
+- **P3:** osquery 5.24.1 (cinco assets fijados, macOS x64 no publicado) y smartmontools 7.5 (fuente/firma/clave fijadas; smartctl-only) deben adquirirse, verificarse, generar SBOM/licencias/fuentes, construirse y publicarse como targets TUF.
+- **Estado actual:** versiones y procedencia declaradas no significan assets adquiridos ni packs importables. Issue #121 y M1.5 siguen bloqueando el uso offline persistente y cualquier ejecución externa. No usar reloj local/SQLite como sustituto de FreshBatch, no activar TOFU y no habilitar drivers ni reparaciones.
+- **Secuencia inmediata:** catálogo Desktop → análisis read-only de limpieza → cobertura de optimización con medición → drivers OEM/impresoras → adquisición/builds verificados → importación offline + supervisor solo tras revisión de seguridad.
+
 > **Empezá por este archivo.** El README enlaza aquí para explicar qué se está construyendo, dónde continuar, qué ya está hecho y qué condiciones permiten cerrar cada etapa. Este documento es la única lista operativa de trabajo en curso; los ADR definen las decisiones, los issues conservan el seguimiento y los PR contienen los cambios revisables.
 
 ## 1. Cómo orientarse en cinco minutos

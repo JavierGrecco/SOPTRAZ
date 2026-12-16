@@ -1,0 +1,241 @@
+import { useMemo, useState } from "react";
+import "./toolbox.css";
+
+type Tab = "catalog" | "packs";
+type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
+type Destination = "maintenance" | "diagnosis";
+
+type CatalogItem = {
+  id: string;
+  category: string;
+  title: string;
+  status: ToolStatus;
+  summary: string;
+  current: string;
+  next: string;
+  destination?: Destination;
+};
+
+const catalogItems: CatalogItem[] = [
+  {
+    id: "pc-check",
+    category: "Diagnóstico",
+    title: "Diagnóstico integral del equipo",
+    status: "available",
+    summary: "Reúne sistema, recursos, procesos, servicios, batería, térmica, dispositivos y eventos según la cobertura de cada plataforma.",
+    current: "El flujo nativo de solo lectura ya existe en Field. Los estados parciales y no soportados se muestran como tales.",
+    next: "Ampliar la correlación entre hallazgos, mediciones y casos técnicos.",
+    destination: "diagnosis",
+  },
+  {
+    id: "windows-maintenance",
+    category: "Optimización",
+    title: "Optimización e inicio de Windows",
+    status: "development",
+    summary: "Inspecciona servicios, dependencias, modos de inicio y entradas automáticas; explica utilidad, riesgos y cuándo revisar cada ajuste.",
+    current: "El informe read-only y su vista Desktop están en esta rama de trabajo; todavía no forman parte de main.",
+    next: "Completar pruebas en Windows cliente y VM, ampliar la cobertura con evidencia y preparar medición antes/después. No aplica cambios.",
+    destination: "maintenance",
+  },
+  {
+    id: "cleanup",
+    category: "Limpieza",
+    title: "Limpieza segura y espacio recuperable",
+    status: "planned",
+    summary: "Detectará archivos temporales y cachés elegibles, mostrando categoría, antigüedad, tamaño medido y espacio recuperable estimado.",
+    current: "No hay borrado automatizado ni una vista de previsualización implementada.",
+    next: "Crear primero un analizador read-only, exclusiones por tipo y ruta, límites de tamaño y una vista previa. Nunca incluir Descargas, Documentos ni datos de usuario por defecto.",
+  },
+  {
+    id: "performance",
+    category: "Rendimiento",
+    title: "Perfiles de rendimiento por uso",
+    status: "planned",
+    summary: "Orientará configuraciones para oficina, equipo compartido, gaming, batería y estaciones de trabajo sin aplicar presets indiscriminados.",
+    current: "Hay recomendaciones Windows iniciales; todavía no existe un perfil que mida y aplique cambios reversibles.",
+    next: "Medir baseline, detectar alimentación, temperatura, carga y dependencias; proponer cambios puntuales y repetir mediciones para comprobar su efecto.",
+  },
+  {
+    id: "oem-drivers",
+    category: "Drivers OEM",
+    title: "Diagnóstico y actualización de drivers del fabricante",
+    status: "planned",
+    summary: "Identificará hardware y versión instalada para orientar al paquete oficial compatible con el modelo, revisión, sistema y arquitectura.",
+    current: "El inventario de dispositivos aporta señales, pero no existe un catálogo OEM ni un actualizador firmado integrado.",
+    next: "Priorizar paquetes oficiales de Dell, Lenovo, HP, ASUS, Acer, Intel, AMD y NVIDIA. Verificar publisher, firma, compatibilidad y rollback. No usar catálogos genéricos ni automatizar BIOS/firmware.",
+  },
+  {
+    id: "printers",
+    category: "Impresoras",
+    title: "Diagnóstico de impresoras y cola",
+    status: "planned",
+    summary: "Revisará impresoras instaladas, estado de cola, trabajos atascados y servicio de impresión para localizar el origen del problema.",
+    current: "No hay un módulo completo de cola de impresión en la Toolbox.",
+    next: "Implementar inventario read-only primero. Después, permitir cancelar un trabajo o reiniciar el servicio solo con aprobación y verificación del resultado.",
+  },
+  {
+    id: "storage",
+    category: "Discos",
+    title: "Salud de discos y almacenamiento",
+    status: "partial",
+    summary: "Combina inventario nativo, análisis de capturas SMART/NVMe y señales de volumen sin convertir datos ausentes en un diagnóstico sano.",
+    current: "El parser de capturas y algunos adaptadores nativos existen; smartctl todavía no se ejecuta desde SOPTRAZ y la identidad física sigue limitada por plataforma.",
+    next: "Completar el Tool Pack smartmontools, adaptar JSON de smartctl a la evidencia Field y cerrar identidad/seguridad antes de cualquier rescate.",
+    destination: "diagnosis",
+  },
+  {
+    id: "network",
+    category: "Red",
+    title: "Diagnóstico de red local",
+    status: "partial",
+    summary: "DNS y conectividad TCP explícitos ya están disponibles; la suite de rendimiento y captura se reserva para packs adicionales.",
+    current: "El diagnóstico nativo tiene cobertura básica. iperf2, MTR y TShark no están incorporados como paquetes ejecutables.",
+    next: "Mantener red detrás de la estabilidad local y evaluar cada herramienta con peer explícito, consentimiento, límites y licencias.",
+  },
+];
+
+const categories = ["Todas", "Diagnóstico", "Limpieza", "Optimización", "Rendimiento", "Drivers OEM", "Impresoras", "Discos", "Red"];
+const statusText: Record<ToolStatus, string> = {
+  available: "Disponible",
+  partial: "Parcial",
+  development: "En desarrollo",
+  planned: "Planificado",
+  blocked: "Bloqueado por seguridad",
+};
+const osqueryTargets = [
+  ["Windows x64", "Asset upstream fijado"],
+  ["Windows ARM64", "Asset upstream fijado"],
+  ["Linux x64", "Asset upstream fijado"],
+  ["Linux ARM64", "Asset upstream fijado"],
+  ["macOS ARM64", "Asset upstream fijado"],
+  ["macOS x64 / Intel", "No publicado en la versión fijada"],
+];
+
+function StatusPill({ status }: { status: ToolStatus }) {
+  return <span className={"tb-status " + status}><i aria-hidden="true"/>{statusText[status]}</span>;
+}
+
+function PackStage({ state, title, detail }: { state: "done" | "pending" | "blocked"; title: string; detail: string }) {
+  const label = state === "done" ? "Fijado" : state === "blocked" ? "Bloqueado" : "Pendiente";
+  return <li className={"tb-stage " + state}>
+    <span className="tb-stage-mark" aria-hidden="true">{state === "done" ? "✓" : state === "blocked" ? "!" : "○"}</span>
+    <div><strong>{title}</strong><p>{detail}</p></div>
+    <small>{label}</small>
+  </li>;
+}
+
+export default function ToolboxPage({
+  hidden,
+  onOpenMaintenance,
+  onOpenDiagnosis,
+}: {
+  hidden: boolean;
+  onOpenMaintenance: () => void;
+  onOpenDiagnosis: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>("catalog");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("Todas");
+
+  const filteredItems = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase("es");
+    return catalogItems.filter((item) => {
+      const matchesCategory = category === "Todas" || item.category === category;
+      const searchText = [item.title, item.category, item.summary, item.current, item.next].join(" ").toLocaleLowerCase("es");
+      return matchesCategory && (!normalized || searchText.includes(normalized));
+    });
+  }, [category, query]);
+
+  function openDestination(destination?: Destination) {
+    if (destination === "maintenance") onOpenMaintenance();
+    if (destination === "diagnosis") onOpenDiagnosis();
+  }
+
+  return <div className="page-content tb-page" hidden={hidden}>
+    <section className="page-heading">
+      <div>
+        <div className="eyebrow">TOOLBOX · MANTENIMIENTO · PAQUETES OFFLINE</div>
+        <h1>Herramientas del técnico</h1>
+        <p>Un catálogo por tarea: qué está disponible, qué requiere integración y qué controles faltan antes de intervenir.</p>
+      </div>
+      <div className="tb-local-state"><span/>Catálogo local · Sin descargas de runtime</div>
+    </section>
+
+    <section className="tb-summary-grid" aria-label="Resumen de estado">
+      <article><span>Prioridad funcional</span><strong>P2</strong><small>Mantenimiento y Toolbox</small></article>
+      <article><span>Herramientas upstream fijadas</span><strong>2</strong><small>osquery 5.24.1 · smartmontools 7.5</small></article>
+      <article><span>Tool Packs instalables</span><strong>0</strong><small>Los bytes y builds todavía no están empaquetados</small></article>
+      <article><span>Ejecución externa</span><strong>Deshabilitada</strong><small>Hasta cerrar TUF offline y supervisor</small></article>
+    </section>
+
+    <div className="tb-tabs" role="tablist" aria-label="Secciones de Toolbox">
+      <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}>Catálogo de tareas <span>P2</span></button>
+      <button type="button" role="tab" aria-selected={tab === "packs"} className={tab === "packs" ? "active" : ""} onClick={() => setTab("packs")}>Tool Packs offline <span>P3</span></button>
+    </div>
+
+    {tab === "catalog" ? <>
+      <section className="tb-section-heading">
+        <div><span className="tb-kicker">P2 · MANTENIMIENTO</span><h2>Resolver el problema desde una sola estación</h2><p>Primero observación y medición; las acciones de limpieza, cambio de servicios y drivers necesitan un plan verificable.</p></div>
+      </section>
+      <div className="tb-filterbar">
+        <label><span>Buscar herramienta o tarea</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ej.: drivers, limpieza, discos, impresora"/></label>
+        <label><span>Categoría</span><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+        <small>{filteredItems.length} de {catalogItems.length} tareas</small>
+      </div>
+      <div className="tb-tool-grid">
+        {filteredItems.map((item) => <article className="tb-tool-card" key={item.id}>
+          <div className="tb-tool-card-top"><span className="tb-category">{item.category}</span><StatusPill status={item.status}/></div>
+          <h3>{item.title}</h3>
+          <p className="tb-tool-summary">{item.summary}</p>
+          <div className="tb-tool-detail"><strong>Estado actual</strong><p>{item.current}</p></div>
+          <div className="tb-tool-detail"><strong>Siguiente entregable</strong><p>{item.next}</p></div>
+          {item.destination && <button type="button" className="tb-open-link" onClick={() => openDestination(item.destination)}>Abrir módulo relacionado <span aria-hidden="true">→</span></button>}
+        </article>)}
+        {filteredItems.length === 0 && <div className="tb-empty"><strong>No hay coincidencias</strong><p>Probá con otra palabra o seleccioná “Todas” las categorías.</p></div>}
+      </div>
+      <section className="tb-safety-note">
+        <strong>Regla de intervención</strong>
+        <p>El catálogo no ejecuta acciones. La futura limpieza mostrará elementos exactos y espacio medido antes de borrar; los drivers solo podrán venir del fabricante y con firma verificada. Cada cambio deberá registrar autorización, estado anterior, resultado y reversión viable.</p>
+      </section>
+    </> : <>
+      <section className="tb-section-heading">
+        <div><span className="tb-kicker">P3 · HERRAMIENTAS OFFLINE VERIFICADAS</span><h2>Tool Packs Field v0.1</h2><p>Las versiones y orígenes están fijados. Todavía no existe un paquete binario completo importable y usable tras reiniciar sin Internet.</p></div>
+      </section>
+      <div className="tb-pack-grid">
+        <article className="tb-pack-card">
+          <div className="tb-tool-card-top"><span className="tb-category">Inventario · consultas read-only</span><span className="tb-status partial">Versión y assets fijados</span></div>
+          <h3>osquery <small>5.24.1</small></h3>
+          <p>Se selecciona expresamente Apache-2.0 de la licencia dual. El primer perfil será standalone: sin daemon residente, extensiones, SQL libre ni red originada por el perfil.</p>
+          <div className="tb-pack-facts"><div><span>Bytes descargados y verificados</span><strong>No acreditado</strong></div><div><span>Importado en Field</span><strong>No</strong></div><div><span>Paquete ejecutable</span><strong>No</strong></div></div>
+          <div className="tb-targets"><strong>Cobertura de assets fijados</strong>{osqueryTargets.map((item) => <div key={item[0]}><span>{item[0]}</span><small>{item[1]}</small></div>)}</div>
+          <p className="tb-pack-next">Falta adquirir los cinco assets oficiales, comprobar sus hashes, revisar dependencias/licencias, producir NOTICE y SBOM y crear targets TUF por plataforma.</p>
+          <a href="https://github.com/osquery/osquery/releases/tag/5.24.1" target="_blank" rel="noreferrer">Release upstream fijada ↗</a>
+        </article>
+        <article className="tb-pack-card">
+          <div className="tb-tool-card-top"><span className="tb-category">Almacenamiento · smartctl</span><span className="tb-status partial">Fuente fijada · build pendiente</span></div>
+          <h3>smartmontools <small>7.5</small></h3>
+          <p>Se distribuirá únicamente smartctl. La licencia es GPL-2.0-or-later; el paquete deberá contener la fuente correspondiente, avisos y las modificaciones/recetas de build aplicables.</p>
+          <div className="tb-pack-facts"><div><span>Fuente, firma y clave fijadas</span><strong>Sí</strong></div><div><span>Firma sobre bytes oficiales</span><strong>Pendiente de ejecutar</strong></div><div><span>Builds Windows/macOS/Linux</span><strong>0 de 6</strong></div></div>
+          <div className="tb-fingerprint"><span>Fingerprint OpenPGP fijado</span><code>0C95 77FD 2C4C FCB4 B9A5 9964 0A30 812E FF3A EFF5</code></div>
+          <p className="tb-pack-next">Falta descargar y verificar fuente/firma/clave reales, construir smartctl para x64/ARM64 en los tres sistemas, auditar dependencias y emitir SBOM y paquete TUF. smartd queda excluido.</p>
+          <a href="https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5" target="_blank" rel="noreferrer">Release upstream fijada ↗</a>
+        </article>
+      </div>
+
+      <section className="tb-section">
+        <div className="tb-section-heading"><div><span className="tb-kicker">PIPELINE DE DISTRIBUCIÓN</span><h2>Qué falta para que un Tool Pack sea realmente offline</h2></div></div>
+        <ol className="tb-stage-list">
+          <PackStage state="done" title="Fijar upstream, versión, licencia, URL y hash esperado" detail="osquery 5.24.1 y smartmontools 7.5 están declarados en upstream-lock.json; eso fija identidad esperada, no bytes adquiridos."/>
+          <PackStage state="pending" title="Adquirir bytes oficiales y comparar hashes" detail="Descarga controlada en estación de build, HTTPS allowlisted, tamaño acotado y publicación no-replace."/>
+          <PackStage state="pending" title="Verificar firma OpenPGP de smartmontools con fingerprint completo" detail="El verificador aislado está implementado; falta ejecutarlo contra la fuente, firma y clave oficiales realmente adquiridas."/>
+          <PackStage state="pending" title="Resolver licencias, dependencias, fuente, NOTICE y SBOM" detail="Auditar el árbol real de dependencias de osquery y conservar la fuente GPL-2.0-or-later de smartmontools."/>
+          <PackStage state="pending" title="Construir y probar los seis targets smartctl" detail="Windows, macOS y Linux; x64 y ARM64. Recetas, toolchains y SOURCE_DATE_EPOCH deben quedar fijados."/>
+          <PackStage state="blocked" title="Importación autenticada y uso offline después de reiniciar" detail="Issue #121: definir last-known-good por clase de riesgo, recibo persistente, revalidación de bytes y aviso de frescura sin sustituir TUF por el reloj local."/>
+          <PackStage state="blocked" title="Conectar perfiles al supervisor seguro" detail="M1.5 sigue sin runner habilitado; no se ejecutan herramientas externas hasta cerrar preflight, aislamiento, permisos, límites y revisión independiente."/>
+        </ol>
+        <div className="tb-pack-blocker"><strong>Bloqueo de seguridad vigente</strong><p>Un archivo con hash correcto no basta para ejecutarlo: el catálogo TUF debe autenticar el target, la instalación debe quedar privada y vinculada al descriptor y el supervisor debe volver a verificar identidad e integridad antes de cada lanzamiento. Hasta entonces, los packs no se presentan como instalables.</p><a href="https://github.com/JavierGrecco/SOPTRAZ/issues/121" target="_blank" rel="noreferrer">Seguimiento de importación offline segura · Issue #121 ↗</a></div>
+      </section>
+    </>}
+    <footer className="page-footer"><span>SOPTRAZ Field · Toolbox y Tool Packs</span><span>Catálogo informativo · Sin descarga ni ejecución externa</span></footer>
+  </div>;
+}
