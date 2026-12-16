@@ -4,6 +4,7 @@ package gpuactivity
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
