@@ -137,7 +137,11 @@ func Collect(ctx context.Context, source processinventory.Source, interval time.
 		return report
 	}
 
-	first := capture(ctx, source)
+	gpuSession := newGPUActivitySession()
+	if gpuSession != nil {
+		defer func() { _ = gpuSession.Close() }()
+	}
+	first := capture(ctx, source, gpuSession)
 	report.FirstProcessCount, report.FirstInspectedCount = first.total, first.inspected
 	if first.unavailable {
 		report.Warnings = warnings(first.warnings)
@@ -155,7 +159,7 @@ func Collect(ctx context.Context, source processinventory.Source, interval time.
 	case <-timer.C:
 	}
 
-	second := capture(ctx, source)
+	second := capture(ctx, source, gpuSession)
 	report.SecondProcessCount, report.SecondInspectedCount = second.total, second.inspected
 	if second.unavailable {
 		merge(first.warnings, second.warnings)
@@ -182,7 +186,7 @@ func baseReport(interval time.Duration, logicalCPUs, limit int) Report {
 	}
 }
 
-func capture(ctx context.Context, source processinventory.Source) snapshot {
+func capture(ctx context.Context, source processinventory.Source, gpuSession gpuActivitySession) snapshot {
 	result := snapshot{
 		capturedAt: time.Now().UTC(),
 		processes:  map[int32]processSample{},
@@ -258,7 +262,9 @@ dispatch:
 		}
 	}
 	result.capturedAt = time.Now().UTC()
-	result.gpu = captureGPUActivity(ctx, source, result.processes)
+	if gpuSession != nil {
+		result.gpu = gpuSession.Capture(ctx, source, result.processes)
+	}
 	if ctx.Err() != nil {
 		result.warnings["interrupted"]++
 	}

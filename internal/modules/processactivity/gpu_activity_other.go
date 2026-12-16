@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package processactivity
 
@@ -7,6 +7,13 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 )
+
+type unsupportedGPUActivitySession struct{}
+func newGPUActivitySession() gpuActivitySession { return unsupportedGPUActivitySession{} }
+func (unsupportedGPUActivitySession) Capture(ctx context.Context, source processinventory.Source, processes map[int32]processSample) gpuCapture {
+	return captureGPUActivity(ctx, source, processes)
+}
+func (unsupportedGPUActivitySession) Close() error { return nil }
 
 func captureGPUActivity(_ context.Context, source processinventory.Source, _ map[int32]processSample) gpuCapture {
 	if _, ok := source.(interface{ NativeProcessInventory() }); !ok {

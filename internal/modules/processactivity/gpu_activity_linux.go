@@ -11,6 +11,14 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 )
 
+type linuxGPUActivitySession struct{}
+
+func newGPUActivitySession() gpuActivitySession { return linuxGPUActivitySession{} }
+func (linuxGPUActivitySession) Capture(ctx context.Context, source processinventory.Source, processes map[int32]processSample) gpuCapture {
+	return captureGPUActivity(ctx, source, processes)
+}
+func (linuxGPUActivitySession) Close() error { return nil }
+
 type linuxGPUCaptureData struct {
 	collection gpuactivity.LinuxProcCollection
 	err        error
@@ -51,6 +59,7 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 		return nil
 	}
 	report := &GPUActivityReport{
+		Source: "linux_drm_fdinfo",
 		CollectionStatus: CollectionUnavailable,
 		Activities:       []GPUProcessActivity{},
 		Warnings:         []GPUActivityWarning{},
@@ -114,6 +123,7 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 			UtilizationPercent:   activity.UtilizationPercent,
 			ClientCount:          activity.ClientCount,
 			ClientScoped:         activity.ClientScoped,
+			BusyTimeAvailable:    true,
 		})
 	}
 	for _, code := range comparison.Warnings {
