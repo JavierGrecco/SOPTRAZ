@@ -15,23 +15,29 @@ func rescueMediaExample(t *testing.T) string {
 	return string(raw)
 }
 
-func TestRescueMediaManifestRejectsNonCanonicalOrEscapingTargetPath(t *testing.T) {
+func replaceRescueMediaFixture(t *testing.T, old, replacement string) string {
+	t.Helper()
 	raw := rescueMediaExample(t)
-	invalid := strings.Replace(raw,
+	if count := strings.Count(raw, old); count != 1 {
+		t.Fatalf("fixture drift: expected one occurrence of %q, found %d", old, count)
+	}
+	return strings.Replace(raw, old, replacement, 1)
+}
+
+func TestRescueMediaManifestRejectsNonCanonicalOrEscapingTargetPath(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
 		"\"targetPath\": \"rescue/media/example-rescue/1.0.0/example-rescue-1.0.0.iso\"",
 		"\"targetPath\": \"rescue/media/../../outside.iso\"",
-		1,
 	)
-	if err := ValidateDocument("rescue-media", []byte(invalid)); err == nil {
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("path traversal in rescue media target must be rejected")
 	}
 }
 
 func TestRescueMediaManifestRejectsCredentialBearingURLs(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"https://example.invalid/project/releases/download/1.0.0/example-rescue-1.0.0.iso",
 		"https://user:secret@example.invalid/rescue.iso",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("upstream asset URL with embedded credentials must be rejected")
@@ -39,10 +45,9 @@ func TestRescueMediaManifestRejectsCredentialBearingURLs(t *testing.T) {
 }
 
 func TestRescueMediaManifestRequiresEvidenceForRedistribution(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"\"distribution\": \"review_required\"",
 		"\"distribution\": \"redistribution_allowed\"",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("redistribution approval without review evidence must be rejected")
@@ -50,21 +55,49 @@ func TestRescueMediaManifestRequiresEvidenceForRedistribution(t *testing.T) {
 }
 
 func TestRescueMediaManifestRejectsInvalidUpstreamChecksum(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"\"upstreamChecksum\": null",
 		"\"upstreamChecksum\": {\"algorithm\": \"sha256\", \"digest\": \"deadbeef\", \"sourceUrl\": \"https://example.invalid/checksums\"}",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("truncated upstream checksum must be rejected")
 	}
 }
 
+func TestRescueMediaManifestRejectsIncorrectSHA512Length(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"upstreamChecksum\": null",
+		"\"upstreamChecksum\": {\"algorithm\": \"sha512\", \"digest\": \"" + strings.Repeat("a", 127) + "\", \"sourceUrl\": \"https://example.invalid/checksums\"}",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("SHA-512 checksum with 127 characters must be rejected")
+	}
+}
+
+func TestRescueMediaManifestRequiresRFC3339LicenseReviewDate(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"distribution\": \"review_required\"",
+		"\"distribution\": \"redistribution_allowed\",\n    \"reviewedAt\": \"not-a-date\",\n    \"reviewEvidenceUrl\": \"https://example.invalid/license-review\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("redistribution approval with an invalid review date must be rejected")
+	}
+}
+
+func TestRescueMediaManifestKeepsProhibitedDistributionBlocked(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"distribution\": \"review_required\"",
+		"\"distribution\": \"prohibited\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("a prohibited media license must not enter the candidate catalog")
+	}
+}
+
 func TestRescueMediaManifestRequiresBlockingReason(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"\"catalogState\": \"candidate\"",
 		"\"catalogState\": \"blocked\"",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("blocked media without a reason must be rejected")
@@ -72,10 +105,9 @@ func TestRescueMediaManifestRequiresBlockingReason(t *testing.T) {
 }
 
 func TestRescueMediaManifestRejectsDuplicateCompatibilityValues(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"\"bootArchitectures\": [\"x64\"]",
 		"\"bootArchitectures\": [\"x64\", \"x64\"]",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("duplicate boot architectures must be rejected")
@@ -83,12 +115,31 @@ func TestRescueMediaManifestRejectsDuplicateCompatibilityValues(t *testing.T) {
 }
 
 func TestRescueMediaManifestRejectsUnknownMixedWithSpecificCompatibility(t *testing.T) {
-	raw := strings.Replace(rescueMediaExample(t),
+	raw := replaceRescueMediaFixture(t,
 		"\"bootArchitectures\": [\"x64\"]",
 		"\"bootArchitectures\": [\"x64\", \"unknown\"]",
-		1,
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("unknown architecture must not be mixed with specific supported architectures")
+	}
+}
+
+func TestRescueMediaManifestRejectsUnknownMixedWithSpecificOperatingSystems(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"targetOperatingSystems\": [\"windows\", \"linux\"]",
+		"\"targetOperatingSystems\": [\"windows\", \"unknown\"]",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("unknown operating system must not be mixed with specific supported operating systems")
+	}
+}
+
+func TestRescueMediaManifestRejectsUnknownMixedWithSpecificFirmwareModes(t *testing.T) {
+	raw := replaceRescueMediaFixture(t,
+		"\"firmwareModes\": [\"uefi\"]",
+		"\"firmwareModes\": [\"uefi\", \"unknown\"]",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("unknown firmware mode must not be mixed with specific supported firmware modes")
 	}
 }
