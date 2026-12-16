@@ -22,6 +22,7 @@ func main() {
 			application.NewService(bindings.NewActivityReviewBinding()),
 			application.NewService(bindings.NewSecurityCenterBinding()),
 			application.NewService(bindings.NewWindowsMaintenanceBinding()),
+			application.NewService(bindings.NewCleanupBinding()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontendAssets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},

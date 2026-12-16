@@ -71,6 +71,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsOptimizationReport(args, stdout, stderr)
 	case "windows-startup-report":
 		return runWindowsStartupReport(args, stdout, stderr)
+	case "cleanup-report":
+		return runCleanupReport(args, stdout, stderr)
 	case "security-posture-report":
 		return runSecurityPostureReport(args, stdout, stderr)
 	case "security-evidence-report":
@@ -296,6 +298,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz cleanup-report [--json]")
 	fmt.Fprintln(w, "  soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]")
 	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
