@@ -35,8 +35,8 @@ var (
 // without a PCI address is treated as globally unique; when pdev is present,
 // the pair (pdev, client ID) is the deduplication key.
 type LinuxClientIdentity struct {
-	PCIAddress string
-	ClientID   uint64
+	PCIAddress string `json:"pci_address,omitempty"`
+	ClientID   uint64 `json:"client_id"`
 }
 
 func (identity LinuxClientIdentity) Key() string {
@@ -49,8 +49,8 @@ func (identity LinuxClientIdentity) Key() string {
 // LinuxEngineUsage is a cumulative busy-time counter, not a percentage.
 // Capacity defaults to one when the kernel omits drm-engine-capacity-*.
 type LinuxEngineUsage struct {
-	BusyNanoseconds uint64
-	Capacity        uint64
+	BusyNanoseconds uint64 `json:"busy_nanoseconds"`
+	Capacity        uint64 `json:"capacity"`
 }
 
 // LinuxFDInfo is the standardised subset SOPTRAZ consumes from one DRM fdinfo.
@@ -265,8 +265,8 @@ func hasControlCharacters(value string) bool {
 // LinuxProcessIdentity is internal correlation identity. StartTimeUnixNano is
 // required so a reused PID is never treated as the same process.
 type LinuxProcessIdentity struct {
-	PID               int32
-	StartTimeUnixNano int64
+	PID               int32 `json:"pid"`
+	StartTimeUnixNano int64 `json:"-"`
 }
 
 // LinuxFDObservation represents one fdinfo read. Multiple descriptors may

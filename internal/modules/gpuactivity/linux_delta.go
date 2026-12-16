@@ -15,21 +15,21 @@ const (
 // LinuxEngineActivity is the per-client busy-time change for one DRM engine.
 // UtilizationPercent is normalized by the engine capacity reported by the driver.
 type LinuxEngineActivity struct {
-	Engine               string
-	BusyNanosecondsDelta uint64
-	Capacity             uint64
-	UtilizationPercent   float64
+	Engine               string  `json:"engine"`
+	BusyNanosecondsDelta uint64  `json:"busy_nanoseconds_delta"`
+	Capacity             uint64  `json:"capacity"`
+	UtilizationPercent   float64 `json:"utilization_percent"`
 }
 
 // LinuxClientActivity compares two observations of one DRM client. Process is
 // populated only when the client is stably attributable to exactly one process.
 type LinuxClientActivity struct {
-	CollectionStatus string
-	Identity         LinuxClientIdentity
-	Driver           string
-	Process          LinuxProcessIdentity
-	Engines          []LinuxEngineActivity
-	Warnings         []string
+	CollectionStatus string                `json:"collection_status"`
+	Identity         LinuxClientIdentity   `json:"client_identity"`
+	Driver           string                `json:"driver"`
+	Process          LinuxProcessIdentity  `json:"process"`
+	Engines          []LinuxEngineActivity `json:"engines"`
+	Warnings         []string              `json:"warnings"`
 }
 
 // CompareLinuxClientActivity computes engine utilization for one DRM client.

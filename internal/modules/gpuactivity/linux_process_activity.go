@@ -15,25 +15,25 @@ const (
 // LinuxProcessEngineActivity is activity attributable to one stable process
 // identity. PCIAddress scopes aggregation to one physical GPU when available.
 type LinuxProcessEngineActivity struct {
-	Process              LinuxProcessIdentity
-	PCIAddress           string
-	ClientID             uint64
-	ClientScoped         bool
-	Driver               string
-	Engine               string
-	BusyNanosecondsDelta uint64
-	Capacity             uint64
-	UtilizationPercent   float64
-	ClientCount          int
+	Process              LinuxProcessIdentity `json:"process"`
+	PCIAddress           string               `json:"pci_address,omitempty"`
+	ClientID             uint64               `json:"client_id,omitempty"`
+	ClientScoped         bool                 `json:"client_scoped"`
+	Driver               string               `json:"driver"`
+	Engine               string               `json:"engine"`
+	BusyNanosecondsDelta uint64               `json:"busy_nanoseconds_delta"`
+	Capacity             uint64               `json:"capacity"`
+	UtilizationPercent   float64              `json:"utilization_percent"`
+	ClientCount          int                  `json:"client_count"`
 }
 
 // LinuxProcessActivityAggregation contains per-process engine activity while
 // preserving separate GPU devices and falling back to per-client rows if the
 // kernel does not expose a PCI device address.
 type LinuxProcessActivityAggregation struct {
-	CollectionStatus string
-	Activities       []LinuxProcessEngineActivity
-	Warnings         []string
+	CollectionStatus string                       `json:"collection_status"`
+	Activities       []LinuxProcessEngineActivity `json:"activities"`
+	Warnings         []string                     `json:"warnings"`
 }
 
 type linuxProcessEngineKey struct {
