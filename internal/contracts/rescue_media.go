@@ -30,10 +30,10 @@ type rescueMediaUpstream struct {
 type rescueMediaCompatibility struct {
 	TargetOperatingSystems []string `json:"targetOperatingSystems"`
 	BootArchitectures      []string `json:"bootArchitectures"`
-	FirmwareModes     []string `json:"firmwareModes"`
-	MinimumRAMMiB     int64    `json:"minimumRAMMiB"`
-	MinimumUSBBytes   int64    `json:"minimumUSBBytes"`
-	EvidenceURL       string   `json:"evidenceUrl"`
+	FirmwareModes          []string `json:"firmwareModes"`
+	MinimumRAMMiB          int64    `json:"minimumRAMMiB"`
+	MinimumUSBBytes        int64    `json:"minimumUSBBytes"`
+	EvidenceURL            string   `json:"evidenceUrl"`
 }
 
 type rescueMediaProvenance struct {
