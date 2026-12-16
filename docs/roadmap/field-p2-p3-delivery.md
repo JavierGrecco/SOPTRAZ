@@ -119,3 +119,10 @@ P3 se cierra por herramienta y plataforma solo cuando los bytes upstream fueron 
 8. Revisión final de seguridad y prueba Field v0.1 offline end-to-end.
 
 **No usar el estado del catálogo como permiso de ejecución.** Una ficha visible, un lock válido o CI verde no equivalen a un binario disponible y autorizado.
+
+
+## Estado implementado — 2026-12-16
+
+El analizador read-only de temporales está conectado a CLI y Desktop en la rama de PR #142. El informe registra cobertura y candidatos por raíz; la interfaz presenta también el desglose individual de cada raíz, sin mostrar rutas absolutas. Si la raíz no pudo verificarse, se explica que no hubo inspección en vez de sugerir que no existen temporales.
+
+La validación automatizada del commit `60c48a1` aprobó CI general y Desktop en Linux, Windows y macOS ARM/Intel. Esto verifica compilación y tests sintéticos, no reemplaza ensayos en equipos/filesystems reales. La fase sigue abierta hasta completar esas pruebas.

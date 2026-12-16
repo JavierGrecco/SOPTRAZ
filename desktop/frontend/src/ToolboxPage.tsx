@@ -117,6 +117,24 @@ function StatusPill({ status }: { status: ToolStatus }) {
   return <span className={"tb-status " + status}><i aria-hidden="true"/>{statusText[status]}</span>;
 }
 
+function cleanupRootLabel(root: { id: string; category: string }): string {
+  if (root.id === "user-temp" && root.category === "user_temporary") {
+    return "Temporales privados del usuario";
+  }
+  if (root.category === "user_temporary") return "Temporales del usuario";
+  return "Carpeta no clasificada";
+}
+
+function cleanupRootStatusLabel(status: string): string {
+  switch (status) {
+    case "available": return "Completa";
+    case "partial": return "Parcial";
+    case "unavailable": return "No disponible";
+    case "unsupported": return "No soportada";
+    default: return "No verificada";
+  }
+}
+
 function PackStage({ state, title, detail }: { state: "done" | "pending" | "blocked"; title: string; detail: string }) {
   const label = state === "done" ? "Fijado" : state === "blocked" ? "Bloqueado" : "Pendiente";
   return <li className={"tb-stage " + state}>
@@ -233,6 +251,18 @@ export default function ToolboxPage({
           </div>
           {cleanupReport.status === "unavailable" && <p className="tb-cleanup-note">Este equipo no presentó una carpeta temporal privada y local que SOPTRAZ pueda justificar. No se escanearon rutas alternativas.</p>}
           {cleanupReport.status === "partial" && <p className="tb-cleanup-note">La inspección tuvo límites, permisos insuficientes o cambios concurrentes. La lista no representa todos los archivos que podrían existir.</p>}
+          <div className="tb-cleanup-roots" aria-label="Cobertura por carpeta">
+            <div className="tb-cleanup-list-head"><strong>Cobertura por carpeta</strong><span>{cleanupReport.roots_inspected} inspeccionadas</span></div>
+            {cleanupReport.roots.length > 0 ? cleanupReport.roots.map((root) => (
+              <div className="tb-cleanup-root-row" key={root.id}>
+                <div className="tb-cleanup-root-main">
+                  <strong>{cleanupRootLabel(root)}</strong>
+                  <small>{root.entries} entradas · {root.candidates} candidatos</small>
+                </div>
+                <span className={"tb-cleanup-root-status " + root.status}>{cleanupRootStatusLabel(root.status)}</span>
+              </div>
+            )) : <p className="tb-cleanup-root-empty">No hubo carpetas que pudieran verificarse e inspeccionarse en esta ejecución.</p>}
+          </div>
           {cleanupReport.candidates.length > 0 && <div className="tb-cleanup-list">
             <div className="tb-cleanup-list-head"><strong>Archivos candidatos (ruta relativa)</strong><span>Se muestran hasta 50 de {cleanupReport.candidate_count}</span></div>
             {cleanupReport.candidates.slice(0, 50).map((item) => <div className="tb-cleanup-row" key={item.id}>

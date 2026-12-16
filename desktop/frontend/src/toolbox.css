@@ -118,3 +118,14 @@
   .tb-cleanup-row { grid-template-columns:minmax(0,1fr) 75px; }
   .tb-cleanup-row small { grid-column:2; }
 }
+
+.tb-cleanup-roots { margin-top:12px; padding:10px 0 2px; border-top:1px solid #edf1f5; }
+.tb-cleanup-root-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid #f0f3f6; }
+.tb-cleanup-root-main { display:flex; min-width:0; flex-direction:column; gap:4px; }
+.tb-cleanup-root-main strong { color:#405a73; font-size:9px; }
+.tb-cleanup-root-main small { color:#8a99a8; font-size:9px; }
+.tb-cleanup-root-status { flex:0 0 auto; color:#728499; font-size:9px; font-weight:700; }
+.tb-cleanup-root-status.available { color:#23815e; }
+.tb-cleanup-root-status.partial { color:#9a7130; }
+.tb-cleanup-root-status.unavailable,.tb-cleanup-root-status.unsupported { color:#8b98a5; }
+.tb-cleanup-root-empty { margin:4px 0 0; color:#8a99a8; font-size:9px; line-height:1.5; }
