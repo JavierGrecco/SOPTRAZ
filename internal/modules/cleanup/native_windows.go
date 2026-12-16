@@ -63,6 +63,12 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 		return snapshot
 	}
 	temp = filepath.Clean(temp)
+	if err := validateRootAncestors(temp); err != nil {
+		snapshot.Warnings = append(snapshot.Warnings, Warning{
+			Code: "cleanup_temp_ancestor_reparse_or_unavailable", Message: "Una carpeta antecesora del temporal es remota, un punto de reanálisis o no pudo verificarse; no se inspeccionó.",
+		})
+		return snapshot
+	}
 	tempPointer, err := windows.UTF16PtrFromString(temp)
 	if err != nil {
 		snapshot.Warnings = append(snapshot.Warnings, Warning{
@@ -88,7 +94,8 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 	snapshot.Roots = append(snapshot.Roots, Root{
 		ID:       "user-temp",
 		Category: "user_temporary",
-		Path:     temp,
+		Path:                 temp,
+		RequireSafeAncestors: true,
 	})
 	return snapshot
 }

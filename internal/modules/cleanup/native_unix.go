@@ -4,6 +4,7 @@ package cleanup
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,7 +83,8 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 	snapshot.Roots = append(snapshot.Roots, Root{
 		ID:       "user-temp",
 		Category: "user_temporary",
-		Path:     canonicalTemp,
+		Path:                 canonicalTemp,
+		RequireSafeAncestors: true,
 	})
 	return snapshot
 }
@@ -99,7 +101,13 @@ func sameCanonicalPath(left, right string) bool {
 	return filepath.Clean(left) == filepath.Clean(right)
 }
 
-func validateRootAncestors(string) error {
-	// validateRoot also resolves and compares the full path with EvalSymlinks.
+func validateRootAncestors(path string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if resolved != path {
+		return fmt.Errorf("canonical temporary root changed or contains a symbolic link")
+	}
 	return nil
 }

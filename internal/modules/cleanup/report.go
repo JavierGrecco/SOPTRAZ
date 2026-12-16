@@ -34,9 +34,10 @@ type Source interface {
 }
 
 type Root struct {
-	ID       string
-	Category string
-	Path     string
+	ID                    string
+	Category              string
+	Path                  string
+	RequireSafeAncestors  bool
 }
 
 type SourceSnapshot struct {
@@ -203,6 +204,9 @@ func Collect(ctx context.Context, source Source, generatedAt time.Time) Report {
 			continue
 		}
 		canonical, err := validateRoot(root.Path)
+		if err == nil && root.RequireSafeAncestors {
+			err = validateRootAncestors(canonical)
+		}
 		if err != nil {
 			state.addWarning("cleanup_root_rejected", "Se omitió una carpeta temporal porque no se pudo demostrar que sea un directorio local real y sin enlaces.", true)
 			report.Roots = append(report.Roots, rootSummary)
@@ -477,9 +481,6 @@ func validateRoot(path string) (string, error) {
 	absolute, err := filepath.Abs(clean)
 	if err != nil {
 		return "", err
-	}
-	if err := validateRootAncestors(absolute); err != nil {
-		return "", fmt.Errorf("root path has an untrusted ancestor: %w", err)
 	}
 	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil || resolved == "" {
