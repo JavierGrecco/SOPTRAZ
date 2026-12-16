@@ -126,3 +126,9 @@ P3 se cierra por herramienta y plataforma solo cuando los bytes upstream fueron 
 El analizador read-only de temporales está conectado a CLI y Desktop en la rama de PR #142. El informe registra cobertura y candidatos por raíz; la interfaz presenta también el desglose individual de cada raíz, sin mostrar rutas absolutas. Si la raíz no pudo verificarse, se explica que no hubo inspección en vez de sugerir que no existen temporales.
 
 La validación automatizada del commit `60c48a1` aprobó CI general y Desktop en Linux, Windows y macOS ARM/Intel. Esto verifica compilación y tests sintéticos, no reemplaza ensayos en equipos/filesystems reales. La fase sigue abierta hasta completar esas pruebas.
+
+## Módulo propuesto: identidades y administración de directorios
+
+La investigación de proveedores, proyectos existentes, mapa de funcionalidades, arquitectura y controles está en [Asistente multiplataforma de identidades y directorios](directory-services-and-access.md) y se sigue en [Issue #145](https://github.com/JavierGrecco/SOPTRAZ/issues/145).
+
+Este frente no modifica el orden de entrega P2/P3. Primero se termina y valida la base de mantenimiento, medición y limpieza segura; el trabajo de directorios se prepara como siguiente módulo, inicialmente read-only. El catálogo Desktop muestra su estado como **Planificado** hasta que exista descubrimiento, inventario y pruebas de laboratorio reales.

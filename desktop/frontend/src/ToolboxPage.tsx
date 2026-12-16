@@ -94,9 +94,18 @@ const catalogItems: CatalogItem[] = [
     current: "El diagnóstico nativo tiene cobertura básica. iperf2, MTR y TShark no están incorporados como paquetes ejecutables.",
     next: "Mantener red detrás de la estabilidad local y evaluar cada herramienta con peer explícito, consentimiento, límites y licencias.",
   },
+  {
+    id: "directory-services",
+    category: "Identidades",
+    title: "Identidades y administración de directorios",
+    status: "planned",
+    summary: "Asistente guiado para diagnosticar y administrar accesos en AD DS, Entra, Samba AD y FreeIPA, diferenciando las capacidades reales de cada proveedor.",
+    current: "La investigación funcional y de arquitectura está registrada en la Issue #145. No hay conexión a directorios ni operaciones habilitadas todavía.",
+    next: "Empezar por descubrimiento y salud read-only, inventario de usuarios/grupos/equipos, pertenencias y diagnóstico de DNS/Kerberos/LDAP/SSO. Los cambios requerirán delegación mínima, vista previa y aprobación explícita.",
+  },
 ];
 
-const categories = ["Todas", "Diagnóstico", "Limpieza", "Optimización", "Rendimiento", "Drivers OEM", "Impresoras", "Discos", "Red"];
+const categories = ["Todas", "Diagnóstico", "Identidades", "Limpieza", "Optimización", "Rendimiento", "Drivers OEM", "Impresoras", "Discos", "Red"];
 const statusText: Record<ToolStatus, string> = {
   available: "Disponible",
   partial: "Parcial",
