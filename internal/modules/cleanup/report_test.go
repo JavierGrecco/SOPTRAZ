@@ -1,0 +1,163 @@
+package cleanup
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+type sourceFunc func(context.Context) SourceSnapshot
+
+func (source sourceFunc) Snapshot(ctx context.Context) SourceSnapshot {
+	return source(ctx)
+}
+
+func testSource(root string) Source {
+	return sourceFunc(func(context.Context) SourceSnapshot {
+		return SourceSnapshot{
+			Platform: "test",
+			Status:   statusAvailable,
+			Roots:    []Root{{ID: "user-temp", Category: "user_temporary", Path: root}},
+			Warnings: []Warning{},
+		}
+	})
+}
+
+func writeOldFile(t *testing.T, path string, size int, now time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	old := now.Add(-MinimumAge - time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatalf("Chtimes: %v", err)
+	}
+}
+
+func TestCollectFindsOnlyOldRegularFilesAndReportsMeasuredSize(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	writeOldFile(t, filepath.Join(root, "nested", "old-cache.tmp"), 1234, now)
+	if err := os.WriteFile(filepath.Join(root, "recent.tmp"), []byte("recent"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "empty.tmp"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	futurePath := filepath.Join(root, "future.tmp")
+	if err := os.WriteFile(futurePath, []byte("future"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	future := now.Add(time.Hour)
+	if err := os.Chtimes(futurePath, future, future); err != nil {
+		t.Fatal(err)
+	}
+
+	report := Collect(context.Background(), testSource(root), now)
+	if report.Status != statusAvailable {
+		t.Fatalf("status = %q, want available; warnings=%+v", report.Status, report.Warnings)
+	}
+	if report.CandidateCount != 1 || len(report.Candidates) != 1 {
+		t.Fatalf("candidate count = %d, candidates=%+v", report.CandidateCount, report.Candidates)
+	}
+	candidate := report.Candidates[0]
+	if candidate.RelativePath != "nested/old-cache.tmp" || candidate.SizeBytes != 1234 {
+		t.Fatalf("candidate = %+v", candidate)
+	}
+	if report.PotentialBytes != 1234 || report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatalf("unexpected report totals or permissions: %+v", report)
+	}
+	if filepath.IsAbs(candidate.RelativePath) || candidate.ID == "" {
+		t.Fatalf("candidate exposes an absolute path or no stable ID: %+v", candidate)
+	}
+}
+
+func TestCollectSkipsSymlinksAndDoesNotFollowOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	writeOldFile(t, filepath.Join(outside, "outside.tmp"), 999, now)
+	link := filepath.Join(root, "external")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink is not available in this test environment: %v", err)
+	}
+	report := Collect(context.Background(), testSource(root), now)
+	if report.CandidateCount != 0 || report.PotentialBytes != 0 {
+		t.Fatalf("scanner followed a symlink: %+v", report)
+	}
+	if report.ExcludedEntries == 0 {
+		t.Fatalf("symlink exclusion was not counted: %+v", report)
+	}
+}
+
+func TestCollectRejectsSymlinkRoot(t *testing.T) {
+	target := t.TempDir()
+	parent := t.TempDir()
+	link := filepath.Join(parent, "root-link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink is not available in this test environment: %v", err)
+	}
+	report := Collect(context.Background(), testSource(link), time.Now().UTC())
+	if report.RootsInspected != 0 || report.CandidateCount != 0 {
+		t.Fatalf("scanner accepted a symlink root: %+v", report)
+	}
+	if report.Status != statusPartial {
+		t.Fatalf("status = %q, want partial for rejected root", report.Status)
+	}
+}
+
+func TestCollectMarksEntryLimitPartial(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	for index := 0; index < 4; index++ {
+		writeOldFile(t, filepath.Join(root, string(rune('a'+index))+".tmp"), index+1, now)
+	}
+	report := Report{SchemaVersion: SchemaVersion, GeneratedAt: now, Platform: "test", Status: statusAvailable, Roots: []RootSummary{}, Candidates: []Candidate{}, Warnings: []Warning{}}
+	state := scanState{
+		report:    &report,
+		options:   scanOptions{maxDepth: MaxDepth, maxEntries: 1, maxCandidates: MaxCandidates, minimumAge: MinimumAge},
+		now:       now,
+		warningBy: map[string]struct{}{},
+	}
+	rootValue := Root{ID: "user-temp", Category: "user_temporary", Path: root}
+	canonical, err := validateRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.walk(context.Background(), rootValue, canonical, canonical, "", 0); err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	if !report.Truncated || report.Status != statusPartial {
+		t.Fatalf("limit did not mark report partial: %+v", report)
+	}
+}
+
+func TestCollectHonorsCancelledContext(t *testing.T) {
+	root := t.TempDir()
+	writeOldFile(t, filepath.Join(root, "old.tmp"), 20, time.Now().UTC())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	report := Collect(ctx, testSource(root), time.Now().UTC())
+	if report.Status != statusPartial {
+		t.Fatalf("status = %q, want partial", report.Status)
+	}
+	if report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatal("cancelled cleanup report must remain read-only")
+	}
+}
+
+func TestCollectRejectsUnapprovedRootCategory(t *testing.T) {
+	root := t.TempDir()
+	source := sourceFunc(func(context.Context) SourceSnapshot {
+		return SourceSnapshot{Platform: "test", Status: statusAvailable, Roots: []Root{{ID: "user-temp", Category: "user_cache", Path: root}}}
+	})
+	report := Collect(context.Background(), source, time.Now().UTC())
+	if report.RootsInspected != 0 || report.CandidateCount != 0 || report.Status != statusPartial {
+		t.Fatalf("unapproved category was not rejected: %+v", report)
+	}
+}
