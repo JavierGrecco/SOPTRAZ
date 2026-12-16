@@ -129,7 +129,7 @@ func TestCollectMarksEntryLimitPartial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := state.walk(context.Background(), rootValue, canonical, canonical, "", 0); err != nil {
+	if err := state.walk(context.Background(), rootValue, canonical, canonical, 0); err != nil {
 		t.Fatalf("walk: %v", err)
 	}
 	if !report.Truncated || report.Status != statusPartial {
