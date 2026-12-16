@@ -21,8 +21,8 @@ func compareGPUActivity(previous, current gpuCapture, _ map[int32]processSample)
 	}
 	return &GPUActivityReport{
 		CollectionStatus: "unsupported",
-		Activities: []GPUProcessActivity{},
-		Warnings: []GPUActivityWarning{},
-		ScopeNote: "La actividad GPU por proceso no tiene un adaptador nativo habilitado para esta plataforma. No se estiman ni se sustituyen valores ausentes por cero.",
+		Activities:       []GPUProcessActivity{},
+		Warnings:         []GPUActivityWarning{},
+		ScopeNote:        "La actividad GPU por proceso no tiene un adaptador nativo habilitado para esta plataforma. No se estiman ni se sustituyen valores ausentes por cero.",
 	}
 }

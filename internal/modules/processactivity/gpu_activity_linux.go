@@ -52,18 +52,24 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 	}
 	report := &GPUActivityReport{
 		CollectionStatus: CollectionUnavailable,
-		Activities: []GPUProcessActivity{},
-		Warnings: []GPUActivityWarning{},
-		ScopeNote: linuxGPUActivityScopeNote(),
+		Activities:       []GPUProcessActivity{},
+		Warnings:         []GPUActivityWarning{},
+		ScopeNote:        linuxGPUActivityScopeNote(),
 	}
 	before, beforeOK := previous.data.(linuxGPUCaptureData)
 	after, afterOK := current.data.(linuxGPUCaptureData)
 	if !beforeOK || !afterOK {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_capture_missing", Count: 1, Message: "Falta una captura nativa; no se infiere utilización."})
+		report.Warnings = append(report.Warnings, GPUActivityWarning{
+			Code: "gpu_capture_missing", Count: 1,
+			Message: "Falta una captura nativa; no se infiere utilización.",
+		})
 		return report
 	}
 	if before.err != nil || after.err != nil {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_capture_failed", Count: 1, Message: "No se pudo leer fdinfo del kernel; la actividad GPU queda no disponible."})
+		report.Warnings = append(report.Warnings, GPUActivityWarning{
+			Code: "gpu_capture_failed", Count: 1,
+			Message: "No se pudo leer fdinfo del kernel; la actividad GPU queda no disponible.",
+		})
 		return report
 	}
 	report.PreviousCollectionStatus = before.collection.CollectionStatus
@@ -73,12 +79,18 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 	report.PreviousInspectedFDs = before.collection.InspectedFDs
 	report.CurrentInspectedFDs = after.collection.InspectedFDs
 	if previous.capturedAt.IsZero() || current.capturedAt.IsZero() {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_timestamp_unavailable", Count: 1, Message: "No se pudo determinar el intervalo entre capturas GPU."})
+		report.Warnings = append(report.Warnings, GPUActivityWarning{
+			Code: "gpu_timestamp_unavailable", Count: 1,
+			Message: "No se pudo determinar el intervalo entre capturas GPU.",
+		})
 		return report
 	}
 	elapsed := current.capturedAt.Sub(previous.capturedAt)
 	if elapsed <= 0 {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_elapsed_invalid", Count: 1, Message: "El intervalo entre capturas GPU no es positivo."})
+		report.Warnings = append(report.Warnings, GPUActivityWarning{
+			Code: "gpu_elapsed_invalid", Count: 1,
+			Message: "El intervalo entre capturas GPU no es positivo.",
+		})
 		return report
 	}
 	comparison := gpuactivity.CompareLinuxProcCollections(before.collection, after.collection, elapsed)
@@ -92,15 +104,22 @@ func compareGPUActivity(previous, current gpuCapture, processes map[int32]proces
 			name = sample.name
 		}
 		report.Activities = append(report.Activities, GPUProcessActivity{
-			PID: activity.Process.PID, Name: name, PCIAddress: activity.PCIAddress,
-			Driver: activity.Driver, Engine: activity.Engine,
-			BusyNanosecondsDelta: activity.BusyNanosecondsDelta, Capacity: activity.Capacity,
-			UtilizationPercent: activity.UtilizationPercent,
-			ClientCount: activity.ClientCount, ClientScoped: activity.ClientScoped,
+			PID:                  activity.Process.PID,
+			Name:                 name,
+			PCIAddress:           activity.PCIAddress,
+			Driver:               activity.Driver,
+			Engine:               activity.Engine,
+			BusyNanosecondsDelta: activity.BusyNanosecondsDelta,
+			Capacity:             activity.Capacity,
+			UtilizationPercent:   activity.UtilizationPercent,
+			ClientCount:          activity.ClientCount,
+			ClientScoped:         activity.ClientScoped,
 		})
 	}
 	for _, code := range comparison.Warnings {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: code, Count: 1, Message: linuxGPUWarningMessage(code)})
+		report.Warnings = append(report.Warnings, GPUActivityWarning{
+			Code: code, Count: 1, Message: linuxGPUWarningMessage(code),
+		})
 	}
 	return report
 }

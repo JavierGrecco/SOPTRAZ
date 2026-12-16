@@ -257,11 +257,11 @@ dispatch:
 			result.processes[outcome.item.pid] = outcome.item
 		}
 	}
+	result.capturedAt = time.Now().UTC()
 	result.gpu = captureGPUActivity(ctx, source, result.processes)
 	if ctx.Err() != nil {
 		result.warnings["interrupted"]++
 	}
-	result.capturedAt = time.Now().UTC()
 	return result
 }
 
