@@ -35,9 +35,7 @@ Las tasas y porcentajes requieren dos muestras compatibles, mismo cliente, proce
 
 `CompareLinuxClientActivity` compara dos agregados del mismo cliente DRM. Solo produce porcentaje cuando coinciden la identidad del cliente, el driver, la capacidad del motor y el PID más tiempo de inicio del proceso; además exige que el cliente pertenezca a un único proceso en ambas muestras.
 
-El tiempo de inicio del proceso se usa únicamente como identidad interna y se excluye de la salida JSON; el PID visible sigue disponible para el técnico.
-
-El porcentaje por motor es:
+El tiempo de inicio del proceso se usa únicamente como identidad interna y se excluye de la salida JSON; el PID visible sigue disponible para el técnico.\n\nEl porcentaje por motor es:
 
 `delta_busy_ns / (tiempo_real_ns × capacidad_del_motor) × 100`
 
