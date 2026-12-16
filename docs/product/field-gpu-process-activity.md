@@ -1,6 +1,6 @@
 # Actividad GPU por proceso
 
-**Estado:** parser DRM fdinfo y recolector Linux de solo lectura incorporados en la rama de trabajo; aún no integrados al informe de usuario `process-activity-report` ni validados con hardware GPU real.
+**Estado:** el recolector Linux DRM de solo lectura está integrado en `process-activity-report` CLI/Desktop y validado por CI Go 7/7 + Desktop 4/4. La integración aún requiere pruebas con GPU y controladores físicos. Se inicia la preparación de un adaptador Windows PDH mediante un parser portable de identidades de instancia; la consulta PDH en vivo todavía no está implementada.
 
 ## Parser DRM
 
@@ -35,7 +35,9 @@ Las tasas y porcentajes requieren dos muestras compatibles, mismo cliente, proce
 
 `CompareLinuxClientActivity` compara dos agregados del mismo cliente DRM. Solo produce porcentaje cuando coinciden la identidad del cliente, el driver, la capacidad del motor y el PID más tiempo de inicio del proceso; además exige que el cliente pertenezca a un único proceso en ambas muestras.
 
-El tiempo de inicio del proceso se usa únicamente como identidad interna y se excluye de la salida JSON; el PID visible sigue disponible para el técnico.\n\nEl porcentaje por motor es:
+El tiempo de inicio del proceso se usa únicamente como identidad interna y se excluye de la salida JSON; el PID visible sigue disponible para el técnico.
+
+El porcentaje por motor es:
 
 `delta_busy_ns / (tiempo_real_ns × capacidad_del_motor) × 100`
 
@@ -53,13 +55,31 @@ Los clientes nuevos o desaparecidos no reciben tasa: se marcan como tales porque
 
 Si no hay clientes comparables, la disponibilidad queda como desconocida; no se publica una utilización GPU de 0 %. Si existen métricas válidas junto con cobertura parcial, se conservan las métricas válidas pero todo el resultado queda marcado como parcial.
 
+## Preparación de Windows: identidades GPU Engine/PDH
+
+Windows publica contadores de GPU a través de Performance Counters. El objeto `GPU Engine` puede exponer utilización por motor y proceso; las instancias contienen PID, LUID del adaptador, índice físico, índice de motor y tipo de motor. La documentación de `windows_exporter` confirma además métricas por proceso para tiempo de motor y memoria GPU, usando Perflib y D3DKMT. El LUID es local al sistema y cambia después de reinicios, actualizaciones de controlador o reinicios del dispositivo, por lo que no se trata como identidad física permanente.
+
+La futura consulta debe enumerar las instancias publicadas por Windows; no debe construir rutas PDH suponiendo un número de instancia o el nombre del proceso. La API PDH permite consultar datos y formatearlos de forma uniforme, pero los contadores de rendimiento están pensados para diagnóstico y no para muestreo de alta frecuencia: SOPTRAZ mantendrá el intervalo mínimo de 1 segundo y nunca usará un bucle de sondeo rápido.
+
+Se añadió `ParseWindowsGPUCounterInstance` como parser portable y estricto para nombres de la forma:
+
+`pid_<PID>_luid_0x<HI>_0x<LO>_phys_<N>_eng_<N>_engtype_<TIPO>`
+
+El parser valida PID, ambos componentes LUID, índices y caracteres de tipo de motor. Conserva tipos desconocidos (por ejemplo, motores futuros o específicos del controlador) como texto, pero no acepta campos incompletos ni valores arbitrarios. Este paso no abre PDH, no lee contadores y no produce porcentajes; solo prepara la identidad segura para el adaptador Windows posterior.
+
+### Referencias
+
+- [Microsoft Learn: Performance Counters](https://learn.microsoft.com/en-us/windows/win32/perfctrs/about-performance-counters): modelo de proveedores, instancias y muestras; límites de uso para diagnóstico.
+- [Microsoft Learn: PDH consumer functions](https://learn.microsoft.com/en-us/windows/win32/perfctrs/using-the-pdh-functions-to-consume-counter-data): ciclo de consulta y lectura de contadores.
+- [windows_exporter: GPU collector](https://github.com/prometheus-community/windows_exporter/blob/main/docs/collector.gpu.md): fuentes Perflib/D3DKMT y métricas de GPU por proceso/motor.
 ## Límites conocidos y próximos pasos
 
 - La recogida Linux es una pieza aislada; aún no forma parte de `pc-check` ni de la presentación de `process-activity-report`.
 - El soporte depende de que el driver publique estadísticas estándar de motor. Xe expone una familia de ciclos diferente y no se interpreta con este parser.
 - Falta validación en equipos físicos con i915/AMD y otros controladores; fixtures y fuzzing no prueban disponibilidad del hardware.
 - Próximo paso: conectar esta comparación opcional al informe de actividad CLI/Desktop, midiendo su costo por separado y sin elevar la carga del chequeo rápido general.
-- macOS permanece sin telemetría general de otras aplicaciones; Windows PDH por instancia queda como adaptador independiente.
+- Windows: el parser de identidad de instancia PDH está preparado; faltan consulta nativa, correlación PID + inicio, pruebas en hardware y normalización de muestras.
+- macOS permanece sin una API pública equivalente de uso GPU por proceso; se mantiene `unsupported` hasta validar un origen nativo público y estable.
 
 ## Referencia normativa
 
