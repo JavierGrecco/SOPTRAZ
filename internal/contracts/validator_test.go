@@ -33,6 +33,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"process-profile", "process-profile.example.json"},
 		{"tool-pack", "tool-pack-manifest.example.json"},
 		{"rescue-media", "rescue-media-manifest.example.json"},
+		{"rescue-media-target-binding", "rescue-media-target-binding.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
 	}

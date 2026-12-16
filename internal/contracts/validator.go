@@ -23,6 +23,7 @@ const MaxDocumentBytes = limits.MaxDocumentBytes
 var schemaFiles = map[string]string{
 	"manifest":                      "schemas/module-manifest.schema.json",
 	"rescue-media":                  "schemas/rescue-media-manifest.schema.json",
+	"rescue-media-target-binding":   "schemas/rescue-media-target-binding.schema.json",
 	"action":                        "schemas/action-definition.schema.json",
 	"intervention":                  "schemas/intervention.schema.json",
 	"event":                         "schemas/intervention-event.schema.json",
@@ -100,7 +101,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, disk-inventory-report, organization-security-profile)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, organization-security-profile)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)
@@ -124,6 +125,11 @@ func ValidateDocument(kind string, raw []byte) error {
 	if kind == "rescue-media" {
 		if err := validateRescueMediaManifest(document); err != nil {
 			return fmt.Errorf("manifiesto de medio de rescate inválido: %w", err)
+		}
+	}
+	if kind == "rescue-media-target-binding" {
+		if err := validateRescueMediaTargetBinding(document); err != nil {
+			return fmt.Errorf("vínculo de targets de medio de rescate inválido: %w", err)
 		}
 	}
 	if kind == "organization-security-profile" {
