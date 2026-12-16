@@ -45,12 +45,20 @@ La API `AggregateLinuxProcessActivity` puede sumar clientes DRM distintos de un 
 
 Los resultados duplicados del mismo cliente se descartan, los conflictos de driver/capacidad invalidan el grupo afectado y los desbordamientos o porcentajes por encima de la capacidad no se publican. Se conserva la identidad del proceso completa para que una reutilización de PID no mezcle instancias.
 
+## Comparación completa de dos capturas
+
+`CompareLinuxProcCollections` enlaza dos resultados de `CollectLinuxFDInfo` en una sola comparación. Agrega los descriptores repetidos por cliente, empareja clientes que aparecen en ambas capturas, calcula actividad por motor, y después agrupa clientes distintos por proceso + adaptador PCI + driver + motor.
+
+Los clientes nuevos o desaparecidos no reciben tasa: se marcan como tales porque no existe un par de contadores compatible. Los clientes compartidos por varios procesos no se atribuyen a uno solo. Los estados de captura parcial, los permisos denegados, los descriptores que desaparecen, el truncamiento y la falta de campos opcionales se conservan en advertencias del informe.
+
+Si no hay clientes comparables, la disponibilidad queda como desconocida; no se publica una utilización GPU de 0 %. Si existen métricas válidas junto con cobertura parcial, se conservan las métricas válidas pero todo el resultado queda marcado como parcial.
+
 ## Límites conocidos y próximos pasos
 
 - La recogida Linux es una pieza aislada; aún no forma parte de `pc-check` ni de la presentación de `process-activity-report`.
 - El soporte depende de que el driver publique estadísticas estándar de motor. Xe expone una familia de ciclos diferente y no se interpreta con este parser.
 - Falta validación en equipos físicos con i915/AMD y otros controladores; fixtures y fuzzing no prueban disponibilidad del hardware.
-- Próximo paso: integrar las dos capturas GPU con las muestras de CPU/RAM/E/S del informe de actividad, sin elevar la carga del chequeo rápido general.
+- Próximo paso: conectar esta comparación opcional al informe de actividad CLI/Desktop, midiendo su costo por separado y sin elevar la carga del chequeo rápido general.
 - macOS permanece sin telemetría general de otras aplicaciones; Windows PDH por instancia queda como adaptador independiente.
 
 ## Referencia normativa
