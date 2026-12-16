@@ -773,3 +773,33 @@ export interface WindowsMaintenanceReport {
   mutations_applied: boolean;
   scope_note: string;
 }
+
+export interface CleanupCandidate {
+  id: string;
+  root_id: string;
+  category: string;
+  relative_path: string;
+  size_bytes: number;
+  modified_at: Date | string;
+  age_seconds: number;
+}
+
+export interface CleanupReport {
+  schema_version: string;
+  generated_at: Date | string;
+  platform: string;
+  status: string;
+  roots_inspected: number;
+  inspected_entries: number;
+  excluded_entries: number;
+  candidate_count: number;
+  potential_bytes: number;
+  truncated: boolean;
+  roots: Array<{ id: string; category: string; status: string; entries: number; candidates: number }>;
+  candidates: CleanupCandidate[];
+  warnings: Array<{ code: string; message: string }>;
+  execution_enabled: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+  privacy_note: string;
+}

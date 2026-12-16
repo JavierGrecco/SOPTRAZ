@@ -2,12 +2,15 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/cleanup"
 )
 
 const CleanupCollectionTimeout = 8 * time.Second
+
+var ErrCleanupRunnerRequired = errors.New("se requiere una fuente de inspección de limpieza")
 
 type CleanupRunner interface {
 	Collect(context.Context) cleanup.Report
