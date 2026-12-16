@@ -164,20 +164,42 @@ func writeGPUActivityReportText(w io.Writer, report *processactivity.GPUActivity
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "ACTIVIDAD GPU POR PROCESO")
-	fmt.Fprintf(w, "Estado: %s | clientes comparables: %d | procesos inspeccionados: %d/%d | fdinfo: %d/%d\n",
-		report.CollectionStatus, report.MatchedClients, report.PreviousInspectedProcesses,
-		report.CurrentInspectedProcesses, report.PreviousInspectedFDs, report.CurrentInspectedFDs)
+	switch report.Source {
+	case "windows_pdh_gpu_engine":
+		fmt.Fprintf(w, "Fuente: Windows PDH GPU Engine | estado: %s | instancias: %d/%d | procesos inspeccionados: %d/%d\n",
+			report.CollectionStatus, report.ReturnedInstances, report.EnumeratedInstances,
+			report.PreviousInspectedProcesses, report.CurrentInspectedProcesses)
+	case "linux_drm_fdinfo":
+		fmt.Fprintf(w, "Fuente: Linux DRM fdinfo | estado: %s | clientes comparables: %d | procesos inspeccionados: %d/%d | fdinfo: %d/%d\n",
+			report.CollectionStatus, report.MatchedClients, report.PreviousInspectedProcesses,
+			report.CurrentInspectedProcesses, report.PreviousInspectedFDs, report.CurrentInspectedFDs)
+	default:
+		fmt.Fprintf(w, "Fuente: %s | estado: %s | procesos inspeccionados: %d/%d\n",
+			report.Source, report.CollectionStatus,
+			report.PreviousInspectedProcesses, report.CurrentInspectedProcesses)
+	}
 	if len(report.Activities) == 0 {
 		fmt.Fprintln(w, "No hay métricas de motores GPU comparables; no significa 0 %.")
+	}
+	countLabel := "clientes"
+	if report.Source == "windows_pdh_gpu_engine" {
+		countLabel = "instancias"
 	}
 	for _, item := range report.Activities {
 		device := item.PCIAddress
 		if device == "" {
-			device = "cliente sin PCI"
+			device = item.AdapterID
 		}
-		fmt.Fprintf(w, "PID %-6d %-24s %-16s %-10s %-12s %6.1f%% (%d clientes)\n",
+		if device == "" {
+			device = "adaptador no disponible"
+		}
+		busyTime := "no disponible"
+		if item.BusyTimeAvailable {
+			busyTime = fmt.Sprintf("%.1f ms", float64(item.BusyNanosecondsDelta)/1e6)
+		}
+		fmt.Fprintf(w, "PID %-6d %-24s %-25s %-10s %-12s %6.1f%% | ocupado: %-14s (%d %s)\n",
 			item.PID, item.Name, device, item.Driver, item.Engine,
-			item.UtilizationPercent, item.ClientCount)
+			item.UtilizationPercent, busyTime, item.ClientCount, countLabel)
 	}
 	for _, warning := range report.Warnings {
 		fmt.Fprintf(w, "  - GPU %s (%d): %s\n", warning.Code, warning.Count, warning.Message)

@@ -38,6 +38,7 @@ func compareGPUActivity(previous, current gpuCapture, _ map[int32]processSample)
 		return nil
 	}
 	return &GPUActivityReport{
+		Source:           "unsupported",
 		CollectionStatus: "unsupported",
 		Activities:       []GPUProcessActivity{},
 		Warnings:         []GPUActivityWarning{},

@@ -120,6 +120,45 @@ func TestProcessActivityReportTextShowsScopeAndWarnings(t *testing.T) {
 	}
 }
 
+
+func TestWindowsGPUActivityTextDoesNotReportMissingBusyTimeAsZero(t *testing.T) {
+	report := &processactivity.GPUActivityReport{
+		Source:              "windows_pdh_gpu_engine",
+		CollectionStatus:    "ok",
+		EnumeratedInstances: 1,
+		ReturnedInstances:   1,
+		Activities: []processactivity.GPUProcessActivity{{
+			PID:                123,
+			Name:               "renderer",
+			AdapterID:          "LUID 00000001:0000002A · GPU 0",
+			Driver:             "Windows PDH",
+			Engine:             "3D",
+			UtilizationPercent: 37.5,
+			ClientCount:        1,
+			BusyTimeAvailable:  false,
+		}},
+		Warnings:  []processactivity.GPUActivityWarning{},
+		ScopeNote: "PDH no entrega tiempo ocupado absoluto en este contrato.",
+	}
+	var output bytes.Buffer
+	writeGPUActivityReportText(&output, report)
+	got := output.String()
+	for _, expected := range []string{
+		"Windows PDH GPU Engine",
+		"instancias: 1/1",
+		"LUID 00000001:0000002A",
+		"37.5%",
+		"ocupado: no disponible",
+	} {
+		if !strings.Contains(got, expected) {
+			t.Errorf("Windows GPU text output is missing %q: %s", expected, got)
+		}
+	}
+	if strings.Contains(got, "fdinfo:") || strings.Contains(got, "ocupado: 0.0 ms") {
+		t.Fatalf("Windows output reported Linux coverage or fabricated busy time: %s", got)
+	}
+}
+
 func signedInt64Pointer(value int64) *int64 { return &value }
 
 func TestRunProcessActivityReportRejectsInvalidArguments(t *testing.T) {
