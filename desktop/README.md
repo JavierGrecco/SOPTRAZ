@@ -81,3 +81,10 @@ La vista **Actividad** conecta el módulo read-only `systemactivity` para compar
 La vista **Orientación** ejecuta en paralelo los colectores read-only de actividad del equipo y procesos. Calcula el solapamiento real de sus ventanas y solo relaciona señales cuando al menos el 80% de la ventana más corta coincide. Aplica reglas locales documentadas para CPU, RAM y memoria virtual; muestra qué evidencia observó, qué no permite concluir y qué diagnóstico conviene revisar después.
 
 Los umbrales son orientativos y explícitos, no diagnósticos universales. Los procesos devueltos son una muestra acotada. E/S de proceso, disco e interfaz de red no se igualan entre sí. La vista también resume la evolución de CPU, RAM y swap tras tres capturas completas consecutivas con el mismo intervalo y límite, usando como máximo cinco; si cambian los parámetros, hay una captura parcial o una pausa larga, no mezcla las series. Presenta valores medidos y rango, sin proyectar ni atribuir causas. La revisión no usa IA ni red, no termina procesos, no cambia servicios ni ajusta memoria virtual. Los resultados viven solo en memoria. Consultá [el contrato y sus límites](../docs/product/field-activity-review.md).
+
+
+## Field Rescue — orientación de recuperación preboot
+
+La Toolbox incorpora un asistente que llama directamente a `internal/modules/rescuereadiness`, el mismo motor utilizado por el CLI `rescue-readiness`. El técnico declara el síntoma, sistema objetivo, arquitectura, prioridad de datos, cifrado, modo de arranque y posibles riesgos físicos. Desktop presenta el resultado, medios candidatos con sus fuentes, motivos, advertencias y una lista ordenada de comprobaciones.
+
+La guía distingue falta de alimentación, fallo POST, ausencia de imagen, fallo de arranque y sospecha de almacenamiento. Un riesgo físico detiene la orientación de software; una falla de almacenamiento prioriza preservación. La interfaz no detecta el hardware afectado, no solicita claves de cifrado, no descarga ni ejecuta herramientas, no escribe USB o discos y no aplica reparaciones. Las recomendaciones son orientación basada en lo declarado por el técnico, no un diagnóstico de causa raíz.

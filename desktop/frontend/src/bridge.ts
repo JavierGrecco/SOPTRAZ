@@ -1,5 +1,5 @@
-import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport } from "./types";
+import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -94,4 +94,14 @@ const cleanupBinding = CleanupBinding as unknown as CleanupAPI;
 
 export const cleanupAPI: CleanupAPI = {
   GetCleanupReport: () => cleanupBinding.GetCleanupReport(),
+};
+
+interface RescueReadinessAPI {
+  GetRescueReadinessReport(request: RescueReadinessRequest): Promise<RescueReadinessReport>;
+}
+
+const rescueReadinessBinding = RescueReadinessBinding as unknown as RescueReadinessAPI;
+
+export const rescueReadinessAPI: RescueReadinessAPI = {
+  GetRescueReadinessReport: (request) => rescueReadinessBinding.GetRescueReadinessReport(request),
 };

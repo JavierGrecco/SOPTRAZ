@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { cleanupAPI } from "./bridge";
-import type { CleanupReport } from "./types";
+import { cleanupAPI, rescueReadinessAPI } from "./bridge";
+import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -28,6 +28,15 @@ const catalogItems: CatalogItem[] = [
     current: "El flujo nativo de solo lectura ya existe en Field. Los estados parciales y no soportados se muestran como tales.",
     next: "Ampliar la correlación entre hallazgos, mediciones y casos técnicos.",
     destination: "diagnosis",
+  },
+  {
+    id: "field-rescue",
+    category: "Recuperación",
+    title: "Asistente de recuperación y rescate",
+    status: "available",
+    summary: "Distingue fallas de alimentación, POST, video, arranque y almacenamiento; orienta al técnico sobre el siguiente paso seguro y los medios compatibles.",
+    current: "La guía read-only reutiliza el motor Field Rescue del núcleo. Se basa en datos declarados por el técnico y no inspecciona el equipo objetivo.",
+    next: "Ampliar la cobertura de recuperación preboot con manifiestos de medios verificados, pruebas de laboratorio y controles de seguridad. No escribe USB ni discos.",
   },
   {
     id: "windows-maintenance",
@@ -114,7 +123,7 @@ const catalogItems: CatalogItem[] = [
   },
 ];
 
-const categories = ["Todas", "Diagnóstico", "Identidades", "Limpieza", "Optimización", "Rendimiento", "Drivers OEM", "Impresoras", "Discos", "Red"];
+const categories = ["Todas", "Diagnóstico", "Recuperación", "Identidades", "Limpieza", "Optimización", "Rendimiento", "Drivers OEM", "Impresoras", "Discos", "Red"];
 const statusText: Record<ToolStatus, string> = {
   available: "Disponible",
   partial: "Parcial",
@@ -141,6 +150,23 @@ function cleanupRootLabel(root: { id: string; category: string }): string {
   }
   if (root.category === "user_temporary") return "Temporales del usuario";
   return "Carpeta no clasificada";
+}
+
+function rescueOutcomeLabel(status: string): string {
+  if (status === "preservation_first") return "Preservación de datos primero";
+  if (status === "stop_and_escalate") return "Detener y derivar";
+  return "Orientación inicial";
+}
+
+function rescueMediaStateLabel(state: string): string {
+  const labels: Record<string, string> = {
+    recommended: "Recomendado",
+    optional: "Opcional",
+    conditional: "Condicional",
+    not_applicable: "No corresponde",
+    not_recommended: "No recomendado",
+  };
+  return labels[state] ?? "Revisar";
 }
 
 function cleanupRootStatusLabel(status: string): string {
@@ -177,6 +203,30 @@ export default function ToolboxPage({
   const [cleanupReport, setCleanupReport] = useState<CleanupReport | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupError, setCleanupError] = useState<string | null>(null);
+  const [rescueRequest, setRescueRequest] = useState<RescueReadinessRequest>({
+    scenario: "no-boot",
+    target_os: "unknown",
+    architecture: "unknown",
+    data_priority: "preserve",
+    encryption: "unknown",
+    boot_mode: "unknown",
+    secure_boot: "unknown",
+    battery_swollen: false,
+    liquid_damage: false,
+    smoke_or_smell: false,
+    unusual_heat: false,
+    electrical_damage: false,
+  });
+  const [rescueReport, setRescueReport] = useState<RescueReadinessReport | null>(null);
+  const [rescueBusy, setRescueBusy] = useState(false);
+  const [rescueError, setRescueError] = useState<string | null>(null);
+  const encryptionOptions = rescueRequest.target_os === "windows"
+    ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
+    : rescueRequest.target_os === "macos"
+      ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "filevault", label: "FileVault" }]
+      : rescueRequest.target_os === "linux"
+        ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "luks", label: "LUKS" }]
+        : [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }];
 
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("es");
@@ -197,6 +247,32 @@ export default function ToolboxPage({
       setCleanupError(cause instanceof Error ? cause.message : "No se pudo inspeccionar la carpeta temporal.");
     } finally {
       setCleanupBusy(false);
+    }
+  }
+
+  function updateRescueField<K extends keyof RescueReadinessRequest>(field: K, value: RescueReadinessRequest[K]) {
+    setRescueRequest((current) => ({ ...current, [field]: value }));
+    setRescueReport(null);
+    setRescueError(null);
+  }
+
+  function changeRescueOS(value: RescueReadinessRequest["target_os"]) {
+    setRescueRequest((current) => ({ ...current, target_os: value, encryption: "unknown" }));
+    setRescueReport(null);
+    setRescueError(null);
+  }
+
+  async function generateRescueReadiness() {
+    setRescueBusy(true);
+    setRescueError(null);
+    setRescueReport(null);
+    try {
+      const report = await rescueReadinessAPI.GetRescueReadinessReport(rescueRequest);
+      setRescueReport(report);
+    } catch (cause) {
+      setRescueError(cause instanceof Error ? cause.message : "No se pudo generar la orientación de recuperación.");
+    } finally {
+      setRescueBusy(false);
     }
   }
 
@@ -254,6 +330,104 @@ export default function ToolboxPage({
         <label><span>Categoría</span><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <small>{filteredItems.length} de {catalogItems.length} tareas</small>
       </div>
+      <section className="tb-rescue-panel">
+        <div className="tb-rescue-heading">
+          <div>
+            <span className="tb-kicker">FIELD RESCUE · R1 · ORIENTACIÓN LOCAL</span>
+            <h3>Asistente de recuperación preboot</h3>
+            <p>Describí el síntoma y los datos conocidos del equipo objetivo. SOPTRAZ genera un plan inicial con el mismo motor del CLI; no detecta físicamente la falla ni ejecuta herramientas.</p>
+          </div>
+          <span className="tb-rescue-guardrail">Solo orientación · sin escrituras</span>
+        </div>
+        <div className="tb-rescue-form">
+          <label><span>¿Qué está ocurriendo?</span>
+            <select value={rescueRequest.scenario} onChange={(event) => updateRescueField("scenario", event.target.value as RescueReadinessRequest["scenario"])}>
+              <option value="no-power">No enciende / no hay alimentación</option>
+              <option value="no-post">Enciende, pero no completa POST</option>
+              <option value="no-display">Enciende, pero no hay imagen</option>
+              <option value="no-boot">El sistema operativo no arranca</option>
+              <option value="storage-failure">Posible falla de disco o almacenamiento</option>
+            </select>
+          </label>
+          <label><span>Sistema del equipo afectado</span>
+            <select value={rescueRequest.target_os} onChange={(event) => changeRescueOS(event.target.value as RescueReadinessRequest["target_os"])}>
+              <option value="unknown">Desconocido</option><option value="windows">Windows</option><option value="macos">macOS</option><option value="linux">Linux</option>
+            </select>
+          </label>
+          <label><span>Arquitectura</span>
+            <select value={rescueRequest.architecture} onChange={(event) => updateRescueField("architecture", event.target.value as RescueReadinessRequest["architecture"])}>
+              <option value="unknown">Desconocida</option><option value="x64">x64 / Intel o AMD</option><option value="arm64">ARM64</option>
+            </select>
+          </label>
+          <label><span>Prioridad de los datos</span>
+            <select value={rescueRequest.data_priority} onChange={(event) => updateRescueField("data_priority", event.target.value as RescueReadinessRequest["data_priority"])}>
+              <option value="preserve">Preservar datos</option><option value="reinstall">Se evalúa reinstalar (no autoriza borrar)</option><option value="unknown">Todavía no definido</option>
+            </select>
+          </label>
+          <label><span>Cifrado del volumen</span>
+            <select value={rescueRequest.encryption} onChange={(event) => updateRescueField("encryption", event.target.value as RescueReadinessRequest["encryption"])}>
+              {encryptionOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label><span>Modo de arranque</span>
+            <select value={rescueRequest.boot_mode} onChange={(event) => updateRescueField("boot_mode", event.target.value as RescueReadinessRequest["boot_mode"])}>
+              <option value="unknown">Desconocido</option><option value="uefi">UEFI</option><option value="legacy">Legacy / BIOS</option>
+            </select>
+          </label>
+          <label><span>Secure Boot</span>
+            <select value={rescueRequest.secure_boot} onChange={(event) => updateRescueField("secure_boot", event.target.value as RescueReadinessRequest["secure_boot"])}>
+              <option value="unknown">Desconocido</option><option value="enabled">Habilitado</option><option value="disabled">Deshabilitado</option>
+            </select>
+          </label>
+        </div>
+        <div className="tb-rescue-hazards">
+          <strong>Comprobación de seguridad física</strong>
+          <p>Marcá cualquier condición presente. Ante un riesgo físico, el asistente detendrá las recomendaciones de software.</p>
+          <div className="tb-rescue-hazard-grid">
+            <label><input type="checkbox" checked={rescueRequest.battery_swollen} onChange={(event) => updateRescueField("battery_swollen", event.target.checked)}/><span>Batería hinchada</span></label>
+            <label><input type="checkbox" checked={rescueRequest.liquid_damage} onChange={(event) => updateRescueField("liquid_damage", event.target.checked)}/><span>Ingreso de líquido</span></label>
+            <label><input type="checkbox" checked={rescueRequest.smoke_or_smell} onChange={(event) => updateRescueField("smoke_or_smell", event.target.checked)}/><span>Humo u olor eléctrico</span></label>
+            <label><input type="checkbox" checked={rescueRequest.unusual_heat} onChange={(event) => updateRescueField("unusual_heat", event.target.checked)}/><span>Calor anormal</span></label>
+            <label><input type="checkbox" checked={rescueRequest.electrical_damage} onChange={(event) => updateRescueField("electrical_damage", event.target.checked)}/><span>Daño eléctrico visible</span></label>
+          </div>
+        </div>
+        <div className="tb-rescue-actions">
+          <button type="button" className="tb-cleanup-button" onClick={generateRescueReadiness} disabled={rescueBusy}>{rescueBusy ? "Preparando orientación…" : "Generar plan de recuperación"}</button>
+          <span>El informe se basa en lo declarado por el técnico; no inspecciona el dispositivo afectado.</span>
+        </div>
+        {rescueError && <div className="tb-cleanup-warning" role="alert">{rescueError}</div>}
+        {rescueReport && <div className="tb-rescue-report" aria-live="polite">
+          <div className={"tb-rescue-outcome " + rescueReport.status}>
+            <span>Resultado de la orientación</span><strong>{rescueOutcomeLabel(rescueReport.status)}</strong><p>{rescueReport.summary}</p>
+          </div>
+          {rescueReport.stop_reasons.length > 0 && <div className="tb-rescue-stop"><strong>Detener antes de continuar</strong>
+            {rescueReport.stop_reasons.map((reason, index) => <p key={index}>{reason}</p>)}
+          </div>}
+          {rescueReport.media_options.length > 0 && <div className="tb-rescue-results-section">
+            <h4>Medios y herramientas a considerar</h4>
+            <div className="tb-rescue-media-grid">
+              {rescueReport.media_options.map((option) => <article className="tb-rescue-media" key={option.id}>
+                <div><strong>{option.name}</strong><span className={"tb-rescue-option " + option.state}>{rescueMediaStateLabel(option.state)}</span></div>
+                <p>{option.reason}</p>
+                {option.source_url && <a href={option.source_url} target="_blank" rel="noreferrer">Consultar fuente oficial ↗</a>}
+                {option.warnings?.map((warning, index) => <small key={index}>{warning}</small>)}
+              </article>)}
+            </div>
+          </div>}
+          {rescueReport.checklist.length > 0 && <div className="tb-rescue-results-section">
+            <h4>Orden recomendado de comprobaciones</h4>
+            <ol className="tb-rescue-checklist">
+              {rescueReport.checklist.map((item) => <li key={item.id}><div><strong>{item.title}</strong><p>{item.detail}</p></div><span>{item.risk}</span></li>)}
+            </ol>
+          </div>}
+          {rescueReport.warnings.length > 0 && <div className="tb-rescue-warnings"><strong>Alcance y advertencias</strong>
+            {rescueReport.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
+          </div>}
+          <div className="tb-rescue-locked">
+            Escritura USB: {rescueReport.usb_write_enabled ? "habilitada" : "deshabilitada"} · Ejecución externa: {rescueReport.external_tools_invoked ? "realizada" : "no realizada"} · Escrituras en disco: {rescueReport.disk_writes_enabled ? "habilitadas" : "deshabilitadas"} · Cambios: {rescueReport.mutations_applied ? "aplicados" : "ninguno"}
+          </div>
+        </div>}
+      </section>
       <section className="tb-cleanup-panel">
         <div className="tb-cleanup-heading">
           <div><span className="tb-kicker">ANÁLISIS LOCAL · SOLO LECTURA</span><h3>Inspección de archivos temporales</h3><p>Busca candidatos con más de siete días en la carpeta temporal privada admitida por el sistema. No abre su contenido ni realiza cambios.</p></div>

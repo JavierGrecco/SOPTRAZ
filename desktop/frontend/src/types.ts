@@ -830,3 +830,63 @@ export interface CleanupReport {
   scope_note: string;
   privacy_note: string;
 }
+
+export type RescueScenario = "no-power" | "no-post" | "no-display" | "no-boot" | "storage-failure";
+export type RescueTargetOS = "windows" | "linux" | "macos" | "unknown";
+export type RescueArchitecture = "x64" | "arm64" | "unknown";
+export type RescueDataPriority = "preserve" | "reinstall" | "unknown";
+export type RescueEncryption = "none" | "bitlocker" | "filevault" | "luks" | "unknown";
+export type RescueBootMode = "uefi" | "legacy" | "unknown";
+export type RescueSecureBoot = "enabled" | "disabled" | "unknown";
+
+export interface RescueReadinessRequest {
+  scenario: RescueScenario;
+  target_os: RescueTargetOS;
+  architecture: RescueArchitecture;
+  data_priority: RescueDataPriority;
+  encryption: RescueEncryption;
+  boot_mode: RescueBootMode;
+  secure_boot: RescueSecureBoot;
+  battery_swollen: boolean;
+  liquid_damage: boolean;
+  smoke_or_smell: boolean;
+  unusual_heat: boolean;
+  electrical_damage: boolean;
+}
+
+export interface RescueMediaOption {
+  id: string;
+  name: string;
+  state: string;
+  reason: string;
+  source_url?: string;
+  warnings?: string[];
+}
+
+export interface RescueChecklistItem {
+  id: string;
+  title: string;
+  detail: string;
+  risk: string;
+}
+
+export interface RescueReadinessReport {
+  schema_version: string;
+  status: string;
+  scenario: RescueScenario;
+  target_os: RescueTargetOS;
+  architecture: RescueArchitecture;
+  data_priority: RescueDataPriority;
+  encryption: RescueEncryption;
+  boot_mode: RescueBootMode;
+  secure_boot: RescueSecureBoot;
+  summary: string;
+  media_options: RescueMediaOption[];
+  checklist: RescueChecklistItem[];
+  stop_reasons: string[];
+  warnings: string[];
+  usb_write_enabled: boolean;
+  external_tools_invoked: boolean;
+  disk_writes_enabled: boolean;
+  mutations_applied: boolean;
+}
