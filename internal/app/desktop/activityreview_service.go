@@ -295,11 +295,15 @@ func cloneActivityReviewReport(report activityreview.Report) activityreview.Repo
 	report.Measurements.CPUUtilizationPercent = cloneActivityReviewPercent(report.Measurements.CPUUtilizationPercent)
 	report.Measurements.MemoryUsedPercent = cloneActivityReviewPercent(report.Measurements.MemoryUsedPercent)
 	report.Measurements.SwapUsedPercent = cloneActivityReviewPercent(report.Measurements.SwapUsedPercent)
+	report.Measurements.Disks = cloneActivityReviewDiskMeasurements(report.Measurements.Disks)
+	report.Measurements.NetworkInterfaces = cloneActivityReviewNetworkMeasurements(report.Measurements.NetworkInterfaces)
 	if report.Trend != nil {
 		trend := *report.Trend
 		trend.CPU = cloneActivityReviewMetricTrend(trend.CPU)
 		trend.Memory = cloneActivityReviewMetricTrend(trend.Memory)
 		trend.Swap = cloneActivityReviewMetricTrend(trend.Swap)
+		trend.Disks = cloneActivityReviewDiskTrends(trend.Disks)
+		trend.NetworkInterfaces = cloneActivityReviewNetworkTrends(trend.NetworkInterfaces)
 		report.Trend = &trend
 	}
 	report.Observations = append([]activityreview.Observation(nil), report.Observations...)
@@ -312,6 +316,76 @@ func cloneActivityReviewReport(report activityreview.Report) activityreview.Repo
 	}
 	report.Warnings = append([]activityreview.Warning(nil), report.Warnings...)
 	return report
+}
+
+func cloneActivityReviewDiskMeasurements(items []systemactivity.DiskActivity) []systemactivity.DiskActivity {
+	if items == nil {
+		return nil
+	}
+	result := append([]systemactivity.DiskActivity(nil), items...)
+	for index := range result {
+		result[index].ReadBytesPerSecond = cloneActivityReviewPercent(result[index].ReadBytesPerSecond)
+		result[index].WriteBytesPerSecond = cloneActivityReviewPercent(result[index].WriteBytesPerSecond)
+		result[index].ReadOperationsPerSecond = cloneActivityReviewPercent(result[index].ReadOperationsPerSecond)
+		result[index].WriteOperationsPerSecond = cloneActivityReviewPercent(result[index].WriteOperationsPerSecond)
+		result[index].ReadTimeMSPerOperation = cloneActivityReviewPercent(result[index].ReadTimeMSPerOperation)
+		result[index].WriteTimeMSPerOperation = cloneActivityReviewPercent(result[index].WriteTimeMSPerOperation)
+	}
+	return result
+}
+
+func cloneActivityReviewNetworkMeasurements(items []systemactivity.NetworkActivity) []systemactivity.NetworkActivity {
+	if items == nil {
+		return nil
+	}
+	result := append([]systemactivity.NetworkActivity(nil), items...)
+	for index := range result {
+		result[index].ReceiveBytesPerSecond = cloneActivityReviewPercent(result[index].ReceiveBytesPerSecond)
+		result[index].SendBytesPerSecond = cloneActivityReviewPercent(result[index].SendBytesPerSecond)
+		result[index].ReceivePacketsPerSecond = cloneActivityReviewPercent(result[index].ReceivePacketsPerSecond)
+		result[index].SendPacketsPerSecond = cloneActivityReviewPercent(result[index].SendPacketsPerSecond)
+	}
+	return result
+}
+
+func cloneActivityReviewValueTrend(value *activityreview.ValueTrend) *activityreview.ValueTrend {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneActivityReviewDiskTrends(items []activityreview.DiskTrend) []activityreview.DiskTrend {
+	if items == nil {
+		return nil
+	}
+	result := append([]activityreview.DiskTrend(nil), items...)
+	for index := range result {
+		item := &result[index]
+		item.ReadBytesPerSecond = cloneActivityReviewValueTrend(item.ReadBytesPerSecond)
+		item.WriteBytesPerSecond = cloneActivityReviewValueTrend(item.WriteBytesPerSecond)
+		item.ReadOperationsPerSecond = cloneActivityReviewValueTrend(item.ReadOperationsPerSecond)
+		item.WriteOperationsPerSecond = cloneActivityReviewValueTrend(item.WriteOperationsPerSecond)
+		item.ReadTimeMSPerOperation = cloneActivityReviewValueTrend(item.ReadTimeMSPerOperation)
+		item.WriteTimeMSPerOperation = cloneActivityReviewValueTrend(item.WriteTimeMSPerOperation)
+	}
+	return result
+}
+
+func cloneActivityReviewNetworkTrends(items []activityreview.NetworkTrend) []activityreview.NetworkTrend {
+	if items == nil {
+		return nil
+	}
+	result := append([]activityreview.NetworkTrend(nil), items...)
+	for index := range result {
+		item := &result[index]
+		item.ReceiveBytesPerSecond = cloneActivityReviewValueTrend(item.ReceiveBytesPerSecond)
+		item.SendBytesPerSecond = cloneActivityReviewValueTrend(item.SendBytesPerSecond)
+		item.ReceivePacketsPerSecond = cloneActivityReviewValueTrend(item.ReceivePacketsPerSecond)
+		item.SendPacketsPerSecond = cloneActivityReviewValueTrend(item.SendPacketsPerSecond)
+	}
+	return result
 }
 
 func cloneActivityReviewPercent(value *float64) *float64 {

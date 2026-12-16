@@ -54,6 +54,31 @@ function TrendMetricCard({ label, item }: { label: string; item: ActivityReviewM
   </article>;
 }
 
+function TrendValueCard({ label, item, format }: {
+  label: string;
+  item: import("./types").ActivityReviewValueTrend;
+  format: (value: number) => string;
+}) {
+  const change = (item.change_value > 0 ? "+" : "") + format(item.change_value);
+  return <article className="review-trend-metric">
+    <span>{label}</span>
+    <strong>{format(item.first_value)} <i aria-hidden="true">→</i> {format(item.latest_value)}</strong>
+    <p>Rango observado: {format(item.minimum_value)} a {format(item.maximum_value)}</p>
+    <small>Variación neta: {change} · {item.sample_count} capturas</small>
+  </article>;
+}
+
+function bytesPerSecond(value: number): string { return bytes(value) + "/s"; }
+function operationsPerSecond(value: number): string {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value) + " op/s";
+}
+function packetsPerSecond(value: number): string {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value) + " paquetes/s";
+}
+function millisecondsPerOperation(value: number): string {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(value) + " ms/op";
+}
+
 export default function ActivityReviewPage({ hidden }: { hidden: boolean }) {
   const [job, setJob] = useState<ActivityReviewJob | null>(null);
   const [intervalSeconds, setIntervalSeconds] = useState(3);
@@ -93,7 +118,7 @@ export default function ActivityReviewPage({ hidden }: { hidden: boolean }) {
 
   return <div className="page-content activity-review-page" hidden={hidden}>
     <section className="page-heading">
-      <div><div className="eyebrow">ORIENTACIÓN TÉCNICA · EVIDENCIA LOCAL</div><h1>Orientación de actividad</h1><p>Compara CPU y memoria del equipo con los procesos observados durante ventanas temporales coincidentes.</p></div>
+      <div><div className="eyebrow">ORIENTACIÓN TÉCNICA · EVIDENCIA LOCAL</div><h1>Orientación de actividad</h1><p>Compara CPU, memoria, actividad de discos e interfaces de red con los procesos observados durante ventanas temporales coincidentes.</p></div>
       <div className="review-heading-status"><span className={"activity-status " + (running ? "is-running" : report?.collection_status ?? "idle")}>{statusLabel(running ? "running" : report?.collection_status ?? "idle")}</span><small>{report ? "Revisión: " + dateLabel(report.generated_at) : "Todavía no se ejecutó una revisión"}</small></div>
     </section>
     <section className="activity-run-panel">
@@ -122,6 +147,32 @@ export default function ActivityReviewPage({ hidden }: { hidden: boolean }) {
           {report.trend.memory && <TrendMetricCard label="RAM utilizada" item={report.trend.memory}/>}
           {report.trend.swap && <TrendMetricCard label="Memoria virtual utilizada" item={report.trend.swap}/>}
         </div> : <div className="review-trend-empty">Realizá nuevas capturas durante el mismo escenario. No se mezclan mediciones parciales, canceladas, con parámetros distintos o separadas por pausas largas.</div>}
+        {report.trend?.disks && report.trend.disks.length > 0 && <section className="review-trend-device-list" aria-label="Tendencia de actividad de almacenamiento">
+          <h3>Actividad de almacenamiento</h3>
+          {report.trend.disks.map((disk) => <article className="review-trend-device" key={disk.name + "|" + disk.counter_scope}>
+            <div className="review-trend-device-heading"><strong>{disk.name}</strong><span>Alcance: {disk.counter_scope}</span></div>
+            <div className="review-trend-grid">
+              {disk.read_bytes_per_second && <TrendValueCard label="Lectura" item={disk.read_bytes_per_second} format={bytesPerSecond}/>}
+              {disk.write_bytes_per_second && <TrendValueCard label="Escritura" item={disk.write_bytes_per_second} format={bytesPerSecond}/>}
+              {disk.read_operations_per_second && <TrendValueCard label="Operaciones de lectura" item={disk.read_operations_per_second} format={operationsPerSecond}/>}
+              {disk.write_operations_per_second && <TrendValueCard label="Operaciones de escritura" item={disk.write_operations_per_second} format={operationsPerSecond}/>}
+              {disk.read_time_ms_per_operation && <TrendValueCard label="Latencia de lectura" item={disk.read_time_ms_per_operation} format={millisecondsPerOperation}/>}
+              {disk.write_time_ms_per_operation && <TrendValueCard label="Latencia de escritura" item={disk.write_time_ms_per_operation} format={millisecondsPerOperation}/>}
+            </div>
+          </article>)}
+        </section>}
+        {report.trend?.network_interfaces && report.trend.network_interfaces.length > 0 && <section className="review-trend-device-list" aria-label="Tendencia de actividad de red">
+          <h3>Actividad de red</h3>
+          {report.trend.network_interfaces.map((network) => <article className="review-trend-device" key={network.name}>
+            <div className="review-trend-device-heading"><strong>{network.name}</strong><span>Interfaz del sistema operativo</span></div>
+            <div className="review-trend-grid">
+              {network.receive_bytes_per_second && <TrendValueCard label="Recepción" item={network.receive_bytes_per_second} format={bytesPerSecond}/>}
+              {network.send_bytes_per_second && <TrendValueCard label="Envío" item={network.send_bytes_per_second} format={bytesPerSecond}/>}
+              {network.receive_packets_per_second && <TrendValueCard label="Paquetes recibidos" item={network.receive_packets_per_second} format={packetsPerSecond}/>}
+              {network.send_packets_per_second && <TrendValueCard label="Paquetes enviados" item={network.send_packets_per_second} format={packetsPerSecond}/>}
+            </div>
+          </article>)}
+        </section>}
         {report.trend && <p className="review-trend-note">{report.trend.note}</p>}
       </section>
       <section className="review-limits-panel"><strong>Cómo leer esta orientación</strong><p>{report.thresholds_note}</p><p>{report.interpretation_note}</p><p>{report.scope_note}</p></section>

@@ -72,6 +72,10 @@ type MeasurementSnapshot struct {
 	CPUUtilizationPercent *float64 `json:"cpu_utilization_percent,omitempty"`
 	MemoryUsedPercent     *float64 `json:"memory_used_percent,omitempty"`
 	SwapUsedPercent       *float64 `json:"swap_used_percent,omitempty"`
+	// Device counters are retained only in memory to build trends. They are
+	// not duplicated into the public measurement snapshot or used as identity.
+	Disks             []systemactivity.DiskActivity    `json:"-"`
+	NetworkInterfaces []systemactivity.NetworkActivity `json:"-"`
 }
 
 type MetricTrend struct {
@@ -83,14 +87,46 @@ type MetricTrend struct {
 	ChangePercentagePoints float64 `json:"change_percentage_points"`
 }
 
+// ValueTrend is unit-neutral; the owning field defines whether a value is
+// bytes/second, operations/second, or milliseconds/operation.
+type ValueTrend struct {
+	SampleCount  int     `json:"sample_count"`
+	FirstValue   float64 `json:"first_value"`
+	LatestValue  float64 `json:"latest_value"`
+	MinimumValue float64 `json:"minimum_value"`
+	MaximumValue float64 `json:"maximum_value"`
+	ChangeValue  float64 `json:"change_value"`
+}
+
+type DiskTrend struct {
+	Name                     string      `json:"name"`
+	CounterScope             string      `json:"counter_scope"`
+	ReadBytesPerSecond       *ValueTrend `json:"read_bytes_per_second,omitempty"`
+	WriteBytesPerSecond      *ValueTrend `json:"write_bytes_per_second,omitempty"`
+	ReadOperationsPerSecond  *ValueTrend `json:"read_operations_per_second,omitempty"`
+	WriteOperationsPerSecond *ValueTrend `json:"write_operations_per_second,omitempty"`
+	ReadTimeMSPerOperation   *ValueTrend `json:"read_time_ms_per_operation,omitempty"`
+	WriteTimeMSPerOperation  *ValueTrend `json:"write_time_ms_per_operation,omitempty"`
+}
+
+type NetworkTrend struct {
+	Name                    string      `json:"name"`
+	ReceiveBytesPerSecond   *ValueTrend `json:"receive_bytes_per_second,omitempty"`
+	SendBytesPerSecond      *ValueTrend `json:"send_bytes_per_second,omitempty"`
+	ReceivePacketsPerSecond *ValueTrend `json:"receive_packets_per_second,omitempty"`
+	SendPacketsPerSecond    *ValueTrend `json:"send_packets_per_second,omitempty"`
+}
+
 type TrendSummary struct {
-	SampleCount int          `json:"sample_count"`
-	StartedAt   time.Time    `json:"started_at"`
-	FinishedAt  time.Time    `json:"finished_at"`
-	CPU         *MetricTrend `json:"cpu,omitempty"`
-	Memory      *MetricTrend `json:"memory,omitempty"`
-	Swap        *MetricTrend `json:"swap,omitempty"`
-	Note        string       `json:"note"`
+	SampleCount       int           `json:"sample_count"`
+	StartedAt         time.Time     `json:"started_at"`
+	FinishedAt        time.Time     `json:"finished_at"`
+	CPU               *MetricTrend  `json:"cpu,omitempty"`
+	Memory            *MetricTrend  `json:"memory,omitempty"`
+	Swap              *MetricTrend  `json:"swap,omitempty"`
+	Disks             []DiskTrend   `json:"disks,omitempty"`
+	NetworkInterfaces []NetworkTrend `json:"network_interfaces,omitempty"`
+	Note              string        `json:"note"`
 }
 
 type Warning struct {
@@ -261,9 +297,12 @@ func SummarizeTrend(reports []Report, maxGap time.Duration) *TrendSummary {
 		Swap: summarizeMetric(reports, func(item MeasurementSnapshot) *float64 {
 			return item.SwapUsedPercent
 		}),
-		Note: "Se muestran valores medidos (primero, último y rango) de capturas completas con parámetros compatibles. No es una proyección, no clasifica la causa de los cambios y no reemplaza mediciones durante el síntoma.",
+		Disks:             summarizeDiskTrends(reports),
+		NetworkInterfaces: summarizeNetworkTrends(reports),
+		Note: "Se muestran valores medidos (primero, último y rango) de capturas completas con parámetros compatibles. Los discos se emparejan por etiqueta del sistema operativo y alcance exactos; las interfaces, por nombre. No se suman dispositivos ni se infiere identidad física, salud del disco o causalidad.",
 	}
-	if trend.CPU == nil && trend.Memory == nil && trend.Swap == nil {
+	if trend.CPU == nil && trend.Memory == nil && trend.Swap == nil &&
+		len(trend.Disks) == 0 && len(trend.NetworkInterfaces) == 0 {
 		return nil
 	}
 	return trend
@@ -274,6 +313,8 @@ func measurementSnapshot(system systemactivity.Report) MeasurementSnapshot {
 		CPUUtilizationPercent: validPercentCopy(system.CPU.UtilizationPercent),
 		MemoryUsedPercent:     validPercentCopy(system.Memory.UsedPercent),
 		SwapUsedPercent:       validPercentCopy(system.Swap.UsedPercent),
+		Disks:                 cloneDiskMeasurements(system.Disks),
+		NetworkInterfaces:     cloneNetworkMeasurements(system.NetworkInterfaces),
 	}
 }
 
@@ -311,6 +352,216 @@ func summarizeMetric(reports []Report, value func(MeasurementSnapshot) *float64)
 		trend.LatestPercent = *current
 	}
 	trend.ChangePercentagePoints = trend.LatestPercent - trend.FirstPercent
+	return trend
+}
+
+func cloneDiskMeasurements(items []systemactivity.DiskActivity) []systemactivity.DiskActivity {
+	if items == nil {
+		return nil
+	}
+	result := make([]systemactivity.DiskActivity, len(items))
+	for index, item := range items {
+		result[index] = item
+		result[index].ReadBytesPerSecond = validNonNegativeCopy(item.ReadBytesPerSecond)
+		result[index].WriteBytesPerSecond = validNonNegativeCopy(item.WriteBytesPerSecond)
+		result[index].ReadOperationsPerSecond = validNonNegativeCopy(item.ReadOperationsPerSecond)
+		result[index].WriteOperationsPerSecond = validNonNegativeCopy(item.WriteOperationsPerSecond)
+		result[index].ReadTimeMSPerOperation = validNonNegativeCopy(item.ReadTimeMSPerOperation)
+		result[index].WriteTimeMSPerOperation = validNonNegativeCopy(item.WriteTimeMSPerOperation)
+	}
+	return result
+}
+
+func cloneNetworkMeasurements(items []systemactivity.NetworkActivity) []systemactivity.NetworkActivity {
+	if items == nil {
+		return nil
+	}
+	result := make([]systemactivity.NetworkActivity, len(items))
+	for index, item := range items {
+		result[index] = item
+		result[index].ReceiveBytesPerSecond = validNonNegativeCopy(item.ReceiveBytesPerSecond)
+		result[index].SendBytesPerSecond = validNonNegativeCopy(item.SendBytesPerSecond)
+		result[index].ReceivePacketsPerSecond = validNonNegativeCopy(item.ReceivePacketsPerSecond)
+		result[index].SendPacketsPerSecond = validNonNegativeCopy(item.SendPacketsPerSecond)
+	}
+	return result
+}
+
+func validNonNegativeCopy(value *float64) *float64 {
+	if value == nil || !finiteNonNegative(*value) {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func summarizeDiskTrends(reports []Report) []DiskTrend {
+	if len(reports) < MinimumTrendSamples {
+		return nil
+	}
+	result := make([]DiskTrend, 0)
+	seen := make(map[string]bool)
+	for _, candidate := range reports[0].Measurements.Disks {
+		if candidate.Name == "" || candidate.CounterScope == "" || !candidate.BaselineAvailable {
+			continue
+		}
+		key := candidate.Name + "\x00" + candidate.CounterScope
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		items := []systemactivity.DiskActivity{candidate}
+		matched := true
+		for _, report := range reports[1:] {
+			item, ok := findDiskMeasurement(report.Measurements.Disks, candidate.Name, candidate.CounterScope)
+			if !ok || !item.BaselineAvailable {
+				matched = false
+				break
+			}
+			items = append(items, item)
+		}
+		if !matched {
+			continue
+		}
+		trend := DiskTrend{
+			Name: candidate.Name, CounterScope: candidate.CounterScope,
+			ReadBytesPerSecond: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.ReadBytesPerSecond }),
+			WriteBytesPerSecond: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.WriteBytesPerSecond }),
+			ReadOperationsPerSecond: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.ReadOperationsPerSecond }),
+			WriteOperationsPerSecond: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.WriteOperationsPerSecond }),
+			ReadTimeMSPerOperation: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.ReadTimeMSPerOperation }),
+			WriteTimeMSPerOperation: summarizeDiskValue(items, func(item systemactivity.DiskActivity) *float64 { return item.WriteTimeMSPerOperation }),
+		}
+		if hasDiskTrendValues(trend) {
+			result = append(result, trend)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Name != result[j].Name {
+			return result[i].Name < result[j].Name
+		}
+		return result[i].CounterScope < result[j].CounterScope
+	})
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func findDiskMeasurement(items []systemactivity.DiskActivity, name, scope string) (systemactivity.DiskActivity, bool) {
+	var match systemactivity.DiskActivity
+	count := 0
+	for _, item := range items {
+		if item.Name == name && item.CounterScope == scope {
+			match = item
+			count++
+		}
+	}
+	return match, count == 1
+}
+
+func summarizeDiskValue(items []systemactivity.DiskActivity, value func(systemactivity.DiskActivity) *float64) *ValueTrend {
+	values := make([]*float64, len(items))
+	for index, item := range items {
+		values[index] = value(item)
+	}
+	return summarizeValueSeries(values)
+}
+
+func hasDiskTrendValues(item DiskTrend) bool {
+	return item.ReadBytesPerSecond != nil || item.WriteBytesPerSecond != nil ||
+		item.ReadOperationsPerSecond != nil || item.WriteOperationsPerSecond != nil ||
+		item.ReadTimeMSPerOperation != nil || item.WriteTimeMSPerOperation != nil
+}
+
+func summarizeNetworkTrends(reports []Report) []NetworkTrend {
+	if len(reports) < MinimumTrendSamples {
+		return nil
+	}
+	result := make([]NetworkTrend, 0)
+	seen := make(map[string]bool)
+	for _, candidate := range reports[0].Measurements.NetworkInterfaces {
+		if candidate.Name == "" || !candidate.BaselineAvailable || seen[candidate.Name] {
+			continue
+		}
+		seen[candidate.Name] = true
+		items := []systemactivity.NetworkActivity{candidate}
+		matched := true
+		for _, report := range reports[1:] {
+			item, ok := findNetworkMeasurement(report.Measurements.NetworkInterfaces, candidate.Name)
+			if !ok || !item.BaselineAvailable {
+				matched = false
+				break
+			}
+			items = append(items, item)
+		}
+		if !matched {
+			continue
+		}
+		trend := NetworkTrend{
+			Name: candidate.Name,
+			ReceiveBytesPerSecond: summarizeNetworkValue(items, func(item systemactivity.NetworkActivity) *float64 { return item.ReceiveBytesPerSecond }),
+			SendBytesPerSecond: summarizeNetworkValue(items, func(item systemactivity.NetworkActivity) *float64 { return item.SendBytesPerSecond }),
+			ReceivePacketsPerSecond: summarizeNetworkValue(items, func(item systemactivity.NetworkActivity) *float64 { return item.ReceivePacketsPerSecond }),
+			SendPacketsPerSecond: summarizeNetworkValue(items, func(item systemactivity.NetworkActivity) *float64 { return item.SendPacketsPerSecond }),
+		}
+		if hasNetworkTrendValues(trend) {
+			result = append(result, trend)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func findNetworkMeasurement(items []systemactivity.NetworkActivity, name string) (systemactivity.NetworkActivity, bool) {
+	var match systemactivity.NetworkActivity
+	count := 0
+	for _, item := range items {
+		if item.Name == name {
+			match = item
+			count++
+		}
+	}
+	return match, count == 1
+}
+
+func summarizeNetworkValue(items []systemactivity.NetworkActivity, value func(systemactivity.NetworkActivity) *float64) *ValueTrend {
+	values := make([]*float64, len(items))
+	for index, item := range items {
+		values[index] = value(item)
+	}
+	return summarizeValueSeries(values)
+}
+
+func hasNetworkTrendValues(item NetworkTrend) bool {
+	return item.ReceiveBytesPerSecond != nil || item.SendBytesPerSecond != nil ||
+		item.ReceivePacketsPerSecond != nil || item.SendPacketsPerSecond != nil
+}
+
+func summarizeValueSeries(values []*float64) *ValueTrend {
+	if len(values) < MinimumTrendSamples || values[0] == nil || !finiteNonNegative(*values[0]) {
+		return nil
+	}
+	trend := &ValueTrend{
+		SampleCount: len(values), FirstValue: *values[0], LatestValue: *values[0],
+		MinimumValue: *values[0], MaximumValue: *values[0],
+	}
+	for _, value := range values[1:] {
+		if value == nil || !finiteNonNegative(*value) {
+			return nil
+		}
+		if *value < trend.MinimumValue {
+			trend.MinimumValue = *value
+		}
+		if *value > trend.MaximumValue {
+			trend.MaximumValue = *value
+		}
+		trend.LatestValue = *value
+	}
+	trend.ChangeValue = trend.LatestValue - trend.FirstValue
 	return trend
 }
 

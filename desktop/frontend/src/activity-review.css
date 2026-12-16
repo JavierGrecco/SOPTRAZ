@@ -53,3 +53,11 @@
 .review-trend-empty { margin-top: 13px; padding: 13px; border-radius: 10px; background: var(--soft, #f8fafc); color: var(--muted, #64748b); font-size: 12px; line-height: 1.6; }
 .review-trend-note { margin-top: 12px; }
 @media (max-width: 900px) { .review-trend-grid { grid-template-columns: 1fr; } }
+
+.review-trend-device-list { margin-top: 18px; }
+.review-trend-device-list > h3 { margin: 0 0 9px; color: var(--ink, #0f172a); font-size: 14px; }
+.review-trend-device { margin-top: 10px; padding: 13px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; }
+.review-trend-device-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.review-trend-device-heading strong { color: var(--ink, #0f172a); font-size: 13px; }
+.review-trend-device-heading span { color: var(--muted, #64748b); font-size: 10px; }
+.review-trend-device .review-trend-grid { margin-top: 10px; }

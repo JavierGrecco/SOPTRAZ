@@ -614,6 +614,31 @@ export interface ActivityReviewMetricTrend {
   maximum_percent: number;
   change_percentage_points: number;
 }
+export interface ActivityReviewValueTrend {
+  sample_count: number;
+  first_value: number;
+  latest_value: number;
+  minimum_value: number;
+  maximum_value: number;
+  change_value: number;
+}
+export interface ActivityReviewDiskTrend {
+  name: string;
+  counter_scope: string;
+  read_bytes_per_second?: ActivityReviewValueTrend;
+  write_bytes_per_second?: ActivityReviewValueTrend;
+  read_operations_per_second?: ActivityReviewValueTrend;
+  write_operations_per_second?: ActivityReviewValueTrend;
+  read_time_ms_per_operation?: ActivityReviewValueTrend;
+  write_time_ms_per_operation?: ActivityReviewValueTrend;
+}
+export interface ActivityReviewNetworkTrend {
+  name: string;
+  receive_bytes_per_second?: ActivityReviewValueTrend;
+  send_bytes_per_second?: ActivityReviewValueTrend;
+  receive_packets_per_second?: ActivityReviewValueTrend;
+  send_packets_per_second?: ActivityReviewValueTrend;
+}
 export interface ActivityReviewTrend {
   sample_count: number;
   started_at: Date | string;
@@ -621,6 +646,8 @@ export interface ActivityReviewTrend {
   cpu?: ActivityReviewMetricTrend;
   memory?: ActivityReviewMetricTrend;
   swap?: ActivityReviewMetricTrend;
+  disks?: ActivityReviewDiskTrend[];
+  network_interfaces?: ActivityReviewNetworkTrend[];
   note: string;
 }
 

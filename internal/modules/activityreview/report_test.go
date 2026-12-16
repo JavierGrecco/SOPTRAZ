@@ -211,6 +211,97 @@ func TestSummarizeTrendKeepsMetricAvailabilityIndependent(t *testing.T) {
 	}
 }
 
+func TestSummarizeTrendTracksMatchingDiskAndNetworkCounters(t *testing.T) {
+	start := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	readRates := []float64{100, 150, 200}
+	writeRates := []float64{50, 60, 75}
+	latencies := []float64{8, 6, 4}
+	receiveRates := []float64{1000, 1500, 2000}
+	sendRates := []float64{300, 350, 400}
+	reports := []Report{
+		trendFixture(start, 10, 40, floatPointer(2)),
+		trendFixture(start.Add(4*time.Second), 12, 42, floatPointer(3)),
+		trendFixture(start.Add(8*time.Second), 15, 45, floatPointer(4)),
+	}
+	for index := range reports {
+		reports[index].Measurements.Disks = []systemactivity.DiskActivity{{
+			Name: "disk0", CounterScope: "logical_device", BaselineAvailable: true,
+			ReadBytesPerSecond: floatPointer(readRates[index]),
+			WriteBytesPerSecond: floatPointer(writeRates[index]),
+			ReadTimeMSPerOperation: floatPointer(latencies[index]),
+		}}
+		reports[index].Measurements.NetworkInterfaces = []systemactivity.NetworkActivity{{
+			Name: "en0", BaselineAvailable: true,
+			ReceiveBytesPerSecond: floatPointer(receiveRates[index]),
+			SendBytesPerSecond: floatPointer(sendRates[index]),
+		}}
+	}
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || len(trend.Disks) != 1 || len(trend.NetworkInterfaces) != 1 {
+		t.Fatalf("device trends = %#v", trend)
+	}
+	disk := trend.Disks[0]
+	if disk.Name != "disk0" || disk.CounterScope != "logical_device" ||
+		disk.ReadBytesPerSecond == nil || disk.ReadBytesPerSecond.FirstValue != 100 ||
+		disk.ReadBytesPerSecond.LatestValue != 200 || disk.ReadBytesPerSecond.MaximumValue != 200 ||
+		disk.WriteBytesPerSecond == nil || disk.WriteBytesPerSecond.LatestValue != 75 ||
+		disk.ReadTimeMSPerOperation == nil || disk.ReadTimeMSPerOperation.LatestValue != 4 {
+		t.Fatalf("disk trend = %#v", disk)
+	}
+	network := trend.NetworkInterfaces[0]
+	if network.Name != "en0" || network.ReceiveBytesPerSecond == nil ||
+		network.ReceiveBytesPerSecond.FirstValue != 1000 || network.ReceiveBytesPerSecond.LatestValue != 2000 ||
+		network.SendBytesPerSecond == nil || network.SendBytesPerSecond.LatestValue != 400 {
+		t.Fatalf("network trend = %#v", network)
+	}
+}
+
+func TestSummarizeTrendDoesNotMatchDisksAcrossScopesOrAmbiguousInterfaces(t *testing.T) {
+	start := time.Date(2026, 12, 16, 11, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 40, floatPointer(2)),
+		trendFixture(start.Add(4*time.Second), 12, 42, floatPointer(3)),
+		trendFixture(start.Add(8*time.Second), 15, 45, floatPointer(4)),
+	}
+	for index := range reports {
+		reports[index].Measurements.Disks = []systemactivity.DiskActivity{{
+			Name: "disk0", CounterScope: "logical_device", BaselineAvailable: true,
+			ReadBytesPerSecond: floatPointer(float64(100 + index)),
+		}}
+		reports[index].Measurements.NetworkInterfaces = []systemactivity.NetworkActivity{{
+			Name: "en0", BaselineAvailable: true,
+			ReceiveBytesPerSecond: floatPointer(float64(1000 + index)),
+		}}
+	}
+	reports[1].Measurements.Disks[0].CounterScope = "volume"
+	reports[1].Measurements.NetworkInterfaces = append(reports[1].Measurements.NetworkInterfaces,
+		reports[1].Measurements.NetworkInterfaces[0])
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || len(trend.Disks) != 0 || len(trend.NetworkInterfaces) != 0 {
+		t.Fatalf("mismatched/ambiguous devices must not be compared: %#v", trend)
+	}
+}
+
+func TestSummarizeTrendKeepsPerDeviceMetricAvailabilityIndependent(t *testing.T) {
+	start := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 40, floatPointer(2)),
+		trendFixture(start.Add(4*time.Second), 12, 42, floatPointer(3)),
+		trendFixture(start.Add(8*time.Second), 15, 45, floatPointer(4)),
+	}
+	for index := range reports {
+		reports[index].Measurements.Disks = []systemactivity.DiskActivity{{
+			Name: "disk1", CounterScope: "device", BaselineAvailable: true,
+			ReadBytesPerSecond: floatPointer(float64(200 + index*10)),
+		}}
+	}
+	reports[1].Measurements.Disks[0].ReadBytesPerSecond = nil
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || len(trend.Disks) != 1 || trend.Disks[0].ReadBytesPerSecond != nil {
+		t.Fatalf("an unavailable metric must not produce a partial numeric trend: %#v", trend)
+	}
+}
+
 func trendFixture(start time.Time, cpu, memory float64, swap *float64) Report {
 	finish := start.Add(3 * time.Second)
 	return Report{
