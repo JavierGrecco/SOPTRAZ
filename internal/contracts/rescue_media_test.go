@@ -81,3 +81,14 @@ func TestRescueMediaManifestRejectsDuplicateCompatibilityValues(t *testing.T) {
 		t.Fatal("duplicate boot architectures must be rejected")
 	}
 }
+
+func TestRescueMediaManifestRejectsUnknownMixedWithSpecificCompatibility(t *testing.T) {
+	raw := strings.Replace(rescueMediaExample(t),
+		"\"bootArchitectures\": [\"x64\"]",
+		"\"bootArchitectures\": [\"x64\", \"unknown\"]",
+		1,
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+		t.Fatal("unknown architecture must not be mixed with specific supported architectures")
+	}
+}

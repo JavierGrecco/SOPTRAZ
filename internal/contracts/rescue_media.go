@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
 )
 
 type rescueMediaManifest struct {
@@ -29,7 +28,8 @@ type rescueMediaUpstream struct {
 }
 
 type rescueMediaCompatibility struct {
-	BootArchitectures []string `json:"bootArchitectures"`
+	TargetOperatingSystems []string `json:"targetOperatingSystems"`
+	BootArchitectures      []string `json:"bootArchitectures"`
 	FirmwareModes     []string `json:"firmwareModes"`
 	MinimumRAMMiB     int64    `json:"minimumRAMMiB"`
 	MinimumUSBBytes   int64    `json:"minimumUSBBytes"`
@@ -90,7 +90,7 @@ func validateRescueMediaManifest(document any) error {
 			return fmt.Errorf("%s: %w", reference.name, err)
 		}
 	}
-	if strings.ContainsAny(manifest.Upstream.AssetName, "/\") ||
+	if strings.ContainsAny(manifest.Upstream.AssetName, "/\\") ||
 		manifest.Upstream.AssetName == "." || manifest.Upstream.AssetName == ".." ||
 		strings.TrimSpace(manifest.Upstream.AssetName) != manifest.Upstream.AssetName {
 		return fmt.Errorf("assetName debe ser un nombre de archivo, no una ruta")
@@ -98,11 +98,19 @@ func validateRescueMediaManifest(document any) error {
 	if manifest.Compatibility.MinimumRAMMiB < 0 || manifest.Compatibility.MinimumUSBBytes < 0 {
 		return fmt.Errorf("los requisitos mínimos no pueden ser negativos")
 	}
-	if duplicateString(manifest.Compatibility.BootArchitectures) {
+	if hasDuplicateRescueValue(manifest.Compatibility.TargetOperatingSystems) {
+		return fmt.Errorf("targetOperatingSystems contiene valores duplicados")
+	}
+	if hasDuplicateRescueValue(manifest.Compatibility.BootArchitectures) {
 		return fmt.Errorf("bootArchitectures contiene valores duplicados")
 	}
-	if duplicateString(manifest.Compatibility.FirmwareModes) {
+	if hasDuplicateRescueValue(manifest.Compatibility.FirmwareModes) {
 		return fmt.Errorf("firmwareModes contiene valores duplicados")
+	}
+	if hasUnknownRescueValueWithSpecificValues(manifest.Compatibility.TargetOperatingSystems) ||
+		hasUnknownRescueValueWithSpecificValues(manifest.Compatibility.BootArchitectures) ||
+		hasUnknownRescueValueWithSpecificValues(manifest.Compatibility.FirmwareModes) {
+		return fmt.Errorf("el valor unknown debe declararse solo, no junto con compatibilidades específicas")
 	}
 
 	if checksum := manifest.Provenance.UpstreamChecksum; checksum != nil {
@@ -168,13 +176,25 @@ func validateRescueHTTPSURL(value string) error {
 	return nil
 }
 
-func duplicateString(values []string) bool {
+func hasDuplicateRescueValue(values []string) bool {
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		if _, exists := seen[value]; exists {
 			return true
 		}
 		seen[value] = struct{}{}
+	}
+	return false
+}
+
+func hasUnknownRescueValueWithSpecificValues(values []string) bool {
+	if len(values) < 2 {
+		return false
+	}
+	for _, value := range values {
+		if value == "unknown" {
+			return true
+		}
 	}
 	return false
 }
