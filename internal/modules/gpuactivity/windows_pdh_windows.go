@@ -406,10 +406,10 @@ func parseWindowsPDHMultiString(values []uint16) ([]string, error) {
 
 func windowsGPUInstanceNameFromCounterPath(path string) (string, bool) {
 	close := strings.LastIndex(path, ")")
-	if close < 0 || close+1 >= len(path) || path[close+1] != '\' {
+	if close < 0 || close+1 >= len(path) || path[close+1] != '\\' {
 		return "", false
 	}
-	lastSeparator := strings.LastIndex(path[:close], "\")
+	lastSeparator := strings.LastIndex(path[:close], "\\")
 	if lastSeparator < 0 {
 		return "", false
 	}

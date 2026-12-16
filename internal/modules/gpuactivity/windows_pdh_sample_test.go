@@ -12,8 +12,8 @@ func TestNormalizeWindowsGPUCounterSampleFiltersAndSortsTargets(t *testing.T) {
 		{InstanceName: "pid_99_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", CounterStatus: windowsPDHCStatusValidData, UtilizationPercent: 88},
 		{InstanceName: "pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_0_engtype_3D", CounterStatus: windowsPDHCStatusNewData, UtilizationPercent: 45},
 	}
-	result := normalizeWindowsGPUCounterSample(raw, 2, []int32{1234}, time.Now(), 2*time.Second, false, nil)
-	if result.CollectionStatus != WindowsGPUCounterCollectionOK || result.EnumeratedInstances != 2 ||
+	result := normalizeWindowsGPUCounterSample(raw, 3, []int32{1234}, time.Now(), 2*time.Second, false, nil)
+	if result.CollectionStatus != WindowsGPUCounterCollectionOK || result.EnumeratedInstances != 3 ||
 		result.ReturnedInstances != 2 || len(result.Activities) != 2 || len(result.Warnings) != 0 {
 		t.Fatalf("normalized sample = %#v", result)
 	}
