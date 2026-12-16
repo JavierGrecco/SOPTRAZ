@@ -282,13 +282,13 @@ func buildBootLoopGuidance(report *Report, request Request) {
 	case OSTargetWindows:
 		report.MediaOptions = append(report.MediaOptions,
 			MediaOption{ID: "winre", Name: "Windows Recovery Environment (WinRE)", State: OptionRecommended,
-				Reason: "Empezar por las opciones integradas de inicio y modo seguro; registrar el resultado antes de intentar revertir una actualización.",
+				Reason:    "Empezar por las opciones integradas de inicio y modo seguro; registrar el resultado antes de intentar revertir una actualización.",
 				SourceURL: "https://support.microsoft.com/windows-recovery-environment"},
 		)
 		if request.Architecture == ArchitectureX64 || request.Architecture == ArchitectureARM64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "winpe", Name: "Windows PE oficial (ADK + WinPE add-on)", State: OptionOptional,
-				Reason: "Alternativa offline cuando WinRE no está disponible; confirmar arquitectura, Secure Boot y drivers OEM del almacenamiento antes de preparar un medio.",
+				Reason:    "Alternativa offline cuando WinRE no está disponible; confirmar arquitectura, Secure Boot y drivers OEM del almacenamiento antes de preparar un medio.",
 				SourceURL: "https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro",
 			})
 		} else {
@@ -312,7 +312,7 @@ func buildBootLoopGuidance(report *Report, request Request) {
 			MediaOption{ID: "macos-safe-mode", Name: "Modo seguro de macOS", State: OptionRecommended,
 				Reason: "Primera comprobación para separar problemas de software que se carga al inicio; el procedimiento cambia entre Apple silicon e Intel."},
 			MediaOption{ID: "macos-recovery", Name: "macOS Recovery", State: OptionOptional,
-				Reason: "Usar si el modo seguro no está disponible; no elegir borrar, restaurar ni reinstalar como diagnóstico inicial.",
+				Reason:    "Usar si el modo seguro no está disponible; no elegir borrar, restaurar ni reinstalar como diagnóstico inicial.",
 				SourceURL: "https://support.apple.com/en-us/102518"},
 		)
 		report.Checklist = append(report.Checklist,

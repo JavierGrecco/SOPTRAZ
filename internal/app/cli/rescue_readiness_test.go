@@ -73,7 +73,7 @@ func TestRescueReadinessBootLoopWindowsGuidance(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() = %d, stderr=%q", code, stderr.String())
 	}
-	for _, value := range []string{"Windows Recovery Environment", "Modo seguro", "actualización", "BitLocker", "Cambios aplicados: false"} {
+	for _, value := range []string{"Windows Recovery Environment", "Modo seguro", "actualización", "Cifrado: bitlocker", "Cambios aplicados: false"} {
 		if !strings.Contains(stdout.String(), value) {
 			t.Errorf("missing %q: %s", value, stdout.String())
 		}

@@ -91,13 +91,13 @@ func TestRescueReadinessBindingStopsOnStorageFailureAndShutsDown(t *testing.T) {
 func TestRescueReadinessBindingExposesBootLoopGuidanceWithoutMutations(t *testing.T) {
 	binding := startRescueBinding(t)
 	report, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
-		Scenario: rescuereadiness.ScenarioBootLoop,
-		TargetOS: rescuereadiness.OSTargetLinux,
+		Scenario:     rescuereadiness.ScenarioBootLoop,
+		TargetOS:     rescuereadiness.OSTargetLinux,
 		Architecture: rescuereadiness.ArchitectureX64,
 		DataPriority: rescuereadiness.DataPriorityPreserve,
-		Encryption: rescuereadiness.EncryptionLUKS,
-		BootMode: rescuereadiness.BootModeUEFI,
-		SecureBoot: rescuereadiness.SecureBootEnabled,
+		Encryption:   rescuereadiness.EncryptionLUKS,
+		BootMode:     rescuereadiness.BootModeUEFI,
+		SecureBoot:   rescuereadiness.SecureBootEnabled,
 	})
 	if err != nil {
 		t.Fatal(err)
