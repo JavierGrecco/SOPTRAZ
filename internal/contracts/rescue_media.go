@@ -12,32 +12,8 @@ import (
 
 
 var (
-	rescueMediaBindingIDComponentPattern = regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)*package contracts
-
-import (
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"net/url"
-	"regexp"
-	"strings"
-	"time"
-)
-
-)
-	rescueMediaAssetNamePattern          = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,254}package contracts
-
-import (
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"net/url"
-	"regexp"
-	"strings"
-	"time"
-)
-
-)
+	rescueMediaBindingIDComponentPattern = regexp.MustCompile("^[a-z0-9]+([.-][a-z0-9]+)*$")
+	rescueMediaAssetNamePattern          = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._+-]{0,254}$")
 )
 
 type rescueMediaManifest struct {
@@ -193,7 +169,8 @@ func validateRescueMediaManifest(document any) error {
 	return nil
 }
 
-
+// validateRescueMediaImageTargetPath reserves the image namespace for media payloads.
+// A manifest cannot point at another manifest or an arbitrary catalog object.
 func validateRescueMediaImageTargetPath(targetPath string) error {
 	const prefix = "rescue/media/images/"
 	if !strings.HasPrefix(targetPath, prefix) {

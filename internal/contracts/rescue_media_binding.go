@@ -7,23 +7,14 @@ import (
 )
 
 var (
-	rescueMediaBindingIDPattern      = regexp.MustCompile(`^soptraz\.field\.media\.[a-z0-9]+([.-][a-z0-9]+)*package contracts
-
-import (
-	"encoding/json"
-	"fmt"
-	"regexp"
-)
-
-var (
-	)
-	rescueMediaBindingVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+	rescueMediaBindingIDPattern      = regexp.MustCompile("^soptraz\\.field\\.media\\.[a-z0-9]+([.-][a-z0-9]+)*$")
+	rescueMediaBindingVersionPattern = regexp.MustCompile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$")
 )
 
 // rescueMediaTargetBinding is the typed shape expected in the signed TUF
-// custom field of an image target. Validation here checks only the envelope;
-// it does not authenticate TUF metadata, fetch targets, or prove that the
-// referenced manifest and image exist in the same trusted generation.
+// custom field of an image target. Validation checks only the envelope; it
+// does not authenticate TUF metadata, fetch targets, or prove that both
+// referenced targets exist in the same trusted generation.
 type rescueMediaTargetBinding struct {
 	SchemaVersion string `json:"schemaVersion"`
 	MediaID       string `json:"mediaId"`
