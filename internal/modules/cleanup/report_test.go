@@ -163,8 +163,12 @@ func TestCollectReportsPartialRootCoverageAtDepthLimit(t *testing.T) {
 
 func TestCollectMarksDirectoryUnavailableDuringTraversalPartial(t *testing.T) {
 	root := t.TempDir()
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	nested := filepath.Join(root, "vanishing")
+	nested := filepath.Join(canonicalRoot, "vanishing")
 	writeOldFile(t, filepath.Join(nested, "old.tmp"), 80, now)
 
 	options := defaultScanOptions
@@ -192,8 +196,12 @@ func TestCollectMarksDirectoryUnavailableDuringTraversalPartial(t *testing.T) {
 
 func TestCollectMarksChangedFilePartialAndExcludesIt(t *testing.T) {
 	root := t.TempDir()
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	path := filepath.Join(root, "changing.tmp")
+	path := filepath.Join(canonicalRoot, "changing.tmp")
 	writeOldFile(t, path, 64, now)
 
 	mutated := false
