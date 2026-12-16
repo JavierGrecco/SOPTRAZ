@@ -34,10 +34,10 @@ type Source interface {
 }
 
 type Root struct {
-	ID                    string
-	Category              string
-	Path                  string
-	RequireSafeAncestors  bool
+	ID                   string
+	Category             string
+	Path                 string
+	RequireSafeAncestors bool
 }
 
 type SourceSnapshot struct {

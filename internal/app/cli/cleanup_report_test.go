@@ -58,7 +58,7 @@ func TestCleanupReportTextExplainsReadOnlyScope(t *testing.T) {
 		ScopeNote:     "No lee el contenido.",
 		PrivacyNote:   "Revisar nombres.",
 	})
-	for _, expected := range []string{"INSPECCIÓN DE LIMPIEZA", "solo lectura", "Archivos abiertos: no", "No lee el contenido.", "Revisar nombres."} {
+	for _, expected := range []string{"INSPECCIÓN DE LIMPIEZA", "solo lectura", "Contenido de archivos leído: no", "No lee el contenido.", "Revisar nombres."} {
 		if !strings.Contains(strings.ToLower(stdout.String()), strings.ToLower(expected)) {
 			t.Errorf("text report missing %q: %s", expected, stdout.String())
 		}

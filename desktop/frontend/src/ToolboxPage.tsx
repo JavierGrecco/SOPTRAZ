@@ -241,7 +241,7 @@ export default function ToolboxPage({
           </div>}
           {cleanupReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
           <p className="tb-cleanup-privacy">{cleanupReport.scope_note} {cleanupReport.privacy_note}</p>
-          <div className="tb-cleanup-locked">Borrado disponible: no · Archivos abiertos: no · Cambios aplicados: no</div>
+          <div className="tb-cleanup-locked">Borrado disponible: no · Contenido de archivos leído: no · Cambios aplicados: no</div>
         </>}
       </section>
       <div className="tb-tool-grid">

@@ -61,5 +61,5 @@ func writeCleanupReportText(w io.Writer, report cleanup.Report) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintln(w, report.PrivacyNote)
-	fmt.Fprintln(w, "Archivos abiertos: no | cambios aplicados: no | ejecución habilitada: no")
+	fmt.Fprintln(w, "Contenido de archivos leído: no | cambios aplicados: no | ejecución habilitada: no")
 }

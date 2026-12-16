@@ -92,8 +92,8 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 	}
 	snapshot.Status = statusAvailable
 	snapshot.Roots = append(snapshot.Roots, Root{
-		ID:       "user-temp",
-		Category: "user_temporary",
+		ID:                   "user-temp",
+		Category:             "user_temporary",
 		Path:                 temp,
 		RequireSafeAncestors: true,
 	})
