@@ -10,14 +10,14 @@ import (
 // LinuxGPUProcessReport compares two procfs collections and attributes only
 // stable DRM-client deltas to stable process instances.
 type LinuxGPUProcessReport struct {
-	CollectionStatus            string                          `json:"collection_status"`
-	PreviousCollectionStatus    string                          `json:"previous_collection_status"`
-	CurrentCollectionStatus     string                          `json:"current_collection_status"`
-	PreviousInspectedProcesses  int                             `json:"previous_inspected_processes"`
-	CurrentInspectedProcesses   int                             `json:"current_inspected_processes"`
-	MatchedClients              int                             `json:"matched_clients"`
-	ProcessActivity             LinuxProcessActivityAggregation `json:"process_activity"`
-	Warnings                    []string                        `json:"warnings"`
+	CollectionStatus           string                          `json:"collection_status"`
+	PreviousCollectionStatus   string                          `json:"previous_collection_status"`
+	CurrentCollectionStatus    string                          `json:"current_collection_status"`
+	PreviousInspectedProcesses int                             `json:"previous_inspected_processes"`
+	CurrentInspectedProcesses  int                             `json:"current_inspected_processes"`
+	MatchedClients             int                             `json:"matched_clients"`
+	ProcessActivity            LinuxProcessActivityAggregation `json:"process_activity"`
+	Warnings                   []string                        `json:"warnings"`
 }
 
 // CompareLinuxProcCollections compares two independently collected procfs
