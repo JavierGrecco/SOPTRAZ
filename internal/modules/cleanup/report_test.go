@@ -161,3 +161,18 @@ func TestCollectRejectsUnapprovedRootCategory(t *testing.T) {
 		t.Fatalf("unapproved category was not rejected: %+v", report)
 	}
 }
+
+func TestValidateRootReturnsCanonicalPathForAllowedAncestorAlias(t *testing.T) {
+	root := t.TempDir()
+	expected, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := validateRoot(root)
+	if err != nil {
+		t.Fatalf("validateRoot rejected an otherwise safe temporary root: %v", err)
+	}
+	if canonical != expected {
+		t.Fatalf("canonical root = %q, want %q", canonical, expected)
+	}
+}

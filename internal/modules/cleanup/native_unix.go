@@ -55,7 +55,16 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 		})
 		return snapshot
 	}
-	info, err := os.Lstat(temp)
+	canonicalBase, baseErr := filepath.EvalSymlinks(allowedBase)
+	canonicalTemp, tempErr := filepath.EvalSymlinks(temp)
+	expectedCanonicalTemp := filepath.Join(canonicalBase, relative)
+	if baseErr != nil || tempErr != nil || !sameCanonicalPath(expectedCanonicalTemp, canonicalTemp) {
+		snapshot.Warnings = append(snapshot.Warnings, Warning{
+			Code: "cleanup_temp_root_linked", Message: "La carpeta temporal contiene un enlace o una redirección fuera de la raíz permitida; se omitió.",
+		})
+		return snapshot
+	}
+	info, err := os.Lstat(canonicalTemp)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		snapshot.Warnings = append(snapshot.Warnings, Warning{
 			Code: "cleanup_temp_root_unavailable", Message: "La carpeta temporal no pudo verificarse como un directorio real.",
@@ -69,18 +78,11 @@ func (nativeSource) Snapshot(ctx context.Context) SourceSnapshot {
 		})
 		return snapshot
 	}
-	resolved, err := filepath.EvalSymlinks(temp)
-	if err != nil || resolved != temp {
-		snapshot.Warnings = append(snapshot.Warnings, Warning{
-			Code: "cleanup_temp_root_linked", Message: "La carpeta temporal contiene un enlace o alias de ruta; se omitió.",
-		})
-		return snapshot
-	}
 	snapshot.Status = statusAvailable
 	snapshot.Roots = append(snapshot.Roots, Root{
 		ID:       "user-temp",
 		Category: "user_temporary",
-		Path:     temp,
+		Path:     canonicalTemp,
 	})
 	return snapshot
 }

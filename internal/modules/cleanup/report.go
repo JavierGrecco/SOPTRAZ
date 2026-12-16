@@ -482,8 +482,8 @@ func validateRoot(path string) (string, error) {
 		return "", fmt.Errorf("root path has an untrusted ancestor: %w", err)
 	}
 	resolved, err := filepath.EvalSymlinks(absolute)
-	if err != nil || !sameCanonicalPath(absolute, resolved) {
-		return "", fmt.Errorf("root path contains a symbolic or reparse link")
+	if err != nil || resolved == "" {
+		return "", fmt.Errorf("root path cannot be canonicalized")
 	}
 	return resolved, nil
 }
