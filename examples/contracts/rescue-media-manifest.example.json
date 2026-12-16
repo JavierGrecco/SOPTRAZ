@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0.0",
+  "mediaId": "soptraz.field.media.example-rescue",
+  "manifestVersion": "0.1.0",
+  "name": "Ejemplo de medio de rescate",
+  "description": "Fixture ilustrativo del contrato. No identifica ni autoriza la descarga de una ISO real.",
+  "mediaType": "iso",
+  "createdAt": "2026-12-16T00:00:00Z",
+  "upstream": {
+    "projectName": "Example Rescue Project",
+    "projectUrl": "https://example.invalid/project",
+    "releaseUrl": "https://example.invalid/project/releases/1.0.0",
+    "version": "1.0.0",
+    "assetName": "example-rescue-1.0.0.iso",
+    "assetUrl": "https://example.invalid/project/releases/download/1.0.0/example-rescue-1.0.0.iso"
+  },
+  "targetPath": "rescue/media/example-rescue/1.0.0/example-rescue-1.0.0.iso",
+  "compatibility": {
+    "targetOperatingSystems": ["windows", "linux"],
+    "bootArchitectures": ["x64"],
+    "firmwareModes": ["uefi"],
+    "secureBootSupport": "unknown",
+    "minimumRAMMiB": 0,
+    "minimumUSBBytes": 0,
+    "evidenceUrl": "https://example.invalid/project/compatibility"
+  },
+  "provenance": {
+    "upstreamChecksum": null,
+    "upstreamSignature": null
+  },
+  "license": {
+    "expression": "LicenseRef-Example",
+    "licenseUrl": "https://example.invalid/project/license",
+    "distribution": "review_required"
+  },
+  "catalogState": "candidate",
+  "limitations": [
+    "Fixture de contrato: no es un asset real y no debe descargarse.",
+    "La compatibilidad y el soporte de Secure Boot no fueron verificados."
+  ]
+}

@@ -315,7 +315,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
 - [Rescue Readiness — clasificación inicial de averías](docs/product/field-rescue-readiness.md)
-- [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
+- [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)\n- [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
