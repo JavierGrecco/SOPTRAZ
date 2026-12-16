@@ -96,6 +96,9 @@ go run ./cmd/soptraz event-log-report
 go run ./cmd/soptraz storage-report --input captura-smartctl.json
 go run ./cmd/soptraz recovery-plan --input plan-rescate.json
 
+# Orientación inicial de rescate pre-arranque (solo lectura)
+go run ./cmd/soptraz rescue-readiness --scenario no-boot --os windows --arch x64 --data preserve --encryption bitlocker
+
 # Perfil y diagnóstico horario
 go run ./cmd/soptraz device-profile
 go run ./cmd/soptraz time-status
@@ -311,6 +314,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Errores de dispositivos](docs/product/field-device-errors.md)
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
+- [Rescue Readiness — clasificación inicial de averías](docs/product/field-rescue-readiness.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
