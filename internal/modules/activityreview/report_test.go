@@ -292,13 +292,41 @@ func TestSummarizeTrendKeepsPerDeviceMetricAvailabilityIndependent(t *testing.T)
 	for index := range reports {
 		reports[index].Measurements.Disks = []systemactivity.DiskActivity{{
 			Name: "disk1", CounterScope: "device", BaselineAvailable: true,
-			ReadBytesPerSecond: floatPointer(float64(200 + index*10)),
+			ReadBytesPerSecond:  floatPointer(float64(200 + index*10)),
+			WriteBytesPerSecond: floatPointer(float64(80 + index*5)),
 		}}
 	}
 	reports[1].Measurements.Disks[0].ReadBytesPerSecond = nil
 	trend := SummarizeTrend(reports, 2*time.Second)
-	if trend == nil || len(trend.Disks) != 1 || trend.Disks[0].ReadBytesPerSecond != nil {
-		t.Fatalf("an unavailable metric must not produce a partial numeric trend: %#v", trend)
+	if trend == nil || len(trend.Disks) != 1 || trend.Disks[0].ReadBytesPerSecond != nil ||
+		trend.Disks[0].WriteBytesPerSecond == nil || trend.Disks[0].WriteBytesPerSecond.LatestValue != 90 {
+		t.Fatalf("metric availability must remain independent per disk: %#v", trend)
+	}
+}
+
+func TestSummarizeTrendRejectsDuplicateDeviceLabelsInFirstCapture(t *testing.T) {
+	start := time.Date(2026, 12, 16, 13, 0, 0, 0, time.UTC)
+	reports := []Report{
+		trendFixture(start, 10, 40, floatPointer(2)),
+		trendFixture(start.Add(4*time.Second), 12, 42, floatPointer(3)),
+		trendFixture(start.Add(8*time.Second), 15, 45, floatPointer(4)),
+	}
+	for index := range reports {
+		item := systemactivity.DiskActivity{
+			Name: "disk0", CounterScope: "device", BaselineAvailable: true,
+			ReadBytesPerSecond: floatPointer(float64(100 + index)),
+		}
+		reports[index].Measurements.Disks = []systemactivity.DiskActivity{item}
+		reports[index].Measurements.NetworkInterfaces = []systemactivity.NetworkActivity{{
+			Name: "en0", BaselineAvailable: true,
+			ReceiveBytesPerSecond: floatPointer(float64(1000 + index)),
+		}}
+	}
+	reports[0].Measurements.Disks = append(reports[0].Measurements.Disks, reports[0].Measurements.Disks[0])
+	reports[0].Measurements.NetworkInterfaces = append(reports[0].Measurements.NetworkInterfaces, reports[0].Measurements.NetworkInterfaces[0])
+	trend := SummarizeTrend(reports, 2*time.Second)
+	if trend == nil || len(trend.Disks) != 0 || len(trend.NetworkInterfaces) != 0 {
+		t.Fatalf("duplicate first-sample labels must not be matched: %#v", trend)
 	}
 }
 

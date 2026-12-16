@@ -59,7 +59,8 @@ function TrendValueCard({ label, item, format }: {
   item: import("./types").ActivityReviewValueTrend;
   format: (value: number) => string;
 }) {
-  const change = (item.change_value > 0 ? "+" : "") + format(item.change_value);
+  const changeSign = item.change_value > 0 ? "+" : item.change_value < 0 ? "−" : "";
+  const change = changeSign + format(Math.abs(item.change_value));
   return <article className="review-trend-metric">
     <span>{label}</span>
     <strong>{format(item.first_value)} <i aria-hidden="true">→</i> {format(item.latest_value)}</strong>
