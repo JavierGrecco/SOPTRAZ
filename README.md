@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI de Field ya reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. La interfaz gráfica de escritorio está en prototipo dentro del PR #142: ahora incorpora orientación técnica determinista que relaciona mediciones coincidentes sin atribuir causas no demostradas. La integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
+SOPTRAZ está en desarrollo activo. La CLI integrada en `main` reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. El PR #142 (Draft, todavía no integrado en `main`) contiene el prototipo Wails de Desktop con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento Windows y Toolbox. La cabeza `e920ef3` superó CI general y Desktop en Windows, Linux, macOS ARM e Intel, incluido Race Detector y fuzzing. Esto valida compilación y pruebas automatizadas, no instaladores firmados ni ensayos de campo. La integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
 
 ## 🎨 Identidad visual
 
@@ -190,9 +190,9 @@ La huella SHA-256 de identidad es pseudónima y correlacionable, no anónima. De
 
 ### Field Desktop
 
-**Primer prototipo ejecutable en PR #142 (no integrado en main):** host Wails v3 independiente, frontend React/TypeScript, navegación en español, portada Resumen, Diagnóstico integral, Actividad de procesos y Centro de seguridad. La nueva vista de procesos reutiliza el colector del núcleo, mide entre dos capturas, permite cancelar y no termina procesos ni cambia prioridades. Reutiliza el caso de uso PC Check del núcleo Go mediante tareas asíncronas cancelables; la captura incluye sistema, memoria, volúmenes montados, conteos de procesos/servicios, errores PnP cuando están disponibles, batería, térmica y registros. El Centro de seguridad consulta postura de auditoría y evidencia histórica en Windows; macOS/Linux devuelven `unsupported` hasta disponer de proveedores nativos. CI #1537 aprobó 7/7 y Desktop #208 aprobó 4/4 sobre `dfed80f63ec8b733394d8d7e9817a6c8086e57cf`. Esto valida compilación y tests multiplataforma, no instaladores firmados ni pruebas de usuario en hardware real.
+**Prototipo Desktop en PR #142 (Draft, no integrado en `main`):** host Wails v3, frontend React/TypeScript y navegación en español. Incluye Resumen, Diagnóstico integral, Procesos, Actividad del equipo, Orientación técnica, Centro de seguridad, Mantenimiento Windows y Toolbox. La vista de Orientación relaciona CPU/RAM/swap con procesos y ahora puede resumir tendencias de disco y red de capturas completas compatibles. La Toolbox permite consultar el catálogo y ejecutar el analizador de temporales en modo read-only; Mantenimiento Windows inspecciona servicios e inicio sin cambiarlos. El Centro de seguridad consulta postura y evidencia histórica en Windows; macOS/Linux conservan `unsupported` cuando no hay proveedor nativo. La cabeza `e920ef3451095eee10bc8ad0fd3db30c25c84e73` aprobó CI general y Desktop en las cuatro matrices (Windows, Linux, macOS ARM e Intel), Race Detector y fuzzing. Esto valida compilación y pruebas automatizadas, no instaladores firmados ni ensayos de campo.
 
-Las áreas Mantenimiento, Discos, Red, actividad agregada del equipo y Toolbox todavía no tienen pantallas operativas en Desktop. La validación de la nueva vista de procesos debe aprobar CI y Desktop sobre su propio commit antes de considerarla validada. La CLI portable continúa independiente de Wails.
+El prototipo ya tiene pantallas de Mantenimiento Windows, Actividad, Orientación y Toolbox, pero sus capacidades siguen acotadas: no aplica ajustes, no ejecuta limpieza, no instala drivers, no administra colas de impresión, no ejecuta `smartctl` ni incorpora Tool Packs externos. No existe todavía una pantalla de administración de discos ni una suite de pruebas de red avanzada. La CLI portable sigue funcionando independientemente de Wails. El estado de cada área se declara en la Toolbox y en [el estudio competitivo y de posicionamiento](docs/research/competitive-landscape-technician-toolkit-2026.md).
 
 ### Todavía no habilitado
 
@@ -313,6 +313,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)
+- [Expediente técnico y evidencias locales](https://github.com/JavierGrecco/SOPTRAZ/issues/147)
 
 ### Arquitectura y seguridad
 
@@ -332,6 +333,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 
 - [Estrategia de pruebas](docs/quality/testing-strategy.md)
 - [Revisión de fallos de CI](docs/quality/ci-failure-review.md)
+- [Comparativa competitiva y posicionamiento de SOPTRAZ](docs/research/competitive-landscape-technician-toolkit-2026.md)
 - [Roadmap](docs/roadmap/README.md)
 - [Trabajo activo y continuidad](docs/roadmap/active-work.md)
 - [Contribuir al proyecto](CONTRIBUTING.md)

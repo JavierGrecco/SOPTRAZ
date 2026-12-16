@@ -135,4 +135,30 @@ Este frente no modifica el orden de entrega P2/P3. Primero se termina y valida l
 
 ## Baseline y perfiles de rendimiento P2
 
-La base técnica ya existe en los módulos systemactivity, processactivity y activityreview. La siguiente entrega se sigue en [Issue #146](https://github.com/JavierGrecco/SOPTRAZ/issues/146): sesión guiada por síntoma, varias muestras comparables y tendencias para CPU/memoria/swap/disco/red/E/S/GPU solo cuando la fuente y el scope sean compatibles. La Toolbox distingue esta función como **En desarrollo**; no debe describirse como benchmark completo.
+La base técnica usa los módulos existentes `systemactivity`, `processactivity` y `activityreview`; no duplica los recolectores nativos.
+
+### Ya implementado en la rama de PR #142
+
+- Tendencias de CPU, RAM y swap, además de lectura/escritura por dispositivo, operaciones/s y latencia por operación; tráfico recibido/enviado y paquetes/s por interfaz.
+- Requiere al menos tres informes completos, compatibles y cercanos en el tiempo. Los discos se emparejan por etiqueta + `counter_scope`; las interfaces por nombre. Las etiquetas duplicadas, cambio de alcance, fuente parcial o dato ausente excluyen la comparación afectada.
+- No se suman dispositivos ni interfaces. Una etiqueta del SO no es una identidad física. La tasa de transferencia no prueba salud del disco, pérdida de paquetes ni causalidad.
+- Desktop presenta las métricas junto a CPU/RAM/swap. El historial sigue limitado a los últimos diez informes en memoria del proceso; no es un historial persistente ni una sesión formal antes/después.
+
+### Validación automatizada
+
+La cabeza `e920ef3451095eee10bc8ad0fd3db30c25c84e73` aprobó CI general y Desktop en Windows, Linux, macOS ARM e Intel; el workflow general incluyó Race Detector, fuzzing y política de ramas. Es validación de código y fixtures, no ensayos en notebooks/PC reales ni pruebas de instaladores firmados.
+
+### Siguiente implementación
+
+1. Sesión guiada por síntoma (lentitud general, arranque, aplicación, disco, memoria, GPU, batería/térmica, intermitencia) y escenario reproducible.
+2. Extender tendencias a E/S por proceso cuando se pueda mantener identidad estable (PID + hora de inicio) y a GPU por motor únicamente donde el proveedor exponga métricas fiables.
+3. Guardar sesiones localmente con límite y retención explícitos; registrar SO/build, arquitectura, factor de forma, alimentación y versión del recolector, sin inventario personal innecesario.
+4. Comparación antes/después solo para el mismo equipo, energía, escenario, fuente, intervalo y semántica. Informar delta, rango, cobertura y motivos de no comparabilidad; nunca atribuir causalidad automáticamente.
+5. Crear perfiles orientativos (oficina, compartido, portátil/batería, gaming, creación, workstation/servidor) que cambien el escenario recomendado, no umbrales universales de salud.
+6. Pruebas sintéticas, VMs y ensayos con hardware real Windows/macOS ARM/Intel/Linux. No usar stress tests ni benchmarks externos en la primera entrega.
+
+La Toolbox sigue mostrando **En desarrollo**; las nuevas tendencias no equivalen a un benchmark completo ni a optimización automática. Seguimiento: [Issue #146](https://github.com/JavierGrecco/SOPTRAZ/issues/146).
+
+## Expediente técnico local — propuesta P2 transversal
+
+La [Issue #147](https://github.com/JavierGrecco/SOPTRAZ/issues/147) define un expediente que conectará PC Check, eventos, procesos, rendimiento, mantenimiento, almacenamiento y futuras identidades. Debe conservar una línea temporal, referencias a fuentes, cobertura, advertencias y acciones registradas; exportar JSON + HTML autocontenido dentro de un paquete portable versionado con hashes; y permitir una vista previa de privacidad. No será un PSA/RMM, no sincronizará a la nube por defecto, no recogerá secretos ni afirmará firma digital/no repudio en la primera etapa.

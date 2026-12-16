@@ -4,6 +4,8 @@ El roadmap prioriza una vertical funcional confiable antes de ampliar herramient
 
 **Plan director:** [estrategia de entrega, estado, puertas de aceptación y mapa de integraciones](strategy-and-integration-plan.md).
 
+**Comparativa de mercado y foco del producto:** [estado real frente a herramientas profesionales y demandas observadas en foros](../research/competitive-landscape-technician-toolkit-2026.md).
+
 ## Fase 0 — Fundación
 
 - [x] Crear repositorio y README.

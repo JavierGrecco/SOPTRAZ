@@ -54,8 +54,8 @@ const catalogItems: CatalogItem[] = [
     title: "Baseline y perfiles de rendimiento",
     status: "development",
     summary: "Combina mediciones locales de sistema y procesos para orientar al técnico sobre CPU, memoria, swap, disco, red y GPU según la cobertura real.",
-    current: "Ya existen systemactivity, processactivity y Activity Review read-only con ventanas sincronizadas y tendencias de CPU/RAM/swap. Todavía no hay un baseline guiado completo ni comparación normalizada de todas las métricas.",
-    next: "Completar el alcance por plataforma, extender tendencias comparables a disco/red/E/S/GPU, guiar escenarios repetibles y validar antes/después sin atribuir causalidad a muestras distintas.",
+    current: "systemactivity, processactivity y Activity Review ya muestran CPU/RAM/swap y tendencias de disco/red cuando hay tres o más capturas completas compatibles. La CI general y Desktop aprobó la cabeza e920ef3 en Windows, Linux, macOS ARM e Intel. Todavía no hay una sesión guiada persistente ni comparación formal antes/después.",
+    next: "Completar tendencias de E/S por proceso y GPU por motor, guiar capturas por síntoma, persistir sesiones locales con retención y comparar el mismo escenario/energía/fuentes antes y después. No ejecutar benchmarks ni ajustes automáticos.",
   },
   {
     id: "oem-drivers",
@@ -93,6 +93,15 @@ const catalogItems: CatalogItem[] = [
     summary: "DNS y conectividad TCP explícitos ya están disponibles; la suite de rendimiento y captura se reserva para packs adicionales.",
     current: "El diagnóstico nativo tiene cobertura básica. iperf2, MTR y TShark no están incorporados como paquetes ejecutables.",
     next: "Mantener red detrás de la estabilidad local y evaluar cada herramienta con peer explícito, consentimiento, límites y licencias.",
+  },
+  {
+    id: "case-workspace",
+    category: "Diagnóstico",
+    title: "Expediente técnico y paquete de evidencias",
+    status: "planned",
+    summary: "Un caso local que reúne el síntoma, la línea temporal, las capturas, las fuentes, las limitaciones y las acciones registradas en un paquete portable para entregar a otro técnico.",
+    current: "Está especificado en la Issue #147. Todavía no existe un expediente persistente ni una exportación portable.",
+    next: "Reutilizar los recolectores existentes; crear un paquete versionado con JSON, HTML autocontenido, hashes y vista previa de privacidad. No incorporar secretos ni sincronizar a la nube por defecto.",
   },
   {
     id: "directory-services",
