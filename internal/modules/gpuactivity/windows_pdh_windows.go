@@ -371,18 +371,21 @@ func expandWindowsPDHWildcard(localizedPath string) ([]string, bool, []string, e
 		if uint32(status) != 0 {
 			return nil, false, nil, windowsPDHStatusError("PdhExpandWildCardPathW(data)", status)
 		}
-		paths, parseErr := parseWindowsPDHMultiString(buffer)
+		paths, pathsTruncated, parseErr := parseWindowsPDHMultiString(buffer)
 		if parseErr != nil {
 			return nil, false, nil, parseErr
+		}
+		if pathsTruncated {
+			return paths, true, []string{"gpu_instance_limit_reached"}, nil
 		}
 		return paths, false, nil, nil
 	}
 	return nil, true, []string{"pdh_expanded_paths_changed_during_read"}, ErrWindowsGPUCounterPDHBufferLimit
 }
 
-func parseWindowsPDHMultiString(values []uint16) ([]string, error) {
+func parseWindowsPDHMultiString(values []uint16) ([]string, bool, error) {
 	if len(values) < 2 {
-		return nil, errors.New("PDH returned a malformed multi-string path list")
+		return nil, false, errors.New("PDH returned a malformed multi-string path list")
 	}
 	result := make([]string, 0, min(len(values)/64, WindowsGPUCounterMaxInstances))
 	for position := 0; position < len(values); {
@@ -391,18 +394,21 @@ func parseWindowsPDHMultiString(values []uint16) ([]string, error) {
 			position++
 		}
 		if position >= len(values) {
-			return nil, errors.New("PDH path list is not double-null terminated")
+			return nil, false, errors.New("PDH path list is not double-null terminated")
 		}
 		if position == start {
-			return result, nil
+			return result, false, nil
 		}
 		if position-start > windowsPDHMaxPathChars {
-			return nil, errors.New("PDH counter path exceeds the length limit")
+			return nil, false, errors.New("PDH counter path exceeds the length limit")
+		}
+		if len(result) >= WindowsGPUCounterMaxInstances {
+			return result, true, nil
 		}
 		result = append(result, windows.UTF16ToString(values[start:position]))
 		position++
 	}
-	return nil, errors.New("PDH path list is not double-null terminated")
+	return nil, false, errors.New("PDH path list is not double-null terminated")
 }
 
 func windowsGPUInstanceNameFromCounterPath(path string) (string, bool) {

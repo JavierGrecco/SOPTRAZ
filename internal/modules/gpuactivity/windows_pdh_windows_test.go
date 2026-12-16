@@ -54,15 +54,31 @@ func TestWindowsGPUInstanceNameFromPDHCounterPath(t *testing.T) {
 }
 
 func TestParseWindowsPDHMultiString(t *testing.T) {
-	paths, err := parseWindowsPDHMultiString([]uint16{'a', 0, 'b', 0, 0})
+	paths, truncated, err := parseWindowsPDHMultiString([]uint16{'a', 0, 'b', 0, 0})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(paths) != 2 || paths[0] != "a" || paths[1] != "b" {
-		t.Fatalf("multi-string paths = %#v", paths)
+	if truncated || len(paths) != 2 || paths[0] != "a" || paths[1] != "b" {
+		t.Fatalf("multi-string paths = %#v, truncated=%v", paths, truncated)
 	}
-	if _, err := parseWindowsPDHMultiString([]uint16{'a', 'b'}); err == nil {
+	if _, _, err := parseWindowsPDHMultiString([]uint16{'a', 'b'}); err == nil {
 		t.Fatal("unterminated PDH multi-string accepted")
+	}
+}
+
+func TestParseWindowsPDHMultiStringStopsAtInstanceLimit(t *testing.T) {
+	values := make([]uint16, 0, (WindowsGPUCounterMaxInstances+1)*2+1)
+	for index := 0; index < WindowsGPUCounterMaxInstances+1; index++ {
+		values = append(values, 'x', 0)
+	}
+	values = append(values, 0)
+
+	paths, truncated, err := parseWindowsPDHMultiString(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !truncated || len(paths) != WindowsGPUCounterMaxInstances {
+		t.Fatalf("multi-string returned %d paths, truncated=%v", len(paths), truncated)
 	}
 }
 
