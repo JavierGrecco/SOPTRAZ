@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/artifact"
 )
 
 type rescueMediaManifest struct {
@@ -55,6 +54,7 @@ type rescueMediaSignature struct {
 }
 
 type rescueMediaLicense struct {
+	LicenseURL        string `json:"licenseUrl"`
 	Distribution      string `json:"distribution"`
 	ReviewedAt        string `json:"reviewedAt"`
 	ReviewEvidenceURL string `json:"reviewEvidenceUrl"`
@@ -70,7 +70,7 @@ func validateRescueMediaManifest(document any) error {
 		return fmt.Errorf("decodificar manifiesto: %w", err)
 	}
 
-	if err := artifact.ValidateRelativePath(manifest.TargetPath); err != nil {
+	if err := validateToolPackTargetPath(manifest.TargetPath); err != nil {
 		return fmt.Errorf("targetPath no es seguro: %w", err)
 	}
 	if !strings.HasPrefix(manifest.TargetPath, "rescue/media/") || manifest.TargetPath == "rescue/media/" {
@@ -84,6 +84,7 @@ func validateRescueMediaManifest(document any) error {
 		{"releaseUrl", manifest.Upstream.ReleaseURL},
 		{"assetUrl", manifest.Upstream.AssetURL},
 		{"compatibility.evidenceUrl", manifest.Compatibility.EvidenceURL},
+		{"license.licenseUrl", manifest.License.LicenseURL},
 	} {
 		if err := validateRescueHTTPSURL(reference.value); err != nil {
 			return fmt.Errorf("%s: %w", reference.name, err)

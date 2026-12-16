@@ -197,7 +197,10 @@
       "additionalProperties": false,
       "properties": {
         "upstreamChecksum": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "required": [
             "algorithm",
@@ -225,7 +228,10 @@
           }
         },
         "upstreamSignature": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "required": [
             "format",
