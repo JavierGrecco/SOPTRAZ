@@ -15,10 +15,10 @@ const (
 // LinuxEngineActivity is the per-client busy-time change for one DRM engine.
 // UtilizationPercent is normalized by the engine capacity reported by the driver.
 type LinuxEngineActivity struct {
-	Engine                    string
-	BusyNanosecondsDelta      uint64
-	Capacity                  uint64
-	UtilizationPercent        float64
+	Engine               string
+	BusyNanosecondsDelta uint64
+	Capacity             uint64
+	UtilizationPercent   float64
 }
 
 // LinuxClientActivity compares two observations of one DRM client. Process is

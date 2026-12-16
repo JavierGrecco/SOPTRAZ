@@ -8,7 +8,7 @@ import (
 
 func linuxActivityClient(process LinuxProcessIdentity, engines map[string]LinuxEngineUsage) LinuxClientAggregate {
 	return LinuxClientAggregate{
-		Identity: LinuxClientIdentity{PCIAddress: "0000:03:00.0", ClientID: 42},
+		Identity:  LinuxClientIdentity{PCIAddress: "0000:03:00.0", ClientID: 42},
 		Driver:   "i915",
 		Engines:  engines,
 		Processes: []LinuxProcessIdentity{process},
