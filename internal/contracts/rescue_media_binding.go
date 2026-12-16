@@ -8,7 +8,7 @@ import (
 
 var (
 	rescueMediaBindingIDPattern      = regexp.MustCompile("^soptraz\\.field\\.media\\.[a-z0-9]+([.-][a-z0-9]+)*$")
-	rescueMediaBindingVersionPattern = regexp.MustCompile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$")
+	rescueMediaBindingVersionPattern = regexp.MustCompile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$")
 )
 
 // rescueMediaTargetBinding is the typed shape expected in the signed TUF

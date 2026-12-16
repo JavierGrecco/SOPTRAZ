@@ -74,3 +74,10 @@ La implementación operativa sigue bloqueada por M1.4 (#5). Hasta su aceptación
 4. Revisar licencia y condiciones por release; no usar un permiso global para un ISO con componentes de terceros.
 5. Recién después, preparar el plan de importación USB con selección inequívoca del dispositivo y amenaza de borrado separada.
 
+
+
+## Versiones del manifiesto y del vínculo TUF
+
+`manifestVersion` y `version` usan SemVer 2.0.0 estricto: los tres componentes principales no admiten ceros iniciales; los identificadores numéricos de pre-lanzamiento tampoco; los segmentos vacíos de pre-lanzamiento o metadata de compilación se rechazan. La metadata de compilación puede contener identificadores numéricos con ceros iniciales, conforme a SemVer. La ruta del manifiesto se construye con la versión exacta y no normaliza ni reescribe sus identificadores.
+
+Esta validación es sintáctica. No determina si una versión es más reciente, confiable, compatible o apta para distribución.

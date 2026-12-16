@@ -173,3 +173,39 @@ func TestRescueMediaManifestRejectsUnknownMixedWithSpecificFirmwareModes(t *test
 		t.Fatal("unknown firmware mode must not be mixed with specific supported firmware modes")
 	}
 }
+
+func TestRescueMediaManifestRejectsMalformedSemVerManifestVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+	}{
+		{name: "empty prerelease", version: "1.0.0-"},
+		{name: "empty prerelease identifier", version: "1.0.0-alpha..1"},
+		{name: "numeric prerelease with leading zero", version: "1.0.0-01"},
+		{name: "empty build metadata", version: "1.0.0+"},
+		{name: "empty build identifier", version: "1.0.0+build..1"},
+		{name: "core component with leading zero", version: "01.0.0"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			raw := replaceRescueMediaFixture(t,
+				"\"manifestVersion\": \"0.1.0\"",
+				"\"manifestVersion\": \""+test.version+"\"",
+			)
+			if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
+				t.Fatalf("manifest accepted malformed SemVer %q", test.version)
+			}
+		})
+	}
+}
+
+func TestRescueMediaManifestAcceptsSemVerPrereleaseAndBuildMetadata(t *testing.T) {
+	const version = "1.2.3-rc.1+build.007"
+	raw := replaceRescueMediaFixture(t,
+		"\"manifestVersion\": \"0.1.0\"",
+		"\"manifestVersion\": \""+version+"\"",
+	)
+	if err := ValidateDocument("rescue-media", []byte(raw)); err != nil {
+		t.Fatalf("manifest rejected valid SemVer %q: %v", version, err)
+	}
+}

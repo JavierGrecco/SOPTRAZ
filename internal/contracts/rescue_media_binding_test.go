@@ -71,3 +71,46 @@ func TestRescueMediaTargetBindingRejectsInvalidSemVer(t *testing.T) {
 		t.Fatal("binding must reject invalid SemVer")
 	}
 }
+
+func rescueMediaBindingWithVersion(t *testing.T, version string) string {
+	t.Helper()
+	raw := rescueMediaBindingExample(t)
+	versionField := "\"version\": \"1.0.0\""
+	pathSuffix := "/1.0.0.json"
+	if strings.Count(raw, versionField) != 1 || strings.Count(raw, pathSuffix) != 1 {
+		t.Fatal("fixture drift while preparing SemVer case")
+	}
+	raw = strings.Replace(raw, versionField, "\"version\": \""+version+"\"", 1)
+	raw = strings.Replace(raw, pathSuffix, "/"+version+".json", 1)
+	return raw
+}
+
+func TestRescueMediaTargetBindingRejectsMalformedSemVerIdentifiers(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+	}{
+		{name: "empty prerelease", version: "1.0.0-"},
+		{name: "empty prerelease identifier", version: "1.0.0-alpha..1"},
+		{name: "numeric prerelease with leading zero", version: "1.0.0-01"},
+		{name: "empty build metadata", version: "1.0.0+"},
+		{name: "empty build identifier", version: "1.0.0+build..1"},
+		{name: "core component with leading zero", version: "01.0.0"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			raw := rescueMediaBindingWithVersion(t, test.version)
+			if err := ValidateDocument("rescue-media-target-binding", []byte(raw)); err == nil {
+				t.Fatalf("binding accepted malformed SemVer %q", test.version)
+			}
+		})
+	}
+}
+
+func TestRescueMediaTargetBindingAcceptsSemVerPrereleaseAndBuildMetadata(t *testing.T) {
+	const version = "1.2.3-rc.1+build.007"
+	raw := rescueMediaBindingWithVersion(t, version)
+	if err := ValidateDocument("rescue-media-target-binding", []byte(raw)); err != nil {
+		t.Fatalf("binding rejected valid SemVer %q: %v", version, err)
+	}
+}
