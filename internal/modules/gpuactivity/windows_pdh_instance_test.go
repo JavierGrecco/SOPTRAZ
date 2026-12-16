@@ -69,3 +69,29 @@ func TestParseWindowsGPUCounterInstanceRejectsMalformedNames(t *testing.T) {
 		})
 	}
 }
+
+// FuzzParseWindowsGPUCounterInstance enforces bounded, panic-free parsing of
+// untrusted PDH instance names returned by the operating system.
+func FuzzParseWindowsGPUCounterInstance(f *testing.F) {
+	f.Add("pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_0_engtype_3D")
+	f.Add("pid_42_luid_0xFFFFFFFF_0x00000001_phys_12_eng_4_engtype_Compute_0")
+	f.Add("")
+	f.Add("pid_0_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D")
+	f.Add(strings.Repeat("x", maxWindowsGPUCounterInstanceLength+1))
+
+	f.Fuzz(func(t *testing.T, name string) {
+		got, err := ParseWindowsGPUCounterInstance(name)
+		if err != nil {
+			if !errors.Is(err, ErrWindowsGPUCounterInstanceMalformed) {
+				t.Fatalf("unexpected parse error type: %v", err)
+			}
+			return
+		}
+		if got.ProcessID <= 0 || got.EngineType == "" ||
+			len(got.EngineType) > maxWindowsGPUEngineTypeLength ||
+			!validWindowsGPUEngineType(got.EngineType) {
+			t.Fatalf("parser accepted invalid instance identity: %#v", got)
+		}
+	})
+}
+
