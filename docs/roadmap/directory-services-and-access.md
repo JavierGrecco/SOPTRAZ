@@ -75,7 +75,14 @@ No debe aplicar GPO ni editar SYSVOL en el primer corte. En clientes Linux no ha
 - Eventos de auditoría LDAP y diferencias de configuración por versión Windows Server.
 - Diagnóstico de hora/Kerberos, secure channel, conectividad y replicación.
 
-SOPTRAZ no debe desactivar firma LDAP, TLS ni channel binding para resolver incompatibilidades. Debe identificar el cliente legado, documentar el impacto y proponer una ruta de migración. Los defaults de nuevas implementaciones Windows Server 2025 no son iguales a los de dominios antiguos; se necesita detectar versión y modo de despliegue.
+SOPTRAZ no debe desactivar firma LDAP, TLS ni channel binding para resolver incompatibilidades. Debe identificar el cliente legado, documentar el impacto y proponer una ruta de migración. **No se puede inferir la postura a partir de una etiqueta “Windows Server 2025” solamente: hay que leer las políticas reales del dominio y distinguir instalación nueva de actualización.**
+
+Según la documentación vigente de Microsoft:
+- En nuevas implementaciones AD DS sobre Windows Server 2025 o posterior, la firma LDAP del lado servidor se exige por defecto; en Windows Server 2022 y anteriores, el valor predeterminado suele permitir binds firmados y no firmados.
+- En nuevas implementaciones de Windows Server 2025 o posterior, LDAP channel binding parte de “When supported” y audita clientes sin CBT; en Windows Server 2022 o anteriores, el valor predeterminado descrito es “Never”, aunque las actualizaciones de seguridad de 2023 habilitaron auditoría CBT.
+- Las actualizaciones in-place conservan políticas existentes en escenarios documentados, por lo que la versión instalada no determina por sí sola la configuración efectiva.
+- Para diagnosticar compatibilidad, SOPTRAZ debe revisar la postura observada y los eventos de Directory Service (por ejemplo 2886–2889 para firma LDAP y 3039/3074/3075 para channel binding según versión/diagnóstico habilitado). Los eventos indican intentos/compatibilidad dentro de la cobertura retenida; no reconstruyen clientes/eventos anteriores a la auditoría.
+- Firma LDAP protege integridad de sesiones SASL sin TLS, pero no da confidencialidad. Simple Bind debe protegerse con TLS (LDAPS/STARTTLS); nunca degradar cifrado ni firma para “hacer que funcione”.
 
 ## 4. Proyectos existentes y cómo aprovecharlos
 
@@ -195,8 +202,9 @@ Esta investigación no desplaza la secuencia P2/P3 actual. Primero cerrar prueba
 - [Backup/restore GPO](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-backup-restore)
 - [Windows LAPS](https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-technical-reference)
 - [Auditoría avanzada](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/advanced-audit-policy-configuration)
-- [LDAP signing](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing)
-- [LDAP channel binding](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-channel-binding)
+- [LDAP signing](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing) — nuevos AD DS Windows Server 2025 y posteriores exigen firma LDAP por defecto; dominios anteriores y actualizaciones deben evaluarse según políticas efectivas.
+- [LDAP channel binding](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-channel-binding) — valores y auditoría CBT varían por versión y tipo de implementación.
+- [LDAP signing por Group Policy](https://learn.microsoft.com/en-us/windows-server/identity/manage-ldap-signing-group-policy)
 - [Replicación AD DS](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/troubleshoot/Troubleshooting-Active-Directory-Replication-Problems)
 
 ### Samba, Linux y macOS
