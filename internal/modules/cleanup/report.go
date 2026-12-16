@@ -96,10 +96,11 @@ type scanOptions struct {
 	maxCandidates int
 	minimumAge    time.Duration
 
-	// Hooks make filesystem races deterministic in tests. Production scans
-	// leave them nil and use the operating system directly.
+	// Hooks make filesystem failures and races deterministic in tests.
+	// Production scans leave them nil and use the operating system directly.
 	beforeDirectoryOpen func(string)
 	beforeFileRecheck   func(string)
+	openDirectory       func(string) (*os.File, error)
 }
 
 type scanState struct {
@@ -287,7 +288,11 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 	if state.options.beforeDirectoryOpen != nil {
 		state.options.beforeDirectoryOpen(directory)
 	}
-	handle, err := os.Open(directory)
+	openDirectory := os.Open
+	if state.options.openDirectory != nil {
+		openDirectory = state.options.openDirectory
+	}
+	handle, err := openDirectory(directory)
 	if err != nil {
 		state.markPartial("cleanup_directory_open_failed", "No se pudo abrir una carpeta temporal para enumerar sus entradas.")
 		return nil
@@ -307,12 +312,22 @@ func (state *scanState) walk(ctx context.Context, root Root, canonicalRoot, dire
 		}
 		remaining := state.options.maxEntries - state.report.InspectedEntries
 		if remaining <= 0 {
-			state.markTruncated("cleanup_entry_limit", "Se alcanzó el límite de entradas; el informe es parcial.")
+			// The entry budget alone does not prove truncation. Probe one
+			// additional directory entry to distinguish an exact fit from
+			// an actually incomplete scan.
+			extra, extraErr := handle.ReadDir(1)
+			if len(extra) > 0 {
+				state.markTruncated("cleanup_entry_limit", "Se alcanzó el límite de entradas; el informe es parcial.")
+			} else if extraErr != nil && !errors.Is(extraErr, io.EOF) {
+				state.markPartial("cleanup_directory_read_failed", "No se pudo enumerar completamente una carpeta temporal; su contenido restante permanece desconocido.")
+			}
 			return nil
 		}
 		batchSize := readDirectoryBatch
 		if remaining < batchSize {
-			batchSize = remaining
+			// Read one extra entry when near the budget so an over-limit
+			// directory is detected without falsely truncating exact fits.
+			batchSize = remaining + 1
 		}
 		entries, readErr := handle.ReadDir(batchSize)
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })

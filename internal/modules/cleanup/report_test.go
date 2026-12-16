@@ -137,6 +137,55 @@ func TestCollectMarksEntryLimitPartial(t *testing.T) {
 	}
 }
 
+func TestCollectDoesNotMarkExactEntryLimitAsTruncated(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	writeOldFile(t, filepath.Join(root, "first.tmp"), 11, now)
+	writeOldFile(t, filepath.Join(root, "second.tmp"), 13, now)
+
+	options := defaultScanOptions
+	options.maxEntries = 2
+	report := collectWithOptions(context.Background(), testSource(root), now, options)
+	if report.Status != statusAvailable || report.Truncated {
+		t.Fatalf("exact entry limit was incorrectly reported as partial: %+v", report)
+	}
+	if report.InspectedEntries != 2 || report.CandidateCount != 2 || report.PotentialBytes != 24 {
+		t.Fatalf("exact-fit totals = %+v", report)
+	}
+}
+
+func TestCollectReportsPermissionDeniedDirectoryAsPartial(t *testing.T) {
+	root := t.TempDir()
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	nested := filepath.Join(canonicalRoot, "restricted")
+	writeOldFile(t, filepath.Join(nested, "old.tmp"), 32, now)
+
+	options := defaultScanOptions
+	options.openDirectory = func(path string) (*os.File, error) {
+		if path == nested {
+			return nil, os.ErrPermission
+		}
+		return os.Open(path)
+	}
+	report := collectWithOptions(context.Background(), testSource(root), now, options)
+	if report.Status != statusPartial || len(report.Roots) != 1 || report.Roots[0].Status != statusPartial {
+		t.Fatalf("permission failure was not reported as partial: %+v", report)
+	}
+	if report.CandidateCount != 0 {
+		t.Fatalf("scanner returned candidates from an inaccessible directory: %+v", report.Candidates)
+	}
+	if !hasWarning(report.Warnings, "cleanup_directory_open_failed") {
+		t.Fatalf("missing directory-open warning: %+v", report.Warnings)
+	}
+	if report.MutationsApplied || report.ExecutionEnabled {
+		t.Fatal("permission failure must not enable mutations or execution")
+	}
+}
+
 func TestCollectReportsPartialRootCoverageAtDepthLimit(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
