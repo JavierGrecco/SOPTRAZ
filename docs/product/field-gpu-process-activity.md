@@ -1,6 +1,6 @@
 # Actividad GPU por proceso
 
-**Estado:** el recolector Linux DRM de solo lectura está integrado en `process-activity-report` CLI/Desktop y validado por CI Go 7/7 + Desktop 4/4. La integración aún requiere pruebas con GPU y controladores físicos. Se inicia la preparación de un adaptador Windows PDH mediante un parser portable de identidades de instancia; la consulta PDH en vivo todavía no está implementada.
+**Estado:** el recolector Linux DRM de solo lectura está integrado en `process-activity-report` CLI/Desktop y validado por CI Go 7/7 + Desktop 4/4. La integración aún requiere pruebas con GPU y controladores físicos. Se implementó un sampler Windows PDH aislado con expansión de instancias GPU Engine; todavía no está conectado a `process-activity-report` ni validado con hardware GPU físico.
 
 ## Parser DRM
 
@@ -61,16 +61,18 @@ Windows publica contadores de GPU a través de Performance Counters. El objeto `
 
 La futura consulta debe enumerar las instancias publicadas por Windows; no debe construir rutas PDH suponiendo un número de instancia o el nombre del proceso. PDH mantiene y empareja instancias entre muestras y calcula el valor formateado de los contadores; para contadores tipo tasa puede necesitar dos muestras con timestamps. SOPTRAZ mantendrá el intervalo mínimo de 1 segundo y nunca usará un bucle de sondeo rápido. Cada captura debe volver a enumerar instancias para detectar procesos/motores nuevos o desaparecidos.
 
-Se añadió `ParseWindowsGPUCounterInstance` como parser portable y estricto para nombres de la forma:
+Se añadió `ParseWindowsGPUCounterInstance` como parser portable y estricto para nombres de instancia GPU Engine. El parser valida PID, ambas partes LUID, índices y tipo de motor, y acepta etiquetas sin distinguir mayúsculas/minúsculas, como hace el formato de instancias de Windows.
 
-`pid_<PID>_luid_0x<HI>_0x<LO>_phys_<N>_eng_<N>_engtype_<TIPO>`
+El parser se utiliza ahora en `WindowsGPUCounterSampler`, un componente exclusivo de Windows que abre una consulta PDH persistente. Para respetar la localización, primero traduce la ruta inglesa con `PdhAddEnglishCounterW` y `PdhGetCounterInfoW`; después expande las instancias concretas con `PdhExpandWildCardPathW`, agrega cada path localizado con `PdhAddCounterW` y lee valores individuales con `PdhGetFormattedCounterValue`. Reenumera cada muestra para detectar motores nuevos o desaparecidos, mantiene los handles de las instancias que siguen presentes y retira los que desaparecen. Una instancia nueva necesita dos capturas antes de producir valor. Mantiene un intervalo mínimo de un segundo, limita la lista de entrada a 1.024 PID, selecciona como máximo 128 objetivos, el buffer de expansión a 8 MiB y las instancias activas a 4.096. Filtra a los PID observados por SOPTRAZ, conserva advertencias por PID inválido, truncamiento, instancia malformada y valores PDH no válidos, y libera los handles al cerrar la consulta. El sampler aún no está integrado en CLI/Desktop y no se ha probado contra una GPU física en Windows.
 
-El parser valida PID, ambos componentes LUID, índices y caracteres de tipo de motor. Conserva tipos desconocidos (por ejemplo, motores futuros o específicos del controlador) como texto, pero no acepta campos incompletos ni valores arbitrarios. Este paso no abre PDH, no lee contadores y no produce porcentajes; solo prepara la identidad segura para el adaptador Windows posterior. La futura correlación deberá unir PID observado con tiempo de inicio del inventario para no confundir un PID reutilizado. Los motores se presentarán por separado mientras no se valide cómo obtener una utilización global sin doble conteo. No se incorporará memoria GPU por proceso hasta verificar las limitaciones por versión/controlador: Microsoft documenta valores erróneos en ciertos contadores de memoria GPU de Windows 10.
+La futura correlación deberá unir PID observado con tiempo de inicio del inventario para no confundir un PID reutilizado. Los motores se presentarán por separado mientras no se valide cómo obtener una utilización global sin doble conteo. No se incorporará memoria GPU por proceso hasta verificar las limitaciones por versión/controlador: Microsoft documenta valores erróneos en ciertos contadores de memoria GPU de Windows 10.
 
 ### Referencias
 
 - [Microsoft Learn: Performance Counters](https://learn.microsoft.com/en-us/windows/win32/perfctrs/about-performance-counters): modelo de proveedores, instancias y muestras; límites de uso para diagnóstico.
-- [Microsoft Learn: PDH consumer functions](https://learn.microsoft.com/en-us/windows/win32/perfctrs/using-the-pdh-functions-to-consume-counter-data): ciclo de consulta y lectura de contadores.
+- [Microsoft Learn: PdhAddEnglishCounterW](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhaddenglishcounterw): traducción de rutas de contador inglesas y tratamiento especial de comodines.
+- [Microsoft Learn: PdhExpandWildCardPathW](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhexpandwildcardpathw): expansión y refresco de instancias.
+- [Microsoft Learn: PdhGetFormattedCounterValue](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetformattedcountervalue): formato de valores individuales y requisito de muestras múltiples.
 - [windows_exporter: GPU collector](https://github.com/prometheus-community/windows_exporter/blob/main/docs/collector.gpu.md): fuentes Perflib/D3DKMT y métricas de GPU por proceso/motor.
 ## Límites conocidos y próximos pasos
 
@@ -78,7 +80,7 @@ El parser valida PID, ambos componentes LUID, índices y caracteres de tipo de m
 - El soporte Linux depende de que el driver publique estadísticas estándar de motor. Xe expone una familia de ciclos diferente y no se interpreta con este parser.
 - Falta validación en equipos físicos con i915/AMD y otros controladores; fixtures y fuzzing no prueban disponibilidad del hardware.
 - Próximo paso Linux: validación con GPUs y controladores físicos (i915, AMD y otros); el CI sintético no prueba disponibilidad real de telemetría.
-- Windows: el parser de identidad de instancia PDH está preparado; faltan consulta nativa, correlación PID + inicio, pruebas en hardware y normalización de muestras.
+- Windows: el sampler PDH aislado ya existe y tiene pruebas sintéticas; faltan integración al informe CLI/Desktop, correlación y revalidación PID + inicio, y pruebas en hardware/controladores reales.
 - macOS permanece sin una API pública equivalente de uso GPU por proceso; se mantiene `unsupported` hasta validar un origen nativo público y estable.
 
 ## Referencia normativa

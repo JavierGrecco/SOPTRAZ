@@ -32,6 +32,13 @@ func TestParseWindowsGPUCounterInstance(t *testing.T) {
 				PhysicalIndex: 1, EngineIndex: 17, EngineType: "VideoDecode",
 			},
 		},
+		{
+			name: "PID_321_LUID_0X00000001_0X00000123_PHYS_1_ENG_17_ENGTYPE_VideoDecode",
+			want: WindowsGPUCounterInstance{
+				ProcessID: 321, AdapterLUIDHigh: 1, AdapterLUIDLow: 0x123,
+				PhysicalIndex: 1, EngineIndex: 17, EngineType: "VideoDecode",
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -75,6 +82,7 @@ func TestParseWindowsGPUCounterInstanceRejectsMalformedNames(t *testing.T) {
 func FuzzParseWindowsGPUCounterInstance(f *testing.F) {
 	f.Add("pid_1234_luid_0x00000000_0x0000D3A0_phys_0_eng_0_engtype_3D")
 	f.Add("pid_42_luid_0xFFFFFFFF_0x00000001_phys_12_eng_4_engtype_Compute_0")
+	f.Add("PID_42_LUID_0XFFFFFFFF_0X00000001_PHYS_12_ENG_4_ENGTYPE_Compute_0")
 	f.Add("")
 	f.Add("pid_0_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D")
 	f.Add(strings.Repeat("x", maxWindowsGPUCounterInstanceLength+1))

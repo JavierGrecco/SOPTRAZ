@@ -34,11 +34,11 @@ func ParseWindowsGPUCounterInstance(name string) (WindowsGPUCounterInstance, err
 	}
 	parts := strings.Split(name, "_")
 	if len(parts) < 11 ||
-		parts[0] != "pid" ||
-		parts[2] != "luid" ||
-		parts[5] != "phys" ||
-		parts[7] != "eng" ||
-		parts[9] != "engtype" {
+		!strings.EqualFold(parts[0], "pid") ||
+		!strings.EqualFold(parts[2], "luid") ||
+		!strings.EqualFold(parts[5], "phys") ||
+		!strings.EqualFold(parts[7], "eng") ||
+		!strings.EqualFold(parts[9], "engtype") {
 		return result, ErrWindowsGPUCounterInstanceMalformed
 	}
 
@@ -81,7 +81,7 @@ func ParseWindowsGPUCounterInstance(name string) (WindowsGPUCounterInstance, err
 }
 
 func parseWindowsGPUInstanceLUIDPart(value string) (uint64, error) {
-	if len(value) != 10 || !strings.HasPrefix(value, "0x") {
+	if len(value) != 10 || !strings.EqualFold(value[:2], "0x") {
 		return 0, ErrWindowsGPUCounterInstanceMalformed
 	}
 	return strconv.ParseUint(value[2:], 16, 32)
