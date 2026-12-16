@@ -67,7 +67,7 @@ func TestRescueMediaManifestRejectsInvalidUpstreamChecksum(t *testing.T) {
 func TestRescueMediaManifestRejectsIncorrectSHA512Length(t *testing.T) {
 	raw := replaceRescueMediaFixture(t,
 		"\"upstreamChecksum\": null",
-		"\"upstreamChecksum\": {\"algorithm\": \"sha512\", \"digest\": \"" + strings.Repeat("a", 127) + "\", \"sourceUrl\": \"https://example.invalid/checksums\"}",
+		"\"upstreamChecksum\": {\"algorithm\": \"sha512\", \"digest\": \""+strings.Repeat("a", 127)+"\", \"sourceUrl\": \"https://example.invalid/checksums\"}",
 	)
 	if err := ValidateDocument("rescue-media", []byte(raw)); err == nil {
 		t.Fatal("SHA-512 checksum with 127 characters must be rejected")
