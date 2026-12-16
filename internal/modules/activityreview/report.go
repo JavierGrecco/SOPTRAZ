@@ -118,17 +118,16 @@ type NetworkTrend struct {
 }
 
 type TrendSummary struct {
-	SampleCount       int             `json:"sample_count"`
-	StartedAt         time.Time       `json:"started_at"`
-	FinishedAt        time.Time       `json:"finished_at"`
-	CPU               *MetricTrend    `json:"cpu,omitempty"`
-	Memory            *MetricTrend    `json:"memory,omitempty"`
-	Swap              *MetricTrend    `json:"swap,omitempty"`
-	Disks             []DiskTrend     `json:"disks,omitempty"`
+	SampleCount       int            `json:"sample_count"`
+	StartedAt         time.Time      `json:"started_at"`
+	FinishedAt        time.Time      `json:"finished_at"`
+	CPU               *MetricTrend   `json:"cpu,omitempty"`
+	Memory            *MetricTrend   `json:"memory,omitempty"`
+	Swap              *MetricTrend   `json:"swap,omitempty"`
+	Disks             []DiskTrend    `json:"disks,omitempty"`
 	NetworkInterfaces []NetworkTrend `json:"network_interfaces,omitempty"`
-	Note              string          `json:"note"`
+	Note              string         `json:"note"`
 }
-
 type Warning struct {
 	Source  string `json:"source"`
 	Code    string `json:"code"`

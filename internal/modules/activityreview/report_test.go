@@ -226,14 +226,14 @@ func TestSummarizeTrendTracksMatchingDiskAndNetworkCounters(t *testing.T) {
 	for index := range reports {
 		reports[index].Measurements.Disks = []systemactivity.DiskActivity{{
 			Name: "disk0", CounterScope: "logical_device", BaselineAvailable: true,
-			ReadBytesPerSecond: floatPointer(readRates[index]),
-			WriteBytesPerSecond: floatPointer(writeRates[index]),
+			ReadBytesPerSecond:     floatPointer(readRates[index]),
+			WriteBytesPerSecond:    floatPointer(writeRates[index]),
 			ReadTimeMSPerOperation: floatPointer(latencies[index]),
 		}}
 		reports[index].Measurements.NetworkInterfaces = []systemactivity.NetworkActivity{{
 			Name: "en0", BaselineAvailable: true,
 			ReceiveBytesPerSecond: floatPointer(receiveRates[index]),
-			SendBytesPerSecond: floatPointer(sendRates[index]),
+			SendBytesPerSecond:    floatPointer(sendRates[index]),
 		}}
 	}
 	trend := SummarizeTrend(reports, 2*time.Second)
