@@ -94,4 +94,3 @@ func FuzzParseWindowsGPUCounterInstance(f *testing.F) {
 		}
 	})
 }
-

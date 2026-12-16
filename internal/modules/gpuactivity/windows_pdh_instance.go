@@ -16,12 +16,12 @@ var ErrWindowsGPUCounterInstanceMalformed = errors.New("malformed Windows GPU pe
 // WindowsGPUCounterInstance is a parsed identity from the Windows GPU Engine
 // performance-counter provider. Adapter LUID is session-local, not permanent.
 type WindowsGPUCounterInstance struct {
-	ProcessID        int32
-	AdapterLUIDHigh  uint32
-	AdapterLUIDLow   uint32
-	PhysicalIndex    uint32
-	EngineIndex      uint32
-	EngineType       string
+	ProcessID       int32
+	AdapterLUIDHigh uint32
+	AdapterLUIDLow  uint32
+	PhysicalIndex   uint32
+	EngineIndex     uint32
+	EngineType      string
 }
 
 // ParseWindowsGPUCounterInstance parses a Windows GPU Engine PDH instance name.
