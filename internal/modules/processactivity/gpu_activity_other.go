@@ -15,7 +15,7 @@ func captureGPUActivity(_ context.Context, source processinventory.Source, _ map
 	return gpuCapture{enabled: true}
 }
 
-func compareGPUActivity(previous, current gpuCapture, _ float64, _ map[int32]processSample) *GPUActivityReport {
+func compareGPUActivity(previous, current gpuCapture, _ map[int32]processSample) *GPUActivityReport {
 	if !previous.enabled && !current.enabled {
 		return nil
 	}

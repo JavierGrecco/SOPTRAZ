@@ -1,8 +1,11 @@
 package processactivity
 
+import "time"
+
 type gpuCapture struct {
-	enabled bool
-	data    any
+	enabled    bool
+	capturedAt time.Time
+	data       any
 }
 
 type GPUActivityReport struct {

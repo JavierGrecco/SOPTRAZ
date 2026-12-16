@@ -36,11 +36,17 @@ func captureGPUActivity(ctx context.Context, source processinventory.Source, pro
 		}
 		return targets[i].PID < targets[j].PID
 	})
+	scanStartedAt := time.Now()
 	collection, err := gpuactivity.CollectLinuxFDInfo(ctx, "/proc", targets, gpuactivity.DefaultLinuxProcLimits())
-	return gpuCapture{enabled: true, data: linuxGPUCaptureData{collection: collection, err: err}}
+	scanFinishedAt := time.Now()
+	return gpuCapture{
+		enabled:    true,
+		capturedAt: scanStartedAt.Add(scanFinishedAt.Sub(scanStartedAt) / 2),
+		data:       linuxGPUCaptureData{collection: collection, err: err},
+	}
 }
 
-func compareGPUActivity(previous, current gpuCapture, elapsedSeconds float64, processes map[int32]processSample) *GPUActivityReport {
+func compareGPUActivity(previous, current gpuCapture, processes map[int32]processSample) *GPUActivityReport {
 	if !previous.enabled && !current.enabled {
 		return nil
 	}
@@ -66,11 +72,16 @@ func compareGPUActivity(previous, current gpuCapture, elapsedSeconds float64, pr
 	report.CurrentInspectedProcesses = after.collection.InspectedProcesses
 	report.PreviousInspectedFDs = before.collection.InspectedFDs
 	report.CurrentInspectedFDs = after.collection.InspectedFDs
-	if elapsedSeconds <= 0 || elapsedSeconds > float64((1<<63-1)/int64(time.Second)) {
-		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_elapsed_invalid", Count: 1, Message: "El intervalo real no es válido para calcular tasas GPU."})
+	if previous.capturedAt.IsZero() || current.capturedAt.IsZero() {
+		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_timestamp_unavailable", Count: 1, Message: "No se pudo determinar el intervalo entre capturas GPU."})
 		return report
 	}
-	comparison := gpuactivity.CompareLinuxProcCollections(before.collection, after.collection, time.Duration(elapsedSeconds*float64(time.Second)))
+	elapsed := current.capturedAt.Sub(previous.capturedAt)
+	if elapsed <= 0 {
+		report.Warnings = append(report.Warnings, GPUActivityWarning{Code: "gpu_elapsed_invalid", Count: 1, Message: "El intervalo entre capturas GPU no es positivo."})
+		return report
+	}
+	comparison := gpuactivity.CompareLinuxProcCollections(before.collection, after.collection, elapsed)
 	report.CollectionStatus = comparison.CollectionStatus
 	report.MatchedClients = comparison.MatchedClients
 	for _, activity := range comparison.ProcessActivity.Activities {

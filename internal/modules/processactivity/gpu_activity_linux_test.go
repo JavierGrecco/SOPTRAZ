@@ -5,6 +5,7 @@ package processactivity
 import (
 	"encoding/json"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/gpuactivity"
 )
 
-func gpuCaptureFixture(t *testing.T, process LinuxTestProcess, busy uint64) gpuCapture {
+func gpuCaptureFixture(t *testing.T, process LinuxTestProcess, busy uint64, capturedAt time.Time) gpuCapture {
 	t.Helper()
 	info, err := gpuactivity.ParseLinuxFDInfo([]byte(
 		"drm-driver: i915\n" +
@@ -24,7 +25,8 @@ func gpuCaptureFixture(t *testing.T, process LinuxTestProcess, busy uint64) gpuC
 		t.Fatal(err)
 	}
 	return gpuCapture{
-		enabled: true,
+		enabled:    true,
+		capturedAt: capturedAt,
 		data: linuxGPUCaptureData{
 			collection: gpuactivity.LinuxProcCollection{
 				CollectionStatus:   gpuactivity.LinuxProcCollectionOK,
@@ -55,10 +57,12 @@ func formatLinuxTestCounter(value uint64) string {
 func TestCompareGPUActivityMapsNativeDRMActivityToProcess(t *testing.T) {
 	started := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	process := LinuxTestProcess{pid: 123, startedAt: started}
-	previous := gpuCaptureFixture(t, process, 100_000_000)
-	current := gpuCaptureFixture(t, process, 350_000_000)
+	firstCapture := time.Date(2026, 12, 15, 10, 1, 0, 0, time.UTC)
+	secondCapture := firstCapture.Add(2 * time.Second)
+	previous := gpuCaptureFixture(t, process, 100_000_000, firstCapture)
+	current := gpuCaptureFixture(t, process, 350_000_000, secondCapture)
 
-	report := compareGPUActivity(previous, current, 2, map[int32]processSample{
+	report := compareGPUActivity(previous, current, map[int32]processSample{
 		process.pid: {pid: process.pid, name: "renderer", startedAt: started},
 	})
 	if report == nil || report.CollectionStatus != CollectionOK {
@@ -83,16 +87,15 @@ func TestGPUActivityJSONDoesNotExposeInternalProcessStartTime(t *testing.T) {
 	started := time.Date(2026, 12, 15, 10, 0, 0, 123, time.UTC)
 	process := LinuxTestProcess{pid: 123, startedAt: started}
 	report := compareGPUActivity(
-		gpuCaptureFixture(t, process, 100),
-		gpuCaptureFixture(t, process, 200),
-		1,
+		gpuCaptureFixture(t, process, 100, started),
+		gpuCaptureFixture(t, process, 200, started.Add(time.Second)),
 		map[int32]processSample{process.pid: {pid: process.pid, name: "renderer", startedAt: started}},
 	)
 	encoded, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(encoded), "StartTimeUnixNano") || strings.Contains(string(encoded), "1760000000000000000") {
+	if strings.Contains(string(encoded), "StartTimeUnixNano") || strings.Contains(string(encoded), strconv.FormatInt(started.UnixNano(), 10)) {
 		t.Fatalf("internal process identity leaked into GPU JSON: %s", encoded)
 	}
 	if !strings.Contains(string(encoded), `"pid":123`) {

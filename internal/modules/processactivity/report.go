@@ -386,7 +386,7 @@ func compare(first, second snapshot, requested time.Duration, logicalCPUs, limit
 	report.Processes = activities
 	report.ReturnedCount = len(activities)
 	report.GeneratedAt = second.capturedAt
-	report.GPUActivity = compareGPUActivity(first.gpu, second.gpu, report.ElapsedSeconds, second.processes)
+	report.GPUActivity = compareGPUActivity(first.gpu, second.gpu, second.processes)
 	report.Warnings = warnings(combinedWarnings)
 	if len(report.Warnings) > 0 || report.Truncated {
 		report.CollectionStatus = CollectionPartial

@@ -21,7 +21,7 @@ Un proceso que ocupa un núcleo completo en un equipo de ocho CPU lógicas equiv
 
 ## Diagnóstico de actividad GPU por proceso
 
-En Linux, el informe de actividad añade una segunda comparación opcional basada en `/proc/[pid]/fdinfo` y estadísticas DRM que el kernel/controlador publique. Se relacionan las dos capturas por identidad del cliente, proceso y adaptador; solo se informa actividad de motores con contadores compatibles. Los porcentajes se normalizan por la capacidad del motor y no se suman entre motores ni se presentan como un porcentaje global de GPU.
+En Linux, el informe de actividad añade una segunda comparación opcional basada en `/proc/[pid]/fdinfo` y estadísticas DRM que el kernel/controlador publique. Se relacionan las dos capturas por identidad del cliente, proceso y adaptador; solo se informa actividad de motores con contadores compatibles. Los porcentajes se normalizan por la capacidad del motor y no se suman entre motores ni se presentan como un porcentaje global de GPU. El intervalo se calcula entre los puntos medios temporales de cada barrido `fdinfo`, no se toma del cronómetro de CPU.
 
 La inspección GPU está acotada a 128 procesos por captura y 1.024 descriptores en total. Para priorizar el presupuesto se ordenan los objetivos por RSS residente descendente; eso es una heurística de muestreo, no una predicción de uso GPU. Los procesos fuera de la muestra quedan sin medición. Los identificadores PCI ausentes conservan filas separadas por cliente, sin asumir que pertenecen al mismo adaptador.
 
