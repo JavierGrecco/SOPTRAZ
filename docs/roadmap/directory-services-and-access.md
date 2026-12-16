@@ -145,6 +145,8 @@ go-ldap/ldap/v3 es una base Go mantenida para LDAPv3: TLS, STARTTLS, SASL, búsq
 
 Entra y FreeIPA pueden requerir APIs HTTP propias, con autenticación OAuth/OIDC y tokens gestionados aparte. No forzarlos dentro de LDAP.
 
+**Seguridad de adaptadores de comandos:** la documentación de samba-tool advierte que incluir contraseñas en argumentos/variables de entorno puede exponerlas a otros procesos y que limpiar el título del proceso ocurre después de iniciar, con una ventana de carrera. Por eso SOPTRAZ no pasará credenciales en argv, scripts, variables heredadas o archivos temporales. Si en una fase futura se usa un adapter samba-tool, debe usar un canal de credenciales efímero aprobado (por ejemplo, flujo Kerberos existente o descriptor protegido), con límites de proceso/supervisor, y nunca se implementa hasta cerrar M1.5.
+
 ## 6. Experiencia guiada para técnicos junior
 
 Cada tarea debe mostrar el porqué y qué podría pasar:
@@ -199,7 +201,7 @@ Esta investigación no desplaza la secuencia P2/P3 actual. Primero cerrar prueba
 
 ### Samba, Linux y macOS
 - [Samba AD DC (Ubuntu)](https://ubuntu.com/server/docs/how-to/samba/provision-samba-ad-controller/)
-- [samba-tool manual](https://www.samba.org/samba/docs/current/man-html/samba-tool.8.html)
+- [samba-tool manual](https://www.samba.org/samba/docs/current/man-html/samba-tool.8.html) — documenta explícitamente el riesgo de pasar contraseñas por argumentos, variables o ficheros de credenciales.
 - [FreeIPA documentation](https://www.freeipa.org/page/Documentation)
 - [Red Hat IdM — usuarios, grupos, hosts y controles](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/managing_idm_users_groups_hosts_and_access_control_rules/)
 - [SSSD — AD provider y realmd](https://sssd.io/docs/ad/ad-provider.html)

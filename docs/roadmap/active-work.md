@@ -7,7 +7,8 @@
 
 El siguiente tramo de producto se concentra en **Toolbox, mantenimiento y paquetes offline completos**. La vista Desktop inicial del catálogo muestra el estado real de cada tarea y pack; no habilita acciones ni descarga herramientas. La definición de alcance, controles y aceptación está en [entrega P2/P3](field-p2-p3-delivery.md).
 
-- **P2:** Toolbox por tarea; inventario read-only para limpieza; optimización medida antes/después; perfiles según uso; drivers OEM únicamente desde fuentes y publishers verificables; impresoras/cola con acciones puntuales aprobadas.
+- **P2:** Toolbox por tarea; inventario read-only para limpieza; baseline guiado de rendimiento sobre systemactivity/processactivity/activityreview; optimización comparada antes/después; perfiles según uso; drivers OEM únicamente desde fuentes y publishers verificables; impresoras/cola con acciones puntuales aprobadas.
+- **Baseline P2 (Issue #146):** ya existe correlación read-only de system/process activity y tendencias conservadoras de CPU/RAM/swap; falta una sesión guiada y tendencia con semántica comparable para disco, red, E/S y GPU. Completarlo sin benchmarking externo, stress tests ni ajustes automáticos.
 - **P3:** osquery 5.24.1 (cinco assets fijados, macOS x64 no publicado) y smartmontools 7.5 (fuente/firma/clave fijadas; smartctl-only) deben adquirirse, verificarse, generar SBOM/licencias/fuentes, construirse y publicarse como targets TUF.
 - **Estado actual:** versiones y procedencia declaradas no significan assets adquiridos ni packs importables. Issue #121 y M1.5 siguen bloqueando el uso offline persistente y cualquier ejecución externa. No usar reloj local/SQLite como sustituto de FreshBatch, no activar TOFU y no habilitar drivers ni reparaciones.
 - **Limpieza read-only (PR #142, commit `4b7394b`):** `cleanup-report [--json]` y la Toolbox inspeccionan únicamente la raíz temporal privada que puede verificarse en cada sistema. Muestra candidatos y cobertura global/por raíz; el Desktop no expone rutas absolutas. Las pruebas cubren acceso denegado, directorios/archivos cambiantes, límite exacto y truncamiento real. CI y Desktop aprobaron Linux, Windows, macOS ARM e Intel. Siguen pendientes ensayos nativos de ACL/permisos y filesystems antes de aceptar Issue #144. Borrado y modificación permanecen deshabilitados.
@@ -734,3 +735,7 @@ Mantener `ErrArtifactMaterializerUnavailable`. No portar el materializador Unix 
 - Validación automatizada sobre `b59e7d9dae5aa036914421398135dccb1c2bbf64`: **CI #1480 7/7** y **Desktop #151 4/4**, incluyendo Windows, Ubuntu, macOS Apple Silicon/Intel, race detector, fuzzing y policy tests. Las pruebas unitarias y de CLI verifican deltas por dirección, selección de fuente, salida y argumentos inválidos.
 - No se recopilan archivos, rutas, argumentos, handles ni destinos de red. Las tasas no identifican un disco físico ni prueban por sí solas un cuello de botella.
 - Pendiente: cargas controladas en Windows/Linux/macOS, procesos protegidos y binario x86_64 bajo Rosetta. Mantenerlo read-only; no activar terminación de procesos ni cambios en servicios.
+
+### Nueva prioridad P2 — baseline de rendimiento
+
+Issue #146 define la siguiente entrega: usar los recolectores existentes de sistema, procesos y Activity Review en una sesión guiada por síntoma, con 3–5 muestras comparables, cobertura explícita, perfiles de escenario y comparación before/after solo bajo condiciones equivalentes. No duplicar los recolectores ni prometer causalidad. La métrica que no exista en un SO queda unavailable/unsupported, no en cero.

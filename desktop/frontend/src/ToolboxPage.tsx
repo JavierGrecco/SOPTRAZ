@@ -51,11 +51,11 @@ const catalogItems: CatalogItem[] = [
   {
     id: "performance",
     category: "Rendimiento",
-    title: "Perfiles de rendimiento por uso",
-    status: "planned",
-    summary: "Orientará configuraciones para oficina, equipo compartido, gaming, batería y estaciones de trabajo sin aplicar presets indiscriminados.",
-    current: "Hay recomendaciones Windows iniciales; todavía no existe un perfil que mida y aplique cambios reversibles.",
-    next: "Medir baseline, detectar alimentación, temperatura, carga y dependencias; proponer cambios puntuales y repetir mediciones para comprobar su efecto.",
+    title: "Baseline y perfiles de rendimiento",
+    status: "development",
+    summary: "Combina mediciones locales de sistema y procesos para orientar al técnico sobre CPU, memoria, swap, disco, red y GPU según la cobertura real.",
+    current: "Ya existen systemactivity, processactivity y Activity Review read-only con ventanas sincronizadas y tendencias de CPU/RAM/swap. Todavía no hay un baseline guiado completo ni comparación normalizada de todas las métricas.",
+    next: "Completar el alcance por plataforma, extender tendencias comparables a disco/red/E/S/GPU, guiar escenarios repetibles y validar antes/después sin atribuir causalidad a muestras distintas.",
   },
   {
     id: "oem-drivers",
