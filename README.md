@@ -200,6 +200,7 @@ El prototipo ya tiene pantallas de Mantenimiento Windows, Actividad, Orientació
 - Lanzamiento de binarios de terceros mediante un runner de SOPTRAZ.
 - Tool Packs ejecutables de osquery, smartmontools u otras herramientas externas. Los locks de origen/versiones no significan que esos binarios estén materializados o autorizados para ejecutarse.
 - Rescate con GNU ddrescue, escritura sobre discos o modificación del origen.
+- Preparación del USB SOPTRAZ Rescue, arranque de imágenes integradas y análisis offline guiado. La arquitectura está especificada, pero todavía no hay escritor de USB ni medios de rescate incluidos: [Field Rescue](docs/product/field-rescue-workflow.md) / [Issue #148](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 - Instalación automática de controladores o uso de actualizadores genéricos.
 - Empaquetado y firma de instaladores; vistas completas de mantenimiento, discos, red y Toolbox; sincronización operativa Field → Hub.
 
@@ -310,6 +311,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Errores de dispositivos](docs/product/field-device-errors.md)
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
+- [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
 - [Diseño de escritorio Field](docs/product/field-desktop-ux.md)

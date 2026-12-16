@@ -1,0 +1,281 @@
+# Field Rescue — flujo de arranque, diagnóstico y recuperación
+
+**Estado:** especificación funcional R0 documentada el 2026-12-16. No existe todavía un USB SOPTRAZ Rescue, un escritor de medios, un entorno WinPE propio, parsers offline ni un runner de reparación. Esta guía define el producto objetivo y las primeras entregas; no autoriza operaciones sobre equipos o discos.
+
+**Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
+
+## 1. Propósito
+
+Field Rescue debe ayudar al técnico a recuperar equipos cuyo sistema operativo no está disponible, y conectar ese trabajo con los diagnósticos, la preservación y el expediente de SOPTRAZ.
+
+La meta no es copiar Hiren's ni incluir cientos de programas. SOPTRAZ debe seleccionar una herramienta madura para cada escenario, comprobar que el medio corresponde al equipo y guiar al técnico con una secuencia segura, explicaciones, evidencia y verificación final.
+
+El flujo empieza antes de que el equipo averiado pueda ejecutar SOPTRAZ: el técnico prepara el medio desde otra computadora que sí funciona. Después arranca el equipo afectado con un entorno de rescate externo. Son dos entornos distintos y la interfaz debe dejarlo claro.
+
+## 2. Clasificar el síntoma antes de elegir una ISO
+
+| Escenario | Qué puede significar | Ruta inicial |
+|---|---|---|
+| No enciende, sin luces ni respuesta | Alimentación, cargador/fuente, batería, conector, placa o circuito de protección | Checklist físico y diagnóstico eléctrico. Un USB no resuelve falta de alimentación. |
+| Enciende, pero no completa POST | RAM, firmware, CPU, placa, periféricos o alimentación inestable | Aislar periféricos; registrar códigos/beeps; pruebas OEM y de hardware compatibles. |
+| Parece arrancar pero no hay imagen | Pantalla, backlight, cable, salida gráfica, GPU o un POST que sí continúa | Verificar brillo, pantalla externa y códigos del fabricante. No etiquetar automáticamente como “no POST”. |
+| Entra a UEFI/BIOS, pero no encuentra sistema | Unidad no detectada, orden de arranque, modo UEFI/Legacy, controlador, partición EFI o bootloader | Diagnóstico de almacenamiento y arranque sin escribir primero. |
+| Windows entra en reparación automática o bucle | BCD/EFI, actualizaciones, driver, filesystem, servicio o hardware | WinRE/WinPE; inventario y logs offline; preservar datos antes de reparar. |
+| Linux falla al iniciar | GRUB/systemd-boot, initramfs, kernel, filesystem, cifrado o driver | Live Linux/Rescue Media y análisis de bootloader, journal y filesystem en modo conservador. |
+| Mac no inicia | Recovery, volumen APFS, firmware, alimentación, seguridad de arranque o hardware | macOS Recovery y diagnóstico Apple específico de Intel, T2 o Apple silicon. |
+| Hay señales de daño físico en un disco | Errores de lectura, desconexiones, ruidos mecánicos, desapariciones o condición crítica | Detener pruebas repetitivas; preservar o derivar a recuperación especializada. No ejecutar reparaciones de filesystem. |
+
+**Regla:** “no enciende”, “no hace POST”, “no muestra imagen” y “no inicia el sistema operativo” son estados diferentes. SOPTRAZ no debe llevar al técnico a una ISO como respuesta universal.
+
+### Casos eléctricos
+
+La guía puede indicar comprobaciones externas seguras: tomacorriente conocido, cable, cargador compatible, indicadores, periféricos, batería extraíble solo cuando el fabricante lo permite y prueba con fuente/cargador correcto. Un medidor USB-C PD, multímetro o fuente de laboratorio pueden ser necesarios; SOPTRAZ no debe inferir voltajes ni sugerir puentes eléctricos genéricos.
+
+Ante batería hinchada, olor, humo, líquido, calentamiento anormal, chispa o ruido eléctrico, el procedimiento debe detenerse y derivar a un entorno de reparación adecuado. No recomendar abrir equipos sellados o manipular baterías peligrosas como paso genérico.
+
+## 3. Arquitectura del kit
+
+Field Rescue tendrá seis capas:
+
+1. **Asistente de clasificación:** síntoma, marca/modelo, arquitectura, señales de hardware, último cambio, cifrado y prioridad de los datos.
+2. **Preparador de medios en la PC del técnico:** catálogo de imágenes oficiales, compatibilidad, versiones, licencias, hashes y firmas; selección inequívoca del USB.
+3. **Entornos arrancables externos:** WinRE/WinPE, Hiren's PE, SystemRescue, Rescuezilla/Clonezilla, herramientas de memoria y recuperación OEM, según el equipo.
+4. **Diagnóstico offline:** lectura de instalación, volúmenes, logs, registro, controladores y puntos de arranque. Sin alterar el origen por defecto.
+5. **Plan de preservación y reparación:** orden de operaciones, riesgo, precondiciones, backup, aprobación y rollback.
+6. **Verificación y expediente:** repetir la prueba que falló, registrar resultado, exportar evidencia redactada y continuar con Field Diagnostics.
+
+### 3.1. Componentes del USB
+
+El medio preparado debería contener o referenciar:
+
+- un menú de arranque o instrucciones claras para elegir el entorno correcto;
+- imágenes oficiales separadas por plataforma/arquitectura;
+- un manifiesto de medios con proyecto, versión, fecha, origen oficial, arquitectura, firmware requerido, Secure Boot, RAM mínima, hash, firma disponible, licencia y limitaciones;
+- una zona de trabajo para logs/reportes, separada de las imágenes de arranque;
+- documentación offline en español: selección de medio, cifrado, riesgos, pasos y criterios para detenerse.
+
+El manifiesto debe distinguir tres estados: archivo íntegro (hash), procedencia autenticada (firma/cadena verificada) y licencia aprobada para el uso/distribución previsto. Ninguno implica automáticamente los otros.
+
+## 4. Herramientas maduras candidatas
+
+Los datos de versiones son una fotografía de la investigación del 2026-12-16, no pins permanentes. La adquisición real debe refrescar releases, hashes, firmas, licencias y avisos antes de cada publicación.
+
+| Proyecto | Papel en Field Rescue | Cobertura y límites relevantes | Decisión |
+|---|---|---|---|
+| Microsoft WinRE | Recuperación integrada de Windows instalado | Entorno de recuperación del propio Windows; depende de que la partición/imagen de recuperación esté disponible y funcione | Guiar su uso primero cuando aparece; no sustituirlo por una ISO externa en todos los casos |
+| Microsoft WinPE + ADK | Entorno mínimo Windows independiente para reparar/serviciar una instalación offline | Se crea con ADK + WinPE add-on; Microsoft documenta USB/ISO/VHD, DISM, drivers, red y modificación de Windows offline. La matriz de arquitectura/versión debe seguir el ADK vigente | Base de un medio oficial propio, sujeto a revisión de licencia y distribución |
+| Hiren's BootCD PE | Taller Windows PE de emergencia | La versión publicada al 2026-12-16 es v2.0.0, Windows 11 PE x64; descarga de 3.86 GB, 4 GB RAM mínimo, USB de 8 GB o más, BIOS/UEFI. Su lista incluye Autoruns, Process Explorer/Monitor, CrystalDiskInfo, HWiNFO, utilidades de partición, boot, backup e imágenes | Referencia práctica y medio opcional obtenido de su sitio oficial; no reconstruir su catálogo |
+| Microsoft Sysinternals | Investigación avanzada de Windows | Autoruns puede analizar una instalación offline con la opción -z; Process Explorer/Monitor y otras utilidades se usan para análisis del sistema | No redistribuir binarios dentro de SOPTRAZ: Microsoft niega licencias de distribución de Sysinternals. Usar descarga oficial separada o capacidades nativas propias |
+| SystemRescue | Live Linux para particiones, sistemas de archivos y rescate de datos | La versión oficial 13.03 amd64 (2026-11-07) publica SHA-256, SHA-512 y firma GPG. No asumir que es ARM64 ni que puede arrancar en cualquier Mac | Medio x86-64 opcional, validado y separado |
+| Rescuezilla | Imagen y restauración con interfaz gráfica | v2.6.2 (2026-05-16) ofrece GUI y compatibilidad de imágenes con Clonezilla; requiere USB arrancable. El proyecto documenta limitaciones y pruebas principalmente x86-64 | Candidato preferido para un técnico junior cuando el origen está estable y hay destino adecuado |
+| Clonezilla Live | Imagen y clonación especializada | Proyecto GPLv2; no ofrece imaging online ni backup incremental/diferencial; sus imágenes no están diseñadas para explorarse como una carpeta normal | Alternativa avanzada, no primera pantalla para un técnico sin experiencia |
+| Ventoy | Arranque de varios ISO/WIM desde un USB | v1.1.19 (2026-12-04). Su opción Secure Boot requiere enrolamiento/aceptación por equipo; la documentación advierte que el modo predeterminado permite arrancar ejecutables EFI sin validarlos | No habilitar como ruta predeterminada hasta definir y probar una política Secure Boot estricta |
+| Memtest86+ | Prueba de memoria fuera del OS | v9.10 (2026-12-03) declara x86, x86-64, AArch64 y LoongArch64; AArch64 requiere UEFI/ACPI compatible y no prueba soporte universal para Mac Apple silicon | Herramienta independiente para diagnóstico de RAM, con matriz de hardware validada |
+| Diagnósticos OEM | Pruebas del fabricante | Dell, Lenovo, HP, ASUS, Acer y otros publican rutas que dependen del modelo; algunos diagnósticos están en firmware o requieren su propio USB | Catálogo por modelo, con enlaces de origen y condiciones exactas; nunca flashear BIOS automáticamente |
+
+### 4.1. Licencias y distribución
+
+- **Sysinternals:** Microsoft afirma que las utilidades pueden usarse sin límite en los equipos propios o soportados, pero no permite redistribuirlas en software de terceros, sitios o revistas. SOPTRAZ debe enlazar al Centro de Descargas oficial; no empaquetarlas.
+- **Hiren's:** su FAQ explica que los componentes tienen licencias individuales; algunas son solo personales/no comerciales o tienen otras condiciones. El FAQ y la página de descarga no reemplazan la revisión de cada licencia para un uso profesional/comercial. SOPTRAZ no debe reempaquetar la ISO ni asumir que todos los programas son válidos en todos los trabajos.
+- **WinPE/ADK:** se construye con herramientas y componentes Microsoft. Antes de distribuir una imagen propia hay que revisar los términos vigentes de ADK/WinPE y no incluir componentes de Windows fuera de los usos autorizados.
+- **SystemRescue, Ventoy, Clonezilla y Memtest86+:** conservar licencia, avisos, fuentes y obligaciones de cada proyecto y de sus dependencias. Una ISO o herramienta puede contener múltiples componentes con licencias distintas.
+- **Rescuezilla:** auditar la licencia del proyecto y el inventario de paquetes incluido en cada imagen; la compatibilidad con Clonezilla no convierte sus dependencias en una única licencia.
+
+SOPTRAZ debe preferir medios descargados directamente desde el upstream, no espejos no verificados. Los hashes evitan usar archivos alterados respecto del hash esperado; solo una firma verificada contra una clave de confianza establecida demuestra procedencia criptográfica. No usar el checksum anunciado por la misma descarga como única prueba de autenticidad.
+
+## 5. Compatibilidad y selección del medio
+
+El asistente debe consultar el modelo y la arquitectura del equipo antes de recomendar un entorno.
+
+| Objetivo | Medio prioritario | Precauciones |
+|---|---|---|
+| Windows x64 moderno | WinRE; WinPE oficial; Hiren's PE si el hardware es compatible | Storage/VMD/RAID/NVMe puede requerir driver del fabricante; no cambiar AHCI/RAID/VMD en firmware a ciegas |
+| Windows x64 con fallo de arranque | WinRE/WinPE; Hiren's para diagnóstico adicional | Desbloquear BitLocker únicamente con clave legítima del propietario/organización; nunca registrar la clave |
+| Linux x86-64 | Rescue USB con SystemRescue | Desactivar automontaje/escritura; reconocer LVM, RAID, LUKS y sistemas multi-disco; bloquear cuando el backing sea ambiguo |
+| Imagen de un equipo estable | Rescuezilla o Clonezilla | Confirmar origen, destino y capacidad; el destino se sobrescribe; desconectar medios no implicados |
+| RAM sospechosa | Memtest86+ o diagnóstico OEM | Prueba prolongada y de carga; si hay indicios de falla de energía/temperatura, no ejecutar sin evaluar riesgo |
+| Mac Intel | macOS Recovery; Apple Diagnostics; DFU si el caso y modelo lo requieren | No usar Hiren's como medio de recuperación de macOS |
+| Mac con T2 / Apple silicon | macOS Recovery y diagnósticos de Apple; DFU con otra Mac compatible cuando corresponda | Revive primero; Restore borra. Requiere cable/host y modelo exactos; SOPTRAZ no ejecuta DFU |
+| Equipo ARM64 Windows | WinPE/ADK ARM64 solo cuando la versión y driver sean compatibles; herramientas ARM64 validadas | Hiren's PE actual es x64; no asumir compatibilidad ARM64. Verificar cada ISO/herramienta |
+
+### Secure Boot
+
+No indicar al técnico que desactive Secure Boot como solución genérica. La selección del medio debe expresar si el bootloader está firmado, si la cadena es aceptada por el firmware, qué autoridad se necesita y si el procedimiento solicita enrolar claves.
+
+Ventoy requiere un tratamiento especialmente conservador: la documentación oficial describe una política predeterminada que puede permitir ejecutar EFI sin las comprobaciones Secure Boot normales. Solo podrá aparecer como opción administrada si SOPTRAZ puede comprobar la configuración segura que se eligió y explicar el impacto. En caso contrario, preferir medios individuales creados con el método oficial de cada proyecto.
+
+### Controladores de almacenamiento y red
+
+WinPE no contiene necesariamente drivers para todos los controladores NVMe, VMD, RAID, Wi-Fi o Ethernet. El asistente debe identificar la controladora si está disponible y solicitar el driver OEM firmado y compatible, no elegir un driver genérico por nombre parecido. Un disco no visible no significa automáticamente que esté roto: puede faltar el driver o el soporte del controlador.
+
+No modificar el modo de almacenamiento SATA/AHCI/RAID/VMD del firmware como prueba rápida. El cambio puede impedir el arranque del Windows original o disparar BitLocker Recovery.
+
+## 6. Procedimiento de rescate
+
+### Paso 1 — Recepción y consentimiento
+
+Registrar:
+- síntoma exacto observado y momento de inicio;
+- marca, modelo y arquitectura cuando estén disponibles;
+- luces, pitidos, códigos, pantalla/LED y mensaje exacto;
+- último cambio (actualización, driver, caída, golpe, líquido, corte eléctrico);
+- si el objetivo principal es recuperar archivos, restaurar el sistema o ambos;
+- autorización para acceder a datos y medios, responsable y restricciones empresariales.
+
+No registrar contraseñas, recovery keys, tokens, secretos ni contenido privado innecesario.
+
+### Paso 2 — Comprobar energía y POST
+
+Seguir la ruta física antes de usar software. Aislar periféricos no esenciales, verificar fuente/cargador correcto y consultar los códigos del fabricante. No abrir ni energizar de forma repetida un dispositivo con signos de batería dañada, líquido, olor, calentamiento o ruido eléctrico.
+
+### Paso 3 — Priorizar la preservación
+
+Preguntar si existe backup y cuándo se verificó. Si hay ruidos mecánicos, desconexiones, errores de lectura, desapariciones o condición crítica, dejar de probar reparaciones. No ejecutar benchmark, desfragmentación, self-test largo, CHKDSK, fsck correctivo ni restaurar sobre el origen.
+
+Para daños físicos o lectura inestable, derivar a laboratorio o al flujo futuro de imagen con GNU ddrescue únicamente cuando se cierren #136 y las puertas de ejecución. Rescuezilla/Clonezilla son herramientas de imagen general, no sustitutos automáticos de una recuperación de disco defectuoso.
+
+### Paso 4 — Preparar el USB desde otra PC
+
+El preparador de SOPTRAZ (futuro) debe:
+1. mostrar el modelo/plataforma/arquitectura objetivo y los medios compatibles;
+2. descargar solo desde URLs oficiales aprobadas o importar el archivo desde medio local;
+3. validar versión, tamaño, hash, firma cuando exista, clave de firma, licencias y avisos;
+4. mostrar qué verificación se completó y qué no se pudo comprobar;
+5. seleccionar el USB por modelo/capacidad/interfaz y mostrar su contenido que será destruido;
+6. exigir una confirmación independiente y explícita del borrado del USB;
+7. bloquear discos internos, ambiguos, no removibles o con identidad insuficiente;
+8. verificar el medio escrito y conservar el manifiesto de lo instalado.
+
+Nada de esto existe todavía en SOPTRAZ. Hasta implementar y validar el preparador, el técnico debe seguir las instrucciones oficiales de cada proyecto y comprobar el origen y el dispositivo USB con cuidado.
+
+### Paso 5 — Iniciar el entorno correcto
+
+Elegir WinRE/WinPE, Hiren's, SystemRescue, Rescuezilla/Clonezilla, Memtest86+ o Recovery de Apple según la matriz. Mantener el modo de firmware original, Secure Boot y el modo de almacenamiento, salvo que una guía OEM exacta demuestre otra cosa y el técnico apruebe el cambio.
+
+### Paso 6 — Identificar y desbloquear con autorización
+
+Confirmar el disco, su capacidad, interfaz, particiones, cifrado y estado. Una unidad BitLocker/FileVault bloqueada debe permanecer bloqueada hasta que el propietario/administrador aporte la credencial o recovery key legítima. SOPTRAZ no debe romper, evadir ni guardar esas claves.
+
+La identidad del medio físico debe provenir de los adaptadores y gates de inventario aceptados; no asumir que una letra, nombre BSD o /dev/sdX es identidad estable.
+
+### Paso 7 — Diagnóstico offline, lectura primero
+
+La primera implementación debe recoger únicamente:
+- particiones, filesystem, espacio y flags disponibles;
+- estado de volúmenes y cifrado sin recoger secretos;
+- logs de instalación/arranque y eventos que puedan leerse de forma offline;
+- controladores instalados y problemas evidentes en el almacén del sistema;
+- configuración de boot (EFI/BCD o bootloader) en modo consulta;
+- entradas de inicio, servicios y tareas mediante parsers offline y, si corresponde, herramienta externa verificada.
+
+La lectura de un archivo de log no demuestra por sí sola causa raíz; cada hallazgo debe mostrar fuente, rango temporal, cobertura y límites. No montar en escritura y no intentar reparar solo porque un parser encuentra una inconsistencia.
+
+### Paso 8 — Construir el plan
+
+Cada acción candidata debe mostrar:
+- qué problema intenta corregir y qué evidencia la justifica;
+- medio/volumen/instalación exacta que afectará;
+- riesgo de pérdida de datos y si la acción escribe en el origen;
+- requisitos de cifrado, permisos, energía, drivers y conectividad;
+- backup requerido y posibilidad real de rollback;
+- comando/herramienta/version/hash y resultado esperado;
+- cómo verificar si funcionó y cómo detenerse si no.
+
+Separar reparación reversible, reparación con riesgo y operación destructiva. El técnico debe aprobar una por una, no aprobar un paquete genérico de órdenes.
+
+### Paso 9 — Reparar y verificar
+
+La primera etapa no ejecuta reparaciones. Las fases futuras evaluarán por separado:
+- Windows: Startup Repair, DISM offline, restauración de BCD/EFI y desinstalación de actualizaciones; solo con manual y precondiciones por caso;
+- Linux: reparación de initramfs/bootloader/filesystem; nunca con escritura automática sobre origen inestable;
+- macOS: Recovery/First Aid y reinstalación oficial; borrar/Restore solo con autorización informada;
+- recuperación de datos: trabajo sobre copia o imagen, no sobre la única fuente original.
+
+Después de cada acción, repetir la prueba inicial y registrar arranque, eventos, dispositivos, almacenamiento y síntomas. No marcar “reparado” si el único resultado es que el equipo mostró un escritorio.
+
+### Paso 10 — Continuar con SOPTRAZ Field
+
+Cuando el equipo vuelva a iniciar, ejecutar los diagnósticos normales: pc-check, almacenamiento, eventos, dispositivo/driver, servicios, actividad y rendimiento. Adjuntar capturas y el historial del rescate al expediente local #147, con revisión de privacidad antes de exportar.
+
+## 7. macOS: ruta nativa separada
+
+macOS Recovery es la ruta principal, no un ISO Windows/Linux:
+- Apple silicon: iniciar opciones de arranque manteniendo el botón de encendido y elegir Recovery/Options según las instrucciones del modelo.
+- Intel: combinación de teclas de Recovery específica de Apple y firmware.
+- Utilidad de Discos/First Aid solo después de valorar el riesgo sobre el medio y la prioridad de datos.
+- DFU: en modelos soportados, otro Mac y cable de datos. Apple indica intentar Revive antes de Restore; Revive no borra, Restore borra y reinstala firmware/sistema.
+- Apple Diagnostics y procedimiento de servicio dependen del modelo/año.
+
+SOPTRAZ solo documentará y guiará estas rutas inicialmente. No ejecutará borrado, reinstalación, DFU, cambios de firmware ni desbloqueo de Activation Lock.
+
+## 8. Límites y puertas de seguridad
+
+| Puerta | Dependencia | Qué bloquea hoy |
+|---|---|---|
+| Artefactos autenticados | M1.4 / Issue #5 | Descarga/importación de imágenes y ejecutables con procedencia confiable |
+| Supervisor externo | M1.5 / Issue #4 | Lanzamiento controlado de Autoruns, parsers externos y herramientas de diagnóstico |
+| Uso offline persistente | Issue #121 | Revalidación segura de tool packs tras cerrar/reiniciar y modo last-known-good |
+| Identidad física y preservación | Issue #136 | Afirmar qué disco físico es origen/destino y habilitar GNU ddrescue |
+| Expediente verificable | Issue #147 | Paquete local portable de evidencia y acciones |
+| Pruebas de laboratorio | Issue #148 | Declarar compatibilidad de USB, UEFI/BIOS, Secure Boot, NVMe/VMD/RAID, cifrado y hardware real |
+
+No ejecutar ni recomendar como automatización:
+- formateo, borrado, particionado, clean, restauración o sobrescritura;
+- CHKDSK /f, fsck con reparación, TestDisk write u otras escrituras sobre origen;
+- bootrec/BCD, cambios de registro offline, restauraciones del sistema o rollback de drivers sin plan y aprobación;
+- firmware/BIOS flash, cambios de Secure Boot, TPM o modo SATA/RAID;
+- operaciones de credenciales, desbloqueo de cuentas, extracción de secretos o bypass de cifrado.
+
+Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sustituye pruebas con hardware real; la IA no autoriza una acción. Los resultados y planes deben ser locales/offline por defecto.
+
+## 9. Entregas
+
+| Hito | Resultado | Dependencias / aceptación |
+|---|---|---|
+| R0 — Diseño funcional | Esta matriz de escenarios, medios, licencias, compatibilidad y riesgos | Documentación revisada y enlazada desde README/roadmap |
+| R1 — Rescue Readiness | Clasificador guiado y checklist de no-power, POST, firmware, boot y preservación desde la PC del técnico | Sin ejecutar herramientas ni escribir medios; lenguaje probado con técnicos junior |
+| R2 — Catálogo y verificación de medios | Manifiesto y validación de fuente/hash/firma/licencia/arquitectura | M1.4 aceptado; política de trust y procedencia verificada |
+| R3 — Preparador USB | Selección inequívoca, confirmación destructiva, escritura y verificación del pendrive | Threat model, tests de discos removibles/no removibles, no ambigüedad, hardware real |
+| R4 — Windows Offline | WinRE/WinPE, inspección offline de logs, registro, drivers, servicios, tareas y arranque | Supervisor, parsers endurecidos, cifrado autorizado y fixtures de Windows |
+| R5 — Linux Rescue | SystemRescue, logs, particiones y preservación; integración de imágenes general | Pruebas UEFI/BIOS, LVM/RAID/LUKS y sistema multi-disco |
+| R6 — macOS Rescue Guide | Recovery, Diagnostics y DFU Revive/Restore por modelo | Cobertura exacta Apple silicon/Intel/T2; guía no destructiva |
+| R7 — Imágenes y recuperación de medios | Rescuezilla/Clonezilla para medios estables; ddrescue para rescate especializado | #136, Tool Packs, supervisor, revisión independiente y laboratorio |
+| R8 — Reparaciones guiadas | Planes específicos, aprobación, ejecución controlada y rollback | Separar cada operación por riesgo; no liberar reparación genérica |
+| R9 — Expediente y continuidad | Integrar evidencias/acciones en caso local Field | Reutilizar Issue #147, no crear un segundo ledger |
+
+## 10. Criterios para declarar que Field Rescue es útil
+
+- Un técnico junior distingue con precisión falta de alimentación, fallo de POST, ausencia de imagen y fallo de arranque.
+- El sistema selecciona medios por OS, arquitectura, firmware, Secure Boot, drivers y cifrado; no hay promesa “un USB sirve para todo”.
+- Los medios se identifican por origen/version/hash/firma/licencia; los no verificados quedan bloqueados o explícitamente externos.
+- El técnico recibe una ruta sin escritura por defecto y entiende qué dato falta antes de continuar.
+- Origen y destino no se seleccionan por nombres volátiles; la ruta de recuperación bloquea ambigüedad.
+- La copia/imagen se valida y se mantiene separada; las reparaciones se hacen sobre copia cuando el disco es inestable.
+- Cada cambio queda auditado y tiene prueba de resultado.
+- Se valida con PCs de laboratorio UEFI/BIOS, Secure Boot, NVMe/SATA/USB, VMD/RAID, BitLocker y distintos fabricantes, además de casos Linux y Macs Intel/T2/Apple silicon.
+- Las afirmaciones de soporte se basan en hardware real y no solo en builds automatizados.
+
+## 11. Fuentes oficiales consultadas
+
+- Microsoft WinPE overview: https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro
+- Crear USB WinPE: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-create-usb-bootable-drive
+- ADK: https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install
+- Hiren's BootCD PE downloads and release list: https://www.hirensbootcd.org/download/
+- Hiren's FAQ/licensing: https://www.hirensbootcd.org/faq/
+- Sysinternals licensing FAQ: https://learn.microsoft.com/en-us/sysinternals/license-faq
+- Sysinternals Autoruns: https://learn.microsoft.com/sysinternals/downloads/autoruns
+- SystemRescue download/signature: https://www.system-rescue.org/Download/
+- Rescuezilla download: https://rescuezilla.com/download.html
+- Clonezilla limitations and license: https://clonezilla.org/
+- Ventoy release and Secure Boot: https://www.ventoy.net/en/download.html · https://www.ventoy.net/en/doc_secure.html
+- Memtest86+ release/readme: https://www.memtest.org/ · https://www.memtest.org/readme
+- Apple macOS Recovery: https://support.apple.com/en-us/102518
+- Apple Revive/Restore: https://support.apple.com/en-us/108900
+
+## 12. Relación con otros módulos
+
+- Issue #145 — identidades/directorios: futuro asistente de Active Directory y equivalentes; no es recuperación preboot.
+- Issue #146 — baseline de rendimiento: diagnóstico de sistema ya arrancado.
+- Issue #147 — expediente técnico local: debe registrar evidencia y resultados del rescate.
+- Issue #148 — esta vertical: prepara la recuperación antes de Field Diagnostics.
+- Issues #4, #5, #121 y #136 — gates obligatorios para ejecución externa, medios y rescate físico.
