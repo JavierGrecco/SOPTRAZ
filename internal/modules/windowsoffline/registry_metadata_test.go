@@ -242,6 +242,13 @@ func TestReadRegistryMetadataSnapshotSystemAllowlist(t *testing.T) {
 	}
 }
 
+func TestReadRegistryMetadataSnapshotRejectsNonASCIIDiscriminator(t *testing.T) {
+	report := ReadRegistryMetadataSnapshot(snapshotFixture(t, buildSoftwareMetadataFixture()), "ＳＯＦＴＷＡＲＥ")
+	if report.Status != RegistryMetadataUnsupported || report.Hive != "unsupported" {
+		t.Fatalf("non-ASCII hive discriminator was not rejected: %+v", report)
+	}
+}
+
 func TestReadRegistryMetadataSnapshotDoesNotReadDirtyHive(t *testing.T) {
 	data := buildSoftwareMetadataFixture()
 	binary.LittleEndian.PutUint32(data[0x08:0x0c], 2)
