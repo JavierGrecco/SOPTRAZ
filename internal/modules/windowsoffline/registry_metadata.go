@@ -108,7 +108,11 @@ type registryValueHeader struct {
 // allowlist from an already captured immutable hive snapshot. It refuses to
 // parse dirty, corrupt, truncated, or unsupported hives and never replays logs.
 func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) RegistryMetadataReport {
-	hive = strings.ToUpper(strings.TrimSpace(hive))
+	if len(hive) > 16 {
+		hive = "unsupported"
+	} else {
+		hive = strings.ToUpper(strings.TrimSpace(hive))
+	}
 	report := RegistryMetadataReport{
 		SchemaVersion:     RegistryMetadataSchemaVersion,
 		Hive:              hive,
@@ -272,7 +276,7 @@ func newRegistryHiveView(data []byte) (registryHiveView, error) {
 }
 
 func (view registryHiveView) cell(offset uint32, minimum int) ([]byte, error) {
-	if offset == 0xffffffff || uint64(offset)+4 > uint64(view.binsSize) {
+	if offset == 0xffffffff || offset%8 != 0 || uint64(offset)+4 > uint64(view.binsSize) {
 		return nil, errors.New("registry cell offset outside bins")
 	}
 	absolute := uint64(registryHiveBaseBlockSize) + uint64(offset)
