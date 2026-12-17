@@ -63,18 +63,21 @@ El manifiesto debe distinguir tres estados: archivo íntegro (hash), procedencia
 
 ### 3.2. Recuperación conectada desde el mismo equipo
 
-Cuando el sistema instalado no arranca y esa computadora es el único equipo disponible, el USB debe ofrecer dos entornos con responsabilidades distintas y una zona de intercambio:
+Cuando el Windows instalado no inicia y no hay una segunda PC disponible, el técnico debe poder iniciar un entorno externo en esa misma computadora, conectarse a Internet y descargar recursos para continuar el procedimiento. La ruta prioritaria es Windows-first:
 
-1. **Online Rescue — SystemRescue Live (x86_64):** entorno Linux arrancable para conectividad, navegador, documentación y descarga de paquetes oficiales. NetworkManager permite elegir redes Wi-Fi o Ethernet cuando el kernel dispone del driver correspondiente. No garantiza todos los chipsets ni reemplaza las herramientas nativas de Windows.
-2. **Windows Rescue — WinRE/WinPE:** entorno para inspeccionar Windows apagado, leer sus registros y realizar, en etapas posteriores autorizadas, mantenimiento/servicing nativo. En WinPE estándar la conectividad Wi-Fi general no está soportada; Ethernet es la ruta primaria. Hiren's PE es una alternativa externa x64, con conectividad best-effort y revisión de licencia por componente.
-3. **Zona de trabajo compartida:** destino para informes, drivers OEM, paquetes de reparación y archivos que deben pasar de Linux Live a WinPE. Debe ser independiente del origen averiado. Se evaluará NTFS/exFAT mediante pruebas reales de lectura/escritura de ambos entornos; no fijar aún el formato ni particionar automáticamente. La persistencia propia de SystemRescue (backing store) debe quedar separada de esta zona común.
+1. **WinRE:** primer intento para recuperación nativa, reparación de inicio, opciones avanzadas y Modo seguro. No depende de que el técnico prepare otro entorno si WinRE sigue disponible.
+2. **Hiren's BootCD PE x64:** medio externo opcional para los casos en que se necesita navegador y conectividad desde el equipo averiado. Incluye Network Manager y controladores de red para muchos adaptadores; Wi-Fi/Ethernet no están garantizados en todos los modelos. El técnico lo descarga desde el sitio oficial y lo prepara siguiendo las instrucciones del proyecto. SOPTRAZ no incorpora, reempaqueta ni redistribuye su ISO.
+3. **WinPE propio de SOPTRAZ:** entorno futuro para diagnóstico offline de Windows, lectura de logs/Registro/SetupAPI, inspección de drivers y tareas de servicing aprobadas. La red cableada será el punto de partida. Microsoft no ofrece conectividad Wi-Fi general en WinPE/WinRE; no se publicitará Wi-Fi propio hasta contar con una implementación compatible y pruebas reales.
+4. **Zona de trabajo compartida:** área separada para informes, drivers OEM, paquetes de reparación y archivos que deban pasar entre entornos. Debe estar en el USB o en un destino externo independiente del disco averiado. Se evaluará NTFS/exFAT con pruebas reales; no se fija aún el formato ni se particiona automáticamente.
 
-Secuencia objetivo: arrancar Online Rescue → conectarse por NetworkManager o Ethernet → probar DNS/HTTPS en navegador → obtener paquete OEM exacto → comprobar origen, firma, arquitectura, versión y hash → guardar en zona común → arrancar WinPE → inspeccionar/usar el paquete bajo política aprobada. Una descarga no se ejecuta automáticamente y una firma válida no demuestra por sí sola que el driver corresponda al hardware.
+Secuencia objetivo: iniciar WinRE cuando sea posible; si no alcanza, arrancar Hiren's PE x64 desde su medio oficial → comprobar que el adaptador de red esté soportado → conectar por Wi-Fi o Ethernet → probar DNS/HTTPS en navegador → consultar el sitio del fabricante → descargar el driver o paquete exacto → guardar en staging del USB → verificar origen, firma cuando exista, arquitectura, hardware ID y versión → pasar al futuro WinPE propio para inspección/servicing offline bajo política aprobada. Una descarga nunca se ejecuta automáticamente.
 
-**Alternativas de conectividad:** Ethernet integrado, adaptador USB-Ethernet, tethering USB de teléfono o adaptador Wi-Fi USB compatible. Cada opción depende del soporte del chipset, firmware, kernel y perfil del teléfono. Si el radio está deshabilitado por firmware o el hardware falla, el entorno debe declarar que no hay conexión disponible; no prometer una salida universal.
+**Alternativas de conectividad:** Ethernet integrado, adaptador USB-Ethernet o tethering USB de teléfono, siempre que el entorno y el dispositivo los soporten. Un dongle Wi-Fi solo sirve si el controlador es compatible. Si el adaptador no aparece o el radio está deshabilitado por firmware, SOPTRAZ debe declarar la limitación y proponer una alternativa compatible; no prometer una conexión universal.
 
-**Estado real:** la recomendación de SystemRescue y sus instrucciones ya están en rescue-readiness; no existe todavía un ISO SOPTRAZ propio, una zona compartida preparada, un descargador de drivers ni un flujo de verificación/instalación desde WinPE. La preparación del medio y cualquier operación de escritura siguen detrás de las puertas de confianza, licencias y laboratorio descritas en las secciones 8 y 9.
+**Privacidad y seguridad:** las credenciales Wi-Fi se usan solo para la sesión y no se incluyen en informes ni se persisten por defecto. No guardar claves BitLocker. Los drivers se obtienen desde fabricantes/catálogos oficiales y se validan para el hardware exacto. Los archivos descargados quedan en staging, sin ejecución ni instalación automática. El soporte remoto, si se añade en otra etapa, debe ser opt-in, visible, temporal y con consentimiento local.
 
+**Estado real:** `rescue-readiness` ya ofrece orientación para Hiren's PE en Windows x64, pero no crea el USB, no incorpora Hiren's, no configura redes, no descarga drivers ni implementa WinPE propio. La zona de staging y el flujo de validación todavía deben implementarse. Linux Rescue queda pospuesto hasta consolidar y probar la ruta Windows.
+ 
 ## 4. Herramientas maduras candidatas
 
 Los datos de versiones son una fotografía de la investigación del 2026-12-16, no pins permanentes. La adquisición real debe refrescar releases, hashes, firmas, licencias y avisos antes de cada publicación.
@@ -83,7 +86,7 @@ Los datos de versiones son una fotografía de la investigación del 2026-12-16, 
 |---|---|---|---|
 | Microsoft WinRE | Recuperación integrada de Windows instalado | Entorno de recuperación del propio Windows; depende de que la partición/imagen de recuperación esté disponible y funcione | Guiar su uso primero cuando aparece; no sustituirlo por una ISO externa en todos los casos |
 | Microsoft WinPE + ADK | Entorno mínimo Windows independiente para reparar/serviciar una instalación offline | Se crea con ADK + WinPE add-on; Microsoft documenta USB/ISO/VHD, DISM, drivers, red y modificación de Windows offline. La matriz de arquitectura/versión debe seguir el ADK vigente | Base de un medio oficial propio, sujeto a revisión de licencia y distribución |
-| Hiren's BootCD PE | Taller Windows PE de emergencia | La versión publicada al 2026-12-16 es v2.0.0, Windows 11 PE x64; descarga de 3.86 GB, 4 GB RAM mínimo, USB de 8 GB o más, BIOS/UEFI. Su lista incluye Autoruns, Process Explorer/Monitor, CrystalDiskInfo, HWiNFO, utilidades de partición, boot, backup e imágenes | Referencia práctica y medio opcional obtenido de su sitio oficial; no reconstruir su catálogo |
+| Hiren's BootCD PE | Entorno externo Windows x64 con navegador y conectividad | v2.0.0 (Windows 11 PE x64, 2026-12-10); Network Manager, navegadores y drivers de red para muchos adaptadores; 4 GB RAM mínimo y USB de 8 GB o más. Wi-Fi no es universal y depende del hardware/driver | Medio opcional descargado/preparado por el técnico desde el sitio oficial; no copiar, reempaquetar ni redistribuir. Revisar licencia por componente |
 | Microsoft Sysinternals | Investigación avanzada de Windows | Autoruns puede analizar una instalación offline con la opción -z; Process Explorer/Monitor y otras utilidades se usan para análisis del sistema | No redistribuir binarios dentro de SOPTRAZ: Microsoft niega licencias de distribución de Sysinternals. Usar descarga oficial separada o capacidades nativas propias |
 | SystemRescue | Live Linux para particiones, sistemas de archivos y rescate de datos | La versión oficial 13.03 amd64 (2026-11-07) publica SHA-256, SHA-512 y firma GPG. No asumir que es ARM64 ni que puede arrancar en cualquier Mac | Medio x86-64 opcional, validado y separado |
 | Rescuezilla | Imagen y restauración con interfaz gráfica | v2.6.2 (2026-05-16) ofrece GUI y compatibilidad de imágenes con Clonezilla; requiere USB arrancable. El proyecto documenta limitaciones y pruebas principalmente x86-64 | Candidato preferido para un técnico junior cuando el origen está estable y hay destino adecuado |
@@ -108,7 +111,7 @@ El asistente debe consultar el modelo y la arquitectura del equipo antes de reco
 
 | Objetivo | Medio prioritario | Precauciones |
 |---|---|---|
-| Windows x64 moderno | WinRE; WinPE oficial; Hiren's PE si el hardware es compatible | Storage/VMD/RAID/NVMe puede requerir driver del fabricante; no cambiar AHCI/RAID/VMD en firmware a ciegas |
+| Windows x64 moderno | WinRE primero; WinPE propio/ADK para diagnóstico offline; Hiren's PE como medio externo opcional cuando se necesiten navegador y red | Hiren's PE es x64 y la conectividad Wi-Fi depende del adaptador. Storage/VMD/RAID/NVMe puede requerir driver OEM; no cambiar AHCI/RAID/VMD en firmware a ciegas |
 | Windows x64 con fallo de arranque | WinRE/WinPE; Hiren's para diagnóstico adicional | Desbloquear BitLocker únicamente con clave legítima del propietario/organización; nunca registrar la clave |
 | Linux x86-64 | Rescue USB con SystemRescue | Desactivar automontaje/escritura; reconocer LVM, RAID, LUKS y sistemas multi-disco; bloquear cuando el backing sea ambiguo |
 | Imagen de un equipo estable | Rescuezilla o Clonezilla | Confirmar origen, destino y capacidad; el destino se sobrescribe; desconectar medios no implicados |
@@ -125,7 +128,7 @@ Ventoy requiere un tratamiento especialmente conservador: la documentación ofic
 
 ### Controladores de almacenamiento y red
 
-WinPE no contiene necesariamente drivers para todos los controladores NVMe, VMD, RAID, Wi-Fi o Ethernet. El asistente debe identificar la controladora si está disponible y solicitar el driver OEM firmado y compatible, no elegir un driver genérico por nombre parecido. Un disco no visible no significa automáticamente que esté roto: puede faltar el driver o el soporte del controlador.
+WinPE necesita drivers para algunos controladores NVMe, VMD, RAID y Ethernet. Además, WinPE/WinRE no ofrecen conectividad Wi-Fi general: no asumir que agregar un driver WLAN convierte el entorno en una plataforma inalámbrica soportada. El asistente debe identificar la controladora si está disponible y solicitar el driver OEM firmado y compatible, no elegir un driver genérico por nombre parecido. Un disco no visible no significa automáticamente que esté roto: puede faltar el driver o el soporte del controlador. Para conectividad desde el mismo equipo Windows x64, Hiren's PE es una alternativa externa opcional, sujeta a compatibilidad y licencia por componente.
 
 No modificar el modo de almacenamiento SATA/AHCI/RAID/VMD del firmware como prueba rápida. El cambio puede impedir el arranque del Windows original o disparar BitLocker Recovery.
 
@@ -169,7 +172,7 @@ Nada de esto existe todavía en SOPTRAZ. Hasta implementar y validar el preparad
 
 ### Paso 5 — Iniciar el entorno correcto
 
-Elegir WinRE/WinPE, Hiren's, SystemRescue, Rescuezilla/Clonezilla, Memtest86+ o Recovery de Apple según la matriz. Mantener el modo de firmware original, Secure Boot y el modo de almacenamiento, salvo que una guía OEM exacta demuestre otra cosa y el técnico apruebe el cambio.
+Para Windows, comenzar por WinRE; utilizar WinPE para diagnóstico offline y Hiren's PE x64 solo como entorno externo opcional cuando se necesite navegador/conectividad. Linux Rescue (SystemRescue) queda para una fase posterior. Elegir Rescuezilla/Clonezilla, Memtest86+ o Recovery de Apple solo según el escenario y la matriz. Mantener el modo de firmware original, Secure Boot y el modo de almacenamiento, salvo que una guía OEM exacta demuestre otra cosa y el técnico apruebe el cambio.
 
 ### Paso 6 — Identificar y desbloquear con autorización
 

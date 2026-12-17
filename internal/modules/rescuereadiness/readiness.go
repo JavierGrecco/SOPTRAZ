@@ -294,7 +294,6 @@ func buildBootLoopGuidance(report *Report, request Request) {
 		} else {
 			report.Warnings = append(report.Warnings, "Confirmar arquitectura antes de preparar WinPE; no asumir que un medio x64 sirve para ARM64.")
 		}
-		appendOnlineRescue(report, request.Architecture)
 		report.Checklist = append(report.Checklist,
 			step("loop-windows-safe-mode", "Intentar Modo seguro desde WinRE", "Usar Solucionar problemas > Opciones avanzadas > Configuración de inicio. Si entra, registrar primero eventos y cambios recientes; no deshabilitar servicios en bloque.", "medio"),
 			step("loop-windows-update", "Revisar una actualización reciente solo si coincide con el inicio del fallo", "La reversión de la última actualización de calidad desde WinRE es condicional y puede retirar correcciones recientes. Requiere autorización y registro de la decisión.", "alto"),
@@ -348,11 +347,20 @@ func buildNoBootMedia(report *Report, request Request) {
 		)
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
-				ID: "hirens-pe", Name: "Hiren's BootCD PE x64 (medio externo)", State: OptionOptional,
-				Reason:    "Entorno Windows PE con utilidades de disco y diagnóstico, incluyendo Autoruns y Process Explorer; no se redistribuye dentro de SOPTRAZ.",
+				ID:    "hirens-pe",
+				Name:  "Hiren's BootCD PE x64 (medio externo opcional)",
+				State: OptionOptional,
+				Reason: "Entorno Windows PE externo con Network Manager, Wi-Fi/Ethernet y navegador para consultar y descargar recursos desde el mismo equipo. Complementa WinRE/WinPE; no los reemplaza ni se redistribuye dentro de SOPTRAZ.",
 				SourceURL: "https://www.hirensbootcd.org/download/",
-				Warnings:  []string{"Verificar requisitos vigentes y licencias de cada componente; no usar para ARM64."},
+				Warnings: []string{
+					"Wi-Fi depende del adaptador, firmware y controlador disponible; no está garantizado para todos los equipos. Ethernet, USB-Ethernet o tethering USB son alternativas solo si el hardware los soporta.",
+					"No copiar, reempaquetar ni redistribuir la ISO o sus herramientas desde SOPTRAZ; revisar licencias por componente y uso profesional.",
+					"Los archivos descargados quedan en staging: validar origen, firma cuando exista, arquitectura, hardware ID y versión antes de incorporarlos a una intervención.",
+				},
 			})
+			report.Checklist = append(report.Checklist,
+				step("boot-online-rescue", "Conectarse a Internet desde el mismo equipo", "Iniciar Hiren's PE x64 desde su medio oficial, abrir Network Manager y conectar mediante Wi-Fi o Ethernet si el adaptador está soportado. Usar el navegador para consultar sitios oficiales y descargar paquetes a una carpeta de staging del USB. No ejecutar instaladores ni guardar contraseñas; si Wi-Fi no aparece, probar Ethernet, USB-Ethernet o tethering USB solo cuando sean compatibles.", "medio"),
+			)
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "autoruns-offline", Name: "Microsoft Sysinternals Autoruns offline", State: OptionOptional,
 				Reason:    "Puede inspeccionar entradas automáticas de una instalación Windows offline; obtener desde Microsoft, no redistribuir.",
@@ -363,7 +371,6 @@ func buildNoBootMedia(report *Report, request Request) {
 		} else {
 			report.Warnings = append(report.Warnings, "Confirmar la arquitectura antes de elegir Hiren's BootCD PE.")
 		}
-		appendOnlineRescue(report, request.Architecture)
 	case OSTargetLinux:
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions,
@@ -404,26 +411,6 @@ func buildNoBootMedia(report *Report, request Request) {
 			Reason: "No iniciar una ISO al azar; confirmar OS y arquitectura desde firmware, etiqueta de servicio o documentación.",
 		})
 	}
-}
-
-// appendOnlineRescue adds a complementary Live Linux environment for cases where
-// the damaged Windows installation cannot provide Internet access. It is not a
-// Windows servicing environment and is intentionally restricted to x64 here.
-func appendOnlineRescue(report *Report, architecture string) {
-	if architecture != ArchitectureX64 {
-		return
-	}
-	report.MediaOptions = append(report.MediaOptions, MediaOption{
-		ID: "systemrescue-online", Name: "SystemRescue Live — entorno Online Rescue complementario",
-		State: OptionOptional,
-		Reason: "Permite arrancar Linux desde el mismo equipo, conectarse mediante NetworkManager cuando el adaptador tiene soporte, abrir el navegador y consultar o descargar recursos oficiales. Complementa WinRE/WinPE; no ejecuta DISM ni SFC sobre Windows.",
-		SourceURL: "https://www.system-rescue.org/Download/",
-		Warnings: []string{
-			"Wi-Fi depende del chipset, firmware y driver disponible; no está garantizado para todos los adaptadores. Ethernet, USB-Ethernet o tethering USB son alternativas solo si el hardware los soporta.",
-			"No guardar contraseñas Wi-Fi ni claves de cifrado en informes. Descargar drivers desde el fabricante o catálogo oficial y verificar modelo, arquitectura, versión y firma antes de instalarlos.",
-		},
-	})
-	report.Checklist = append(report.Checklist, step("boot-online-rescue", "Conectarse a Internet desde el mismo equipo", "Arrancar el Live Linux complementario y usar NetworkManager para elegir la red disponible. Probar DNS y acceso HTTPS antes de descargar; preferir Ethernet cuando Wi-Fi no tenga driver compatible. No registrar contraseñas.", "medio"))
 }
 
 func addCommonNotes(report *Report, request Request) {

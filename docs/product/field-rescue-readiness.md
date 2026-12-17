@@ -51,13 +51,13 @@ El siguiente tramo es integrar la misma guía en Desktop y diseñar un catálogo
 
 ## Conectividad desde la propia máquina averiada
 
-En el escenario Windows x64 sin arranque, el informe incorpora **SystemRescue Live como opción complementaria** a WinRE/WinPE. La finalidad es arrancar Linux en el mismo equipo, usar NetworkManager para conectarse cuando el adaptador esté soportado, abrir un navegador y consultar o descargar recursos oficiales.
+Cuando Windows no inicia y esa computadora es la única disponible, la ruta Windows x64 ofrece una alternativa externa para conectarse desde el mismo equipo:
 
-La separación es importante:
+- **WinRE:** primera opción para recuperación nativa, reparación de inicio y Modo seguro cuando está disponible.
+- **WinPE propio de SOPTRAZ:** futuro entorno mínimo para diagnóstico offline y mantenimiento Windows. La red cableada será la primera ruta; WinPE/WinRE no ofrecen conectividad Wi-Fi general.
+- **Hiren's BootCD PE x64:** medio externo opcional cuando se necesita navegador, Network Manager, Wi-Fi o Ethernet para consultar documentación y descargar recursos desde la misma PC. Se obtiene únicamente desde su fuente oficial; SOPTRAZ no lo reempaqueta ni redistribuye.
+- **Compatibilidad:** la conectividad depende del adaptador, firmware y controladores incluidos. No está garantizada en todos los equipos. Ethernet, USB-Ethernet o tethering USB son alternativas solo cuando el hardware las soporta. Hiren's PE actual es x64 y no debe recomendarse para Windows ARM64.
+- **Descargas seguras:** guardar los archivos en una carpeta de staging del USB, no en el disco interno averiado por defecto. Antes de usarlos, comprobar procedencia, firma cuando exista, hardware ID, arquitectura y versión. La descarga no ejecuta instaladores automáticamente.
+- **Privacidad:** no guardar contraseñas Wi-Fi, claves BitLocker ni secretos en informes o registros. El desbloqueo de BitLocker requiere una credencial legítima del propietario/organización.
 
-- **WinRE/WinPE:** trabajo nativo de Windows, análisis offline y servicing. WinPE estándar no ofrece conectividad Wi-Fi general; planificar Ethernet.
-- **SystemRescue Online Rescue:** conectividad, navegador, consulta y descarga. No sustituye DISM/SFC ni es un entorno Windows.
-- **Wi-Fi:** depende del chipset, firmware y driver Linux; no hay garantía universal. Ethernet, USB-Ethernet o tethering USB pueden servir como alternativa solo si el adaptador y el kernel los soportan.
-- **Seguridad:** no registrar contraseñas Wi-Fi ni claves de cifrado. Los drivers deben obtenerse desde el fabricante/catálogo oficial y validarse por hardware ID, arquitectura, versión y firma.
-
-La recomendación aparece solo para x64; no presenta la ISO amd64 de SystemRescue como medio ARM64. El informe continúa siendo declarativo: no detecta conectividad real, no descarga archivos, no crea particiones ni prepara el USB. La zona compartida entre entornos está diseñada, pero aún requiere implementación y pruebas físicas.
+**Estado real:** `rescue-readiness` solo recomienda y documenta esta ruta; todavía no crea el medio, no prepara staging, no administra redes, no descarga paquetes ni instala controladores. La compatibilidad Wi-Fi debe probarse en hardware representativo. La preparación del USB y cualquier operación de escritura siguen sujetas a las puertas de confianza, licencias y laboratorio.

@@ -31,7 +31,7 @@ func TestNoBootWindowsX64RecommendsWinREAndOptionalHirens(t *testing.T) {
 	for _, option := range report.MediaOptions {
 		states[option.ID] = option.State
 	}
-	if states["winre"] != OptionRecommended || states["winpe"] != OptionOptional || states["hirens-pe"] != OptionOptional || states["autoruns-offline"] != OptionOptional || states["systemrescue-online"] != OptionOptional {
+	if states["winre"] != OptionRecommended || states["winpe"] != OptionOptional || states["hirens-pe"] != OptionOptional || states["autoruns-offline"] != OptionOptional {
 		t.Fatalf("unexpected Windows recommendations: %#v", report.MediaOptions)
 	}
 	if !containsChecklist(report.Checklist, "boot-online-rescue") {
