@@ -256,3 +256,42 @@ func FuzzInspectRegistryHiveSnapshot(f *testing.F) {
 		}
 	})
 }
+
+
+func TestRegistryHiveBaseBlockChecksumSpecialValues(t *testing.T) {
+	baseBlock := make([]byte, registryHiveBaseBlockSize)
+	if got := registryHiveBaseBlockChecksum(baseBlock); got != 1 {
+		t.Fatalf("zero checksum normalized to %#x, want 1", got)
+	}
+
+	binary.LittleEndian.PutUint32(baseBlock[:4], 0xffffffff)
+	if got := registryHiveBaseBlockChecksum(baseBlock); got != 0xfffffffe {
+		t.Fatalf("all-ones checksum normalized to %#x, want 0xfffffffe", got)
+	}
+
+	binary.LittleEndian.PutUint32(baseBlock[:4], 0x12345678)
+	if got := registryHiveBaseBlockChecksum(baseBlock); got != 0x12345678 {
+		t.Fatalf("ordinary checksum = %#x, want 0x12345678", got)
+	}
+}
+
+func TestRegistryHiveSnapshotSizeBounds(t *testing.T) {
+	tests := []struct {
+		name string
+		size int64
+		want bool
+	}{
+		{name: "below base block", size: registryHiveBaseBlockSize - 1, want: false},
+		{name: "minimum base block", size: registryHiveBaseBlockSize, want: true},
+		{name: "maximum supported", size: registryHiveMaxBytes, want: true},
+		{name: "above maximum", size: registryHiveMaxBytes + 1, want: false},
+		{name: "negative", size: -1, want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := registryHiveSnapshotSizeAllowed(test.size); got != test.want {
+				t.Fatalf("size %d allowed = %t, want %t", test.size, got, test.want)
+			}
+		})
+	}
+}

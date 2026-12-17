@@ -1,6 +1,6 @@
 # Descubrimiento de instalaciones Windows offline
 
-**Estado:** descubrimiento y selección revalidada en CLI + Toolbox Desktop; validador estructural REGF puro sobre una captura en memoria añadido en la rama. La cabeza anterior `fec5197` pasó CI general 7/7 y Desktop 4/4. El nuevo validador aún debe pasar su propia matriz; ninguna CI sustituye un laboratorio WinPE.
+**Estado:** descubrimiento y selección revalidada en CLI + Toolbox Desktop; validador estructural REGF puro sobre una captura en memoria añadido en la rama. `fec5197` pasó CI general 7/7 y Desktop 4/4. La primera matriz REGF detectó conversiones inválidas en dos fixtures; `84d8b43` las corrige y agrega pruebas para los casos especiales del XOR y los límites del snapshot. CI de esa cabeza todavía no confirmada; ninguna CI sustituye un laboratorio WinPE.
 
 ## Propósito
 
