@@ -81,6 +81,29 @@ No leer SAM/SECURITY como atajo para operar cuentas ni extraer credenciales/secr
 
 Toda modificación de una hive debe tener snapshot íntegro previo, hash, diff de valores concretos, backup restaurable, validación de formato y recuperación si el equipo pierde alimentación. Para la primera versión, mantener la inspección read-only.
 
+### 3.4 Estrategia de lectura segura de metadatos REGF
+
+La primera lectura debe quedarse en un contrato pequeño y explícito: SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion (ProductName, EditionID, DisplayVersion, CurrentBuild, UBR e InstallationType) y SYSTEM\\Select (Current, Default, LastKnownGood). No leer ProductId, SAM, SECURITY, credenciales, perfiles, servicios ni claves arbitrarias. Validar el tipo de registro y el tamaño por valor; ausencia o tipo incorrecto no se convierten en cero o en un valor predeterminado.
+
+Se evaluaron dos rutas nativas documentadas:
+
+- **RegLoadAppKey:** no se adopta para la primera etapa. Carga una application hive y entrega un handle al que se accede por rutas relativas; Microsoft indica que la aplicación que la carga puede modificar la hive. No es la garantía de lectura estricta que queremos para el origen del rescate.
+- **Windows Offline Registry Library / Offreg.dll:** candidata de laboratorio. OROpenHive carga y valida la hive en memoria desde un archivo para el que el proceso debe tener FILE_READ_DATA; su documentación indica que si la validación falla no intenta repararla. ORGetValue obtiene valores y ORCloseHive libera memoria. La biblioteca expone también APIs mutadoras (ORCreateKey, ORSetValue, ORDeleteKey, ORSaveHive, entre otras); el futuro adaptador solo podría importar la superficie mínima de lectura/cierre y no debe incluir llamadas de escritura.
+
+Offreg tampoco es una solución aceptada automáticamente: Microsoft advierte que las comprobaciones de acceso por objeto no se aplican durante su uso, por lo que no se puede usar para eludir permisos; su página de portal indica que la DLL se proporciona en el WDK y requiere enlace dinámico. No se ha demostrado que esté presente o sea compatible en las imágenes WinPE actuales x64 y ARM64 ni que exista una ruta de distribución aprobada. No copiarla al repo, ni cargarla desde una ruta de búsqueda del sistema, ni materializarla antes de cerrar TUF/M1.4.
+
+La ruta de producto permanece abierta: parser Go con presupuestos de CPU/memoria y fuzzing, comparado en laboratorio contra Offreg/Windows; o adaptador nativo condicionado a procedencia, arquitectura, licencia, aislamiento de carga y pruebas. No usar RegLoadAppKey como fallback silencioso.
+
+Condiciones comunes:
+- revalidar selección y abrir solo SYSTEM/SOFTWARE de esa instalación;
+- validar rutas contra symlinks, junctions y reparse points; fijar lectura de archivo y comprobar tamaño/identidad antes y después de la captura;
+- usar captura inmutable acotada, SHA-256 y validación REGF previa;
+- si la hive está dirty, corrupta, incompleta o no soportada, no leer valores ni reproducir LOG/LOG1/LOG2;
+- devolver solo campos normalizados allowlisted, sus estados y cobertura; nunca bytes crudos ni secretos;
+- no montar, desbloquear, escribir, reparar ni cambiar permisos.
+
+Especificación: [Windows Offline Registry Report](../product/windows-offline-registry-report.md). Decisión: [ADR-0030](../decisions/ADR-0030-offline-registry-inspection.md).
+
 ## 4. Reparación y mantenimiento offline que sí son posibles
 
 Estas son operaciones reales y útiles, no simples sugerencias teóricas. Están documentadas por Microsoft, pero **no están implementadas ni habilitadas en SOPTRAZ**.
