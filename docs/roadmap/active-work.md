@@ -756,3 +756,18 @@ Mantener `ErrArtifactMaterializerUnavailable`. No portar el materializador Unix 
 ### Nueva prioridad P2 — baseline de rendimiento
 
 Issue #146 define la siguiente entrega: usar los recolectores existentes de sistema, procesos y Activity Review en una sesión guiada por síntoma, con 3–5 muestras comparables, cobertura explícita, perfiles de escenario y comparación before/after solo bajo condiciones equivalentes. No duplicar los recolectores ni prometer causalidad. La métrica que no exista en un SO queda unavailable/unsupported, no en cero.
+
+## Field Rescue — investigación ampliada de Windows Offline (2026-12-16)
+
+Se documentó la ampliación funcional para que Field Rescue no se limite al arranque desde USB: [capacidades offline, mantenimiento y reparación](../research/field-rescue-offline-capabilities.md).
+
+Conclusiones incorporadas:
+- WinRE sigue primero cuando está disponible; WinPE + ADK es el entorno técnico específico para Windows offline.
+- Priorizar R4a/R4b: detectar instalaciones Windows sin asumir C:, revisar EVTX desde archivos, SrtTrail, CBS/DISM, SetupAPI, Panther, Registro, BCD, drivers y tareas en modo lectura.
+- EvtQueryFilePath es la bandera oficial correcta para consultar archivos .evt/.evtx/.etl; la disponibilidad real de Wevtapi/servicios dentro de WinPE debe probarse. Se evaluarán parsers portables EVTX como fallback.
+- DISM/SFC, rollback de servicing, actualización puntual, drivers OEM firmados y reparación EFI/BCD son operaciones técnicas posibles, pero siguen deshabilitadas hasta cerrar M1.4/M1.5/#121 y añadir backup, precondiciones, aprobación, rollback y laboratorio.
+- Optimización offline no significa debloat universal: no desactivar servicios esenciales, no borrar manualmente WinSxS/DriverStore/Installer ni ejecutar DISM ResetBase como rutina.
+- WinPE no sustituye tests UEFI/OEM/Memtest86+; Microsoft limita su uso a deployment/recovery y no lo recomienda para validación de hardware.
+- Verificar términos de distribución WinPE/ADK antes de redistribuir un WIM propio. El Wails Desktop existente no se presume compatible con WinPE; el shell de rescate requiere prueba aislada.
+
+Esto es investigación/diseño, no funcionalidad ya implementada. El siguiente resultado de código debe seguir siendo descubrimiento offline read-only y evidencia verificable antes de cualquier escritor o reparación.
