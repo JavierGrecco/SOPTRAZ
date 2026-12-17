@@ -1,6 +1,6 @@
 # Descubrimiento de instalaciones Windows offline
 
-**Estado:** primera implementación read-only en la rama feat/macos-nvme-controller-identify. CI general y Desktop deben aprobar sobre el SHA exacto; la prueba de integración nativa de Windows no sustituye un laboratorio WinPE.
+**Estado:** implementación read-only en CLI + Toolbox Desktop dentro de la rama feat/macos-nvme-controller-identify. El núcleo CLI/adaptador pasó CI general 7/7 y Desktop 4/4 sobre `ce25605`; el binding Wails y la vista React se agregaron después y deben superar su propia matriz. Ninguna CI sustituye un laboratorio WinPE.
 
 ## Propósito
 
@@ -36,6 +36,10 @@ En Windows o WinPE:
 
 El resultado es una lista de volúmenes e instalaciones candidatas para que el técnico pueda seleccionar la correcta en una etapa posterior. El timeout del comando es cooperativo: las llamadas nativas del sistema son síncronas y no se puede garantizar que un controlador o volumen que quede bloqueado responda dentro de ese plazo. No habilita lectura de logs ni reparación.
 
+## Vista Toolbox Desktop
+
+El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla no ofrece desbloqueo, montaje, lectura de logs, ni botones de reparación.
+
 ## Siguiente incremento
 
-Una vez validada esta etapa, agregar selección explícita de instalación por ID estable dentro del informe y recopilar build/edición desde un adaptador offline de Registro estrictamente de solo lectura. Después se integrará la lectura EVTX por ruta absoluta con allowlist, redacción y límites, manteniendo separado el Windows instalado del entorno WinPE que ejecuta SOPTRAZ.
+El siguiente incremento es permitir que el técnico seleccione explícitamente una instalación por el ID local asignado dentro de ese informe y recopilar build/edición desde un adaptador offline de Registro estrictamente de solo lectura. Después se integrará la lectura EVTX por ruta absoluta con allowlist, redacción y límites, manteniendo separado el Windows instalado del entorno WinPE que ejecuta SOPTRAZ.

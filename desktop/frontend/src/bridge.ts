@@ -1,4 +1,4 @@
-import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
@@ -104,4 +104,14 @@ const rescueReadinessBinding = RescueReadinessBinding as unknown as RescueReadin
 
 export const rescueReadinessAPI: RescueReadinessAPI = {
   GetRescueReadinessReport: (request) => rescueReadinessBinding.GetRescueReadinessReport(request),
+};
+
+interface WindowsOfflineDiscoveryAPI {
+  GetWindowsOfflineDiscoveryReport(): Promise<WindowsOfflineDiscoveryReport>;
+}
+
+const windowsOfflineDiscoveryBinding = WindowsOfflineDiscoveryBinding as unknown as WindowsOfflineDiscoveryAPI;
+
+export const windowsOfflineDiscoveryAPI: WindowsOfflineDiscoveryAPI = {
+  GetWindowsOfflineDiscoveryReport: () => windowsOfflineDiscoveryBinding.GetWindowsOfflineDiscoveryReport(),
 };

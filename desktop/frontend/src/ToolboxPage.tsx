@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { cleanupAPI, rescueReadinessAPI } from "./bridge";
-import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest } from "./types";
+import { cleanupAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
+import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -28,6 +28,15 @@ const catalogItems: CatalogItem[] = [
     current: "El flujo nativo de solo lectura ya existe en Field. Los estados parciales y no soportados se muestran como tales.",
     next: "Ampliar la correlación entre hallazgos, mediciones y casos técnicos.",
     destination: "diagnosis",
+  },
+  {
+    id: "windows-offline-discovery",
+    category: "Recuperación",
+    title: "Descubrimiento Windows offline",
+    status: "partial",
+    summary: "Enumera volúmenes GUID visibles y localiza instalaciones Windows probables sin asumir que el sistema está en C:.",
+    current: "El descubrimiento read-only está disponible en CLI y Toolbox. Comprueba cuatro indicadores de presencia; no lee contenido de hives ni EVTX y no desbloquea BitLocker.",
+    next: "Completar pruebas en WinRE/WinPE y equipos reales. Después añadir selección explícita de instalación y evidencia offline de Registro y eventos, siempre con límites y redacción.",
   },
   {
     id: "field-rescue",
@@ -220,6 +229,9 @@ export default function ToolboxPage({
   const [rescueReport, setRescueReport] = useState<RescueReadinessReport | null>(null);
   const [rescueBusy, setRescueBusy] = useState(false);
   const [rescueError, setRescueError] = useState<string | null>(null);
+  const [windowsOfflineReport, setWindowsOfflineReport] = useState<WindowsOfflineDiscoveryReport | null>(null);
+  const [windowsOfflineBusy, setWindowsOfflineBusy] = useState(false);
+  const [windowsOfflineError, setWindowsOfflineError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -273,6 +285,20 @@ export default function ToolboxPage({
       setRescueError(cause instanceof Error ? cause.message : "No se pudo generar la orientación de recuperación.");
     } finally {
       setRescueBusy(false);
+    }
+  }
+
+  async function discoverOfflineWindows() {
+    setWindowsOfflineBusy(true);
+    setWindowsOfflineError(null);
+    setWindowsOfflineReport(null);
+    try {
+      const report = await windowsOfflineDiscoveryAPI.GetWindowsOfflineDiscoveryReport();
+      setWindowsOfflineReport(report);
+    } catch (cause) {
+      setWindowsOfflineError(cause instanceof Error ? cause.message : "No se pudo enumerar los volúmenes visibles.");
+    } finally {
+      setWindowsOfflineBusy(false);
     }
   }
 
@@ -428,6 +454,61 @@ export default function ToolboxPage({
             Escritura USB: {rescueReport.usb_write_enabled ? "habilitada" : "deshabilitada"} · Ejecución externa: {rescueReport.external_tools_invoked ? "realizada" : "no realizada"} · Escrituras en disco: {rescueReport.disk_writes_enabled ? "habilitadas" : "deshabilitadas"} · Cambios: {rescueReport.mutations_applied ? "aplicados" : "ninguno"}
           </div>
         </div>}
+      </section>
+
+      <section className="tb-windows-offline-panel">
+        <div className="tb-cleanup-heading">
+          <div>
+            <span className="tb-kicker">FIELD RESCUE · R4a-1 · DESCUBRIMIENTO LOCAL</span>
+            <h3>Buscar instalaciones Windows</h3>
+            <p>Úsalo desde WinRE/WinPE para localizar sistemas Windows visibles en el equipo reparado. En Windows normal, el entorno actual puede mostrar también su propia instalación. No asume C: ni lee el contenido de archivos.</p>
+          </div>
+          <button type="button" className="tb-cleanup-button" onClick={discoverOfflineWindows} disabled={windowsOfflineBusy}>
+            {windowsOfflineBusy ? "Inspeccionando volúmenes…" : "Examinar volúmenes"}
+          </button>
+        </div>
+        <div className="tb-offline-guardrail">Solo metadatos · sin montaje, desbloqueo, lectura de hives o escritura de discos</div>
+        {windowsOfflineError && <div className="tb-cleanup-warning" role="alert">{windowsOfflineError}</div>}
+        {windowsOfflineReport && <>
+          <div className="tb-cleanup-metrics">
+            <div><span>Cobertura</span><strong>{windowsOfflineReport.status === "available" ? "Completa" : windowsOfflineReport.status === "partial" ? "Parcial" : windowsOfflineReport.status === "unsupported" ? "No compatible" : "No disponible"}</strong></div>
+            <div><span>Volúmenes visibles</span><strong>{windowsOfflineReport.volume_count}</strong></div>
+            <div><span>Instalaciones candidatas</span><strong>{windowsOfflineReport.installation_count}</strong></div>
+            <div><span>Inventario limitado</span><strong>{windowsOfflineReport.truncated ? "Sí" : "No"}</strong></div>
+          </div>
+          {windowsOfflineReport.status === "unsupported" && <p className="tb-cleanup-note">Esta función necesita Windows o WinPE. En macOS/Linux el estado no compatible es esperado y no significa que el equipo no tenga una instalación Windows.</p>}
+          {windowsOfflineReport.status === "unavailable" && <p className="tb-cleanup-note">No se pudo completar el descubrimiento. Puede haber volúmenes no expuestos, inaccesibles o protegidos por cifrado.</p>}
+          {windowsOfflineReport.volumes.length > 0 && <div className="tb-offline-list">
+            <div className="tb-cleanup-list-head"><strong>Volúmenes visibles</strong><span>{windowsOfflineReport.volumes.length} detectados</span></div>
+            {windowsOfflineReport.volumes.map((volume) => <article className="tb-offline-volume" key={volume.volume_ref}>
+              <div className="tb-offline-volume-head">
+                <strong>{volume.drive_letters.length > 0 ? volume.drive_letters.join(", ") : "Sin letra asignada"}</strong>
+                <span className={"tb-offline-state " + volume.inspection_status}>{volume.inspection_status === "available" ? "Inspeccionable" : volume.inspection_status === "partial" ? "Parcial" : "No accesible"}</span>
+              </div>
+              <div className="tb-offline-volume-meta">{volume.file_system} · {volume.root_entries_inspected} entradas raíz inspeccionadas{volume.root_entries_truncated ? " · Límite alcanzado" : ""}</div>
+              <code>{volume.volume_ref}</code>
+            </article>)}
+          </div>}
+          {windowsOfflineReport.installations.length > 0 ? <div className="tb-offline-list">
+            <div className="tb-cleanup-list-head"><strong>Instalaciones Windows candidatas</strong><span>Presencia de archivos, no validación de arranque</span></div>
+            {windowsOfflineReport.installations.map((item) => <article className="tb-offline-installation" key={item.id}>
+              <div className="tb-offline-volume-head">
+                <strong>{item.id} · {item.windows_directory}</strong>
+                <span className={"tb-offline-state " + item.status}>{item.status === "probable" ? "Probable" : item.status === "candidate" ? "Candidata" : "Evidencia parcial"}</span>
+              </div>
+              <code>{item.volume_ref}</code>
+              <div className="tb-offline-evidence">
+                <span>SYSTEM: {item.system_hive_present ? "presente" : "no detectado"}</span>
+                <span>SOFTWARE: {item.software_hive_present ? "presente" : "no detectado"}</span>
+                <span>ntoskrnl.exe: {item.kernel_image_present ? "presente" : "no detectado"}</span>
+                <span>kernel32.dll: {item.core_library_present ? "presente" : "no detectado"}</span>
+              </div>
+            </article>)}
+          </div> : windowsOfflineReport.status !== "unsupported" && <p className="tb-cleanup-note">No se encontraron candidatos con los indicadores revisados. Esto no demuestra que no exista Windows: el volumen puede estar bloqueado, no expuesto o usar una estructura no estándar.</p>}
+          {windowsOfflineReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
+          <p className="tb-cleanup-privacy">{windowsOfflineReport.scope_note} {windowsOfflineReport.privacy_notice}</p>
+          <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
+        </>}
       </section>
       <section className="tb-cleanup-panel">
         <div className="tb-cleanup-heading">

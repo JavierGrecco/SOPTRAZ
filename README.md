@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI integrada en `main` reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. El PR #142 (Draft, todavía no integrado en `main`) contiene el prototipo Wails de Desktop con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento Windows y Toolbox. La cabeza `e920ef3` superó CI general y Desktop en Windows, Linux, macOS ARM e Intel, incluido Race Detector y fuzzing. Esto valida compilación y pruebas automatizadas, no instaladores firmados ni ensayos de campo. La integración ejecutable de herramientas externas y las intervenciones siguen siendo etapas separadas.
+SOPTRAZ está en desarrollo activo. La CLI integrada en `main` reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. El PR #142 (Draft, todavía no integrado en `main`) contiene el prototipo Wails de Desktop con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento Windows y Toolbox. En esa rama, `windows-offline-discovery` ya enumera volúmenes visibles y busca evidencias básicas de instalaciones Windows; el panel Toolbox reutiliza el mismo módulo Go. La cabeza `ce25605` pasó CI general 7/7 y Desktop 4/4 para el núcleo CLI. La nueva integración Wails/React debe validar su propia cabeza. Estos resultados automatizados no sustituyen ensayos WinPE/hardware ni instaladores firmados. La ejecución externa y las intervenciones siguen siendo etapas separadas.
 
 ## 🎨 Identidad visual
 
@@ -119,6 +119,14 @@ Para validar un documento contra los contratos disponibles:
 
 ```bash
 go run ./cmd/soptraz validate <tipo-de-contrato> <archivo.json>
+```
+
+### Herramienta en desarrollo dentro del PR #142
+
+Este comando está disponible en la rama de trabajo, pero todavía no en `main`. Solo funciona en Windows/WinPE y realiza descubrimiento de metadatos, sin leer contenido de archivos ni modificar volúmenes:
+
+```bash
+go run ./cmd/soptraz windows-offline-discovery --json
 ```
 
 > **Importante:** los comandos anteriores forman parte de `main`. La salida y cobertura dependen del sistema operativo, permisos, versión y hardware. Un resultado `partial`, `unsupported`, `unknown` o `blocked` se conserva como tal: nunca significa que el componente esté sano o que una intervención esté autorizada.
@@ -315,6 +323,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Eventos y registros del sistema](docs/product/field-event-log-report.md)
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
 - [Rescue Readiness — clasificación inicial de averías](docs/product/field-rescue-readiness.md)
+- [Descubrimiento de instalaciones Windows offline](docs/product/windows-offline-discovery.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)

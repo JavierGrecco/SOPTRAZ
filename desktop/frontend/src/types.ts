@@ -915,3 +915,47 @@ export interface RescueReadinessReport {
   disk_writes_enabled: boolean;
   mutations_applied: boolean;
 }
+
+
+export interface WindowsOfflineDiscoveryVolume {
+  volume_ref: string;
+  file_system: string;
+  drive_letters: string[];
+  inspection_status: string;
+  root_entries_inspected: number;
+  root_entries_truncated: boolean;
+}
+
+export interface WindowsOfflineInstallation {
+  id: string;
+  volume_ref: string;
+  windows_directory: string;
+  status: string;
+  system_hive_present: boolean;
+  software_hive_present: boolean;
+  kernel_image_present: boolean;
+  core_library_present: boolean;
+}
+
+export interface WindowsOfflineDiscoveryWarning {
+  code: string;
+  message: string;
+}
+
+export interface WindowsOfflineDiscoveryReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  inspected_volumes: number;
+  volume_count: number;
+  installation_count: number;
+  truncated: boolean;
+  volumes: WindowsOfflineDiscoveryVolume[];
+  installations: WindowsOfflineInstallation[];
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}

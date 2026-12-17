@@ -187,3 +187,21 @@
   .tb-rescue-actions .tb-cleanup-button { width:100%; }
   .tb-rescue-checklist li { grid-template-columns:1fr; }
 }
+
+
+.tb-windows-offline-panel { padding:16px; margin:0 0 14px; border:1px solid #dfe8ef; border-radius:10px; background:#fff; }
+.tb-offline-guardrail { display:inline-block; margin-top:10px; padding:6px 9px; border-radius:6px; background:#f1f6fa; color:#587189; font-size:9px; font-weight:700; }
+.tb-offline-list { margin-top:13px; border-top:1px solid #edf1f5; }
+.tb-offline-volume,.tb-offline-installation { padding:10px 0; border-bottom:1px solid #edf1f5; }
+.tb-offline-volume-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.tb-offline-volume-head strong { color:#354f68; font-size:10px; }
+.tb-offline-state { display:inline-flex; padding:4px 7px; border-radius:14px; background:#f0f4f8; color:#63788d; font-size:8px; font-weight:700; }
+.tb-offline-state.probable,.tb-offline-state.available { background:#e9f8f1; color:#16855d; }
+.tb-offline-state.partial,.tb-offline-state.candidate { background:#fff6e5; color:#a36d17; }
+.tb-offline-state.unavailable { background:#fff0ee; color:#b64b4b; }
+.tb-offline-volume-meta { margin-top:5px; color:#7c8da0; font-size:9px; }
+.tb-offline-volume code,.tb-offline-installation code { display:block; margin-top:6px; color:#607a91; font-size:8px; overflow-wrap:anywhere; }
+.tb-offline-evidence { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:8px; color:#718398; font-size:8px; }
+@media (max-width:760px) {
+  .tb-offline-volume-head { align-items:flex-start; flex-direction:column; gap:5px; }
+}
