@@ -18,7 +18,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-module-${{ github.workflow }}-${{ github.ref }}
+  # New concurrency epoch: let the corrected matrix bypass stale v1 macOS jobs.
+  # Future runs on this branch still replace earlier runs in this v2 group.
+  group: desktop-module-v2-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
