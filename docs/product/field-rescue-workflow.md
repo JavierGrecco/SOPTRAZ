@@ -1,6 +1,6 @@
 # Field Rescue — flujo de arranque, diagnóstico y recuperación
 
-**Estado:** especificación funcional R0 documentada el 2026-12-16. No existe todavía un USB SOPTRAZ Rescue, un escritor de medios, un entorno WinPE propio, parsers offline ni un runner de reparación. Esta guía define el producto objetivo y las primeras entregas; no autoriza operaciones sobre equipos o discos.
+**Estado:** R0 documentada; R1 Rescue Readiness (CLI + Toolbox Desktop) y R2a `rescue-media-manifest` v1 están implementadas en la rama de trabajo y la cabeza `32dc8f7` aprobó CI 7/7 + Desktop 4/4. R2b tiene un contrato tipado de vínculo TUF, pero su integración operativa está bloqueada por M1.4/Issue #5. No existe todavía un USB SOPTRAZ Rescue, escritor de medios, WinPE propio, parsers offline integrados ni runner de reparación; esta guía no autoriza operaciones sobre equipos o discos.
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
@@ -257,9 +257,9 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 | Hito | Resultado | Dependencias / aceptación |
 |---|---|---|
 | R0 — Diseño funcional | Esta matriz de escenarios, medios, licencias, compatibilidad y riesgos | Documentación revisada y enlazada desde README/roadmap |
-| R1 — Rescue Readiness | Clasificador guiado y checklist de no-power, POST, firmware, boot, boot-loop y preservación desde la PC del técnico | Sin ejecutar herramientas ni escribir medios; lenguaje probado con técnicos junior |
+| R1 — Rescue Readiness | CLI + Toolbox Desktop con motor Go compartido, binding Wails y formulario React para no-power, POST, no-display, no-boot, boot-loop y storage-failure | CI general 7/7 y Desktop 4/4 en `32dc8f7`; sin hardware de campo, ejecución externa ni escritura de medios |
 | R2a — Contrato de medios | Esquema estricto para medios arrancables, compatibilidad, upstream, procedencia y licencia | Implementada; CI general 7/7 y Desktop 4/4 sobre `c3e6afd`; no acredita bytes, firma upstream ni licencia aprobada |
-| R2b — Catálogo TUF de medios | Targets separados y ligados para manifiesto e imagen, con tipo de evidencia no ejecutable | Diseño en ADR-0029; M1.4 aceptado; misma generación TUF; sin descargas ni escritura USB |
+| R2b — Catálogo TUF de medios | Contrato tipado para vincular targets de manifiesto e imagen; futuro replay con evidencia no ejecutable | ADR-0029 + validador del sobre implementados; M1.4 (#5) sigue abierto y bloquea resolución/verificación TUF operativa; sin descargas ni escritura USB |
 | R2c — Verificación upstream | Validadores para checksum/firma según el método real de cada proyecto y clave de confianza | Revisión de fuentes, claves y pruebas adversariales por medio; licencia separada |
 | R3 — Preparador USB | Selección inequívoca, confirmación destructiva, escritura y verificación del pendrive | Threat model, tests de discos removibles/no removibles, no ambigüedad, hardware real |
 | R4 — Windows Offline | WinRE/WinPE, inspección offline de logs, registro, drivers, servicios, tareas y arranque | Supervisor, parsers endurecidos, cifrado autorizado y fixtures de Windows |

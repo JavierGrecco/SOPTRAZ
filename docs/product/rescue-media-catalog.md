@@ -1,6 +1,6 @@
 # Field Rescue — contrato y catálogo de medios (R2a)
 
-**Estado:** R2a implementada y validada por CI general **7/7** y Desktop **4/4** sobre `c3e6afd` (2026-12-16). La validación cubre contrato, esquema, lógica y pruebas automatizadas; no sustituye pruebas con medios reales, revisión jurídica de licencias ni ensayos de arranque. No hay adquisición de ISO, verificación ejecutable de firmas upstream, importación TUF específica para medios, descarga, escritura USB ni aprobación general de licencias.
+**Estado:** R2a implementada; CI general **7/7** y Desktop **4/4** se aprobaron en `c3e6afd` y la cabeza posterior `32dc8f7` volvió a validar toda la rama (2026-12-17 UTC / 2026-12-16 local). La validación cubre contrato, esquema, lógica y pruebas automatizadas; no sustituye pruebas con medios reales, revisión jurídica de licencias ni ensayos de arranque. No hay adquisición de ISO, verificación ejecutable de firmas upstream, importación TUF específica para medios, descarga, escritura USB ni aprobación general de licencias.
 
 ## Por qué existe un contrato separado
 
@@ -62,9 +62,11 @@ Esto acredita la validación automatizada del contrato y la compilación multipl
 
 La siguiente etapa queda especificada en [ADR-0029](../decisions/ADR-0029-tuf-rescue-media-targets.md). El diseño vincula el manifiesto y la imagen mediante dos targets autenticados, de forma que ambos deban resolverse desde la misma generación TUF. Los medios permanecen separados de los ejecutables y del resolver `artifact`.
 
-**R2b autentica metadata TUF; no descarga ni verifica los bytes de una ISO.** Los hashes y la longitud de la metadata firmada describen el target, pero no prueban que una copia local o descargada coincida hasta verificar sus bytes en una etapa posterior.
+La rama también incorpora el contrato estricto `rescue-media-target-binding` v1 para la estructura del vínculo en `targets.custom`: identidad del medio, versión SemVer y ruta canónica del manifiesto. Su validador comprueba únicamente forma y consistencia interna; **no verifica firmas TUF, roles delegados, existencia del target ni que manifiesto e imagen pertenezcan a la misma generación**.
 
-La implementación operativa sigue bloqueada por M1.4 (#5). Hasta su aceptación no se habilitan adquisición HTTP, importación/materialización de imágenes, ejecución ni escritura USB.
+**R2b, cuando se implemente tras cerrar M1.4, autenticará metadata TUF; no descargará ni verificará por sí solo los bytes de una ISO.** Los hashes y la longitud de la metadata firmada describen el target, pero no prueban que una copia local o descargada coincida hasta verificar sus bytes en una etapa posterior.
+
+La integración operativa sigue bloqueada por M1.4/Issue #5, que permanece abierto. Hasta su aceptación no se habilitan adquisición HTTP, importación/materialización de imágenes, ejecución ni escritura USB.
 
 ## Próxima secuencia
 

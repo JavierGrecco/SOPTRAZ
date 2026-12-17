@@ -1,6 +1,6 @@
 # Rescue Readiness — clasificación inicial de averías
 
-**Estado:** primera implementación CLI en rama de trabajo. Es una guía estructurada; no es diagnóstico físico, preparador USB ni motor de reparación.
+**Estado:** CLI + Toolbox Desktop implementados en la rama de trabajo, con motor Go compartido y binding Wails/React. La cabeza `32dc8f7` aprobó CI general **7/7** y Desktop **4/4**. Es orientación estructurada, no diagnóstico físico, preparador USB ni motor de reparación; todavía no está integrada en `main` ni validada en hardware de campo.
 
 ## Comando de uso
 
@@ -47,7 +47,7 @@ El informe declara siempre:
 
 No descarga imágenes, no crea USB, no consulta discos, no inspecciona Windows offline, no inicia DFU, no descifra volúmenes ni repara sistemas.
 
-El siguiente tramo es integrar la misma guía en Desktop y diseñar un catálogo de medios. El preparador USB depende de M1.4/TUF, política de licencias y pruebas de seguridad de medios; la ejecución externa depende de M1.5/#121; GNU ddrescue depende de #136 y ensayos de laboratorio.
+La guía ya está integrada en Toolbox Desktop y validada por CI; no debe duplicarse la lógica en React. R2a añade el contrato estricto `rescue-media-manifest` v1 y R2b define el sobre tipado `rescue-media-target-binding` v1. Estos validadores comprueban estructura, no confianza ni bytes. La integración TUF operativa sigue bloqueada por M1.4/Issue #5 (abierto): no descargar ni materializar medios hasta aceptar root de producción, replay/delegaciones, frescura temporal y persistencia anti-rollback. El preparador USB requiere además política de licencias y pruebas de seguridad de medios; la ejecución externa depende de M1.5/#121; GNU ddrescue depende de #136 y ensayos de laboratorio.
 
 ## Conectividad desde la propia máquina averiada
 
