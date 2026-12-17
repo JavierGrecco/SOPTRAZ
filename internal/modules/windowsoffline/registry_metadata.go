@@ -16,11 +16,11 @@ const (
 	RegistryMetadataUnavailable = "unavailable"
 	RegistryMetadataUnsupported = "unsupported"
 
-	RegistryMetadataPresent      = "present"
-	RegistryMetadataMissing      = "missing"
-	RegistryMetadataInvalidType  = "invalid_type"
-	RegistryMetadataInvalidData  = "invalid_data"
-	RegistryMetadataNotRead      = "not_read"
+	RegistryMetadataPresent     = "present"
+	RegistryMetadataMissing     = "missing"
+	RegistryMetadataInvalidType = "invalid_type"
+	RegistryMetadataInvalidData = "invalid_data"
+	RegistryMetadataNotRead     = "not_read"
 
 	registryMetadataMaxSubkeys       = 65536
 	registryMetadataMaxValues        = 4096
@@ -98,9 +98,9 @@ type registryKeyNode struct {
 }
 
 type registryValueHeader struct {
-	name      string
-	valueType uint32
-	rawLength uint32
+	name       string
+	valueType  uint32
+	rawLength  uint32
 	dataOffset uint32
 }
 
@@ -433,7 +433,7 @@ func (view registryHiveView) readSubkeyIndex(offset uint32, depth int, visited m
 		}
 		for index := 0; index < count; index++ {
 			entry := 4 + index*4
-			*result = append(*result, binary.LittleEndian.Uint32(payload[entry:entry+4]))
+			*result = append(*result, binary.LittleEndian.Uint32(payload[entry : entry+4]))
 		}
 	case "lf", "lh":
 		if count > registryMetadataMaxSubkeys-len(*result) || 4+count*8 > len(payload) {
