@@ -976,3 +976,42 @@ export interface WindowsOfflineSelectionReport {
   privacy_notice: string;
   scope_note: string;
 }
+
+
+export interface RegistryMetadataField {
+  name: string;
+  expected_type: string;
+  state: string;
+  string_value?: string;
+  dword_value?: number;
+}
+
+export interface RegistryMetadataReport {
+  schema_version: string;
+  generated_at: Date | string;
+  hive: string;
+  status: string;
+  snapshot_size_bytes: number;
+  snapshot_sha256?: string;
+  structural_status: string;
+  fields: RegistryMetadataField[];
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}
+
+export interface WindowsOfflineRegistryMetadataBundleReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  selection: WindowsOfflineSelectionReport;
+  software: RegistryMetadataReport;
+  system: RegistryMetadataReport;
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}

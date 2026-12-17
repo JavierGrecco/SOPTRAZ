@@ -145,3 +145,80 @@ func TestWindowsOfflineDiscoveryBindingRejectsStaleSelection(t *testing.T) {
 		t.Fatalf("stale selection was not rejected: %+v", selected)
 	}
 }
+
+
+type fakeWindowsOfflineRegistrySource struct {
+	errs  map[string]error
+	calls []string
+}
+
+func (source *fakeWindowsOfflineRegistrySource) CaptureRegistryHiveSnapshot(
+	_ context.Context, _ windowsoffline.Installation, hive string,
+) (*windowsoffline.RegistryHiveSnapshot, error) {
+	source.calls = append(source.calls, hive)
+	return nil, source.errs[hive]
+}
+
+func TestWindowsOfflineDiscoveryBindingReadsOnlyTheTwoAllowlistedHives(t *testing.T) {
+	ref := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
+	discovery := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
+		CollectionStatus: windowsoffline.StatusAvailable,
+		InspectedVolumes: 1,
+		Volumes: []windowsoffline.Volume{{
+			Ref: ref, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable,
+		}},
+		Installations: []windowsoffline.Installation{{
+			VolumeRef: ref, WindowsDirectory: "Windows",
+			SystemHivePresent: true, SoftwareHivePresent: true,
+			KernelImagePresent: true, CoreLibraryPresent: true,
+		}},
+	}}
+	hives := &fakeWindowsOfflineRegistrySource{errs: map[string]error{
+		"SOFTWARE": windowsoffline.ErrRegistryHiveSnapshotUnsupported,
+		"SYSTEM":   windowsoffline.ErrRegistryHiveSnapshotUnsupported,
+	}}
+	binding := NewWindowsOfflineDiscoveryBindingWithSources(discovery, hives)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := binding.GetWindowsOfflineDiscoveryReport()
+	if err != nil || inventory.InstallationCount != 1 {
+		t.Fatalf("inventory = %+v err=%v", inventory, err)
+	}
+	report, err := binding.ReadWindowsOfflineRegistryMetadata(inventory.Installations[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Selection.Selected || report.Status != windowsoffline.RegistryMetadataUnsupported {
+		t.Fatalf("metadata report = %+v", report)
+	}
+	if discovery.calls != 2 || len(hives.calls) != 2 ||
+		hives.calls[0] != "SOFTWARE" || hives.calls[1] != "SYSTEM" {
+		t.Fatalf("discovery calls=%d hive calls=%v", discovery.calls, hives.calls)
+	}
+	if report.MutationsApplied || report.DiskWritesEnabled || report.ToolsInvoked {
+		t.Fatalf("read-only binding advertised mutations: %+v", report)
+	}
+}
+
+func TestWindowsOfflineDiscoveryBindingDoesNotReadHivesForStaleSelection(t *testing.T) {
+	ref := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
+	discovery := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
+		CollectionStatus: windowsoffline.StatusAvailable,
+		Volumes: []windowsoffline.Volume{{
+			Ref: ref, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable,
+		}},
+	}}
+	hives := &fakeWindowsOfflineRegistrySource{}
+	binding := NewWindowsOfflineDiscoveryBindingWithSources(discovery, hives)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := binding.ReadWindowsOfflineRegistryMetadata("win-0000000000000000000000000000000000000000000000000000000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Selection.Selected || len(hives.calls) != 0 || report.Status != windowsoffline.RegistryMetadataUnavailable {
+		t.Fatalf("stale selection read a hive: %+v calls=%v", report, hives.calls)
+	}
+}

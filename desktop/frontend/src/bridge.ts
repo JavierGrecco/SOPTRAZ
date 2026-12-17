@@ -1,5 +1,5 @@
 import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineSelectionReport } from "./types";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -109,6 +109,7 @@ export const rescueReadinessAPI: RescueReadinessAPI = {
 interface WindowsOfflineDiscoveryAPI {
   GetWindowsOfflineDiscoveryReport(): Promise<WindowsOfflineDiscoveryReport>;
   SelectWindowsOfflineInstallation(selectionID: string): Promise<WindowsOfflineSelectionReport>;
+  ReadWindowsOfflineRegistryMetadata(selectionID: string): Promise<WindowsOfflineRegistryMetadataBundleReport>;
 }
 
 const windowsOfflineDiscoveryBinding = WindowsOfflineDiscoveryBinding as unknown as WindowsOfflineDiscoveryAPI;
@@ -116,4 +117,5 @@ const windowsOfflineDiscoveryBinding = WindowsOfflineDiscoveryBinding as unknown
 export const windowsOfflineDiscoveryAPI: WindowsOfflineDiscoveryAPI = {
   GetWindowsOfflineDiscoveryReport: () => windowsOfflineDiscoveryBinding.GetWindowsOfflineDiscoveryReport(),
   SelectWindowsOfflineInstallation: (selectionID) => windowsOfflineDiscoveryBinding.SelectWindowsOfflineInstallation(selectionID),
+  ReadWindowsOfflineRegistryMetadata: (selectionID) => windowsOfflineDiscoveryBinding.ReadWindowsOfflineRegistryMetadata(selectionID),
 };

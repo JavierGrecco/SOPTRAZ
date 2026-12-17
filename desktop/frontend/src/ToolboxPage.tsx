@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -234,6 +234,9 @@ export default function ToolboxPage({
   const [windowsOfflineError, setWindowsOfflineError] = useState<string | null>(null);
   const [windowsOfflineSelection, setWindowsOfflineSelection] = useState<WindowsOfflineSelectionReport | null>(null);
   const [windowsOfflineSelectionBusy, setWindowsOfflineSelectionBusy] = useState<string | null>(null);
+  const [windowsOfflineMetadata, setWindowsOfflineMetadata] = useState<WindowsOfflineRegistryMetadataBundleReport | null>(null);
+  const [windowsOfflineMetadataBusy, setWindowsOfflineMetadataBusy] = useState(false);
+  const [windowsOfflineMetadataError, setWindowsOfflineMetadataError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -297,6 +300,8 @@ export default function ToolboxPage({
     try {
       const report = await windowsOfflineDiscoveryAPI.GetWindowsOfflineDiscoveryReport();
       setWindowsOfflineSelection(null);
+      setWindowsOfflineMetadata(null);
+      setWindowsOfflineMetadataError(null);
       setWindowsOfflineReport(report);
     } catch (cause) {
       setWindowsOfflineError(cause instanceof Error ? cause.message : "No se pudo enumerar los volúmenes visibles.");
@@ -310,12 +315,47 @@ export default function ToolboxPage({
     setWindowsOfflineSelection(null);
     try {
       const selection = await windowsOfflineDiscoveryAPI.SelectWindowsOfflineInstallation(selectionID);
+      setWindowsOfflineMetadata(null);
+      setWindowsOfflineMetadataError(null);
       setWindowsOfflineSelection(selection);
     } catch (cause) {
       setWindowsOfflineError(cause instanceof Error ? cause.message : "No se pudo revalidar la instalación elegida.");
     } finally {
       setWindowsOfflineSelectionBusy(null);
     }
+  }
+
+  async function readOfflineWindowsMetadata() {
+    if (!windowsOfflineSelection?.selected) return;
+    setWindowsOfflineMetadataBusy(true);
+    setWindowsOfflineMetadataError(null);
+    setWindowsOfflineMetadata(null);
+    try {
+      const report = await windowsOfflineDiscoveryAPI.ReadWindowsOfflineRegistryMetadata(windowsOfflineSelection.selection_id);
+      setWindowsOfflineMetadata(report);
+      if (!report.selection.selected) {
+        setWindowsOfflineMetadataError("La instalación cambió o dejó de estar disponible. Volvé a descubrir volúmenes y seleccionar el candidato.");
+      }
+    } catch (cause) {
+      setWindowsOfflineMetadataError(cause instanceof Error ? cause.message : "No se pudieron leer los metadatos allowlisted del Registro.");
+    } finally {
+      setWindowsOfflineMetadataBusy(false);
+    }
+  }
+
+  function registryFieldValue(field: RegistryMetadataField): string {
+    if (field.state !== "present") {
+      const states: Record<string, string> = {
+        missing: "No encontrado",
+        invalid_type: "Tipo inesperado",
+        invalid_data: "Dato inválido",
+        not_read: "No leído",
+      };
+      return states[field.state] ?? "No disponible";
+    }
+    if (field.string_value !== undefined && field.string_value !== "") return field.string_value;
+    if (field.dword_value !== undefined) return String(field.dword_value);
+    return "Presente";
   }
 
   function bytesLabel(value: number): string {
@@ -532,11 +572,38 @@ export default function ToolboxPage({
             {windowsOfflineSelection.selected && <>
               <p>{windowsOfflineSelection.installation.windows_directory} · {windowsOfflineSelection.volume.file_system} · {windowsOfflineSelection.volume.drive_letters.length ? windowsOfflineSelection.volume.drive_letters.join(", ") : "Sin letra asignada"}</p>
               <code>{windowsOfflineSelection.selection_id}</code>
-              <p className="tb-cleanup-note">Destino confirmado para la siguiente etapa. Todavía no se leyó versión, edición ni contenido del Registro.</p>
+              <p className="tb-cleanup-note">La selección anterior se confirmó. Antes de cada lectura, SOPTRAZ vuelve a enumerar los volúmenes y valida el mismo ID para evitar usar un destino que haya cambiado.</p>
+              <button type="button" className="tb-offline-select-button" onClick={readOfflineWindowsMetadata} disabled={windowsOfflineMetadataBusy}>
+                {windowsOfflineMetadataBusy ? "Leyendo metadatos autorizados…" : "Leer versión y metadatos permitidos"}
+              </button>
             </>}
             {windowsOfflineSelection.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
             <p className="tb-cleanup-privacy">{windowsOfflineSelection.scope_note}</p>
             <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
+            {windowsOfflineMetadataError && <div className="tb-cleanup-warning" role="alert">{windowsOfflineMetadataError}</div>}
+            {windowsOfflineMetadata && <section className="tb-offline-metadata" aria-label="Metadatos permitidos del Registro offline">
+              <div className="tb-cleanup-list-head"><strong>Metadatos de la instalación</strong><span>Estado global: {windowsOfflineMetadata.status}</span></div>
+              {[windowsOfflineMetadata.software, windowsOfflineMetadata.system].map((hive) => <article className="tb-offline-installation" key={hive.hive}>
+                <div className="tb-offline-volume-head">
+                  <strong>{hive.hive}</strong>
+                  <span className={"tb-offline-state " + hive.status}>{hive.status}</span>
+                </div>
+                <div className="tb-offline-evidence">
+                  <span>Validación estructural: {hive.structural_status}</span>
+                  <span>Tamaño capturado: {bytesLabel(hive.snapshot_size_bytes)}</span>
+                  {hive.snapshot_sha256 && <span>SHA-256: {hive.snapshot_sha256}</span>}
+                </div>
+                <div className="tb-offline-metadata-fields">
+                  {hive.fields.map((field) => <div className="tb-offline-metadata-field" key={field.name}>
+                    <span>{field.name}</span><strong>{registryFieldValue(field)}</strong><small>{field.state} · {field.expected_type}</small>
+                  </div>)}
+                </div>
+                {hive.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
+              </article>)}
+              {windowsOfflineMetadata.warnings.map((warning, index) => <p className="tb-cleanup-note" key={warning.code + index}>{warning.message}</p>)}
+              <p className="tb-cleanup-privacy">{windowsOfflineMetadata.scope_note}</p>
+              <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
+            </section>}
           </div>}
           {windowsOfflineReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
           <p className="tb-cleanup-privacy">{windowsOfflineReport.scope_note} {windowsOfflineReport.privacy_notice}</p>

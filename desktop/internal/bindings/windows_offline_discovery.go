@@ -9,22 +9,36 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const windowsOfflineDiscoveryTimeout = 20 * time.Second
+const (
+	windowsOfflineDiscoveryTimeout        = 20 * time.Second
+	windowsOfflineRegistryMetadataTimeout = 2 * time.Minute
+)
 
 // WindowsOfflineDiscoveryBinding exposes bounded, read-only Windows volume
 // discovery. It never unlocks volumes or reads hive/event-log contents.
 type WindowsOfflineDiscoveryBinding struct {
-	mu     sync.RWMutex
-	ctx    context.Context
-	source windowsoffline.Source
+	mu             sync.RWMutex
+	ctx            context.Context
+	source         windowsoffline.Source
+	snapshotSource windowsoffline.RegistryHiveSnapshotSource
 }
 
 func NewWindowsOfflineDiscoveryBinding() *WindowsOfflineDiscoveryBinding {
-	return NewWindowsOfflineDiscoveryBindingWithSource(windowsoffline.NewNativeSource())
+	return NewWindowsOfflineDiscoveryBindingWithSources(
+		windowsoffline.NewNativeSource(),
+		windowsoffline.NewNativeRegistryHiveSnapshotSource(),
+	)
 }
 
 func NewWindowsOfflineDiscoveryBindingWithSource(source windowsoffline.Source) *WindowsOfflineDiscoveryBinding {
-	return &WindowsOfflineDiscoveryBinding{source: source}
+	return NewWindowsOfflineDiscoveryBindingWithSources(source, windowsoffline.NewNativeRegistryHiveSnapshotSource())
+}
+
+func NewWindowsOfflineDiscoveryBindingWithSources(
+	source windowsoffline.Source,
+	snapshotSource windowsoffline.RegistryHiveSnapshotSource,
+) *WindowsOfflineDiscoveryBinding {
+	return &WindowsOfflineDiscoveryBinding{source: source, snapshotSource: snapshotSource}
 }
 
 func (*WindowsOfflineDiscoveryBinding) ServiceName() string {
@@ -90,4 +104,22 @@ func (binding *WindowsOfflineDiscoveryBinding) SelectWindowsOfflineInstallation(
 	scanCtx, cancel := context.WithTimeout(ctx, windowsOfflineDiscoveryTimeout)
 	defer cancel()
 	return windowsoffline.SelectInstallation(scanCtx, source, selectionID), nil
+}
+
+
+// ReadWindowsOfflineRegistryMetadata revalidates the installation and reads
+// only the fixed SOFTWARE/SYSTEM allowlists. It exposes no generic registry API.
+func (binding *WindowsOfflineDiscoveryBinding) ReadWindowsOfflineRegistryMetadata(selectionID string) (windowsoffline.SelectedRegistryMetadataBundleReport, error) {
+	if binding == nil {
+		return windowsoffline.SelectedRegistryMetadataBundleReport{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, source, snapshotSource := binding.ctx, binding.source, binding.snapshotSource
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return windowsoffline.SelectedRegistryMetadataBundleReport{}, ErrBindingNotStarted
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, windowsOfflineRegistryMetadataTimeout)
+	defer cancel()
+	return windowsoffline.ReadSelectedRegistryMetadataBundle(scanCtx, source, snapshotSource, selectionID), nil
 }
