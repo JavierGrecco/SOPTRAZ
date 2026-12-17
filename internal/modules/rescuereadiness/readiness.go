@@ -288,12 +288,13 @@ func buildBootLoopGuidance(report *Report, request Request) {
 		if request.Architecture == ArchitectureX64 || request.Architecture == ArchitectureARM64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
 				ID: "winpe", Name: "Windows PE oficial (ADK + WinPE add-on)", State: OptionOptional,
-				Reason:    "Alternativa offline cuando WinRE no está disponible; confirmar arquitectura, Secure Boot y drivers OEM del almacenamiento antes de preparar un medio.",
+				Reason:    "Alternativa offline cuando WinRE no está disponible; confirmar arquitectura, Secure Boot y drivers OEM del almacenamiento. WinPE estándar no ofrece conectividad Wi-Fi general: planificar Ethernet.",
 				SourceURL: "https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro",
 			})
 		} else {
 			report.Warnings = append(report.Warnings, "Confirmar arquitectura antes de preparar WinPE; no asumir que un medio x64 sirve para ARM64.")
 		}
+		appendOnlineRescue(report, request.Architecture)
 		report.Checklist = append(report.Checklist,
 			step("loop-windows-safe-mode", "Intentar Modo seguro desde WinRE", "Usar Solucionar problemas > Opciones avanzadas > Configuración de inicio. Si entra, registrar primero eventos y cambios recientes; no deshabilitar servicios en bloque.", "medio"),
 			step("loop-windows-update", "Revisar una actualización reciente solo si coincide con el inicio del fallo", "La reversión de la última actualización de calidad desde WinRE es condicional y puede retirar correcciones recientes. Requiere autorización y registro de la decisión.", "alto"),
@@ -362,11 +363,12 @@ func buildNoBootMedia(report *Report, request Request) {
 		} else {
 			report.Warnings = append(report.Warnings, "Confirmar la arquitectura antes de elegir Hiren's BootCD PE.")
 		}
+		appendOnlineRescue(report, request.Architecture)
 	case OSTargetLinux:
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions,
 				MediaOption{ID: "systemrescue", Name: "SystemRescue amd64", State: OptionRecommended,
-					Reason:    "Live Linux con utilidades de partición y filesystem. Iniciar de forma conservadora y evitar automontaje/escritura sobre el origen.",
+					Reason:    "Live Linux con herramientas de partición/filesystem, navegador y NetworkManager para Ethernet/Wi-Fi en adaptadores compatibles. Iniciar de forma conservadora y evitar automontaje/escritura sobre el origen.",
 					SourceURL: "https://www.system-rescue.org/Download/"},
 				MediaOption{ID: "rescuezilla", Name: "Rescuezilla (almacenamiento estable)", State: OptionOptional,
 					Reason:    "Interfaz gráfica para imágenes compatibles con Clonezilla; no es la primera opción para discos físicamente inestables.",
@@ -402,6 +404,26 @@ func buildNoBootMedia(report *Report, request Request) {
 			Reason: "No iniciar una ISO al azar; confirmar OS y arquitectura desde firmware, etiqueta de servicio o documentación.",
 		})
 	}
+}
+
+// appendOnlineRescue adds a complementary Live Linux environment for cases where
+// the damaged Windows installation cannot provide Internet access. It is not a
+// Windows servicing environment and is intentionally restricted to x64 here.
+func appendOnlineRescue(report *Report, architecture string) {
+	if architecture != ArchitectureX64 {
+		return
+	}
+	report.MediaOptions = append(report.MediaOptions, MediaOption{
+		ID: "systemrescue-online", Name: "SystemRescue Live — entorno Online Rescue complementario",
+		State: OptionOptional,
+		Reason: "Permite arrancar Linux desde el mismo equipo, conectarse mediante NetworkManager cuando el adaptador tiene soporte, abrir el navegador y consultar o descargar recursos oficiales. Complementa WinRE/WinPE; no ejecuta DISM ni SFC sobre Windows.",
+		SourceURL: "https://www.system-rescue.org/Download/",
+		Warnings: []string{
+			"Wi-Fi depende del chipset, firmware y driver disponible; no está garantizado para todos los adaptadores. Ethernet, USB-Ethernet o tethering USB son alternativas solo si el hardware los soporta.",
+			"No guardar contraseñas Wi-Fi ni claves de cifrado en informes. Descargar drivers desde el fabricante o catálogo oficial y verificar modelo, arquitectura, versión y firma antes de instalarlos.",
+		},
+	})
+	report.Checklist = append(report.Checklist, step("boot-online-rescue", "Conectarse a Internet desde el mismo equipo", "Arrancar el Live Linux complementario y usar NetworkManager para elegir la red disponible. Probar DNS y acceso HTTPS antes de descargar; preferir Ethernet cuando Wi-Fi no tenga driver compatible. No registrar contraseñas.", "medio"))
 }
 
 func addCommonNotes(report *Report, request Request) {

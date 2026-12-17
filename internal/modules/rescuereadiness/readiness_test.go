@@ -31,8 +31,11 @@ func TestNoBootWindowsX64RecommendsWinREAndOptionalHirens(t *testing.T) {
 	for _, option := range report.MediaOptions {
 		states[option.ID] = option.State
 	}
-	if states["winre"] != OptionRecommended || states["winpe"] != OptionOptional || states["hirens-pe"] != OptionOptional || states["autoruns-offline"] != OptionOptional {
+	if states["winre"] != OptionRecommended || states["winpe"] != OptionOptional || states["hirens-pe"] != OptionOptional || states["autoruns-offline"] != OptionOptional || states["systemrescue-online"] != OptionOptional {
 		t.Fatalf("unexpected Windows recommendations: %#v", report.MediaOptions)
+	}
+	if !containsChecklist(report.Checklist, "boot-online-rescue") {
+		t.Fatalf("missing same-machine online rescue guidance: %#v", report.Checklist)
 	}
 }
 
@@ -41,8 +44,8 @@ func TestWindowsARM64DoesNotRecommendHirens(t *testing.T) {
 	request.TargetOS, request.Architecture = OSTargetWindows, ArchitectureARM64
 	report := Build(request)
 	for _, option := range report.MediaOptions {
-		if option.ID == "hirens-pe" {
-			t.Fatal("Hiren's x64 recommended for ARM64")
+		if option.ID == "hirens-pe" || option.ID == "systemrescue-online" {
+			t.Fatalf("x64 rescue medium %q recommended for ARM64", option.ID)
 		}
 	}
 	if !strings.Contains(strings.Join(report.Warnings, " "), "no usarlo como medio ARM64") {

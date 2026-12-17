@@ -61,6 +61,20 @@ El medio preparado debería contener o referenciar:
 
 El manifiesto debe distinguir tres estados: archivo íntegro (hash), procedencia autenticada (firma/cadena verificada) y licencia aprobada para el uso/distribución previsto. Ninguno implica automáticamente los otros.
 
+### 3.2. Recuperación conectada desde el mismo equipo
+
+Cuando el sistema instalado no arranca y esa computadora es el único equipo disponible, el USB debe ofrecer dos entornos con responsabilidades distintas y una zona de intercambio:
+
+1. **Online Rescue — SystemRescue Live (x86_64):** entorno Linux arrancable para conectividad, navegador, documentación y descarga de paquetes oficiales. NetworkManager permite elegir redes Wi-Fi o Ethernet cuando el kernel dispone del driver correspondiente. No garantiza todos los chipsets ni reemplaza las herramientas nativas de Windows.
+2. **Windows Rescue — WinRE/WinPE:** entorno para inspeccionar Windows apagado, leer sus registros y realizar, en etapas posteriores autorizadas, mantenimiento/servicing nativo. En WinPE estándar la conectividad Wi-Fi general no está soportada; Ethernet es la ruta primaria. Hiren's PE es una alternativa externa x64, con conectividad best-effort y revisión de licencia por componente.
+3. **Zona de trabajo compartida:** destino para informes, drivers OEM, paquetes de reparación y archivos que deben pasar de Linux Live a WinPE. Debe ser independiente del origen averiado. Se evaluará NTFS/exFAT mediante pruebas reales de lectura/escritura de ambos entornos; no fijar aún el formato ni particionar automáticamente. La persistencia propia de SystemRescue (backing store) debe quedar separada de esta zona común.
+
+Secuencia objetivo: arrancar Online Rescue → conectarse por NetworkManager o Ethernet → probar DNS/HTTPS en navegador → obtener paquete OEM exacto → comprobar origen, firma, arquitectura, versión y hash → guardar en zona común → arrancar WinPE → inspeccionar/usar el paquete bajo política aprobada. Una descarga no se ejecuta automáticamente y una firma válida no demuestra por sí sola que el driver corresponda al hardware.
+
+**Alternativas de conectividad:** Ethernet integrado, adaptador USB-Ethernet, tethering USB de teléfono o adaptador Wi-Fi USB compatible. Cada opción depende del soporte del chipset, firmware, kernel y perfil del teléfono. Si el radio está deshabilitado por firmware o el hardware falla, el entorno debe declarar que no hay conexión disponible; no prometer una salida universal.
+
+**Estado real:** la recomendación de SystemRescue y sus instrucciones ya están en rescue-readiness; no existe todavía un ISO SOPTRAZ propio, una zona compartida preparada, un descargador de drivers ni un flujo de verificación/instalación desde WinPE. La preparación del medio y cualquier operación de escritura siguen detrás de las puertas de confianza, licencias y laboratorio descritas en las secciones 8 y 9.
+
 ## 4. Herramientas maduras candidatas
 
 Los datos de versiones son una fotografía de la investigación del 2026-12-16, no pins permanentes. La adquisición real debe refrescar releases, hashes, firmas, licencias y avisos antes de cada publicación.

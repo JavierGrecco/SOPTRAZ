@@ -48,3 +48,16 @@ El informe declara siempre:
 No descarga imágenes, no crea USB, no consulta discos, no inspecciona Windows offline, no inicia DFU, no descifra volúmenes ni repara sistemas.
 
 El siguiente tramo es integrar la misma guía en Desktop y diseñar un catálogo de medios. El preparador USB depende de M1.4/TUF, política de licencias y pruebas de seguridad de medios; la ejecución externa depende de M1.5/#121; GNU ddrescue depende de #136 y ensayos de laboratorio.
+
+## Conectividad desde la propia máquina averiada
+
+En el escenario Windows x64 sin arranque, el informe incorpora **SystemRescue Live como opción complementaria** a WinRE/WinPE. La finalidad es arrancar Linux en el mismo equipo, usar NetworkManager para conectarse cuando el adaptador esté soportado, abrir un navegador y consultar o descargar recursos oficiales.
+
+La separación es importante:
+
+- **WinRE/WinPE:** trabajo nativo de Windows, análisis offline y servicing. WinPE estándar no ofrece conectividad Wi-Fi general; planificar Ethernet.
+- **SystemRescue Online Rescue:** conectividad, navegador, consulta y descarga. No sustituye DISM/SFC ni es un entorno Windows.
+- **Wi-Fi:** depende del chipset, firmware y driver Linux; no hay garantía universal. Ethernet, USB-Ethernet o tethering USB pueden servir como alternativa solo si el adaptador y el kernel los soportan.
+- **Seguridad:** no registrar contraseñas Wi-Fi ni claves de cifrado. Los drivers deben obtenerse desde el fabricante/catálogo oficial y validarse por hardware ID, arquitectura, versión y firma.
+
+La recomendación aparece solo para x64; no presenta la ISO amd64 de SystemRescue como medio ARM64. El informe continúa siendo declarativo: no detecta conectividad real, no descarga archivos, no crea particiones ni prepara el USB. La zona compartida entre entornos está diseñada, pero aún requiere implementación y pruebas físicas.
