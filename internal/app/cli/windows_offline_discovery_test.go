@@ -84,7 +84,7 @@ func TestWindowsOfflineSelectionTextExplainsRevalidationWithoutRepair(t *testing
 	})
 	for _, expected := range []string{
 		"SELECCIÓN DE INSTALACIÓN WINDOWS", "selección confirmada: sí",
-		"No se leyó versión, edición", "Cambios aplicados: false",
+		"no se leyó versión, edición", "Cambios aplicados: false",
 	} {
 		if !strings.Contains(output.String(), expected) {
 			t.Errorf("selection report does not explain %q: %s", expected, output.String())
