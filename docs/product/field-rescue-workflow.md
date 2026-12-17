@@ -1,6 +1,6 @@
 # Field Rescue — flujo de arranque, diagnóstico y recuperación
 
-**Estado:** R0 documentada; R1 Rescue Readiness (CLI + Toolbox Desktop) y R2a `rescue-media-manifest` v1 están implementadas en la rama de trabajo y la cabeza `32dc8f7` aprobó CI 7/7 + Desktop 4/4. R2b tiene un contrato tipado de vínculo TUF, pero su integración operativa está bloqueada por M1.4/Issue #5. No existe todavía un USB SOPTRAZ Rescue, escritor de medios, WinPE propio, parsers offline integrados ni runner de reparación; esta guía no autoriza operaciones sobre equipos o discos.
+**Estado:** R0 documentada; R1 Rescue Readiness (CLI + Toolbox Desktop), R2a `rescue-media-manifest` v1 y R4a-1 (descubrimiento de instalaciones Windows por metadatos) están implementadas en la rama de trabajo. R4a-1 aún debe superar CI sobre su cabeza exacta y pruebas WinPE/hardware. R2b tiene un contrato tipado de vínculo TUF, pero su integración operativa está bloqueada por M1.4/Issue #5. No existe todavía un USB SOPTRAZ Rescue, escritor de medios, WinPE propio, lector EVTX offline integrado ni runner de reparación; esta guía no autoriza operaciones sobre equipos o discos.
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
@@ -260,9 +260,10 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 | R1 — Rescue Readiness | CLI + Toolbox Desktop con motor Go compartido, binding Wails y formulario React para no-power, POST, no-display, no-boot, boot-loop y storage-failure | CI general 7/7 y Desktop 4/4 en `32dc8f7`; sin hardware de campo, ejecución externa ni escritura de medios |
 | R2a — Contrato de medios | Esquema estricto para medios arrancables, compatibilidad, upstream, procedencia y licencia | Implementada; CI general 7/7 y Desktop 4/4 sobre `c3e6afd`; no acredita bytes, firma upstream ni licencia aprobada |
 | R2b — Catálogo TUF de medios | Contrato tipado para vincular targets de manifiesto e imagen; futuro replay con evidencia no ejecutable | ADR-0029 + validador del sobre implementados; M1.4 (#5) sigue abierto y bloquea resolución/verificación TUF operativa; sin descargas ni escritura USB |
+| R4a-1 — Descubrimiento Windows offline | Comando read-only que enumera volúmenes GUID y detecta candidatos por presencia de hives/archivos indicadores, sin asumir `C:` | Primera implementación en rama; CI exacta pendiente y requiere pruebas WinPE/hardware. No lee contenido de hives/EVTX ni desbloquea cifrado |
 | R2c — Verificación upstream | Validadores para checksum/firma según el método real de cada proyecto y clave de confianza | Revisión de fuentes, claves y pruebas adversariales por medio; licencia separada |
 | R3 — Preparador USB | Selección inequívoca, confirmación destructiva, escritura y verificación del pendrive | Threat model, tests de discos removibles/no removibles, no ambigüedad, hardware real |
-| R4 — Windows Offline | WinRE/WinPE, inspección offline de logs, registro, drivers, servicios, tareas y arranque | Supervisor, parsers endurecidos, cifrado autorizado y fixtures de Windows |
+| R4b — Windows Offline Evidence | Lectura allowlisted de EVTX/SrtTrail/CBS/SetupAPI/Registro/BCD sobre instalación seleccionada | Source nativo probado en WinPE, límites/parser comparado, redacción, supervisor y fixtures reales |
 | R5 — Linux Rescue | SystemRescue, logs, particiones y preservación; integración de imágenes general | Pruebas UEFI/BIOS, LVM/RAID/LUKS y sistema multi-disco |
 | R6 — macOS Rescue Guide | Recovery, Diagnostics y DFU Revive/Restore por modelo | Cobertura exacta Apple silicon/Intel/T2; guía no destructiva |
 | R7 — Imágenes y recuperación de medios | Rescuezilla/Clonezilla para medios estables; ddrescue para rescate especializado | #136, Tool Packs, supervisor, revisión independiente y laboratorio |

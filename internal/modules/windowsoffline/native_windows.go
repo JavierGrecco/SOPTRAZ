@@ -70,7 +70,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				Message: "Windows devolvió una referencia de volumen con formato inesperado; se omitió.",
 			})
 		} else {
-			volume, installations, inspectedRoots := inspectWindowsVolume(ctx, volumeRef, remainingRootEntries)
+			volume, installations, inspectedRoots := inspectWindowsVolume(ctx, volumeRef, remainingRootEntries, MaxInstallations-len(snapshot.Installations))
 			remainingRootEntries -= inspectedRoots
 			if remainingRootEntries < 0 {
 				remainingRootEntries = 0
@@ -90,14 +90,6 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				})
 				break
 			}
-			if remainingRootEntries == 0 {
-				snapshot.Truncated = true
-				snapshot.CollectionStatus = StatusPartial
-				snapshot.Warnings = append(snapshot.Warnings, Warning{
-					Code: "windows_discovery_root_entry_limit",
-					Message: "Se alcanzó el presupuesto global de entradas raíz inspeccionadas.",
-				})
-			}
 		}
 		for position := range buffer {
 			buffer[position] = 0
@@ -115,6 +107,15 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			})
 			break
 		}
+		if remainingRootEntries == 0 {
+			snapshot.Truncated = true
+			snapshot.CollectionStatus = StatusPartial
+			snapshot.Warnings = append(snapshot.Warnings, Warning{
+				Code: "windows_discovery_root_entry_limit",
+				Message: "Se alcanzó el presupuesto global de entradas raíz inspeccionadas; hay volúmenes restantes sin inspeccionar.",
+			})
+			break
+		}
 		if index == MaxVolumes-1 {
 			snapshot.Truncated = true
 			snapshot.CollectionStatus = StatusPartial
@@ -128,7 +129,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	return snapshot, nil
 }
 
-func inspectWindowsVolume(ctx context.Context, volumeRef string, rootBudget int) (Volume, []Installation, int) {
+func inspectWindowsVolume(ctx context.Context, volumeRef string, rootBudget, installationBudget int) (Volume, []Installation, int) {
 	volume := Volume{
 		Ref:              volumeRef,
 		FileSystem:       "unknown",
@@ -149,6 +150,10 @@ func inspectWindowsVolume(ctx context.Context, volumeRef string, rootBudget int)
 	if rootBudget <= 0 {
 		volume.InspectionStatus = VolumePartial
 		volume.RootEntriesTruncated = true
+		return volume, installations, 0
+	}
+	if installationBudget <= 0 {
+		volume.InspectionStatus = VolumePartial
 		return volume, installations, 0
 	}
 	names, truncated, err := windowsRootDirectoryNames(ctx, volumeRef, min(MaxRootEntriesPerVolume, rootBudget))
@@ -191,7 +196,7 @@ func inspectWindowsVolume(ctx context.Context, volumeRef string, rootBudget int)
 			KernelImagePresent:  evidence.kernelImage,
 			CoreLibraryPresent:  evidence.coreLibrary,
 		})
-		if len(installations) >= MaxInstallations {
+		if len(installations) >= installationBudget {
 			volume.InspectionStatus = VolumePartial
 			break
 		}
@@ -338,7 +343,7 @@ func windowsVolumeDriveLetters(volumeRef string) ([]string, error) {
 		runtime.KeepAlive(encoded)
 		runtime.KeepAlive(buffer)
 		if err == nil {
-			if returned == 0 {
+			if returned == 0 || (returned == 1 && buffer[0] == 0) {
 				return []string{}, nil
 			}
 			if returned > uint32(len(buffer)) {

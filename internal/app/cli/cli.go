@@ -71,6 +71,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsOptimizationReport(args, stdout, stderr)
 	case "windows-startup-report":
 		return runWindowsStartupReport(args, stdout, stderr)
+	case "windows-offline-discovery":
+		return runWindowsOfflineDiscovery(args, stdout, stderr)
 	case "cleanup-report":
 		return runCleanupReport(args, stdout, stderr)
 	case "security-posture-report":
@@ -300,6 +302,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json]  (Windows/WinPE, solo lectura)")
 	fmt.Fprintln(w, "  soptraz cleanup-report [--json]")
 	fmt.Fprintln(w, "  soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]")
 	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
@@ -319,5 +322,6 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|organization-security-profile> <archivo.json>")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "rescue-readiness clasifica síntomas declarados y ofrece orientación; no detecta hardware, no escribe medios ni repara.")
+	fmt.Fprintln(w, "windows-offline-discovery enumera volúmenes visibles y comprueba indicadores de instalación Windows; no lee hives/EVTX ni desbloquea cifrado.")
 	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

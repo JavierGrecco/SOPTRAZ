@@ -45,7 +45,7 @@ El informe declara siempre:
 - \`disk_writes_enabled=false\`
 - \`mutations_applied=false\`
 
-No descarga imágenes, no crea USB, no consulta discos, no inspecciona Windows offline, no inicia DFU, no descifra volúmenes ni repara sistemas.
+No descarga imágenes, no crea USB, no lee sectores ni contenido de archivos, no inspecciona hives/EVTX offline, no inicia DFU, no descifra volúmenes ni repara sistemas. El comando separado `windows-offline-discovery` solo enumera metadatos de volúmenes y comprueba la presencia de archivos indicadores; no forma parte de `rescue-readiness`.
 
 La guía ya está integrada en Toolbox Desktop y validada por CI; no debe duplicarse la lógica en React. R2a añade el contrato estricto `rescue-media-manifest` v1 y R2b define el sobre tipado `rescue-media-target-binding` v1. Estos validadores comprueban estructura, no confianza ni bytes. La integración TUF operativa sigue bloqueada por M1.4/Issue #5 (abierto): no descargar ni materializar medios hasta aceptar root de producción, replay/delegaciones, frescura temporal y persistencia anti-rollback. El preparador USB requiere además política de licencias y pruebas de seguridad de medios; la ejecución externa depende de M1.5/#121; GNU ddrescue depende de #136 y ensayos de laboratorio.
 
