@@ -28,7 +28,8 @@ func registryHiveFixture() []byte {
 	const rootCellOffset = registryHiveBinHeaderSize
 	const allocatedCellSize = 88
 	rootCell := bin[rootCellOffset:]
-	binary.LittleEndian.PutUint32(rootCell[:4], uint32(-int32(allocatedCellSize)))
+	allocatedSize := int32(allocatedCellSize)
+	binary.LittleEndian.PutUint32(rootCell[:4], uint32(-allocatedSize))
 	payload := rootCell[4:]
 	copy(payload[:2], "nk")
 	binary.LittleEndian.PutUint16(payload[2:4], 0x20)
@@ -202,7 +203,8 @@ func TestInspectRegistryHiveSnapshotValidatesBinAndCellBoundaries(t *testing.T) 
 		{
 			name: "cell exceeds its bin",
 			change: func(data []byte) {
-				binary.LittleEndian.PutUint32(data[registryHiveBaseBlockSize+registryHiveBinHeaderSize:], uint32(-int32(8192)))
+				oversizedCell := int32(8192)
+				binary.LittleEndian.PutUint32(data[registryHiveBaseBlockSize+registryHiveBinHeaderSize:], uint32(-oversizedCell))
 			},
 			code: "registry_hive_cell_bounds_invalid",
 		},
