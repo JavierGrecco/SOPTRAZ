@@ -305,12 +305,13 @@ func newRegistryHiveView(data []byte) (registryHiveView, error) {
 	// Registry offsets are valid only at these exact boundaries; aligned
 	// offsets into the payload of another cell are not registry cells.
 	cells := make([]registryHiveCell, 0)
-	for binOffset := uint32(0); binOffset < binsSize; {
+	var binOffset uint32
+	for binOffset < binsSize {
 		binAbsolute := uint64(registryHiveBaseBlockSize) + uint64(binOffset)
 		if binAbsolute+registryHiveBinHeaderSize > uint64(len(data)) {
 			return registryHiveView{}, errors.New("registry hive bin header truncated")
 		}
-		binHeader := data[int(binAbsolute):int(binAbsolute)+registryHiveBinHeaderSize]
+		binHeader := data[int(binAbsolute) : int(binAbsolute)+registryHiveBinHeaderSize]
 		binSize := binary.LittleEndian.Uint32(binHeader[8:12])
 		declaredOffset := binary.LittleEndian.Uint32(binHeader[4:8])
 		if string(binHeader[:4]) != "hbin" || declaredOffset != binOffset ||
@@ -326,7 +327,7 @@ func newRegistryHiveView(data []byte) (registryHiveView, error) {
 			if cellAbsolute+4 > uint64(len(data)) {
 				return registryHiveView{}, errors.New("registry cell header truncated")
 			}
-			rawSize := int64(int32(binary.LittleEndian.Uint32(data[int(cellAbsolute):int(cellAbsolute)+4])))
+			rawSize := int64(int32(binary.LittleEndian.Uint32(data[int(cellAbsolute) : int(cellAbsolute)+4])))
 			allocated := rawSize < 0
 			cellSize := rawSize
 			if cellSize < 0 {
