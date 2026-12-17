@@ -5,7 +5,6 @@ package windowsoffline
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -214,7 +213,7 @@ func Collect(ctx context.Context, source Source) Report {
 			report.addWarning("windows_installation_without_evidence", "Se omitió una carpeta sin archivos indicadores de instalación Windows.")
 			continue
 		}
-		item.ID = ""
+		item.ID = stableInstallationID(item)
 		item.Status = installationStatus(item)
 		key := strings.ToUpper(item.VolumeRef) + "\x00" + strings.ToLower(item.WindowsDirectory)
 		if _, exists := installSeen[key]; exists {
@@ -230,9 +229,6 @@ func Collect(ctx context.Context, source Source) Report {
 		}
 		return strings.ToLower(left.WindowsDirectory) < strings.ToLower(right.WindowsDirectory)
 	})
-	for index := range report.Installations {
-		report.Installations[index].ID = fmt.Sprintf("win-%03d", index+1)
-	}
 	report.VolumeCount = len(report.Volumes)
 	report.InstallationCount = len(report.Installations)
 

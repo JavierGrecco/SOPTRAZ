@@ -42,7 +42,7 @@ No pretende ser un conjunto de scripts sueltos ni un instalador de programas de 
 - Conservar evidencias e informes técnicos sin modificar el equipo durante el diagnóstico.
 - Preparar procedimientos y reparaciones verificables, siempre bajo control del técnico.
 
-SOPTRAZ está en desarrollo activo. La CLI integrada en `main` reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. El PR #142 (Draft, todavía no integrado en `main`) contiene el prototipo Wails de Desktop con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento Windows y Toolbox. En esa rama, `windows-offline-discovery` ya enumera volúmenes visibles y busca evidencias básicas de instalaciones Windows; el panel Toolbox reutiliza el mismo módulo Go. La cabeza `ce25605` pasó CI general 7/7 y Desktop 4/4 para el núcleo CLI. La nueva integración Wails/React debe validar su propia cabeza. Estos resultados automatizados no sustituyen ensayos WinPE/hardware ni instaladores firmados. La ejecución externa y las intervenciones siguen siendo etapas separadas.
+SOPTRAZ está en desarrollo activo. La CLI integrada en `main` reúne diagnósticos locales de sistema, procesos, servicios, dispositivos, eventos, almacenamiento y conectividad. El PR #142 (Draft, todavía no integrado en `main`) contiene el prototipo Wails de Desktop con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento Windows y Toolbox. En esa rama, `windows-offline-discovery` enumera volúmenes e instalaciones candidatas; cada candidato tiene un ID SHA-256 determinista por Volume GUID y carpeta Windows, y la selección vuelve a comprobar que siga presente. La CI general de `9669f81` aprobó 7/7 y Desktop aprobó Windows, Ubuntu y macOS Intel 19/19; macOS ARM64 seguía en cola. La nueva selección y las pruebas añadidas después requieren validar su propia cabeza. Estos resultados no sustituyen ensayos WinPE/hardware. No hay lectura del Registro offline ni EVTX habilitada todavía.
 
 ## 🎨 Identidad visual
 
@@ -99,6 +99,10 @@ go run ./cmd/soptraz recovery-plan --input plan-rescate.json
 # Orientación inicial de rescate pre-arranque (solo lectura)
 go run ./cmd/soptraz rescue-readiness --scenario no-boot --os windows --arch x64 --data preserve --encryption bitlocker
 
+# Descubrimiento y selección revalidada de Windows offline (rama PR #142)
+go run ./cmd/soptraz windows-offline-discovery --json
+go run ./cmd/soptraz windows-offline-discovery --select win-<sha256> --json
+
 # Perfil y diagnóstico horario
 go run ./cmd/soptraz device-profile
 go run ./cmd/soptraz time-status
@@ -123,10 +127,11 @@ go run ./cmd/soptraz validate <tipo-de-contrato> <archivo.json>
 
 ### Herramienta en desarrollo dentro del PR #142
 
-Este comando está disponible en la rama de trabajo, pero todavía no en `main`. Solo funciona en Windows/WinPE y realiza descubrimiento de metadatos, sin leer contenido de archivos ni modificar volúmenes:
+Este comando está disponible en la rama de trabajo, pero todavía no en `main`. Solo funciona en Windows/WinPE y realiza descubrimiento de metadatos, sin leer contenido de archivos ni modificar volúmenes. El `--select ID` vuelve a enumerar los volúmenes y confirma que el mismo candidato sigue presente; todavía no lee versión, edición ni Registro offline.
 
 ```bash
 go run ./cmd/soptraz windows-offline-discovery --json
+go run ./cmd/soptraz windows-offline-discovery --select win-<sha256> --json
 ```
 
 > **Importante:** los comandos anteriores forman parte de `main`. La salida y cobertura dependen del sistema operativo, permisos, versión y hardware. Un resultado `partial`, `unsupported`, `unknown` o `blocked` se conserva como tal: nunca significa que el componente esté sano o que una intervención esté autorizada.
@@ -324,6 +329,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Plan de recuperación](docs/product/field-recovery-plan.md)
 - [Rescue Readiness — clasificación inicial de averías](docs/product/field-rescue-readiness.md)
 - [Descubrimiento de instalaciones Windows offline](docs/product/windows-offline-discovery.md)
+- [Evaluación de parsers de Registro offline Windows](docs/research/windows-offline-registry-parsers.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)

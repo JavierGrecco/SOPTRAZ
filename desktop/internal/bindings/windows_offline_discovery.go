@@ -74,3 +74,20 @@ func (binding *WindowsOfflineDiscoveryBinding) GetWindowsOfflineDiscoveryReport(
 	defer cancel()
 	return windowsoffline.Collect(scanCtx, source), nil
 }
+
+// SelectWindowsOfflineInstallation re-enumerates current volumes before
+// confirming the stable candidate token. It does not read the Registry.
+func (binding *WindowsOfflineDiscoveryBinding) SelectWindowsOfflineInstallation(selectionID string) (windowsoffline.SelectionReport, error) {
+	if binding == nil {
+		return windowsoffline.SelectionReport{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, source := binding.ctx, binding.source
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return windowsoffline.SelectionReport{}, ErrBindingNotStarted
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, windowsOfflineDiscoveryTimeout)
+	defer cancel()
+	return windowsoffline.SelectInstallation(scanCtx, source, selectionID), nil
+}

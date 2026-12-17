@@ -87,3 +87,61 @@ func TestWindowsOfflineDiscoveryBindingKeepsUnavailableSourceExplicit(t *testing
 		t.Fatalf("unavailable source must remain non-mutating: %+v", report)
 	}
 }
+
+
+func TestWindowsOfflineDiscoveryBindingRevalidatesSelection(t *testing.T) {
+	ref := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
+	source := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
+		CollectionStatus: windowsoffline.StatusAvailable,
+		InspectedVolumes: 1,
+		Volumes: []windowsoffline.Volume{{
+			Ref: ref, FileSystem: "NTFS", DriveLetters: []string{"E:"},
+			InspectionStatus: windowsoffline.VolumeAvailable,
+		}},
+		Installations: []windowsoffline.Installation{{
+			VolumeRef: ref, WindowsDirectory: "Windows",
+			SystemHivePresent: true, SoftwareHivePresent: true,
+			KernelImagePresent: true, CoreLibraryPresent: true,
+		}},
+	}}
+	binding := startWindowsOfflineBinding(t, source)
+	inventory, err := binding.GetWindowsOfflineDiscoveryReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inventory.InstallationCount != 1 {
+		t.Fatalf("expected one candidate, got %d", inventory.InstallationCount)
+	}
+	selected, err := binding.SelectWindowsOfflineInstallation(inventory.Installations[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !selected.Selected || selected.Installation.ID != inventory.Installations[0].ID ||
+		selected.Volume.Ref != ref || selected.Status != windowsoffline.StatusAvailable {
+		t.Fatalf("selection was not revalidated: %+v", selected)
+	}
+	if source.calls != 2 {
+		t.Fatalf("selection did not rescan current volumes, calls=%d", source.calls)
+	}
+	if selected.MutationsApplied || selected.DiskWritesEnabled || selected.ToolsInvoked {
+		t.Fatalf("selection enabled a mutating capability: %+v", selected)
+	}
+}
+
+func TestWindowsOfflineDiscoveryBindingRejectsStaleSelection(t *testing.T) {
+	source := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
+		CollectionStatus: windowsoffline.StatusAvailable,
+		Volumes: []windowsoffline.Volume{{
+			Ref: "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\",
+			FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable,
+		}},
+	}}
+	binding := startWindowsOfflineBinding(t, source)
+	selected, err := binding.SelectWindowsOfflineInstallation("win-0000000000000000000000000000000000000000000000000000000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.Selected || selected.Status != windowsoffline.StatusUnavailable || len(selected.Warnings) == 0 {
+		t.Fatalf("stale selection was not rejected: %+v", selected)
+	}
+}

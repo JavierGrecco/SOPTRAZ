@@ -959,3 +959,20 @@ export interface WindowsOfflineDiscoveryReport {
   privacy_notice: string;
   scope_note: string;
 }
+
+
+export interface WindowsOfflineSelectionReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  selected: boolean;
+  selection_id: string;
+  installation: WindowsOfflineInstallation;
+  volume: WindowsOfflineDiscoveryVolume;
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  privacy_notice: string;
+  scope_note: string;
+}

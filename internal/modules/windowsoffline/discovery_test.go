@@ -43,7 +43,7 @@ func TestCollectRecognizesProbableWindowsInstallationWithoutAssumingDriveLetter(
 		t.Fatalf("unexpected report: %#v", report)
 	}
 	installation := report.Installations[0]
-	if installation.Status != InstallProbable || installation.ID != "win-001" {
+	if installation.Status != InstallProbable || !validSelectionID(installation.ID) {
 		t.Fatalf("installation was not classified as probable: %#v", installation)
 	}
 	if len(report.Volumes[0].DriveLetters) != 0 {
@@ -181,5 +181,93 @@ func TestValidVolumeReferenceIsStrict(t *testing.T) {
 		if validVolumeRef(value) {
 			t.Errorf("invalid volume reference accepted: %q", value)
 		}
+	}
+}
+
+
+func TestStableInstallationIDSurvivesInventoryOrderingAndCaseChanges(t *testing.T) {
+	first := Installation{
+		VolumeRef: testVolumeRef, WindowsDirectory: "Windows",
+	}
+	second := Installation{
+		VolumeRef: strings.ToLower(testVolumeRef), WindowsDirectory: "windows",
+	}
+	firstID := stableInstallationID(first)
+	if firstID != stableInstallationID(second) {
+		t.Fatalf("equivalent volume and directory produced different IDs: %q / %q", firstID, stableInstallationID(second))
+	}
+	if !validSelectionID(firstID) || validSelectionID("win-001") || validSelectionID("win-xyz") {
+		t.Fatalf("selection ID validation is not strict: %q", firstID)
+	}
+	other := Installation{VolumeRef: testVolumeRef, WindowsDirectory: "Windows.old"}
+	if firstID == stableInstallationID(other) {
+		t.Fatal("different installation directory reused a selection ID")
+	}
+}
+
+func TestSelectInstallationRescansAndReturnsExactCandidate(t *testing.T) {
+	source := &fakeSource{snapshot: Snapshot{
+		CollectionStatus: StatusPartial,
+		InspectedVolumes: 1,
+		Volumes: []Volume{{
+			Ref: testVolumeRef, FileSystem: "NTFS",
+			DriveLetters: []string{"E:"}, InspectionStatus: VolumeAvailable,
+		}},
+		Installations: []Installation{{
+			VolumeRef: testVolumeRef, WindowsDirectory: "Windows",
+			SystemHivePresent: true, SoftwareHivePresent: true,
+		}},
+	}}
+	inventory := Collect(context.Background(), source)
+	if inventory.InstallationCount != 1 {
+		t.Fatalf("expected one installation, got %d", inventory.InstallationCount)
+	}
+	selected := SelectInstallation(context.Background(), source, inventory.Installations[0].ID)
+	if !source.called || !selected.Selected || selected.Status != StatusPartial {
+		t.Fatalf("selection did not preserve current partial coverage: %#v", selected)
+	}
+	if selected.Installation.ID != inventory.Installations[0].ID ||
+		selected.Installation.WindowsDirectory != "Windows" ||
+		selected.Volume.Ref != testVolumeRef {
+		t.Fatalf("selection returned another candidate: %#v", selected)
+	}
+	if selected.MutationsApplied || selected.DiskWritesEnabled || selected.ToolsInvoked {
+		t.Fatal("selection must remain non-mutating")
+	}
+}
+
+func TestSelectInstallationRejectsMalformedAndStaleIDs(t *testing.T) {
+	malformed := SelectInstallation(context.Background(), &fakeSource{}, "win-001")
+	if malformed.Selected || len(malformed.Warnings) == 0 || malformed.Status != StatusUnavailable {
+		t.Fatalf("malformed selection was accepted: %#v", malformed)
+	}
+	staleID := stableInstallationID(Installation{
+		VolumeRef: testVolumeRef, WindowsDirectory: "Windows",
+	})
+	stale := SelectInstallation(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: StatusAvailable,
+		Volumes: []Volume{{
+			Ref: testVolumeRef, FileSystem: "NTFS", InspectionStatus: VolumeAvailable,
+		}},
+	}}, staleID)
+	if stale.Selected || stale.Status != StatusUnavailable || len(stale.Warnings) == 0 {
+		t.Fatalf("stale selection was accepted: %#v", stale)
+	}
+}
+
+func TestSelectInstallationHandlesMissingVolumeAndUnavailableSource(t *testing.T) {
+	id := stableInstallationID(Installation{VolumeRef: testVolumeRef, WindowsDirectory: "Windows"})
+	missingVolume := SelectInstallation(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: StatusAvailable,
+		Installations: []Installation{{
+			ID: id, VolumeRef: testVolumeRef, WindowsDirectory: "Windows", SystemHivePresent: true,
+		}},
+	}}, id)
+	if missingVolume.Selected || missingVolume.Status != StatusPartial {
+		t.Fatalf("selection without its inspected volume should fail closed: %#v", missingVolume)
+	}
+	unavailable := SelectInstallation(context.Background(), nil, id)
+	if unavailable.Selected || unavailable.Status != StatusUnavailable || len(unavailable.Warnings) == 0 {
+		t.Fatalf("unavailable discovery source was hidden: %#v", unavailable)
 	}
 }

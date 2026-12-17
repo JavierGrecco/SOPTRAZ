@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport } from "./types";
+import type { CleanupReport, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -232,6 +232,8 @@ export default function ToolboxPage({
   const [windowsOfflineReport, setWindowsOfflineReport] = useState<WindowsOfflineDiscoveryReport | null>(null);
   const [windowsOfflineBusy, setWindowsOfflineBusy] = useState(false);
   const [windowsOfflineError, setWindowsOfflineError] = useState<string | null>(null);
+  const [windowsOfflineSelection, setWindowsOfflineSelection] = useState<WindowsOfflineSelectionReport | null>(null);
+  const [windowsOfflineSelectionBusy, setWindowsOfflineSelectionBusy] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -294,11 +296,25 @@ export default function ToolboxPage({
     setWindowsOfflineReport(null);
     try {
       const report = await windowsOfflineDiscoveryAPI.GetWindowsOfflineDiscoveryReport();
+      setWindowsOfflineSelection(null);
       setWindowsOfflineReport(report);
     } catch (cause) {
       setWindowsOfflineError(cause instanceof Error ? cause.message : "No se pudo enumerar los volúmenes visibles.");
     } finally {
       setWindowsOfflineBusy(false);
+    }
+  }
+
+  async function selectOfflineWindows(selectionID: string) {
+    setWindowsOfflineSelectionBusy(selectionID);
+    setWindowsOfflineSelection(null);
+    try {
+      const selection = await windowsOfflineDiscoveryAPI.SelectWindowsOfflineInstallation(selectionID);
+      setWindowsOfflineSelection(selection);
+    } catch (cause) {
+      setWindowsOfflineError(cause instanceof Error ? cause.message : "No se pudo revalidar la instalación elegida.");
+    } finally {
+      setWindowsOfflineSelectionBusy(null);
     }
   }
 
@@ -503,8 +519,25 @@ export default function ToolboxPage({
                 <span>ntoskrnl.exe: {item.kernel_image_present ? "presente" : "no detectado"}</span>
                 <span>kernel32.dll: {item.core_library_present ? "presente" : "no detectado"}</span>
               </div>
+              <button type="button" className="tb-offline-select-button" onClick={() => selectOfflineWindows(item.id)} disabled={windowsOfflineSelectionBusy !== null}>
+                {windowsOfflineSelectionBusy === item.id ? "Revalidando…" : "Seleccionar esta instalación"}
+              </button>
             </article>)}
           </div> : windowsOfflineReport.status !== "unsupported" && <p className="tb-cleanup-note">No se encontraron candidatos con los indicadores revisados. Esto no demuestra que no exista Windows: el volumen puede estar bloqueado, no expuesto o usar una estructura no estándar.</p>}
+          {windowsOfflineSelection && <div className="tb-offline-selection" role="status">
+            <div className="tb-offline-selection-head">
+              <strong>{windowsOfflineSelection.selected ? "Instalación seleccionada y revalidada" : "No se pudo confirmar la selección"}</strong>
+              <span className={"tb-offline-state " + windowsOfflineSelection.status}>{windowsOfflineSelection.selected ? "Presente en el inventario actual" : "Requiere nuevo descubrimiento"}</span>
+            </div>
+            {windowsOfflineSelection.selected && <>
+              <p>{windowsOfflineSelection.installation.windows_directory} · {windowsOfflineSelection.volume.file_system} · {windowsOfflineSelection.volume.drive_letters.length ? windowsOfflineSelection.volume.drive_letters.join(", ") : "Sin letra asignada"}</p>
+              <code>{windowsOfflineSelection.selection_id}</code>
+              <p className="tb-cleanup-note">Destino confirmado para la siguiente etapa. Todavía no se leyó versión, edición ni contenido del Registro.</p>
+            </>}
+            {windowsOfflineSelection.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
+            <p className="tb-cleanup-privacy">{windowsOfflineSelection.scope_note}</p>
+            <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
+          </div>}
           {windowsOfflineReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
           <p className="tb-cleanup-privacy">{windowsOfflineReport.scope_note} {windowsOfflineReport.privacy_notice}</p>
           <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>

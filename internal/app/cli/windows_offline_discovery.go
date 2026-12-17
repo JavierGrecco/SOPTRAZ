@@ -15,19 +15,30 @@ const windowsOfflineDiscoveryTimeout = 20 * time.Second
 
 func runWindowsOfflineDiscovery(args []string, stdout, stderr io.Writer) int {
 	jsonOutput := false
-	for _, argument := range args[1:] {
-		switch argument {
+	selectionRequested := false
+	selectionID := ""
+	for index := 1; index < len(args); index++ {
+		switch args[index] {
 		case "--json":
 			if jsonOutput {
 				fmt.Fprintln(stderr, "opción repetida: --json")
 				return 2
 			}
 			jsonOutput = true
+		case "--select":
+			if selectionRequested || index+1 >= len(args) || args[index+1] == "" {
+				fmt.Fprintln(stderr, "--select requiere un ID de instalación y solo puede usarse una vez")
+				writeWindowsOfflineDiscoveryUsage(stderr)
+				return 2
+			}
+			selectionRequested = true
+			selectionID = args[index+1]
+			index++
 		case "--help", "-h":
 			writeWindowsOfflineDiscoveryUsage(stdout)
 			return 0
 		default:
-			fmt.Fprintf(stderr, "opción no reconocida para windows-offline-discovery: %s\n", argument)
+			fmt.Fprintf(stderr, "opción no reconocida para windows-offline-discovery: %s\n", args[index])
 			writeWindowsOfflineDiscoveryUsage(stderr)
 			return 2
 		}
@@ -39,7 +50,23 @@ func runWindowsOfflineDiscovery(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), windowsOfflineDiscoveryTimeout)
 	defer cancel()
-	report := windowsoffline.Collect(ctx, windowsoffline.NewNativeSource())
+	source := windowsoffline.NewNativeSource()
+	if selectionRequested {
+		report := windowsoffline.SelectInstallation(ctx, source, selectionID)
+		if jsonOutput {
+			if code := writeJSON(stdout, report); code != 0 {
+				return code
+			}
+		} else {
+			writeWindowsOfflineSelectionText(stdout, report)
+		}
+		if !report.Selected {
+			return 1
+		}
+		return 0
+	}
+
+	report := windowsoffline.Collect(ctx, source)
 	if jsonOutput {
 		if code := writeJSON(stdout, report); code != 0 {
 			return code
@@ -54,8 +81,8 @@ func runWindowsOfflineDiscovery(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeWindowsOfflineDiscoveryUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz windows-offline-discovery [--json]")
-	fmt.Fprintln(w, "Enumera volúmenes visibles y busca evidencias de instalaciones Windows; no desbloquea ni modifica discos.")
+	fmt.Fprintln(w, "uso: soptraz windows-offline-discovery [--json] [--select ID]")
+	fmt.Fprintln(w, "Enumera volúmenes visibles o vuelve a validar un candidato por su ID; no desbloquea ni modifica discos.")
 }
 
 func writeWindowsOfflineDiscoveryText(w io.Writer, report windowsoffline.Report) {
@@ -103,6 +130,38 @@ func writeWindowsOfflineDiscoveryText(w io.Writer, report windowsoffline.Report)
 	fmt.Fprintln(w, report.ScopeNote)
 	fmt.Fprintf(w, "Cambios aplicados: %t | escrituras de disco: %t | herramientas ejecutadas: %t\n",
 		report.MutationsApplied, report.DiskWritesEnabled, report.ToolsInvoked)
+}
+
+func writeWindowsOfflineSelectionText(w io.Writer, report windowsoffline.SelectionReport) {
+	fmt.Fprintln(w, "SOPTRAZ FIELD RESCUE — SELECCIÓN DE INSTALACIÓN WINDOWS")
+	fmt.Fprintf(w, "Estado: %s | selección confirmada: %s\n", report.Status, offlinePresenceLabel(report.Selected))
+	if report.Selected {
+		fmt.Fprintf(w, "ID: %s\n", report.Installation.ID)
+		fmt.Fprintf(w, "Volumen: %s | sistema de archivos: %s | letra: %s\n",
+			report.Volume.Ref, report.Volume.FileSystem, offlineDriveLabel(report.Volume.DriveLetters))
+		fmt.Fprintf(w, "Carpeta Windows: %s | evidencia: %s\n", report.Installation.WindowsDirectory, report.Installation.Status)
+		fmt.Fprintf(w, "SYSTEM: %s | SOFTWARE: %s | ntoskrnl.exe: %s | kernel32.dll: %s\n",
+			offlinePresenceLabel(report.Installation.SystemHivePresent),
+			offlinePresenceLabel(report.Installation.SoftwareHivePresent),
+			offlinePresenceLabel(report.Installation.KernelImagePresent),
+			offlinePresenceLabel(report.Installation.CoreLibraryPresent))
+		fmt.Fprintln(w, "Esta selección solo confirma que el candidato sigue presente. Aún no se leyó versión, edición ni contenido del Registro.")
+	} else {
+		fmt.Fprintln(w, "No se confirmó el candidato. Volvé a ejecutar el descubrimiento y seleccioná un ID vigente.")
+	}
+	for _, warning := range report.Warnings {
+		fmt.Fprintf(w, "Advertencia: %s\n", warning.Message)
+	}
+	fmt.Fprintln(w, report.ScopeNote)
+	fmt.Fprintf(w, "Cambios aplicados: %t | escrituras de disco: %t | herramientas ejecutadas: %t\n",
+		report.MutationsApplied, report.DiskWritesEnabled, report.ToolsInvoked)
+}
+
+func offlineDriveLabel(letters []string) string {
+	if len(letters) == 0 {
+		return "sin letra asignada"
+	}
+	return strings.Join(letters, ", ")
 }
 
 func offlinePresenceLabel(value bool) string {

@@ -33,13 +33,17 @@ En Windows o WinPE:
 
     soptraz windows-offline-discovery
     soptraz windows-offline-discovery --json
+    soptraz windows-offline-discovery --select win-<sha256>
+    soptraz windows-offline-discovery --select win-<sha256> --json
 
-El resultado es una lista de volúmenes e instalaciones candidatas para que el técnico pueda seleccionar la correcta en una etapa posterior. El timeout del comando es cooperativo: las llamadas nativas del sistema son síncronas y no se puede garantizar que un controlador o volumen que quede bloqueado responda dentro de ese plazo. No habilita lectura de logs ni reparación.
+La opción --select vuelve a enumerar los volúmenes y comprueba que el ID corresponde a un candidato todavía visible. Si ya no existe, rechaza la selección y pide repetir el descubrimiento. La confirmación no lee el hive ni prueba que Windows pueda arrancar.
+
+El ID de cada instalación se deriva de SHA-256 sobre la referencia Volume GUID normalizada y el nombre normalizado de la carpeta Windows. El token es determinista para ese par dentro del entorno, pero no representa identidad física del disco ni un ID persistente de expediente. El timeout del comando es cooperativo: las llamadas nativas del sistema son síncronas y no se puede garantizar que un controlador o volumen que quede bloqueado responda dentro de ese plazo.
 
 ## Vista Toolbox Desktop
 
-El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla no ofrece desbloqueo, montaje, lectura de logs, ni botones de reparación.
+El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla permite seleccionar un candidato; el binding vuelve a enumerar y confirma que sigue presente antes de devolverlo. La pantalla no ofrece desbloqueo, montaje, lectura de hives/EVTX ni botones de reparación.
 
 ## Siguiente incremento
 
-El siguiente incremento es permitir que el técnico seleccione explícitamente una instalación por el ID local asignado dentro de ese informe y recopilar build/edición desde un adaptador offline de Registro estrictamente de solo lectura. Después se integrará la lectura EVTX por ruta absoluta con allowlist, redacción y límites, manteniendo separado el Windows instalado del entorno WinPE que ejecuta SOPTRAZ.
+La selección explícita y revalidada está implementada en la rama. El siguiente incremento es obtener build/edición mediante un parser de hives offline que garantice lectura sin modificar el origen, después de cerrar la revisión de licencia, cobertura, integridad y límites. La evaluación actual está en ../research/windows-offline-registry-parsers.md. Después se integrará la lectura EVTX por ruta absoluta con allowlist, redacción y límites, manteniendo separado el Windows instalado del entorno WinPE que ejecuta SOPTRAZ.
