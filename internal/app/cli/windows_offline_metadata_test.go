@@ -68,7 +68,7 @@ func TestWindowsOfflineMetadataTextKeepsHiveCoverageSeparate(t *testing.T) {
 	writeWindowsOfflineMetadataText(&output, report)
 	for _, expected := range []string{
 		"Estado global: partial", "SOFTWARE | estado: available", "CurrentBuild",
-		"SYSTEM | estado: partial", "Estructura REGF", "No leído", "Solo allowlist fija.",
+		"SYSTEM | estado: partial", "estructura REGF", "No leído", "Solo allowlist fija.",
 		"Cambios aplicados: false",
 	} {
 		if !strings.Contains(output.String(), expected) {
