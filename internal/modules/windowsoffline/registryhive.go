@@ -206,7 +206,7 @@ func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *Reg
 				message: "El encabezado de un hive bin está truncado.",
 			}
 		}
-		header := data[int(absolute):int(absolute)+registryHiveBinHeaderSize]
+		header := data[int(absolute) : int(absolute)+registryHiveBinHeaderSize]
 		if string(header[:4]) != "hbin" {
 			return &registryHiveStructuralError{
 				code:    "registry_hive_bin_signature_invalid",
@@ -240,7 +240,7 @@ func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *Reg
 					message: "El encabezado de una celda está truncado.",
 				}
 			}
-			rawSize := binary.LittleEndian.Uint32(data[int(cellAbsolute):int(cellAbsolute)+4])
+			rawSize := binary.LittleEndian.Uint32(data[int(cellAbsolute) : int(cellAbsolute)+4])
 			signedSize := int64(int32(rawSize))
 			allocated := signedSize < 0
 			cellSize := signedSize
