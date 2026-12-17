@@ -4,6 +4,8 @@
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
+**Investigación ampliada:** [Capacidades offline, mantenimiento y reparación de Windows](../research/field-rescue-offline-capabilities.md). Es un diseño técnico; no declara WinPE, lectura EVTX offline ni reparaciones como implementadas.
+
 ## 1. Propósito
 
 Field Rescue debe ayudar al técnico a recuperar equipos cuyo sistema operativo no está disponible, y conectar ese trabajo con los diagnósticos, la preservación y el expediente de SOPTRAZ.
