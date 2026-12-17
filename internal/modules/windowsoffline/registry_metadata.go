@@ -108,14 +108,13 @@ type registryValueHeader struct {
 // allowlist from an already captured immutable hive snapshot. It refuses to
 // parse dirty, corrupt, truncated, or unsupported hives and never replays logs.
 func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) RegistryMetadataReport {
-	if len(hive) > 16 {
+	if len(hive) > 16 || !registryMetadataASCII(hive) {
 		hive = "unsupported"
 	} else {
 		hive = strings.ToUpper(strings.TrimSpace(hive))
 	}
 	report := RegistryMetadataReport{
 		SchemaVersion:     RegistryMetadataSchemaVersion,
-		Hive:              hive,
 		Status:            RegistryMetadataUnavailable,
 		StructuralStatus:  RegistryHiveUnavailable,
 		Fields:            []RegistryMetadataField{},
@@ -130,12 +129,15 @@ func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) R
 	var keyPath []string
 	switch hive {
 	case "SOFTWARE":
+		report.Hive = "SOFTWARE"
 		specs = registrySoftwareMetadataFields
 		keyPath = []string{"Microsoft", "Windows NT", "CurrentVersion"}
 	case "SYSTEM":
+		report.Hive = "SYSTEM"
 		specs = registrySystemMetadataFields
 		keyPath = []string{"Select"}
 	default:
+		report.Hive = "unsupported"
 		report.Status = RegistryMetadataUnsupported
 		report.addMetadataWarning("registry_metadata_hive_unsupported", "Solo se admiten las hives SOFTWARE y SYSTEM.")
 		return report
@@ -164,7 +166,14 @@ func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) R
 	inspection := snapshot.Inspect()
 	report.StructuralStatus = inspection.Status
 	if inspection.Status != RegistryHiveClean {
-		report.Status = RegistryMetadataPartial
+		switch inspection.Status {
+		case RegistryHiveUnsupported:
+			report.Status = RegistryMetadataUnsupported
+		case RegistryHiveUnavailable:
+			report.Status = RegistryMetadataUnavailable
+		default:
+			report.Status = RegistryMetadataPartial
+		}
 		report.addMetadataWarning("registry_metadata_hive_not_clean", "La hive no superó la validación estructural completa; no se extrajeron valores.")
 		return report
 	}
@@ -249,6 +258,15 @@ func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) R
 		report.Status = RegistryMetadataPartial
 	}
 	return report
+}
+
+func registryMetadataASCII(value string) bool {
+	for index := 0; index < len(value); index++ {
+		if value[index] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 func (report *RegistryMetadataReport) addMetadataWarning(code, message string) {
