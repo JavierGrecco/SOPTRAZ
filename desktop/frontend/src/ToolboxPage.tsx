@@ -35,8 +35,8 @@ const catalogItems: CatalogItem[] = [
     title: "Descubrimiento Windows offline",
     status: "partial",
     summary: "Enumera volúmenes GUID visibles y localiza instalaciones Windows probables sin asumir que el sistema está en C:.",
-    current: "El descubrimiento read-only está disponible en CLI y Toolbox. Comprueba cuatro indicadores de presencia; no lee contenido de hives ni EVTX y no desbloquea BitLocker.",
-    next: "Completar pruebas en WinRE/WinPE y equipos reales. Después añadir selección explícita de instalación y evidencia offline de Registro y eventos, siempre con límites y redacción.",
+    current: "El descubrimiento y la selección revalidada están disponibles en CLI y Toolbox. El validador REGF revisa la estructura de una captura inmutable en memoria (hasta 256 MiB); todavía no abre SYSTEM/SOFTWARE desde la instalación elegida ni lee claves, valores o EVTX. No desbloquea BitLocker.",
+    next: "Probar en WinRE/WinPE y hardware real. Después conectar la captura read-only acotada de SYSTEM/SOFTWARE desde la instalación revalidada; solo entonces habilitar metadatos permitidos y EVTX por ruta absoluta, con límites, redacción y manejo explícito de hives sucias.",
   },
   {
     id: "field-rescue",
@@ -44,8 +44,8 @@ const catalogItems: CatalogItem[] = [
     title: "Asistente de recuperación y rescate",
     status: "available",
     summary: "Distingue fallas de alimentación, POST, video, ausencia de arranque, bucles de inicio y almacenamiento; orienta al técnico sobre el siguiente paso seguro y los medios compatibles.",
-    current: "La guía read-only reutiliza el motor Field Rescue del núcleo e incluye una ruta específica para bucles de inicio en Windows, Linux y macOS. Se basa en datos declarados por el técnico y no inspecciona el equipo objetivo.",
-    next: "Ampliar la cobertura de recuperación preboot con manifiestos de medios verificados, pruebas de laboratorio y controles de seguridad. No escribe USB ni discos.",
+    current: "La guía read-only reutiliza el motor Field Rescue del núcleo y orienta sobre WinRE y medios externos según el síntoma. Se basa en datos declarados por el técnico: no arranca el equipo, no crea USB, no configura redes, no descarga controladores ni repara el sistema.",
+    next: "Consolidar la ruta Windows-first: WinRE, WinPE propio y un medio externo compatible; después preparar catálogo verificado, zona de staging y diagnóstico offline, tras cerrar los gates TUF, supervisor de herramientas y pruebas de hardware.",
   },
   {
     id: "windows-maintenance",
