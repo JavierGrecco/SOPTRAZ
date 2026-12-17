@@ -89,6 +89,19 @@ func (builder *metadataHiveBuilder) addDWordValue(name string, value uint32) uin
 	return builder.addCell(payload)
 }
 
+func (builder *metadataHiveBuilder) addOpaqueValue(name string) uint32 {
+	nameBytes := []byte(name)
+	payload := make([]byte, 0x14+len(nameBytes))
+	copy(payload[:2], "vk")
+	binary.LittleEndian.PutUint16(payload[2:4], uint16(len(nameBytes)))
+	binary.LittleEndian.PutUint32(payload[4:8], registryMetadataInlineDataMarker|5)
+	binary.LittleEndian.PutUint32(payload[8:0x0c], 0xffffffff)
+	binary.LittleEndian.PutUint32(payload[0x0c:0x10], 3)
+	binary.LittleEndian.PutUint16(payload[0x10:0x12], 1)
+	copy(payload[0x14:], nameBytes)
+	return builder.addCell(payload)
+}
+
 func (builder *metadataHiveBuilder) addStringValue(name, value string) uint32 {
 	nameBytes := []byte(name)
 	units := utf16.Encode([]rune(value + "\x00"))
@@ -128,6 +141,7 @@ func buildSoftwareMetadataFixture() []byte {
 		builder.addStringValue("CurrentBuild", "26100"),
 		builder.addDWordValue("UBR", 1234),
 		builder.addStringValue("InstallationType", "Client"),
+		builder.addOpaqueValue("UnapprovedOpaqueValue"),
 	}
 	currentVersion := builder.addKey("CurrentVersion", nil, values)
 	windowsNT := builder.addKey("Windows NT", []uint32{currentVersion}, nil)
@@ -195,6 +209,16 @@ func TestReadRegistryMetadataSnapshotSoftwareAllowlist(t *testing.T) {
 	}
 	if report.SnapshotSHA256 == "" {
 		t.Fatal("snapshot digest missing")
+	}
+}
+
+func TestReadRegistryMetadataSnapshotDoesNotReadUnapprovedValuePayload(t *testing.T) {
+	report := ReadRegistryMetadataSnapshot(snapshotFixture(t, buildSoftwareMetadataFixture()), "SOFTWARE")
+	if report.Status != RegistryMetadataAvailable {
+		t.Fatalf("unapproved value payload affected allowlisted report: %+v", report)
+	}
+	if _, found := metadataField(report, "UnapprovedOpaqueValue"); found {
+		t.Fatal("unapproved registry value was exposed in the report")
 	}
 }
 
