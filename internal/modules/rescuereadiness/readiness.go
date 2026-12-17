@@ -347,10 +347,10 @@ func buildNoBootMedia(report *Report, request Request) {
 		)
 		if request.Architecture == ArchitectureX64 {
 			report.MediaOptions = append(report.MediaOptions, MediaOption{
-				ID:    "hirens-pe",
-				Name:  "Hiren's BootCD PE x64 (medio externo opcional)",
-				State: OptionOptional,
-				Reason: "Entorno Windows PE externo con Network Manager, Wi-Fi/Ethernet y navegador para consultar y descargar recursos desde el mismo equipo. Complementa WinRE/WinPE; no los reemplaza ni se redistribuye dentro de SOPTRAZ.",
+				ID:        "hirens-pe",
+				Name:      "Hiren's BootCD PE x64 (medio externo opcional)",
+				State:     OptionOptional,
+				Reason:    "Entorno Windows PE externo con Network Manager, Wi-Fi/Ethernet y navegador para consultar y descargar recursos desde el mismo equipo. Complementa WinRE/WinPE; no los reemplaza ni se redistribuye dentro de SOPTRAZ.",
 				SourceURL: "https://www.hirensbootcd.org/download/",
 				Warnings: []string{
 					"Wi-Fi depende del adaptador, firmware y controlador disponible; no está garantizado para todos los equipos. Ethernet, USB-Ethernet o tethering USB son alternativas solo si el hardware los soporta.",

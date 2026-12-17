@@ -19,7 +19,7 @@ soptraz rescue-readiness --scenario storage-failure --data preserve --json
 | \`no-post\` | Recibe alimentación, no completa POST | Códigos OEM, RAM y diagnóstico preboot |
 | \`no-display\` | No hay imagen visible | Diferencia pantalla/salida gráfica de fallo POST |
 | \`boot-loop\` | El sistema comienza a cargar, pero reinicia o vuelve repetidamente a recuperación | WinRE/Modo seguro, kernel anterior o Modo seguro de macOS; registra el último cambio conocido |
-| \`no-boot\` | El sistema operativo no llega a iniciar desde firmware | WinRE/WinPE/Hiren's, SystemRescue, medio ARM64 oficial o Recovery de Apple según sistema |
+| \`no-boot\` | El sistema operativo no llega a iniciar desde firmware | Windows: WinRE/WinPE y Hiren's PE x64 opcional para conectividad; Linux: medio Live oficial; macOS: Recovery de Apple; ARM64 según soporte del fabricante |
 | \`storage-failure\` | Sospecha de falla del disco | Preservación primero y detención de reparaciones sobre el origen |
 
 ## Propiedades

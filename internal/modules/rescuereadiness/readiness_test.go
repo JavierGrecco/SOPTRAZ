@@ -44,7 +44,7 @@ func TestWindowsARM64DoesNotRecommendHirens(t *testing.T) {
 	request.TargetOS, request.Architecture = OSTargetWindows, ArchitectureARM64
 	report := Build(request)
 	for _, option := range report.MediaOptions {
-		if option.ID == "hirens-pe" || option.ID == "systemrescue-online" {
+		if option.ID == "hirens-pe" {
 			t.Fatalf("x64 rescue medium %q recommended for ARM64", option.ID)
 		}
 	}

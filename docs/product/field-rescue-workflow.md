@@ -77,6 +77,8 @@ Secuencia objetivo: iniciar WinRE cuando sea posible; si no alcanza, arrancar Hi
 **Privacidad y seguridad:** las credenciales Wi-Fi se usan solo para la sesión y no se incluyen en informes ni se persisten por defecto. No guardar claves BitLocker. Los drivers se obtienen desde fabricantes/catálogos oficiales y se validan para el hardware exacto. Los archivos descargados quedan en staging, sin ejecución ni instalación automática. El soporte remoto, si se añade en otra etapa, debe ser opt-in, visible, temporal y con consentimiento local.
 
 **Estado real:** `rescue-readiness` ya ofrece orientación para Hiren's PE en Windows x64, pero no crea el USB, no incorpora Hiren's, no configura redes, no descarga drivers ni implementa WinPE propio. La zona de staging y el flujo de validación todavía deben implementarse. Linux Rescue queda pospuesto hasta consolidar y probar la ruta Windows.
+
+**Preparación previa del medio:** el USB arrancable debe estar preparado antes de llegar al equipo averiado. Si no existe un medio arrancable y la única computadora disponible es la que no inicia, esta etapa no puede fabricar mágicamente el USB desde ese Windows. Se investigará una contingencia mediante teléfono y USB-OTG por modelo y firmware, pero no se declarará universal ni se prometerá hasta probarla.
  
 ## 4. Herramientas maduras candidatas
 
