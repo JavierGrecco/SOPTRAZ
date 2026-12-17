@@ -57,9 +57,11 @@ jobs:
       - name: Install frontend dependencies
         working-directory: desktop/frontend
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Download Wails module before binding generation
+      - name: Download complete module graph before binding generation
         working-directory: desktop
-        run: go mod download github.com/wailsapp/wails/v3
+        # The Wails CLI imports packages beyond the runtime surface used by the app.
+        # Download the full selected graph so go run has every transitive checksum.
+        run: go mod download
       - name: Verify Desktop Go module is tidy
         working-directory: desktop
         run: go mod tidy -diff
