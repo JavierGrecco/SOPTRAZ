@@ -57,7 +57,7 @@ func SelectInstallation(ctx context.Context, source Source, selectionID string) 
 	}
 	if !validSelectionID(selectionID) {
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "windows_installation_selection_id_invalid",
+			Code:    "windows_installation_selection_id_invalid",
 			Message: "El identificador de selección no tiene el formato esperado; volvé a examinar los volúmenes.",
 		})
 		return report
@@ -68,7 +68,7 @@ func SelectInstallation(ctx context.Context, source Source, selectionID string) 
 	if err := ctx.Err(); err != nil {
 		report.Status = StatusPartial
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "windows_installation_selection_interrupted",
+			Code:    "windows_installation_selection_interrupted",
 			Message: "La selección se interrumpió antes de confirmar la instalación.",
 		})
 		return report
@@ -91,7 +91,7 @@ func SelectInstallation(ctx context.Context, source Source, selectionID string) 
 	}
 	if selected == nil {
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "windows_installation_selection_stale",
+			Code:    "windows_installation_selection_stale",
 			Message: "La instalación ya no aparece en el inventario actual; volvé a examinar los volúmenes y seleccioná un candidato vigente.",
 		})
 		if inventory.Status == StatusPartial {
@@ -111,7 +111,7 @@ func SelectInstallation(ctx context.Context, source Source, selectionID string) 
 	if selectedVolume == nil {
 		report.Status = StatusPartial
 		report.Warnings = append(report.Warnings, Warning{
-			Code: "windows_installation_selection_volume_missing",
+			Code:    "windows_installation_selection_volume_missing",
 			Message: "La instalación aparece en el inventario, pero su volumen no está disponible en la misma captura.",
 		})
 		return report
