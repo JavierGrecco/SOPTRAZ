@@ -88,14 +88,14 @@ func TestWindowsOfflineDiscoveryBindingKeepsUnavailableSourceExplicit(t *testing
 	}
 }
 
-
 func TestWindowsOfflineDiscoveryBindingRevalidatesSelection(t *testing.T) {
 	ref := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
 	source := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
 		CollectionStatus: windowsoffline.StatusAvailable,
 		InspectedVolumes: 1,
 		Volumes: []windowsoffline.Volume{{
-			Ref: ref, FileSystem: "NTFS", DriveLetters: []string{"E:"},
+			Ref:        ref,
+			FileSystem: "NTFS", DriveLetters: []string{"E:"},
 			InspectionStatus: windowsoffline.VolumeAvailable,
 		}},
 		Installations: []windowsoffline.Installation{{

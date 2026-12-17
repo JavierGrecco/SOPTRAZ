@@ -184,7 +184,6 @@ func TestValidVolumeReferenceIsStrict(t *testing.T) {
 	}
 }
 
-
 func TestStableInstallationIDSurvivesInventoryOrderingAndCaseChanges(t *testing.T) {
 	first := Installation{
 		VolumeRef: testVolumeRef, WindowsDirectory: "Windows",

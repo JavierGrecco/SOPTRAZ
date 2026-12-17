@@ -65,20 +65,19 @@ func TestWindowsOfflineDiscoveryTextPreservesUnknownAndReadOnlyState(t *testing.
 	}
 }
 
-
 func TestWindowsOfflineSelectionTextExplainsRevalidationWithoutRepair(t *testing.T) {
 	var output bytes.Buffer
 	writeWindowsOfflineSelectionText(&output, windowsoffline.SelectionReport{
-		Status: "partial",
-		Selected: true,
+		Status:      "partial",
+		Selected:    true,
 		SelectionID: "win-0000000000000000000000000000000000000000000000000000000000000000",
 		Installation: windowsoffline.Installation{
-			ID: "win-0000000000000000000000000000000000000000000000000000000000000000",
+			ID:               "win-0000000000000000000000000000000000000000000000000000000000000000",
 			WindowsDirectory: "Windows", Status: windowsoffline.InstallCandidate,
 			SystemHivePresent: true, SoftwareHivePresent: true,
 		},
 		Volume: windowsoffline.Volume{
-			Ref: "\\\\\\\\?\\\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\\\",
+			Ref:        "\\\\\\\\?\\\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\\\",
 			FileSystem: "NTFS", DriveLetters: []string{"E:"},
 		},
 		ScopeNote: "Solo se confirma la selección.",
