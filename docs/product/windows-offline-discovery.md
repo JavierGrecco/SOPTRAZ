@@ -34,7 +34,7 @@ En Windows o WinPE:
     soptraz windows-offline-discovery
     soptraz windows-offline-discovery --json
 
-El resultado es una lista de volúmenes e instalaciones candidatas para que el técnico pueda seleccionar la correcta en una etapa posterior. No habilita lectura de logs ni reparación.
+El resultado es una lista de volúmenes e instalaciones candidatas para que el técnico pueda seleccionar la correcta en una etapa posterior. El timeout del comando es cooperativo: las llamadas nativas del sistema son síncronas y no se puede garantizar que un controlador o volumen que quede bloqueado responda dentro de ese plazo. No habilita lectura de logs ni reparación.
 
 ## Siguiente incremento
 

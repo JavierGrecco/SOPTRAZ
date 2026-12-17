@@ -28,12 +28,12 @@ const (
 	InstallCandidate = "candidate"
 	InstallPartial   = "partial"
 
-	MaxVolumes                = 128
-	MaxInstallations          = 64
-	MaxWarnings               = 32
-	MaxDriveLetters           = 26
-	MaxRootEntriesPerVolume   = 256
-	MaxRootEntriesTotal       = 4096
+	MaxVolumes              = 128
+	MaxInstallations        = 64
+	MaxWarnings             = 32
+	MaxDriveLetters         = 26
+	MaxRootEntriesPerVolume = 256
+	MaxRootEntriesTotal     = 4096
 )
 
 var (
@@ -68,11 +68,11 @@ type Warning struct {
 
 type Snapshot struct {
 	CollectionStatus string
-	InspectedVolumes  int
-	Volumes           []Volume
-	Installations     []Installation
-	Warnings          []Warning
-	Truncated         bool
+	InspectedVolumes int
+	Volumes          []Volume
+	Installations    []Installation
+	Warnings         []Warning
+	Truncated        bool
 }
 
 type Source interface {

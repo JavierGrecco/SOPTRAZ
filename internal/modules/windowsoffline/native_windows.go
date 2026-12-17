@@ -57,7 +57,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_volume_enumeration_interrupted",
+				Code:    "windows_volume_enumeration_interrupted",
 				Message: "La enumeración se interrumpió; los volúmenes restantes no fueron inspeccionados.",
 			})
 			break
@@ -66,7 +66,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if !validVolumeRef(volumeRef) {
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_volume_reference_invalid",
+				Code:    "windows_volume_reference_invalid",
 				Message: "Windows devolvió una referencia de volumen con formato inesperado; se omitió.",
 			})
 		} else {
@@ -85,7 +85,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				snapshot.Truncated = true
 				snapshot.CollectionStatus = StatusPartial
 				snapshot.Warnings = append(snapshot.Warnings, Warning{
-					Code: "windows_discovery_installation_limit",
+					Code:    "windows_discovery_installation_limit",
 					Message: "Se alcanzó el límite de instalaciones candidatas; puede haber más resultados.",
 				})
 				break
@@ -102,7 +102,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if err != nil {
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_volume_enumeration_incomplete",
+				Code:    "windows_volume_enumeration_incomplete",
 				Message: "Windows no permitió continuar la enumeración de volúmenes; la lista puede estar incompleta.",
 			})
 			break
@@ -111,7 +111,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Truncated = true
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_discovery_root_entry_limit",
+				Code:    "windows_discovery_root_entry_limit",
 				Message: "Se alcanzó el presupuesto global de entradas raíz inspeccionadas; hay volúmenes restantes sin inspeccionar.",
 			})
 			break
@@ -120,7 +120,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			snapshot.Truncated = true
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_volume_limit_reached",
+				Code:    "windows_volume_limit_reached",
 				Message: "Se alcanzó el límite de volúmenes inspeccionados; puede haber más volúmenes.",
 			})
 		}
@@ -177,7 +177,11 @@ func inspectWindowsVolume(ctx context.Context, volumeRef string, rootBudget, ins
 		}
 		folderPath := joinWindowsPath(volumeRef, name)
 		isDirectory, safe, pathErr := windowsPathType(folderPath, true)
-		if pathErr != nil || !isDirectory || !safe {
+		if pathErr != nil {
+			volume.InspectionStatus = VolumePartial
+			continue
+		}
+		if !isDirectory || !safe {
 			continue
 		}
 		evidence, err := inspectWindowsInstallation(folderPath)

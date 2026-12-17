@@ -60,8 +60,8 @@ func writeWindowsOfflineDiscoveryUsage(w io.Writer) {
 
 func writeWindowsOfflineDiscoveryText(w io.Writer, report windowsoffline.Report) {
 	fmt.Fprintln(w, "SOPTRAZ FIELD RESCUE — DESCUBRIMIENTO WINDOWS OFFLINE")
-	fmt.Fprintf(w, "Estado: %s | volúmenes inspeccionados: %d/%d | instalaciones candidatas: %d",
-		report.Status, report.InspectedVolumes, report.VolumeCount, report.InstallationCount)
+	fmt.Fprintf(w, "Estado: %s | volúmenes visibles: %d | instalaciones candidatas: %d",
+		report.Status, report.VolumeCount, report.InstallationCount)
 	if report.Truncated {
 		fmt.Fprint(w, " | inventario limitado")
 	}
@@ -87,8 +87,8 @@ func writeWindowsOfflineDiscoveryText(w io.Writer, report windowsoffline.Report)
 			fmt.Fprintf(w, "  %s | %s | carpeta raíz: \\%s | clasificación: %s\n",
 				item.ID, item.VolumeRef, item.WindowsDirectory, item.Status)
 			fmt.Fprintf(w, "     Hives SYSTEM/SOFTWARE: %s/%s | ntoskrnl.exe: %s | kernel32.dll: %s\n",
-				yesNo(item.SystemHivePresent), yesNo(item.SoftwareHivePresent),
-				yesNo(item.KernelImagePresent), yesNo(item.CoreLibraryPresent))
+				offlinePresenceLabel(item.SystemHivePresent), offlinePresenceLabel(item.SoftwareHivePresent),
+				offlinePresenceLabel(item.KernelImagePresent), offlinePresenceLabel(item.CoreLibraryPresent))
 		}
 	} else {
 		fmt.Fprintln(w, "\nNo se encontraron candidatos con los indicadores inspeccionados. Esto no demuestra que no exista Windows: el volumen puede estar bloqueado, no expuesto o contener una instalación no estándar.")
@@ -105,7 +105,7 @@ func writeWindowsOfflineDiscoveryText(w io.Writer, report windowsoffline.Report)
 		report.MutationsApplied, report.DiskWritesEnabled, report.ToolsInvoked)
 }
 
-func yesNo(value bool) string {
+func offlinePresenceLabel(value bool) string {
 	if value {
 		return "sí"
 	}

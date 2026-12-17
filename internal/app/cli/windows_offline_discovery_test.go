@@ -48,7 +48,7 @@ func TestWindowsOfflineDiscoveryTextPreservesUnknownAndReadOnlyState(t *testing.
 			WindowsDirectory: "Windows", Status: windowsoffline.InstallPartial, SystemHivePresent: true,
 		}},
 		PrivacyNotice: "No se exportan claves.",
-		ScopeNote: "Solo se comprueba presencia de archivos.",
+		ScopeNote:     "Solo se comprueba presencia de archivos.",
 	}
 	var output bytes.Buffer
 	writeWindowsOfflineDiscoveryText(&output, report)

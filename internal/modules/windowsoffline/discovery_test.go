@@ -144,7 +144,7 @@ func TestCollectFailsClosedForUnavailableAndCanceledSource(t *testing.T) {
 func TestCollectDoesNotExposeHiveContentsOrSecrets(t *testing.T) {
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: StatusAvailable,
-		Volumes: []Volume{{Ref: testVolumeRef, FileSystem: "NTFS", InspectionStatus: VolumeAvailable}},
+		Volumes:          []Volume{{Ref: testVolumeRef, FileSystem: "NTFS", InspectionStatus: VolumeAvailable}},
 		Installations: []Installation{{
 			VolumeRef: testVolumeRef, WindowsDirectory: "Windows",
 			SystemHivePresent: true, SoftwareHivePresent: true,
