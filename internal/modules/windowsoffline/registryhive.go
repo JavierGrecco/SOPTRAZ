@@ -48,6 +48,7 @@ type RegistryHiveInspection struct {
 type registryHiveStructuralError struct {
 	code    string
 	message string
+	status  string
 }
 
 func (err *registryHiveStructuralError) Error() string { return err.message }
@@ -107,10 +108,14 @@ func InspectRegistryHiveSnapshot(data []byte) RegistryHiveInspection {
 		report.addRegistryWarning("registry_hive_format_unsupported", "El formato de archivo REGF no es el formato directo admitido.")
 		return report
 	}
-	if report.DeclaredBinsBytes == 0 || report.DeclaredBinsBytes%registryHiveAlignment != 0 ||
-		report.DeclaredBinsBytes > registryHiveMaxBytes-registryHiveBaseBlockSize {
+	if report.DeclaredBinsBytes == 0 || report.DeclaredBinsBytes%registryHiveAlignment != 0 {
 		report.Status = RegistryHiveCorrupt
-		report.addRegistryWarning("registry_hive_bins_size_invalid", "El tamaño declarado de hive bins es cero, no está alineado a 4096 bytes o excede el límite.")
+		report.addRegistryWarning("registry_hive_bins_size_invalid", "El tamaño declarado de hive bins es cero o no está alineado a 4096 bytes.")
+		return report
+	}
+	if report.DeclaredBinsBytes > registryHiveMaxBytes-registryHiveBaseBlockSize {
+		report.Status = RegistryHiveUnsupported
+		report.addRegistryWarning("registry_hive_bins_size_limit", "El tamaño declarado de hive bins supera el límite de 256 MiB admitido; no se clasifica la hive como corrupta.")
 		return report
 	}
 	expectedSize := int64(registryHiveBaseBlockSize) + int64(report.DeclaredBinsBytes)
@@ -129,14 +134,18 @@ func InspectRegistryHiveSnapshot(data []byte) RegistryHiveInspection {
 	actualChecksum := binary.LittleEndian.Uint32(data[0x1fc:0x200])
 	report.BaseBlockChecksumValid = expectedChecksum == actualChecksum
 
-	if err := inspectRegistryHiveBins(data[:expectedSize], report.DeclaredBinsBytes, rootCell, &report); err != nil {
+	if err := inspectRegistryHiveBins(data[:expectedSize], report.DeclaredBinsBytes, rootCell, &report, registryHiveMaxBins, registryHiveMaxCells); err != nil {
 		structural, ok := err.(*registryHiveStructuralError)
 		if !ok {
 			report.Status = RegistryHiveCorrupt
 			report.addRegistryWarning("registry_hive_structure_invalid", "No se pudo validar la estructura de bins y celdas.")
 			return report
 		}
-		report.Status = RegistryHiveCorrupt
+		if structural.status != "" {
+			report.Status = structural.status
+		} else {
+			report.Status = RegistryHiveCorrupt
+		}
 		report.addRegistryWarning(structural.code, structural.message)
 		return report
 	}
@@ -184,7 +193,7 @@ func registryHiveBaseBlockChecksum(baseBlock []byte) uint32 {
 	}
 }
 
-func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *RegistryHiveInspection) error {
+func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *RegistryHiveInspection, maxBins, maxCells int) error {
 	if uint64(registryHiveBaseBlockSize)+uint64(binsSize) > uint64(len(data)) {
 		return &registryHiveStructuralError{
 			code:    "registry_hive_bins_truncated",
@@ -193,10 +202,11 @@ func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *Reg
 	}
 	var binOffset uint32
 	for binOffset < binsSize {
-		if report.HiveBinCount >= registryHiveMaxBins {
+		if report.HiveBinCount >= maxBins {
 			return &registryHiveStructuralError{
 				code:    "registry_hive_bin_limit",
-				message: "La cantidad de hive bins supera el límite de inspección.",
+				message: "La cantidad de hive bins supera el límite de inspección; no se clasifica la hive como corrupta.",
+				status:  RegistryHiveUnsupported,
 			}
 		}
 		absolute := uint64(registryHiveBaseBlockSize) + uint64(binOffset)
@@ -227,10 +237,11 @@ func inspectRegistryHiveBins(data []byte, binsSize, rootCell uint32, report *Reg
 		binEnd := binOffset + binSize
 		cellOffset := binStart
 		for cellOffset < binEnd {
-			if report.AllocatedCellCount+report.FreeCellCount >= registryHiveMaxCells {
+			if report.AllocatedCellCount+report.FreeCellCount >= maxCells {
 				return &registryHiveStructuralError{
 					code:    "registry_hive_cell_limit",
-					message: "La cantidad de celdas supera el límite de inspección.",
+					message: "La cantidad de celdas supera el límite de inspección; no se clasifica la hive como corrupta.",
+					status:  RegistryHiveUnsupported,
 				}
 			}
 			cellAbsolute := uint64(registryHiveBaseBlockSize) + uint64(cellOffset)

@@ -13,6 +13,8 @@ La ruta aceptable para Field Rescue es abrir el hive como archivo de solo lectur
 
 ### Primera puerta ya implementada
 
+`internal/modules/windowsoffline/registryhive_snapshot.go` expone `CaptureRegistryHiveSnapshot(io.ReaderAt, size)`. Rechaza tamaños fuera del rango 4 KiB–256 MiB antes de leer, copia exactamente el rango con `io.ReadFull`, rechaza short reads, mantiene el buffer en un campo privado y calcula SHA-256. La copia es independiente del origen después de completarse, pero el helper no puede demostrar que el origen no cambió durante la lectura; esa garantía le corresponde al futuro adaptador WinPE mediante handle y comprobaciones pre/post. El helper no abre archivos del sistema.
+
 `internal/modules/windowsoffline/registryhive.go` expone `InspectRegistryHiveSnapshot([]byte)`. Sobre bytes que ya estén en memoria valida:
 - firma `regf`, versión primaria y tipo/formato;
 - XOR del bloque base (508 bytes), secuencias primaria/secundaria y tamaño declarado;
@@ -20,7 +22,11 @@ La ruta aceptable para Field Rescue es abrir el hive como archivo de solo lectur
 - cobertura de celdas asignadas/libres, tamaño y alineación de cada celda;
 - que el root cell señalado exista, esté asignado y contenga un nodo `nk` con nombre dentro de su celda.
 
-Clasifica `clean`, `dirty_unreplayed`, `partial`, `corrupt` o `unsupported`. Una discrepancia de secuencias o checksum queda bloqueada como `dirty_unreplayed`; no se consultan valores. El validador no abre archivos ni sabe de rutas: su contrato es bytes ya copiados a una captura acotada. El XOR no es un hash criptográfico y la validación de estructura no prueba que todas las referencias/valores del hive sean semánticamente correctos.
+Clasifica `clean`, `dirty_unreplayed`, `partial`, `corrupt` o `unsupported`. Una discrepancia de secuencias o checksum queda bloqueada como `dirty_unreplayed`; no se consultan valores. Alcanzar el máximo de bins/celdas o declarar un rango por encima del tamaño soportado es `unsupported`, no `corrupt`: la inspección se detuvo por política y no demuestra que la hive esté dañada. El validador no abre archivos ni sabe de rutas: su contrato es bytes ya copiados a una captura acotada. El XOR no es un hash criptográfico y la validación de estructura no prueba que todas las referencias/valores del hive sean semánticamente correctos.
+
+
+
+La matriz exacta `77e2420` aprobó CI general **7/7** y Desktop **4/4**. La implementación es un primer bloque de seguridad, no un lector offline terminado.
 
 ### Hallazgos de TREX que impiden declararlo aceptado
 

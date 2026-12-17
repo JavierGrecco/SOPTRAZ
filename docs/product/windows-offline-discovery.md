@@ -1,6 +1,6 @@
 # Descubrimiento de instalaciones Windows offline
 
-**Estado:** descubrimiento y selección revalidada en CLI + Toolbox Desktop; validador estructural REGF puro sobre una captura en memoria añadido en la rama. `fec5197` pasó CI general 7/7 y Desktop 4/4. La primera matriz REGF detectó conversiones inválidas en dos fixtures; `84d8b43` las corrige y agrega pruebas para los casos especiales del XOR y los límites del snapshot. CI de esa cabeza todavía no confirmada; ninguna CI sustituye un laboratorio WinPE.
+**Estado:** descubrimiento y selección revalidada en CLI + Toolbox Desktop; validador REGF y captura inmutable acotada implementados como núcleo de memoria en la rama. `77e2420` pasó CI general 7/7 y Desktop 4/4. Ninguna CI sustituye un laboratorio WinPE.
 
 ## Propósito
 
@@ -42,8 +42,8 @@ El ID de cada instalación se deriva de SHA-256 sobre la referencia Volume GUID 
 
 ## Vista Toolbox Desktop
 
-El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla permite seleccionar un candidato; el binding vuelve a enumerar y confirma que sigue presente antes de devolverlo. La pantalla no ofrece desbloqueo, montaje, lectura de hives/EVTX ni botones de reparación. El validador REGF actual es una función pura de memoria todavía no conectada a esta pantalla.
+El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla permite seleccionar un candidato; el binding vuelve a enumerar y confirma que sigue presente antes de devolverlo. La pantalla no ofrece desbloqueo, montaje, lectura de hives/EVTX ni botones de reparación. El validador REGF y `CaptureRegistryHiveSnapshot` son funciones del núcleo Go para bytes ya disponibles mediante `io.ReaderAt`; aún no hay apertura nativa de archivos ni conexión con esta pantalla.
 
 ## Siguiente incremento
 
-La selección explícita y revalidada está implementada en la rama. El validador REGF estructural ahora distingue hives limpias de hives sucias/no confiables, pero no lee claves ni valores y no está conectado a una ruta de archivo nativa. El siguiente incremento es una captura de SOFTWARE/SYSTEM acotada con handle read-only y validación de inmutabilidad, seguida de un parser licenciado que supere las puertas de ../research/windows-offline-registry-parsers.md. Después se integrará EVTX por ruta absoluta, allowlist y redacción.
+La selección explícita y revalidada está implementada en la rama. `CaptureRegistryHiveSnapshot` copia un rango acotado desde un `io.ReaderAt`, rechaza lecturas cortas y conserva un SHA-256; el buffer no se expone. El validador clasifica los topes internos de bins/celdas o el tamaño declarado excesivo como `unsupported`, porque detener la inspección no demuestra corrupción. Esto todavía no abre archivos nativos, no prueba que el origen permanezca estable durante la copia ni lee claves/valores. El siguiente incremento es un adaptador WinPE con política NTFS de LastAccess, handle read-only, ruta final allowlisted e identidad pre/post, y recién después un parser de valores licenciado según ../research/windows-offline-registry-parsers.md. EVTX va después.

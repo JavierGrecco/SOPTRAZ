@@ -294,3 +294,43 @@ func TestRegistryHiveSnapshotSizeBounds(t *testing.T) {
 		})
 	}
 }
+
+
+func TestInspectRegistryHiveSnapshotResourceLimitsAreUnsupported(t *testing.T) {
+	data := registryHiveFixture()
+	rootCell := binary.LittleEndian.Uint32(data[0x24:0x28])
+	binsSize := binary.LittleEndian.Uint32(data[0x28:0x2c])
+
+	tests := []struct {
+		name     string
+		maxBins  int
+		maxCells int
+		wantCode string
+	}{
+		{name: "bin count limit", maxBins: 0, maxCells: registryHiveMaxCells, wantCode: "registry_hive_bin_limit"},
+		{name: "cell count limit", maxBins: registryHiveMaxBins, maxCells: 1, wantCode: "registry_hive_cell_limit"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			report := RegistryHiveInspection{}
+			err := inspectRegistryHiveBins(data, binsSize, rootCell, &report, test.maxBins, test.maxCells)
+			structural, ok := err.(*registryHiveStructuralError)
+			if !ok {
+				t.Fatalf("expected bounded structural stop, got %v", err)
+			}
+			if structural.status != RegistryHiveUnsupported || structural.code != test.wantCode {
+				t.Fatalf("limit error = %+v, want unsupported/%s", structural, test.wantCode)
+			}
+		})
+	}
+}
+
+func TestInspectRegistryHiveSnapshotDeclaredBinsAboveLimitIsUnsupported(t *testing.T) {
+	data := registryHiveFixture()
+	binary.LittleEndian.PutUint32(data[0x28:0x2c], registryHiveMaxBytes)
+	binary.LittleEndian.PutUint32(data[0x1fc:0x200], registryHiveBaseBlockChecksum(data[:registryHiveBaseBlockSize]))
+	report := InspectRegistryHiveSnapshot(data)
+	if report.Status != RegistryHiveUnsupported || !registryHiveHasWarning(report, "registry_hive_bins_size_limit") {
+		t.Fatalf("oversized declared bins must be unsupported, not corrupt: %+v", report)
+	}
+}
