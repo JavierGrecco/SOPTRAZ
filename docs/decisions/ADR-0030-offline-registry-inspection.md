@@ -1,17 +1,17 @@
 # ADR-0030 — Lectura segura de metadatos del Registro Windows offline
 
-- **Estado:** Propuesta; existe un parser Go experimental sobre snapshots sintéticos, pero la lectura nativa de hives reales y su revisión de seguridad siguen pendientes.
+- **Estado:** Prototipo read-only funcional en la rama #142; decisión provisional, no habilitada para producción. CI 7/7 y Desktop 4/4 aprobaron la cabeza 1e16a19; faltan hives reales/WinPE y revisión independiente.
 - **Fecha:** 2026-12-17
 - **Ámbito:** Field Rescue / Windows Offline.
 - **Relacionado:** Issue #148, ADR-0023, ADR-0029, M1.4 / Issue #5 y M1.5 / Issue #4.
 
 ## Contexto
 
-La rama de trabajo ya puede enumerar volúmenes, detectar instalaciones Windows probables y volver a validar una selección por \`Volume GUID\` + carpeta \`Windows\`. También existe un validador REGF acotado que inspecciona una copia inmutable en memoria: bloque base, secuencias, checksum, hive bins, límites de celdas y celda raíz.
+La rama de trabajo enumera volúmenes, detecta instalaciones Windows probables y revalida una selección por `Volume GUID` + carpeta `Windows`. También contiene un validador REGF y un parser acotado que extrae metadatos desde capturas inmutables.
 
-Existe un parser Go experimental para extraer la allowlist mínima desde una captura inmutable previamente validada como clean; todavía no abre hives reales desde un volumen. El validador estructural no obtiene build, edición, arquitectura, servicios ni configuración de arranque. Tampoco lee \`LOG\`, \`LOG1\` o \`LOG2\`, ni recupera una hive sucia.
+La adquisición Windows está conectada: abre la raíz del volumen y los componentes `Windows/System32/Config` como nombres relativos a handles padre mediante `NtCreateFile`, `RootDirectory` y `OBJ_DONT_REPARSE`. Rechaza reparse points y no usa fallback basado en rutas concatenadas. La hive se abre sin compartir escritura/borrado, se copia en bloques cancelables de 1 MiB, con límite de 256 MiB, y se compara identidad/tamaño/tiempos antes y después.
 
-La siguiente capacidad debe entregar solo los metadatos mínimos para identificar la instalación y orientar el diagnóstico. No debe convertirse en un lector general del Registro ni en un mecanismo para eludir controles de acceso.
+El bundle y las entradas CLI/Toolbox exponen seis campos de SOFTWARE y tres de SYSTEM, sin API genérica del Registro. El validador estructural no acredita autenticidad ni integridad semántica completa; no lee `LOG`, `LOG1` o `LOG2`, ni recupera una hive sucia. CI y Desktop prueban el código y fixtures automatizados, no sustituyen el laboratorio WinRE/WinPE ni la comparación independiente con Windows/Offreg.
 
 ## Alternativas evaluadas
 
@@ -41,7 +41,7 @@ El parser experimental ya existe y cuenta con límites explícitos y pruebas sin
 2. No usar \`RegLoadAppKey\` como ruta de producto ni como fallback.
 3. Ejecutar una prueba comparativa de \`Offreg.dll\` en Windows de laboratorio. No copiar ni empaquetar la DLL dentro del repositorio ni cargar una copia no verificada.
 4. Mantener el parser Go actual como prototipo experimental, con interfaz estrecha y solo valores allowlisted. Comparar sus resultados con Offreg y herramientas oficiales de Windows en fixtures reales/controlados antes de declararlo apto para producción.
-5. No abrir hives de una instalación offline hasta revalidar la selección, validar el path del archivo y aplicar límites de tamaño/tiempo. No seguir junctions, symlinks o reparse points.
+5. Abrir hives solo después de revalidar la selección. En Windows, usar `NtCreateFile` con `RootDirectory` y `OBJ_DONT_REPARSE` para cada componente relativo, comprobar atributos desde el handle y no usar fallback basado en rutas. Abrir el archivo sin compartir escritura/borrado, limitar la captura a 256 MiB, copiar en bloques cancelables y comparar identidad/tamaño/fechas antes/después. Si el no-follow no está disponible, fallar cerrado.
 6. No leer ni exportar SAM, SECURITY, contraseñas, hashes de credenciales, secretos, SID de usuarios, perfiles ni contenido arbitrario.
 7. No abrir ni reproducir archivos de transacción \`LOG\`, \`LOG1\` o \`LOG2\`. Si las secuencias no coinciden, el checksum del bloque base falla o la captura está incompleta, devolver estado no utilizable y no extraer valores.
 8. No escribir, reparar, montar, desbloquear ni cambiar permisos de volúmenes.
@@ -70,16 +70,15 @@ La falta de un valor no se interpretará como falso, cero o configuración por d
 
 ## Consecuencias
 
-La siguiente entrega no será un lector general ni una reparación offline. Será un informe de identidad técnica mínima y cobertura de la hive seleccionada. La lectura de EVTX offline vendrá después y deberá usar un contrato de procedencia separado del registro activo del entorno WinPE.
+La siguiente entrega de Field Rescue debe validar este prototipo con hives reales autorizadas y WinRE/WinPE de laboratorio. La lectura de EVTX offline vendrá después y deberá usar un contrato de procedencia separado del registro activo del entorno WinPE.
 
 
-## Estado del prototipo — 2026-12-17
+## Estado de implementación experimental — 2026-12-17
 
 - `ReadRegistryMetadataSnapshot` entrega ProductName, EditionID, DisplayVersion, CurrentBuild, UBR e InstallationType desde SOFTWARE, y Current/Default/LastKnownGood desde SYSTEM.
-- Requiere que la captura pase el estado estructural `clean`; dirty, corrupta, parcial o no soportada no se consulta.
-- El parser recorre HBIN y crea un índice ordenado de límites reales de celdas asignadas. Cada referencia debe resolver a uno de esos límites exactos; no basta con estar alineada ni con contener bytes que parezcan un encabezado.
-- La prueba adversarial inserta una celda NK falsa dentro del payload de una celda real y confirma su rechazo.
-- El informe incorpora `generated_at` UTC, tamaño/hash de la captura, estado por campo y banderas de no mutación.
-- El alcance sigue siendo exclusivamente memoria: no hay apertura de hive desde volumen, validación no-follow del path, garantía de estabilidad durante captura desde disco, integración CLI/Desktop, comparación con Windows/Offreg ni pruebas con hives reales en WinPE.
-
-La CI #1718 (7/7) y Desktop #389 (4/4) aprobaron la cabeza anterior `9d68c1e`. La actualización del prototipo/documentación genera una nueva cabeza y debe volver a validarse antes de considerar aprobado este endurecimiento.
+- Requiere estructura REGF `clean`; dirty, corrupta, parcial o no soportada no se consulta. No se reproducen LOG/LOG1/LOG2.
+- Cada hive conserva estado, hash y advertencias independientes; si una falla, la otra puede seguir disponible y el resultado global será parcial.
+- CLI: `soptraz windows-offline-metadata --select ID [--json]`. Toolbox Desktop ofrece la misma operación luego de descubrir y revalidar la selección. La interfaz solo muestra los nueve campos allowlisted y declara explícitamente que no hay mutaciones/escrituras/herramientas.
+- Windows CI prueba en directorios temporales apertura relativa, traversal, rechazo de reparse point cuando el runner permite crear symlinks y denegación de escritores concurrentes. Esto no equivale a leer hives reales en volúmenes de clientes ni a probar WinPE.
+- La cabeza `1e16a19` aprobó CI #1727 (7/7) y Desktop #398 (4/4), incluyendo Windows, Ubuntu, macOS ARM/Intel, race detector, fuzzing e higiene.
+- Pendiente para producción: fixtures reales autorizadas, comparación independiente Windows/Offreg, ensayos WinRE/WinPE x64/ARM64, matriz ACL/NTFS/ReFS/BitLocker desbloqueado y revisión independiente de seguridad.

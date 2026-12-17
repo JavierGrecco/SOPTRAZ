@@ -35,8 +35,8 @@ const catalogItems: CatalogItem[] = [
     title: "Descubrimiento Windows offline",
     status: "partial",
     summary: "Enumera volúmenes GUID visibles y localiza instalaciones Windows probables sin asumir que el sistema está en C:.",
-    current: "El descubrimiento y la selección revalidada están disponibles en CLI y Toolbox. El validador REGF revisa la estructura de una captura inmutable en memoria (hasta 256 MiB); todavía no abre SYSTEM/SOFTWARE desde la instalación elegida ni lee claves, valores o EVTX. No desbloquea BitLocker.",
-    next: "Probar en WinRE/WinPE y hardware real. Después conectar la captura read-only acotada de SYSTEM/SOFTWARE desde la instalación revalidada; solo entonces habilitar metadatos permitidos y EVTX por ruta absoluta, con límites, redacción y manejo explícito de hives sucias.",
+    current: "Esta rama integra descubrimiento y selección revalidada en CLI/Toolbox, adquisición nativa de SOFTWARE/SYSTEM por handles relativos y captura cancelable con límite de 256 MiB por hive. Rechaza reparse points, comprueba identidad/tamaño/fechas y extrae solo nueve campos permitidos. La cabeza 1e16a19 aprobó CI 7/7 y Desktop 4/4; aún no está integrada en main ni validada con hives reales de WinPE. No desbloquea BitLocker.",
+    next: "Validar hives Windows reales autorizadas, comparar resultados con Windows/Offreg y probar WinRE/WinPE x64/ARM64. Después abordar EVTX offline mediante un contrato independiente. No leer LOG/LOG1/LOG2 ni habilitar reparación, montaje, desbloqueo o escritura.",
   },
   {
     id: "field-rescue",
@@ -297,6 +297,9 @@ export default function ToolboxPage({
     setWindowsOfflineBusy(true);
     setWindowsOfflineError(null);
     setWindowsOfflineReport(null);
+    setWindowsOfflineSelection(null);
+    setWindowsOfflineMetadata(null);
+    setWindowsOfflineMetadataError(null);
     try {
       const report = await windowsOfflineDiscoveryAPI.GetWindowsOfflineDiscoveryReport();
       setWindowsOfflineSelection(null);
@@ -313,6 +316,8 @@ export default function ToolboxPage({
   async function selectOfflineWindows(selectionID: string) {
     setWindowsOfflineSelectionBusy(selectionID);
     setWindowsOfflineSelection(null);
+    setWindowsOfflineMetadata(null);
+    setWindowsOfflineMetadataError(null);
     try {
       const selection = await windowsOfflineDiscoveryAPI.SelectWindowsOfflineInstallation(selectionID);
       setWindowsOfflineMetadata(null);
@@ -341,6 +346,21 @@ export default function ToolboxPage({
     } finally {
       setWindowsOfflineMetadataBusy(false);
     }
+  }
+
+  function registryFieldLabel(name: string): string {
+    const labels: Record<string, string> = {
+      ProductName: "Nombre del producto",
+      EditionID: "Edición",
+      DisplayVersion: "Versión de visualización",
+      CurrentBuild: "Compilación",
+      UBR: "Revisión acumulativa (UBR)",
+      InstallationType: "Tipo de instalación",
+      Current: "ControlSet actual",
+      Default: "ControlSet predeterminado",
+      LastKnownGood: "Última configuración válida",
+    };
+    return labels[name] ?? name;
   }
 
   function registryFieldValue(field: RegistryMetadataField): string {
@@ -517,13 +537,13 @@ export default function ToolboxPage({
           <div>
             <span className="tb-kicker">FIELD RESCUE · R4a-1 · DESCUBRIMIENTO LOCAL</span>
             <h3>Buscar instalaciones Windows</h3>
-            <p>Úsalo desde WinRE/WinPE para localizar sistemas Windows visibles en el equipo reparado. En Windows normal, el entorno actual puede mostrar también su propia instalación. No asume C: ni lee el contenido de archivos.</p>
+            <p>Úsalo desde WinRE/WinPE para localizar sistemas Windows visibles en el equipo reparado. En Windows normal, el entorno actual puede mostrar también su propia instalación. No asume C:. El descubrimiento no abre archivos; la consulta del Registro es una acción separada, limitada a nueve campos permitidos.</p>
           </div>
-          <button type="button" className="tb-cleanup-button" onClick={discoverOfflineWindows} disabled={windowsOfflineBusy}>
+          <button type="button" className="tb-cleanup-button" onClick={discoverOfflineWindows} disabled={windowsOfflineBusy || windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy}>
             {windowsOfflineBusy ? "Inspeccionando volúmenes…" : "Examinar volúmenes"}
           </button>
         </div>
-        <div className="tb-offline-guardrail">Solo metadatos · sin montaje, desbloqueo, lectura de hives o escritura de discos</div>
+        <div className="tb-offline-guardrail">Descubrimiento sin leer contenidos · lectura separada de nueve campos permitidos · sin montaje, desbloqueo ni escritura de discos</div>
         {windowsOfflineError && <div className="tb-cleanup-warning" role="alert">{windowsOfflineError}</div>}
         {windowsOfflineReport && <>
           <div className="tb-cleanup-metrics">
@@ -559,7 +579,7 @@ export default function ToolboxPage({
                 <span>ntoskrnl.exe: {item.kernel_image_present ? "presente" : "no detectado"}</span>
                 <span>kernel32.dll: {item.core_library_present ? "presente" : "no detectado"}</span>
               </div>
-              <button type="button" className="tb-offline-select-button" onClick={() => selectOfflineWindows(item.id)} disabled={windowsOfflineSelectionBusy !== null}>
+              <button type="button" className="tb-offline-select-button" onClick={() => selectOfflineWindows(item.id)} disabled={windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy || windowsOfflineBusy}>
                 {windowsOfflineSelectionBusy === item.id ? "Revalidando…" : "Seleccionar esta instalación"}
               </button>
             </article>)}
@@ -572,8 +592,8 @@ export default function ToolboxPage({
             {windowsOfflineSelection.selected && <>
               <p>{windowsOfflineSelection.installation.windows_directory} · {windowsOfflineSelection.volume.file_system} · {windowsOfflineSelection.volume.drive_letters.length ? windowsOfflineSelection.volume.drive_letters.join(", ") : "Sin letra asignada"}</p>
               <code>{windowsOfflineSelection.selection_id}</code>
-              <p className="tb-cleanup-note">La selección anterior se confirmó. Antes de cada lectura, SOPTRAZ vuelve a enumerar los volúmenes y valida el mismo ID para evitar usar un destino que haya cambiado.</p>
-              <button type="button" className="tb-offline-select-button" onClick={readOfflineWindowsMetadata} disabled={windowsOfflineMetadataBusy}>
+              <p className="tb-cleanup-note">Antes de capturar ambas hives, SOPTRAZ vuelve a enumerar los volúmenes y revalida el mismo ID seleccionado. Si el candidato cambió o dejó de estar disponible, no abre los archivos.</p>
+              <button type="button" className="tb-offline-select-button" onClick={readOfflineWindowsMetadata} disabled={windowsOfflineMetadataBusy || windowsOfflineSelectionBusy !== null || windowsOfflineBusy}>
                 {windowsOfflineMetadataBusy ? "Leyendo metadatos autorizados…" : "Leer versión y metadatos permitidos"}
               </button>
             </>}
@@ -595,10 +615,9 @@ export default function ToolboxPage({
                 </div>
                 <div className="tb-offline-metadata-fields">
                   {hive.fields.map((field) => <div className="tb-offline-metadata-field" key={field.name}>
-                    <span>{field.name}</span><strong>{registryFieldValue(field)}</strong><small>{field.state} · {field.expected_type}</small>
+                    <span>{registryFieldLabel(field.name)}</span><strong>{registryFieldValue(field)}</strong><small>{field.name} · {field.state} · {field.expected_type}</small>
                   </div>)}
                 </div>
-                {hive.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
               </article>)}
               {windowsOfflineMetadata.warnings.map((warning, index) => <p className="tb-cleanup-note" key={warning.code + index}>{warning.message}</p>)}
               <p className="tb-cleanup-privacy">{windowsOfflineMetadata.scope_note}</p>

@@ -1,16 +1,20 @@
-# Windows Offline Registry Report — contrato funcional propuesto
+# Windows Offline Registry Report — contrato funcional
 
-**Estado:** parser Go experimental implementado sobre snapshots inmutables; apertura de hives reales e integración CLI/Desktop pendientes.  
+**Estado:** prototipo funcional experimental en la rama activa: adquisición nativa Windows, parser allowlisted, CLI y Toolbox Desktop. No está aprobado para producción ni integrado en main.  
 **Seguimiento:** [Issue #148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).  
 **Decisión relacionada:** [ADR-0030](../decisions/ADR-0030-offline-registry-inspection.md).
 
 ## Estado de implementación al 2026-12-17
 
-Existe `ReadRegistryMetadataSnapshot` para las hives `SOFTWARE` y `SYSTEM`. Solo interpreta la allowlist definida en este documento y solo cuando la validación estructural previa devuelve `clean`. El informe incluye fecha UTC, tamaño y SHA-256 de la captura, estados por campo y banderas explícitas de no mutación/no escritura/no invocación de herramientas.
+Existe `ReadRegistryMetadataSnapshot` para las hives `SOFTWARE` y `SYSTEM`. Solo interpreta la allowlist definida en este documento y solo cuando la validación estructural previa devuelve `clean`. Cada informe de hive incluye tamaño y SHA-256 de la captura, estados por campo y banderas explícitas de no mutación/no escritura/no invocación de herramientas.
 
-El parser navega únicamente celdas asignadas cuyos offsets coinciden con límites exactos descubiertos al recorrer la cadena de HBIN/celdas. Los tests actuales usan fixtures sintéticos; incluyen una regresión que rechaza un encabezado de celda falso incrustado en el payload de otra celda.
+El parser navega únicamente celdas asignadas cuyos offsets coinciden con límites exactos descubiertos al recorrer la cadena HBIN/celdas. Los tests sintéticos incluyen regresiones frente a índices malformados, límites de celda falsos y datos UTF-16 inválidos.
 
-**No equivale a lectura de una instalación Windows real.** SOPTRAZ todavía no abre los archivos desde un volumen seleccionado, no demuestra estabilidad del archivo durante una captura desde disco, no trata reparse points/junctions, no compara aún resultados con Offreg/Windows, no tiene pruebas WinPE x64/ARM64 con hives reales y no conecta el informe al CLI ni a Toolbox Desktop. No leer ni modificar discos de clientes con este prototipo.
+La adquisición nativa Windows abre la raíz del volumen GUID y avanza por `Windows → System32 → Config → SOFTWARE/SYSTEM` con `NtCreateFile`, `RootDirectory` y `OBJ_DONT_REPARSE`; verifica atributos y tipo desde cada handle y falla cerradamente si no puede mantener esa garantía. La hive se abre con un modo de compartición que impide escrituras/borrados concurrentes, se captura en bloques cancelables de 1 MiB y se comparan volumen, File ID, tamaño y marcas de tiempo antes y después. El límite es 256 MiB por hive. No hay fallback basado en concatenar rutas.
+
+`ReadSelectedRegistryMetadataBundle` revalida el ID de instalación, lee ambas hives de forma independiente y mantiene estado separado: si una está dirty, corrupta, ausente o inaccesible, no oculta el resultado válido de la otra. Se integró en CLI (`windows-offline-metadata --select ID [--json]`) y en Toolbox Desktop mediante una acción explícita posterior al descubrimiento y selección.
+
+La cabeza `1e16a19` aprobó CI **7/7** y Desktop **4/4** en Windows, Ubuntu, macOS ARM e Intel. Esto valida compilación y pruebas automatizadas, pero **no equivale a validación de producción**: faltan hives reales autorizadas, comparación independiente con Windows/Offreg y ensayos WinRE/WinPE x64/ARM64 en laboratorio. No utilizar todavía en discos de clientes.
 
 ## Propósito
 
@@ -29,15 +33,15 @@ Los nombres y valores se normalizarán y limitarán. No se devolverán bytes cru
 
 ## Secuencia obligatoria
 
-1. Volver a enumerar volúmenes y revalidar el identificador de la instalación seleccionada.
-2. Resolver únicamente \`System32\\Config\\SYSTEM\` o \`System32\\Config\\SOFTWARE\` bajo esa instalación.
-3. Rechazar archivos ausentes, directorios, reparse points, rutas que escapen del volumen, tamaño fuera del límite o cambios concurrentes.
-4. Capturar una copia inmutable en memoria con un presupuesto explícito y calcular SHA-256 de esa captura.
+1. Volver a enumerar volúmenes y revalidar el identificador de la instalación seleccionada antes de adquirir el bundle.
+2. Abrir la raíz del Volume GUID; abrir cada componente como nombre único relativo al handle padre con `NtCreateFile`, `RootDirectory` y `OBJ_DONT_REPARSE`.
+3. Comprobar atributos y tipo desde cada handle; rechazar reparse points, directorios inesperados, dispositivos, componentes no válidos y cualquier sistema que no admita el no-follow. No degradar a rutas concatenadas.
+4. Abrir la hive con permisos de lectura y sin compartir escritura/borrado; aplicar el límite de 256 MiB, copiar en bloques cancelables de 1 MiB y comparar volumen, File ID, tamaño y marcas de tiempo antes/después. Calcular SHA-256 de la copia inmutable.
 5. Comprobar estructura REGF. Una hive dirty, corrupta, truncada o desconocida no se recupera ni se consulta automáticamente.
-6. Leer solo valores allowlisted mediante el parser que supere auditoría y pruebas comparativas.
+6. Leer solo valores allowlisted mediante el parser experimental.
 7. Cerrar todos los handles, redactar la salida y registrar cobertura/limitaciones.
 
-No se consultarán \`LOG\`, \`LOG1\` ni \`LOG2\`; no se hará replay, reparación, montaje, desbloqueo, escritura o cambio de permisos.
+No se consultarán `LOG`, `LOG1` ni `LOG2`; no se hará replay, reparación, montaje, desbloqueo, escritura o cambio de permisos.
 
 ## Contrato de resultado
 
@@ -61,11 +65,11 @@ Un hash confirma la identidad de la captura en memoria; no autentica la fuente n
 - Reparación de hive, Registro, BCD/EFI, servicios, drivers o component store.
 - Escritura sobre la instalación offline o el disco original.
 
-## Bloqueos antes de habilitar lectura de hives reales
+## Bloqueos antes de habilitar uso con discos de clientes
 
-- Captura desde archivos con límites de tamaño/tiempo, manejo de cancelación y garantías de estabilidad del origen.
-- Apertura segura no-follow: rechazar symlinks/reparse points/junctions y validar que la ruta permanece bajo la instalación seleccionada.
-- Fixtures reales de Windows debidamente autorizadas, hives válidas/sucias/actualizadas y comparación independiente contra Windows/Offreg.
-- WinPE x64 y ARM64 reales, límites de recursos, fuzzing, pruebas de concurrencia y revisión de seguridad independiente.
-- Integración en un informe exterior que relacione la instalación/volumen seleccionado con cada hive y exponga cobertura, sin filtrar rutas/secretos.
+- Fixtures reales autorizadas de Windows 10/11 y Server: hives limpias, dirty, actualizadas y dañadas; comparación independiente contra Windows/Offreg.
+- Ensayos de laboratorio WinRE/WinPE x64 y ARM64: validar Volume GUID, ACL, NTFS/ReFS, versiones que admiten el no-follow y el caso de BitLocker ya desbloqueado por el operador.
+- Revisar el comportamiento con ACL y archivos compartidos/concurrentes; completar pruebas adversariales y revisión independiente de seguridad.
+- Probar compatibilidad y límites de recursos del medio de rescate. El Wails Desktop no se presume ejecutable dentro de WinPE.
+- EVTX offline, SrtTrail, CBS/DISM, SetupAPI, Panther y BCD quedan como etapas separadas; no forman parte de esta primera allowlist.
 - M1.4/TUF continúa obligatorio para cualquier binario auxiliar; M1.5 sigue obligatorio para ejecución externa.
