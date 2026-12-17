@@ -257,7 +257,6 @@ func FuzzInspectRegistryHiveSnapshot(f *testing.F) {
 	})
 }
 
-
 func TestRegistryHiveBaseBlockChecksumSpecialValues(t *testing.T) {
 	baseBlock := make([]byte, registryHiveBaseBlockSize)
 	if got := registryHiveBaseBlockChecksum(baseBlock); got != 1 {
