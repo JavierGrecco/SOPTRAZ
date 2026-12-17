@@ -311,7 +311,7 @@ func (view registryHiveView) cell(offset uint32, minimum int) ([]byte, error) {
 	}
 	payloadStart := absolute + 4
 	payloadLength := cellSize - 4
-	if payloadLength < uint64(min) || payloadStart+payloadLength > uint64(len(view.data)) {
+	if payloadLength < uint64(minimum) || payloadStart+payloadLength > uint64(len(view.data)) {
 		return nil, errors.New("registry cell payload truncated")
 	}
 	return view.data[int(payloadStart):int(payloadStart+payloadLength)], nil
