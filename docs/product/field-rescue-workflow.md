@@ -1,6 +1,6 @@
 # Field Rescue — flujo de arranque, diagnóstico y recuperación
 
-**Estado:** R0 documentada; R1 Rescue Readiness, R2a `rescue-media-manifest` v1 y R4a-1 (descubrimiento y selección revalidada de instalaciones Windows) están implementadas en CLI + Toolbox Desktop dentro de la rama. La cabeza `77e2420` pasó CI general 7/7 y Desktop 4/4. R4a-2 añade un validador estructural REGF y un objeto de captura inmutable acotada en memoria con SHA-256; todavía no abre hives desde volúmenes ni lee claves/valores, y no procesa LOG1/LOG2. R4a-1 requiere pruebas WinPE/hardware real. No existe lector de valores del Registro/EVTX operativo, USB SOPTRAZ Rescue, escritor de medios, WinPE propio ni runner de reparación.
+**Estado (2026-12-17):** R0 documentada; R1 Rescue Readiness, R2a `rescue-media-manifest` v1 y R4a-1 (descubrimiento y selección revalidada de instalaciones Windows) están implementadas en CLI + Toolbox Desktop dentro de la rama. R4a-2 añade un validador estructural REGF y una captura inmutable acotada en memoria con SHA-256. La cabeza `6e038dd` aprobó CI general **7/7** y Desktop **4/4** en Windows, Ubuntu, macOS Intel y Apple Silicon. Aun así, el validador no abre hives desde los volúmenes seleccionados ni lee claves/valores; tampoco procesa LOG1/LOG2 o EVTX offline. Falta la validación en WinRE/WinPE y hardware real. No existe USB SOPTRAZ Rescue, escritor de medios, WinPE propio ni runner de reparación.
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
