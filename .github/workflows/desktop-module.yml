@@ -57,14 +57,14 @@ jobs:
       - name: Install frontend dependencies
         working-directory: desktop/frontend
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Download complete module graph before binding generation
-        working-directory: desktop
-        # The Wails CLI imports packages beyond the runtime surface used by the app.
-        # Download the full selected graph so go run has every transitive checksum.
-        run: go mod download
       - name: Verify Desktop Go module is tidy
         working-directory: desktop
         run: go mod tidy -diff
+      - name: Download Wails CLI transitive dependencies before binding generation
+        working-directory: desktop
+        # With go 1.17+, no-argument download covers only explicit requirements.
+        # "all" also downloads transitive modules imported by the Wails CLI generator.
+        run: go mod download all
       - name: Generate typed Wails bindings
         working-directory: desktop
         # desktop/go.mod pins Wails v3.1.0; use that module directly rather than
