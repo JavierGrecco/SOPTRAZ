@@ -29,8 +29,6 @@ type installationEvidence struct {
 	coreLibrary  bool
 }
 
-func NewNativeSource() Source { return nativeSource{} }
-
 func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	if ctx == nil {
 		ctx = context.Background()
