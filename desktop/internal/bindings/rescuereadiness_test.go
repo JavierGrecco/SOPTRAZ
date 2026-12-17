@@ -81,6 +81,35 @@ func TestRescueReadinessBindingOffersSameMachineWindowsRescueConnectivity(t *tes
 	}
 }
 
+func TestRescueReadinessBindingDoesNotOfferX64OnlineRescueForWindowsARM64(t *testing.T) {
+	binding := startRescueBinding(t)
+	report, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
+		Scenario:     rescuereadiness.ScenarioNoBoot,
+		TargetOS:     rescuereadiness.OSTargetWindows,
+		Architecture: rescuereadiness.ArchitectureARM64,
+		DataPriority: rescuereadiness.DataPriorityPreserve,
+		Encryption:   rescuereadiness.EncryptionBitLocker,
+		BootMode:     rescuereadiness.BootModeUEFI,
+		SecureBoot:   rescuereadiness.SecureBootEnabled,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range report.MediaOptions {
+		if option.ID == "hirens-pe" || option.ID == "systemrescue-online" {
+			t.Fatalf("x64-only online rescue must not be recommended for Windows ARM64: %+v", option)
+		}
+	}
+	for _, item := range report.Checklist {
+		if item.ID == "boot-online-rescue" {
+			t.Fatalf("x64-only online rescue checklist must not be shown for Windows ARM64: %+v", item)
+		}
+	}
+	if report.USBWriteEnabled || report.ExternalToolsInvoked || report.DiskWritesEnabled || report.MutationsApplied {
+		t.Fatalf("ARM64 rescue guidance must remain non-mutating: %+v", report)
+	}
+}
+
 func TestRescueReadinessBindingRejectsEncryptionMismatch(t *testing.T) {
 	binding := startRescueBinding(t)
 	_, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
