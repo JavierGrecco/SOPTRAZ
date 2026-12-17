@@ -1,6 +1,6 @@
 # Descubrimiento de instalaciones Windows offline
 
-**Estado:** implementación read-only en CLI + Toolbox Desktop dentro de la rama feat/macos-nvme-controller-identify. El núcleo CLI/adaptador pasó CI general 7/7 y Desktop 4/4 sobre `ce25605`; el binding Wails y la vista React se agregaron después y deben superar su propia matriz. Ninguna CI sustituye un laboratorio WinPE.
+**Estado:** descubrimiento y selección revalidada en CLI + Toolbox Desktop; validador estructural REGF puro sobre una captura en memoria añadido en la rama. La cabeza anterior `fec5197` pasó CI general 7/7 y Desktop 4/4. El nuevo validador aún debe pasar su propia matriz; ninguna CI sustituye un laboratorio WinPE.
 
 ## Propósito
 
@@ -42,8 +42,8 @@ El ID de cada instalación se deriva de SHA-256 sobre la referencia Volume GUID 
 
 ## Vista Toolbox Desktop
 
-El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla permite seleccionar un candidato; el binding vuelve a enumerar y confirma que sigue presente antes de devolverlo. La pantalla no ofrece desbloqueo, montaje, lectura de hives/EVTX ni botones de reparación.
+El panel `R4a-1` llama al mismo motor Go a través de un binding Wails. Muestra volumen GUID, letra asignada si existe, sistema de archivos, cobertura de inspección, carpeta candidata y los cuatro indicadores de presencia. En plataformas que no sean Windows el binding devuelve `unsupported`; no finge una lista vacía. La pantalla permite seleccionar un candidato; el binding vuelve a enumerar y confirma que sigue presente antes de devolverlo. La pantalla no ofrece desbloqueo, montaje, lectura de hives/EVTX ni botones de reparación. El validador REGF actual es una función pura de memoria todavía no conectada a esta pantalla.
 
 ## Siguiente incremento
 
-La selección explícita y revalidada está implementada en la rama. El siguiente incremento es obtener build/edición mediante un parser de hives offline que garantice lectura sin modificar el origen, después de cerrar la revisión de licencia, cobertura, integridad y límites. La evaluación actual está en ../research/windows-offline-registry-parsers.md. Después se integrará la lectura EVTX por ruta absoluta con allowlist, redacción y límites, manteniendo separado el Windows instalado del entorno WinPE que ejecuta SOPTRAZ.
+La selección explícita y revalidada está implementada en la rama. El validador REGF estructural ahora distingue hives limpias de hives sucias/no confiables, pero no lee claves ni valores y no está conectado a una ruta de archivo nativa. El siguiente incremento es una captura de SOFTWARE/SYSTEM acotada con handle read-only y validación de inmutabilidad, seguida de un parser licenciado que supere las puertas de ../research/windows-offline-registry-parsers.md. Después se integrará EVTX por ruta absoluta, allowlist y redacción.
