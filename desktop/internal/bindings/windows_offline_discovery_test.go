@@ -132,7 +132,7 @@ func TestWindowsOfflineDiscoveryBindingRejectsStaleSelection(t *testing.T) {
 	source := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
 		CollectionStatus: windowsoffline.StatusAvailable,
 		Volumes: []windowsoffline.Volume{{
-			Ref: "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\",
+			Ref:        "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\",
 			FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable,
 		}},
 	}}
