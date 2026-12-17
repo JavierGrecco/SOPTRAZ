@@ -63,7 +63,10 @@ jobs:
         run: go mod tidy -diff
       - name: Generate typed Wails bindings
         working-directory: desktop
-        run: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 generate bindings -ts -time-type=Date -d frontend/bindings
+        # desktop/go.mod pins Wails v3.1.0; use that module directly rather than
+        # resolving/building a second @version module on every platform runner.
+        timeout-minutes: 8
+        run: go run github.com/wailsapp/wails/v3/cmd/wails3 generate bindings -ts -time-type=Date -d frontend/bindings
       - name: Build React frontend
         working-directory: desktop/frontend
         run: npm run build
