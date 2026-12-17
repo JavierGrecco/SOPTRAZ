@@ -433,7 +433,7 @@ func (view registryHiveView) readSubkeyIndex(offset uint32, depth int, visited m
 		}
 		for index := 0; index < count; index++ {
 			entry := 4 + index*4
-			*result = append(*result, binary.LittleEndian.Uint32(payload[entry : entry+4]))
+			*result = append(*result, binary.LittleEndian.Uint32(payload[entry:entry+4]))
 		}
 	case "lf", "lh":
 		if count > registryMetadataMaxSubkeys-len(*result) || 4+count*8 > len(payload) {
@@ -449,7 +449,7 @@ func (view registryHiveView) readSubkeyIndex(offset uint32, depth int, visited m
 		}
 		for index := 0; index < count; index++ {
 			entry := 4 + index*4
-			childOffset := binary.LittleEndian.Uint32(payload[entry:entry+4])
+			childOffset := binary.LittleEndian.Uint32(payload[entry : entry+4])
 			if err := view.readSubkeyIndex(childOffset, depth+1, visited, result); err != nil {
 				return err
 			}
