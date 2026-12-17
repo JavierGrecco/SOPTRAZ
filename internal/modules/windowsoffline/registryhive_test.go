@@ -295,7 +295,6 @@ func TestRegistryHiveSnapshotSizeBounds(t *testing.T) {
 	}
 }
 
-
 func TestInspectRegistryHiveSnapshotResourceLimitsAreUnsupported(t *testing.T) {
 	data := registryHiveFixture()
 	rootCell := binary.LittleEndian.Uint32(data[0x24:0x28])
