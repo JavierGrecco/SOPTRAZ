@@ -338,6 +338,7 @@ export default function ToolboxPage({
     try {
       const report = await windowsOfflineDiscoveryAPI.ReadWindowsOfflineRegistryMetadata(windowsOfflineSelection.selection_id);
       setWindowsOfflineMetadata(report);
+      setWindowsOfflineSelection(report.selection);
       if (!report.selection.selected) {
         setWindowsOfflineMetadataError("La instalación cambió o dejó de estar disponible. Volvé a descubrir volúmenes y seleccionar el candidato.");
       }
