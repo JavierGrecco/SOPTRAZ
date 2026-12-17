@@ -47,6 +47,40 @@ func TestRescueReadinessBindingReusesCoreGuidanceAndKeepsMutationsDisabled(t *te
 	}
 }
 
+func TestRescueReadinessBindingOffersSameMachineWindowsRescueConnectivity(t *testing.T) {
+	binding := startRescueBinding(t)
+	report, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
+		Scenario:     rescuereadiness.ScenarioNoBoot,
+		TargetOS:     rescuereadiness.OSTargetWindows,
+		Architecture: rescuereadiness.ArchitectureX64,
+		DataPriority: rescuereadiness.DataPriorityPreserve,
+		Encryption:   rescuereadiness.EncryptionBitLocker,
+		BootMode:     rescuereadiness.BootModeUEFI,
+		SecureBoot:   rescuereadiness.SecureBootEnabled,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundHirens := false
+	for _, option := range report.MediaOptions {
+		if option.ID == "hirens-pe" && option.State == rescuereadiness.OptionOptional {
+			foundHirens = true
+		}
+	}
+	foundConnectivityStep := false
+	for _, item := range report.Checklist {
+		if item.ID == "boot-online-rescue" {
+			foundConnectivityStep = true
+		}
+	}
+	if !foundHirens || !foundConnectivityStep {
+		t.Fatalf("Windows x64 rescue must expose Hiren's PE and same-machine connectivity guidance: media=%+v checklist=%+v", report.MediaOptions, report.Checklist)
+	}
+	if report.USBWriteEnabled || report.ExternalToolsInvoked || report.DiskWritesEnabled || report.MutationsApplied {
+		t.Fatalf("connectivity guidance must not enable mutations: %+v", report)
+	}
+}
+
 func TestRescueReadinessBindingRejectsEncryptionMismatch(t *testing.T) {
 	binding := startRescueBinding(t)
 	_, err := binding.GetRescueReadinessReport(rescuereadiness.Request{
