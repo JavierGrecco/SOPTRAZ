@@ -106,7 +106,6 @@ func (binding *WindowsOfflineDiscoveryBinding) SelectWindowsOfflineInstallation(
 	return windowsoffline.SelectInstallation(scanCtx, source, selectionID), nil
 }
 
-
 // ReadWindowsOfflineRegistryMetadata revalidates the installation and reads
 // only the fixed SOFTWARE/SYSTEM allowlists. It exposes no generic registry API.
 func (binding *WindowsOfflineDiscoveryBinding) ReadWindowsOfflineRegistryMetadata(selectionID string) (windowsoffline.SelectedRegistryMetadataBundleReport, error) {

@@ -146,7 +146,6 @@ func TestWindowsOfflineDiscoveryBindingRejectsStaleSelection(t *testing.T) {
 	}
 }
 
-
 type fakeWindowsOfflineRegistrySource struct {
 	errs  map[string]error
 	calls []string
