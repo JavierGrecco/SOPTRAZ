@@ -192,7 +192,8 @@ func TestRegistryHiveViewRejectsInteriorCellOffset(t *testing.T) {
 	fakeOffset := rootOffset + 0x58
 	fakeAbsolute := registryHiveBaseBlockSize + int(fakeOffset)
 	const fakeCellSize = int32(0x50)
-	binary.LittleEndian.PutUint32(data[fakeAbsolute:fakeAbsolute+4], uint32(-fakeCellSize))
+	negativeFakeCellSize := -fakeCellSize
+	binary.LittleEndian.PutUint32(data[fakeAbsolute:fakeAbsolute+4], uint32(negativeFakeCellSize))
 	fakePayload := data[fakeAbsolute+4 : fakeAbsolute+int(fakeCellSize)]
 	copy(fakePayload[:2], "nk")
 
