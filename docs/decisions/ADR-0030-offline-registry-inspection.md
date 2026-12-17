@@ -1,6 +1,6 @@
 # ADR-0030 — Lectura segura de metadatos del Registro Windows offline
 
-- **Estado:** Propuesta; requiere prueba de concepto y revisión de seguridad.
+- **Estado:** Propuesta; existe un parser Go experimental sobre snapshots sintéticos, pero la lectura nativa de hives reales y su revisión de seguridad siguen pendientes.
 - **Fecha:** 2026-12-17
 - **Ámbito:** Field Rescue / Windows Offline.
 - **Relacionado:** Issue #148, ADR-0023, ADR-0029, M1.4 / Issue #5 y M1.5 / Issue #4.
@@ -9,7 +9,7 @@
 
 La rama de trabajo ya puede enumerar volúmenes, detectar instalaciones Windows probables y volver a validar una selección por \`Volume GUID\` + carpeta \`Windows\`. También existe un validador REGF acotado que inspecciona una copia inmutable en memoria: bloque base, secuencias, checksum, hive bins, límites de celdas y celda raíz.
 
-Todavía no hay lectura de claves o valores de una hive real. El validador estructural no obtiene build, edición, arquitectura, servicios ni configuración de arranque. Tampoco lee \`LOG\`, \`LOG1\` o \`LOG2\`, ni recupera una hive sucia.
+Existe un parser Go experimental para extraer la allowlist mínima desde una captura inmutable previamente validada como clean; todavía no abre hives reales desde un volumen. El validador estructural no obtiene build, edición, arquitectura, servicios ni configuración de arranque. Tampoco lee \`LOG\`, \`LOG1\` o \`LOG2\`, ni recupera una hive sucia.
 
 La siguiente capacidad debe entregar solo los metadatos mínimos para identificar la instalación y orientar el diagnóstico. No debe convertirse en un lector general del Registro ni en un mecanismo para eludir controles de acceso.
 
@@ -33,14 +33,14 @@ La documentación advierte que la biblioteca no aplica las comprobaciones de acc
 
 Se mantiene como alternativa de producto. Evita cargar una DLL nativa externa, permite límites de memoria/CPU propios y fuzzing integrado; también implica implementar y auditar correctamente la navegación de celdas, índices de subclaves, datos inline/externos y referencias malformadas.
 
-No se habilitará una extracción de valores hasta que exista un parser con fixtures reales y adversariales, presupuestos explícitos y comparación independiente en Windows.
+El parser experimental ya existe y cuenta con límites explícitos y pruebas sintéticas adversariales, incluida la comprobación de que un offset alineado dentro del payload de otra celda no se acepte como límite de celda. Esto no satisface todavía los criterios de habilitación: faltan fixtures reales de Windows, comparación independiente, apertura segura desde archivo y ensayos WinPE.
 
 ## Decisión provisional
 
 1. Mantener R4a-2 como validador estructural únicamente. \`clean\` significa que pasó las comprobaciones estructurales implementadas; no acredita integridad semántica completa, autenticidad ni ausencia de manipulación.
 2. No usar \`RegLoadAppKey\` como ruta de producto ni como fallback.
 3. Ejecutar una prueba comparativa de \`Offreg.dll\` en Windows de laboratorio. No copiar ni empaquetar la DLL dentro del repositorio ni cargar una copia no verificada.
-4. Mantener como candidata principal un parser Go con interfaz estrecha que solo exponga los valores allowlisted del informe. Comparar sus resultados con \`Offreg\` y herramientas oficiales de Windows en fixtures controlados.
+4. Mantener el parser Go actual como prototipo experimental, con interfaz estrecha y solo valores allowlisted. Comparar sus resultados con Offreg y herramientas oficiales de Windows en fixtures reales/controlados antes de declararlo apto para producción.
 5. No abrir hives de una instalación offline hasta revalidar la selección, validar el path del archivo y aplicar límites de tamaño/tiempo. No seguir junctions, symlinks o reparse points.
 6. No leer ni exportar SAM, SECURITY, contraseñas, hashes de credenciales, secretos, SID de usuarios, perfiles ni contenido arbitrario.
 7. No abrir ni reproducir archivos de transacción \`LOG\`, \`LOG1\` o \`LOG2\`. Si las secuencias no coinciden, el checksum del bloque base falla o la captura está incompleta, devolver estado no utilizable y no extraer valores.
@@ -71,3 +71,15 @@ La falta de un valor no se interpretará como falso, cero o configuración por d
 ## Consecuencias
 
 La siguiente entrega no será un lector general ni una reparación offline. Será un informe de identidad técnica mínima y cobertura de la hive seleccionada. La lectura de EVTX offline vendrá después y deberá usar un contrato de procedencia separado del registro activo del entorno WinPE.
+
+
+## Estado del prototipo — 2026-12-17
+
+- `ReadRegistryMetadataSnapshot` entrega ProductName, EditionID, DisplayVersion, CurrentBuild, UBR e InstallationType desde SOFTWARE, y Current/Default/LastKnownGood desde SYSTEM.
+- Requiere que la captura pase el estado estructural `clean`; dirty, corrupta, parcial o no soportada no se consulta.
+- El parser recorre HBIN y crea un índice ordenado de límites reales de celdas asignadas. Cada referencia debe resolver a uno de esos límites exactos; no basta con estar alineada ni con contener bytes que parezcan un encabezado.
+- La prueba adversarial inserta una celda NK falsa dentro del payload de una celda real y confirma su rechazo.
+- El informe incorpora `generated_at` UTC, tamaño/hash de la captura, estado por campo y banderas de no mutación.
+- El alcance sigue siendo exclusivamente memoria: no hay apertura de hive desde volumen, validación no-follow del path, garantía de estabilidad durante captura desde disco, integración CLI/Desktop, comparación con Windows/Offreg ni pruebas con hives reales en WinPE.
+
+La CI #1718 (7/7) y Desktop #389 (4/4) aprobaron la cabeza anterior `9d68c1e`. La actualización del prototipo/documentación genera una nueva cabeza y debe volver a validarse antes de considerar aprobado este endurecimiento.

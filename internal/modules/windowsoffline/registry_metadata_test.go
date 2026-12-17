@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
 
@@ -180,6 +181,33 @@ func metadataField(report RegistryMetadataReport, name string) (RegistryMetadata
 	return RegistryMetadataField{}, false
 }
 
+func TestRegistryHiveViewRejectsInteriorCellOffset(t *testing.T) {
+	builder := newMetadataHiveBuilder()
+	rootName := string(bytes.Repeat([]byte{'R'}, 160))
+	rootOffset := builder.addKey(rootName, nil, nil)
+	data := builder.finish(rootOffset)
+
+	// Forge an aligned, allocated-looking NK cell inside the root cell payload.
+	// It is not an entry in the HBIN cell chain and therefore must be rejected.
+	fakeOffset := rootOffset + 0x58
+	fakeAbsolute := registryHiveBaseBlockSize + int(fakeOffset)
+	const fakeCellSize = int32(0x50)
+	binary.LittleEndian.PutUint32(data[fakeAbsolute:fakeAbsolute+4], uint32(-fakeCellSize))
+	fakePayload := data[fakeAbsolute+4 : fakeAbsolute+int(fakeCellSize)]
+	copy(fakePayload[:2], "nk")
+
+	view, err := newRegistryHiveView(data)
+	if err != nil {
+		t.Fatalf("newRegistryHiveView: %v", err)
+	}
+	if _, err := view.cell(rootOffset, 0x4c); err != nil {
+		t.Fatalf("actual root cell was rejected: %v", err)
+	}
+	if _, err := view.cell(fakeOffset, 0x4c); err == nil {
+		t.Fatal("aligned offset inside another cell payload was accepted as a cell")
+	}
+}
+
 func TestReadRegistryMetadataSnapshotSoftwareAllowlist(t *testing.T) {
 	report := ReadRegistryMetadataSnapshot(snapshotFixture(t, buildSoftwareMetadataFixture()), "SOFTWARE")
 	if report.Status != RegistryMetadataAvailable || report.StructuralStatus != RegistryHiveClean {
@@ -209,6 +237,9 @@ func TestReadRegistryMetadataSnapshotSoftwareAllowlist(t *testing.T) {
 	}
 	if report.SnapshotSHA256 == "" {
 		t.Fatal("snapshot digest missing")
+	}
+	if report.GeneratedAt.IsZero() || report.GeneratedAt.Location() != time.UTC {
+		t.Fatalf("generated_at must be populated in UTC: %v", report.GeneratedAt)
 	}
 }
 

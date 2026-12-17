@@ -1,8 +1,16 @@
 # Windows Offline Registry Report — contrato funcional propuesto
 
-**Estado:** diseño; no implementado.  
+**Estado:** parser Go experimental implementado sobre snapshots inmutables; apertura de hives reales e integración CLI/Desktop pendientes.  
 **Seguimiento:** [Issue #148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).  
 **Decisión relacionada:** [ADR-0030](../decisions/ADR-0030-offline-registry-inspection.md).
+
+## Estado de implementación al 2026-12-17
+
+Existe `ReadRegistryMetadataSnapshot` para las hives `SOFTWARE` y `SYSTEM`. Solo interpreta la allowlist definida en este documento y solo cuando la validación estructural previa devuelve `clean`. El informe incluye fecha UTC, tamaño y SHA-256 de la captura, estados por campo y banderas explícitas de no mutación/no escritura/no invocación de herramientas.
+
+El parser navega únicamente celdas asignadas cuyos offsets coinciden con límites exactos descubiertos al recorrer la cadena de HBIN/celdas. Los tests actuales usan fixtures sintéticos; incluyen una regresión que rechaza un encabezado de celda falso incrustado en el payload de otra celda.
+
+**No equivale a lectura de una instalación Windows real.** SOPTRAZ todavía no abre los archivos desde un volumen seleccionado, no demuestra estabilidad del archivo durante una captura desde disco, no trata reparse points/junctions, no compara aún resultados con Offreg/Windows, no tiene pruebas WinPE x64/ARM64 con hives reales y no conecta el informe al CLI ni a Toolbox Desktop. No leer ni modificar discos de clientes con este prototipo.
 
 ## Propósito
 
@@ -53,10 +61,11 @@ Un hash confirma la identidad de la captura en memoria; no autentica la fuente n
 - Reparación de hive, Registro, BCD/EFI, servicios, drivers o component store.
 - Escritura sobre la instalación offline o el disco original.
 
-## Bloqueos antes de implementar
+## Bloqueos antes de habilitar lectura de hives reales
 
-- Elegir y auditar parser de valores (Go acotado; Offreg solo como candidato de comparación).
-- WinPE x64 y ARM64 reales, con hives válidas, sucias y adversariales.
-- Validación no-follow de rutas y pruebas de concurrencia.
-- Fuzzing, límites, comparación contra Windows y revisión independiente.
-- M1.4/TUF permanece obligatorio para cualquier binario auxiliar; M1.5 sigue obligatorio para ejecución externa.
+- Captura desde archivos con límites de tamaño/tiempo, manejo de cancelación y garantías de estabilidad del origen.
+- Apertura segura no-follow: rechazar symlinks/reparse points/junctions y validar que la ruta permanece bajo la instalación seleccionada.
+- Fixtures reales de Windows debidamente autorizadas, hives válidas/sucias/actualizadas y comparación independiente contra Windows/Offreg.
+- WinPE x64 y ARM64 reales, límites de recursos, fuzzing, pruebas de concurrencia y revisión de seguridad independiente.
+- Integración en un informe exterior que relacione la instalación/volumen seleccionado con cada hive y exponga cobertura, sin filtrar rutas/secretos.
+- M1.4/TUF continúa obligatorio para cualquier binario auxiliar; M1.5 sigue obligatorio para ejecución externa.

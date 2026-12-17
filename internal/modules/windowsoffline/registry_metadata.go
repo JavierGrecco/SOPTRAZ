@@ -4,7 +4,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"sort"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -49,6 +51,7 @@ type RegistryMetadataField struct {
 // arbitrary values from the hive.
 type RegistryMetadataReport struct {
 	SchemaVersion     string                  `json:"schema_version"`
+	GeneratedAt       time.Time               `json:"generated_at"`
 	Hive              string                  `json:"hive"`
 	Status            string                  `json:"status"`
 	SnapshotSizeBytes int64                   `json:"snapshot_size_bytes"`
@@ -83,9 +86,15 @@ var registrySystemMetadataFields = []registryMetadataFieldSpec{
 	{name: "LastKnownGood", valueType: registryTypeDWord, valueKind: "REG_DWORD"},
 }
 
+type registryHiveCell struct {
+	offset      uint32
+	payloadSize uint32
+}
+
 type registryHiveView struct {
 	data     []byte
 	binsSize uint32
+	cells    []registryHiveCell
 }
 
 type registryKeyNode struct {
@@ -115,6 +124,7 @@ func ReadRegistryMetadataSnapshot(snapshot *RegistryHiveSnapshot, hive string) R
 	}
 	report := RegistryMetadataReport{
 		SchemaVersion:     RegistryMetadataSchemaVersion,
+		GeneratedAt:       time.Now().UTC().Round(0),
 		Status:            RegistryMetadataUnavailable,
 		StructuralStatus:  RegistryHiveUnavailable,
 		Fields:            []RegistryMetadataField{},
@@ -290,31 +300,83 @@ func newRegistryHiveView(data []byte) (registryHiveView, error) {
 	if binsSize == 0 || expected > uint64(len(data)) {
 		return registryHiveView{}, errors.New("registry hive bins outside snapshot")
 	}
-	return registryHiveView{data: data, binsSize: binsSize}, nil
+
+	// Build a sorted index of allocated cells by walking the HBIN/cell chain.
+	// Registry offsets are valid only at these exact boundaries; aligned
+	// offsets into the payload of another cell are not registry cells.
+	cells := make([]registryHiveCell, 0)
+	for binOffset := uint32(0); binOffset < binsSize; {
+		binAbsolute := uint64(registryHiveBaseBlockSize) + uint64(binOffset)
+		if binAbsolute+registryHiveBinHeaderSize > uint64(len(data)) {
+			return registryHiveView{}, errors.New("registry hive bin header truncated")
+		}
+		binHeader := data[int(binAbsolute):int(binAbsolute)+registryHiveBinHeaderSize]
+		binSize := binary.LittleEndian.Uint32(binHeader[8:12])
+		declaredOffset := binary.LittleEndian.Uint32(binHeader[4:8])
+		if string(binHeader[:4]) != "hbin" || declaredOffset != binOffset ||
+			binSize < registryHiveAlignment || binSize%registryHiveAlignment != 0 ||
+			binSize > binsSize-binOffset {
+			return registryHiveView{}, errors.New("registry hive bin bounds invalid")
+		}
+
+		cellOffset := binOffset + registryHiveBinHeaderSize
+		binEnd := binOffset + binSize
+		for cellOffset < binEnd {
+			cellAbsolute := uint64(registryHiveBaseBlockSize) + uint64(cellOffset)
+			if cellAbsolute+4 > uint64(len(data)) {
+				return registryHiveView{}, errors.New("registry cell header truncated")
+			}
+			rawSize := int64(int32(binary.LittleEndian.Uint32(data[int(cellAbsolute):int(cellAbsolute)+4])))
+			allocated := rawSize < 0
+			cellSize := rawSize
+			if cellSize < 0 {
+				cellSize = -cellSize
+			}
+			if cellSize < 8 || cellSize%8 != 0 || uint64(cellOffset)+uint64(cellSize) > uint64(binEnd) {
+				return registryHiveView{}, errors.New("registry cell bounds invalid")
+			}
+			if allocated {
+				if len(cells) >= registryHiveMaxCells {
+					return registryHiveView{}, errors.New("registry allocated cell count exceeds limit")
+				}
+				cells = append(cells, registryHiveCell{
+					offset:      cellOffset,
+					payloadSize: uint32(cellSize - 4),
+				})
+			}
+			cellOffset += uint32(cellSize)
+		}
+		if cellOffset != binEnd {
+			return registryHiveView{}, errors.New("registry hive bin cell chain incomplete")
+		}
+		binOffset += binSize
+	}
+	if binOffset != binsSize {
+		return registryHiveView{}, errors.New("registry hive bin chain incomplete")
+	}
+	return registryHiveView{data: data, binsSize: binsSize, cells: cells}, nil
 }
 
 func (view registryHiveView) cell(offset uint32, minimum int) ([]byte, error) {
-	if offset == 0xffffffff || offset%8 != 0 || uint64(offset)+4 > uint64(view.binsSize) {
+	if offset == 0xffffffff || offset%8 != 0 || minimum < 0 {
 		return nil, errors.New("registry cell offset outside bins")
 	}
-	absolute := uint64(registryHiveBaseBlockSize) + uint64(offset)
-	if absolute+4 > uint64(len(view.data)) {
-		return nil, errors.New("registry cell header outside snapshot")
+	index := sort.Search(len(view.cells), func(index int) bool {
+		return view.cells[index].offset >= offset
+	})
+	if index >= len(view.cells) || view.cells[index].offset != offset {
+		return nil, errors.New("registry cell offset is not an allocated cell boundary")
 	}
-	rawSize := int32(binary.LittleEndian.Uint32(view.data[int(absolute) : int(absolute)+4]))
-	if rawSize >= 0 {
-		return nil, errors.New("registry cell is free")
+	cell := view.cells[index]
+	if cell.payloadSize < uint32(minimum) {
+		return nil, errors.New("registry cell payload shorter than required")
 	}
-	cellSize := uint64(-int64(rawSize))
-	if cellSize < 8 || cellSize%8 != 0 || uint64(offset)+cellSize > uint64(view.binsSize) {
-		return nil, errors.New("registry cell size outside bins")
-	}
-	payloadStart := absolute + 4
-	payloadLength := cellSize - 4
-	if payloadLength < uint64(minimum) || payloadStart+payloadLength > uint64(len(view.data)) {
+	payloadStart := uint64(registryHiveBaseBlockSize) + uint64(offset) + 4
+	payloadEnd := payloadStart + uint64(cell.payloadSize)
+	if payloadEnd > uint64(len(view.data)) {
 		return nil, errors.New("registry cell payload truncated")
 	}
-	return view.data[int(payloadStart):int(payloadStart+payloadLength)], nil
+	return view.data[int(payloadStart):int(payloadEnd)], nil
 }
 
 func (view registryHiveView) readKey(offset uint32) (registryKeyNode, error) {
