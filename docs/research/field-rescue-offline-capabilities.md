@@ -1,7 +1,7 @@
 # Field Rescue — capacidades offline, mantenimiento y reparación de Windows
 
 **Investigación:** 2026-12-18  
-**Estado:** diseño técnico ampliado con un probe CLI experimental para comprobar EvtQueryFilePath sobre una muestra benigna. No hay todavía lector/parser EVTX offline, medio WinPE propio ni ejecución de reparaciones desde USB.  
+**Estado:** diseño técnico ampliado; el prototipo CLI de staging/query EVTX privado pasó en CI #1744 el smoke nativo Windows convencional con fixture controlado, bloqueo de escritura y limpieza. Esto no valida WinPE x64/ARM64 ni agrega parser; no hay medio WinPE propio ni ejecución de reparaciones desde USB. El alcance de particiones y multi-OS está documentado en ADR-0032. El nuevo binding/vista de Toolbox está preparado para la siguiente matriz.  
 **Seguimiento:** [Issue #148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
 ## 1. Decisión de producto
@@ -227,6 +227,12 @@ Propuesta:
 - [omerbenamram/EVTX (Rust; MIT/Apache-2.0)](https://github.com/omerbenamram/EVTX)
 - [Velocidex/evtx (Go; Apache-2.0)](https://github.com/Velocidex/evtx)
 - [0xrawsec/golang-evtx (GPL-3.0)](https://github.com/0xrawsec/golang-evtx)
+
+## 10.1 Alcance añadido: particiones y arranque multi-OS
+
+La recuperación Windows también requiere administrar la estructura del disco: crear/eliminar/formatear particiones, redimensionar combinaciones aprobadas, retirar un SO conservando el otro y preparar instalaciones dual-boot con un menú real. Este trabajo tiene su propia arquitectura y no se debe mezclar con la lectura EVTX: [ADR-0032](../decisions/ADR-0032-disk-partitions-and-multiboot.md) y [investigación detallada](field-rescue-disk-partition-and-multiboot.md).
+
+Primero se necesita inventario físico estable y grafo de dependencias (disco, particiones, ESP, boot files, NVRAM, BCD/GRUB y SO); después backup y planificador sin escritura; solo luego se habilitan create/delete/format/resize y boot repair mediante aprobaciones separadas. El USB de rescate, la ESP compartida y el disco de datos jamás deben confundirse.
 
 ## 10. Conclusión operativa
 

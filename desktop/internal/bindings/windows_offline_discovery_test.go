@@ -221,3 +221,120 @@ func TestWindowsOfflineDiscoveryBindingDoesNotReadHivesForStaleSelection(t *test
 		t.Fatalf("stale selection read a hive: %+v calls=%v", report, hives.calls)
 	}
 }
+
+type fakeWindowsOfflineEVTXStagingSource struct {
+	called       bool
+	installation windowsoffline.Installation
+	channel      string
+	err          error
+}
+
+func (source *fakeWindowsOfflineEVTXStagingSource) Stage(
+	_ context.Context,
+	installation windowsoffline.Installation,
+	channel string,
+) (*windowsoffline.EVTXStagedFile, error) {
+	source.called = true
+	source.installation = installation
+	source.channel = channel
+	return nil, source.err
+}
+
+type fakeWindowsOfflineEVTXProbeSource struct {
+	called bool
+}
+
+func (source *fakeWindowsOfflineEVTXProbeSource) ProbeStaged(
+	context.Context,
+	*windowsoffline.EVTXStagedFile,
+) windowsoffline.EVTXProbeReport {
+	source.called = true
+	return windowsoffline.EVTXProbeReport{Status: windowsoffline.EVTXProbeAvailable}
+}
+
+func TestWindowsOfflineDiscoveryBindingStagesOnlyAfterRevalidatingSelection(t *testing.T) {
+	ref := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
+	installation := windowsoffline.Installation{
+		VolumeRef: ref, WindowsDirectory: "Windows",
+		SystemHivePresent: true, SoftwareHivePresent: true,
+		KernelImagePresent: true, CoreLibraryPresent: true,
+	}
+	discovery := &fakeWindowsOfflineSource{snapshot: windowsoffline.Snapshot{
+		CollectionStatus: windowsoffline.StatusAvailable,
+		InspectedVolumes: 1,
+		Volumes: []windowsoffline.Volume{{
+			Ref: ref, FileSystem: "NTFS", DriveLetters: []string{"E:"},
+			InspectionStatus: windowsoffline.VolumeAvailable,
+		}},
+		Installations: []windowsoffline.Installation{installation},
+	}}
+	stage := &fakeWindowsOfflineEVTXStagingSource{err: windowsoffline.ErrEVTXStagingUnsupported}
+	probe := &fakeWindowsOfflineEVTXProbeSource{}
+	binding := NewWindowsOfflineDiscoveryBindingWithEVTXSources(
+		discovery, &fakeWindowsOfflineRegistrySource{}, stage, probe,
+	)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := binding.GetWindowsOfflineDiscoveryReport()
+	if err != nil || inventory.InstallationCount != 1 {
+		t.Fatalf("inventory = %+v err=%v", inventory, err)
+	}
+	report, err := binding.ProbeWindowsOfflineEVTX(inventory.Installations[0].ID, " system ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Selection.Selected || report.Selection.Installation.VolumeRef != ref {
+		t.Fatalf("selected installation was not revalidated: %+v", report.Selection)
+	}
+	if discovery.calls != 2 {
+		t.Fatalf("offline installation was not re-enumerated, calls=%d", discovery.calls)
+	}
+	if !stage.called || stage.channel != windowsoffline.EVTXChannelSystem ||
+		stage.installation.VolumeRef != ref || stage.installation.WindowsDirectory != "Windows" {
+		t.Fatalf("unexpected staging request: %+v", stage)
+	}
+	if probe.called {
+		t.Fatal("Event Log API was invoked without a staged copy")
+	}
+	if report.Status != windowsoffline.EVTXProbeUnsupported ||
+		report.DiskWritesEnabled || report.SourceVolumeWritesEnabled ||
+		report.StagingCopyCreated || report.MutationsApplied || report.ToolsInvoked {
+		t.Fatalf("unsupported staging did not fail closed: %+v", report)
+	}
+}
+
+func TestWindowsOfflineDiscoveryBindingRejectsUnlistedEVTXChannel(t *testing.T) {
+	discovery := &fakeWindowsOfflineSource{}
+	stage := &fakeWindowsOfflineEVTXStagingSource{}
+	probe := &fakeWindowsOfflineEVTXProbeSource{}
+	binding := NewWindowsOfflineDiscoveryBindingWithEVTXSources(
+		discovery, &fakeWindowsOfflineRegistrySource{}, stage, probe,
+	)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := binding.ProbeWindowsOfflineEVTX(
+		"win-0000000000000000000000000000000000000000000000000000000000000000",
+		"Security",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if discovery.calls != 0 || stage.called || probe.called {
+		t.Fatal("unlisted EVTX channel reached discovery, staging or Event Log")
+	}
+	if report.Status != windowsoffline.EVTXProbeUnavailable || len(report.Warnings) == 0 {
+		t.Fatalf("unlisted channel was not rejected explicitly: %+v", report)
+	}
+}
+
+func TestWindowsOfflineDiscoveryEVTXRequiresStartup(t *testing.T) {
+	binding := NewWindowsOfflineDiscoveryBinding()
+	if _, err := binding.ProbeWindowsOfflineEVTX(
+		"win-0000000000000000000000000000000000000000000000000000000000000000",
+		"System",
+	); err != ErrBindingNotStarted {
+		t.Fatalf("error = %v, want %v", err, ErrBindingNotStarted)
+	}
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -237,6 +237,10 @@ export default function ToolboxPage({
   const [windowsOfflineMetadata, setWindowsOfflineMetadata] = useState<WindowsOfflineRegistryMetadataBundleReport | null>(null);
   const [windowsOfflineMetadataBusy, setWindowsOfflineMetadataBusy] = useState(false);
   const [windowsOfflineMetadataError, setWindowsOfflineMetadataError] = useState<string | null>(null);
+  const [windowsOfflineEVTXChannel, setWindowsOfflineEVTXChannel] = useState<"System" | "Application">("System");
+  const [windowsOfflineEVTXReport, setWindowsOfflineEVTXReport] = useState<WindowsOfflineEVTXProbeReport | null>(null);
+  const [windowsOfflineEVTXBusy, setWindowsOfflineEVTXBusy] = useState(false);
+  const [windowsOfflineEVTXError, setWindowsOfflineEVTXError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -300,6 +304,8 @@ export default function ToolboxPage({
     setWindowsOfflineSelection(null);
     setWindowsOfflineMetadata(null);
     setWindowsOfflineMetadataError(null);
+    setWindowsOfflineEVTXReport(null);
+    setWindowsOfflineEVTXError(null);
     try {
       const report = await windowsOfflineDiscoveryAPI.GetWindowsOfflineDiscoveryReport();
       setWindowsOfflineSelection(null);
@@ -318,6 +324,8 @@ export default function ToolboxPage({
     setWindowsOfflineSelection(null);
     setWindowsOfflineMetadata(null);
     setWindowsOfflineMetadataError(null);
+    setWindowsOfflineEVTXReport(null);
+    setWindowsOfflineEVTXError(null);
     try {
       const selection = await windowsOfflineDiscoveryAPI.SelectWindowsOfflineInstallation(selectionID);
       setWindowsOfflineMetadata(null);
@@ -335,6 +343,8 @@ export default function ToolboxPage({
     setWindowsOfflineMetadataBusy(true);
     setWindowsOfflineMetadataError(null);
     setWindowsOfflineMetadata(null);
+    setWindowsOfflineEVTXReport(null);
+    setWindowsOfflineEVTXError(null);
     try {
       const report = await windowsOfflineDiscoveryAPI.ReadWindowsOfflineRegistryMetadata(windowsOfflineSelection.selection_id);
       setWindowsOfflineMetadata(report);
@@ -346,6 +356,28 @@ export default function ToolboxPage({
       setWindowsOfflineMetadataError(cause instanceof Error ? cause.message : "No se pudieron leer los metadatos allowlisted del Registro.");
     } finally {
       setWindowsOfflineMetadataBusy(false);
+    }
+  }
+
+  async function probeOfflineWindowsEVTX() {
+    if (!windowsOfflineSelection?.selected) return;
+    setWindowsOfflineEVTXBusy(true);
+    setWindowsOfflineEVTXError(null);
+    setWindowsOfflineEVTXReport(null);
+    try {
+      const report = await windowsOfflineDiscoveryAPI.ProbeWindowsOfflineEVTX(
+        windowsOfflineSelection.selection_id,
+        windowsOfflineEVTXChannel,
+      );
+      setWindowsOfflineEVTXReport(report);
+      setWindowsOfflineSelection(report.selection);
+      if (!report.selection.selected) {
+        setWindowsOfflineEVTXError("La instalación cambió o dejó de estar disponible. Volvé a descubrir volúmenes y seleccionar el candidato.");
+      }
+    } catch (cause) {
+      setWindowsOfflineEVTXError(cause instanceof Error ? cause.message : "No se pudo consultar la copia privada del registro de eventos.");
+    } finally {
+      setWindowsOfflineEVTXBusy(false);
     }
   }
 
@@ -540,7 +572,7 @@ export default function ToolboxPage({
             <h3>Buscar instalaciones Windows</h3>
             <p>Úsalo desde WinRE/WinPE para localizar sistemas Windows visibles en el equipo reparado. En Windows normal, el entorno actual puede mostrar también su propia instalación. No asume C:. El descubrimiento no abre archivos; la consulta del Registro es una acción separada, limitada a nueve campos permitidos.</p>
           </div>
-          <button type="button" className="tb-cleanup-button" onClick={discoverOfflineWindows} disabled={windowsOfflineBusy || windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy}>
+          <button type="button" className="tb-cleanup-button" onClick={discoverOfflineWindows} disabled={windowsOfflineBusy || windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy || windowsOfflineEVTXBusy}>
             {windowsOfflineBusy ? "Inspeccionando volúmenes…" : "Examinar volúmenes"}
           </button>
         </div>
@@ -580,7 +612,7 @@ export default function ToolboxPage({
                 <span>ntoskrnl.exe: {item.kernel_image_present ? "presente" : "no detectado"}</span>
                 <span>kernel32.dll: {item.core_library_present ? "presente" : "no detectado"}</span>
               </div>
-              <button type="button" className="tb-offline-select-button" onClick={() => selectOfflineWindows(item.id)} disabled={windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy || windowsOfflineBusy}>
+              <button type="button" className="tb-offline-select-button" onClick={() => selectOfflineWindows(item.id)} disabled={windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy || windowsOfflineBusy || windowsOfflineEVTXBusy}>
                 {windowsOfflineSelectionBusy === item.id ? "Revalidando…" : "Seleccionar esta instalación"}
               </button>
             </article>)}
@@ -594,7 +626,7 @@ export default function ToolboxPage({
               <p>{windowsOfflineSelection.installation.windows_directory} · {windowsOfflineSelection.volume.file_system} · {windowsOfflineSelection.volume.drive_letters.length ? windowsOfflineSelection.volume.drive_letters.join(", ") : "Sin letra asignada"}</p>
               <code>{windowsOfflineSelection.selection_id}</code>
               <p className="tb-cleanup-note">Antes de capturar ambas hives, SOPTRAZ vuelve a enumerar los volúmenes y revalida el mismo ID seleccionado. Si el candidato cambió o dejó de estar disponible, no abre los archivos.</p>
-              <button type="button" className="tb-offline-select-button" onClick={readOfflineWindowsMetadata} disabled={windowsOfflineMetadataBusy || windowsOfflineSelectionBusy !== null || windowsOfflineBusy}>
+              <button type="button" className="tb-offline-select-button" onClick={readOfflineWindowsMetadata} disabled={windowsOfflineMetadataBusy || windowsOfflineSelectionBusy !== null || windowsOfflineBusy || windowsOfflineEVTXBusy}>
                 {windowsOfflineMetadataBusy ? "Leyendo metadatos autorizados…" : "Leer versión y metadatos permitidos"}
               </button>
             </>}
@@ -624,6 +656,65 @@ export default function ToolboxPage({
               <p className="tb-cleanup-privacy">{windowsOfflineMetadata.scope_note}</p>
               <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
             </section>}
+            <section className="tb-offline-evtx" aria-label="Comprobación de registros de eventos offline">
+              <div className="tb-offline-evtx-heading">
+                <div>
+                  <strong>Comprobar registros de eventos offline</strong>
+                  <p>Revalida la instalación, crea una copia temporal privada y prueba la API de Windows sobre esa copia. En esta etapa solo confirma el acceso; todavía no presenta ni interpreta eventos.</p>
+                </div>
+                <span>R4b · experimental</span>
+              </div>
+              <div className="tb-offline-evtx-controls">
+                <label>
+                  <span>Registro permitido</span>
+                  <select
+                    value={windowsOfflineEVTXChannel}
+                    onChange={(event) => {
+                      setWindowsOfflineEVTXChannel(event.target.value as "System" | "Application");
+                      setWindowsOfflineEVTXReport(null);
+                      setWindowsOfflineEVTXError(null);
+                    }}
+                    disabled={windowsOfflineEVTXBusy || windowsOfflineMetadataBusy}
+                  >
+                    <option value="System">System.evtx · sistema y arranque</option>
+                    <option value="Application">Application.evtx · aplicaciones</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={probeOfflineWindowsEVTX}
+                  disabled={windowsOfflineEVTXBusy || windowsOfflineMetadataBusy || windowsOfflineSelectionBusy !== null || windowsOfflineBusy}
+                >
+                  {windowsOfflineEVTXBusy ? "Copiando y comprobando…" : "Comprobar lectura offline"}
+                </button>
+              </div>
+              <p className="tb-offline-evtx-privacy">No lee Security.evtx ni otros canales. No exporta eventos ni XML. La copia se crea en un volumen GUID temporal distinto del volumen fuente; eso no garantiza que sea otro dispositivo físico. El volumen Windows seleccionado permanece sin escrituras.</p>
+              {windowsOfflineEVTXError && <div className="tb-cleanup-warning" role="alert">{windowsOfflineEVTXError}</div>}
+              {windowsOfflineEVTXReport && <div className="tb-offline-evtx-result" aria-live="polite">
+                <div className="tb-offline-volume-head">
+                  <strong>{windowsOfflineEVTXReport.status === "available" ? "API disponible sobre la copia privada" : windowsOfflineEVTXReport.status === "partial" ? "Resultado parcial" : windowsOfflineEVTXReport.status === "unsupported" ? "Función no compatible" : "No se pudo comprobar el registro"}</strong>
+                  <span className={"tb-offline-state " + windowsOfflineEVTXReport.status}>{windowsOfflineEVTXReport.status}</span>
+                </div>
+                {windowsOfflineEVTXReport.staged_file.file_size_bytes > 0 && <div className="tb-offline-evtx-evidence">
+                  <span>Archivo: {windowsOfflineEVTXReport.staged_file.source_file_name}</span>
+                  <span>Tamaño de copia: {bytesLabel(windowsOfflineEVTXReport.staged_file.file_size_bytes)}</span>
+                  <span>SHA-256: {windowsOfflineEVTXReport.staged_file.snapshot_sha256}</span>
+                </div>}
+                <div className="tb-offline-evtx-stages">
+                  <span>API Event Log: {windowsOfflineEVTXReport.probe.api_available ? "disponible" : "no confirmada"}</span>
+                  <span>EvtQueryFilePath: {windowsOfflineEVTXReport.probe.query_succeeded ? "correcto" : "no completado"}</span>
+                  <span>EvtNext: {windowsOfflineEVTXReport.probe.event_retrieved ? "correcto" : "no completado"}</span>
+                  <span>EvtRender: {windowsOfflineEVTXReport.probe.event_rendered ? "correcto" : "no completado"}</span>
+                  <span>Cierre de handles: {windowsOfflineEVTXReport.probe.event_closed && windowsOfflineEVTXReport.probe.query_closed ? "correcto" : "revisar"}</span>
+                </div>
+                {windowsOfflineEVTXReport.warnings.map((warning, index) => <p className="tb-cleanup-note" key={warning.code + index}>{warning.message}</p>)}
+                <p className="tb-cleanup-privacy">{windowsOfflineEVTXReport.scope_note}</p>
+                <div className="tb-cleanup-locked">
+                  Escrituras temporales habilitadas: {windowsOfflineEVTXReport.disk_writes_enabled ? "sí" : "no"} · Copia temporal creada: {windowsOfflineEVTXReport.staging_copy_created ? "sí" : "no"} · Escrituras en volumen Windows: {windowsOfflineEVTXReport.source_volume_writes_enabled ? "habilitadas" : "deshabilitadas"} · Cambios aplicados: no
+                </div>
+              </div>}
+            </section>
           </div>}
           {windowsOfflineReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
           <p className="tb-cleanup-privacy">{windowsOfflineReport.scope_note} {windowsOfflineReport.privacy_notice}</p>

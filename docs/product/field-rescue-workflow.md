@@ -1,6 +1,6 @@
 # Field Rescue — flujo de arranque, diagnóstico y recuperación
 
-**Estado (2026-12-18):** R0 documentada; R1 Rescue Readiness, R2a `rescue-media-manifest` v1 y R4a-1 (descubrimiento/selección Windows offline) están implementadas en CLI + Toolbox Desktop dentro de la rama. R4a-2 valida estructuras REGF y captura snapshots acotados. R4a-3 adquiere nativamente SOFTWARE/SYSTEM desde la instalación seleccionada y extrae nueve campos allowlisted; está conectada al CLI y Toolbox Desktop. R4b-1 agrega el comando CLI `windows-offline-evtx --select ID --channel System|Application`: revalida la instalación, copia un log allowlisted a staging temporal con ACL restringida, SHA-256 y Volume GUID distinto al de origen, y prueba `EvtQueryFilePath` solo sobre esa copia. No extrae eventos ni XML y el límite inicial es 64 MiB. La matriz CI #1741 (7/7) y Desktop #412 (4/4) validó el punto de partida y el probe de API con fixture real en Windows convencional; la nueva prueba de staging se ejecutará en la siguiente matriz. Aún no está probado en WinPE x64/ARM64, no hay parser ni integración Desktop para este comando y no se autoriza uso en discos cliente. No existe USB SOPTRAZ Rescue listo, escritor de medios, WinPE propio ni runner de reparación.
+**Estado (2026-12-18):** R0 documentada; R1 Rescue Readiness, R2a `rescue-media-manifest` v1 y R4a-1 (descubrimiento/selección Windows offline) están implementadas en CLI + Toolbox Desktop dentro de la rama. R4a-2 valida estructuras REGF y captura snapshots acotados. R4a-3 adquiere nativamente SOFTWARE/SYSTEM desde la instalación seleccionada y extrae nueve campos allowlisted; está conectada al CLI y Toolbox Desktop. R4b-1 agrega el comando CLI `windows-offline-evtx --select ID --channel System|Application`: revalida la instalación, copia un log allowlisted a staging temporal con ACL restringida, SHA-256 y Volume GUID distinto al de origen, y prueba `EvtQueryFilePath` solo sobre esa copia. No extrae eventos ni XML y el límite inicial es 64 MiB. En CI #1744, Windows y Ubuntu pasaron formato/vet/tests; el smoke Windows ejecutó con éxito el fixture EVTX fijado y los tests de staging/query, bloqueo de escritura, limpieza y rechazo del mismo volumen fuente. La matriz macOS y Desktop todavía debe completar sus jobs en la cabeza vigente. No está probado en WinPE x64/ARM64, no hay parser; la integración Desktop del comando se incorpora en esta entrega y aguarda su matriz propia, y no se autoriza uso en discos cliente. No existe USB SOPTRAZ Rescue listo, escritor de medios, WinPE propio ni runner de reparación.
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
@@ -80,6 +80,26 @@ Secuencia objetivo: iniciar WinRE cuando sea posible y comprobar conectividad de
 
 **Preparación previa del medio:** el USB arrancable debe estar preparado antes de llegar al equipo averiado. Si no existe un medio arrancable y la única computadora disponible es la que no inicia, esta etapa no puede fabricar mágicamente el USB desde ese Windows. Se investigará una contingencia mediante teléfono y USB-OTG por modelo y firmware, pero no se declarará universal ni se prometerá hasta probarla.
  
+
+### 3.3. Administración de particiones, sistemas operativos y arranque multi-OS
+
+El Centro de Recuperación también debe administrar el ciclo de vida del disco y de los sistemas instalados. No alcanza con inspeccionar o reparar logs. El técnico debe poder, por planes tipados y aprobados:
+
+- crear y eliminar particiones;
+- formatear una partición seleccionada;
+- reducir/ampliar tamaños cuando el filesystem y la plataforma estén validados;
+- preparar discos vacíos/nuevos y espacio no asignado;
+- retirar Windows o Linux conservando el sistema restante y su cargador;
+- preparar un segundo SO y dejar un menú visible para seleccionar al usuario al encender.
+
+Esto requiere cuatro capacidades separadas: Disk Inventory (solo lectura), Partition Planner (diff antes/después), Partition Executor (acciones allowlisted) y Boot Manager Repair (BCD/EFI/GRUB/systemd-boot/UEFI). El inventario debe representar disco físico → partición → volumen → filesystem/cifrado → ESP → archivos EFI → entradas firmware → instalación. No seleccionar un destino por Disk 0, /dev/sda o letra de unidad sin identidad estable.
+
+**Reglas obligatorias:** no formatear ni borrar la ESP compartida; preservar MSR, WinRE y particiones OEM desconocidas; no quitar carpetas EFI/Microsoft o EFI/ubuntu por inferencia; comprobar BitLocker/LUKS y disponibilidad de recovery key del propietario sin almacenar secretos; guardar tabla GPT/MBR y configuración de arranque fuera del disco objetivo; exigir backup de datos independiente; revalidar identidad antes de cada paso y probar ambos sistemas después del cambio. Un backup de la tabla no es backup de archivos, y el borrado/formateo no tiene rollback de datos.
+
+Para Windows la base será WinPE + ADK, DiskPart/Storage nativo y BCDBoot con comandos fijos. Para Linux se evaluará GParted/libparted y herramientas filesystem, con GParted Live/SystemRescue como modo separado sujeto a licencias y supply chain. No se desarrollará un bootloader propio: se preservarán cargadores firmados y el usuario elegirá GRUB2/systemd-boot/Windows Boot Manager/firmware según la combinación validada. Secure Boot no se desactiva automáticamente. Cambios de BootOrder/BCD pueden disparar BitLocker Recovery.
+
+**Estado:** requerimiento y arquitectura aceptados en [ADR-0032](../decisions/ADR-0032-disk-partitions-and-multiboot.md) y [investigación de particiones/multiboot](../research/field-rescue-disk-partition-and-multiboot.md). No hay aún enumeración física completa, planificador, ejecutor, borrado/formateo ni reparador multi-OS implementados. Las primeras entregas son inventario/grafo de arranque read-only y planificador sin escritura.
+
 ## 4. Herramientas maduras candidatas
 
 Los datos de versiones son una fotografía de la investigación del 2026-12-16, no pins permanentes. La adquisición real debe refrescar releases, hashes, firmas, licencias y avisos antes de cada publicación.
@@ -239,12 +259,12 @@ SOPTRAZ solo documentará y guiará estas rutas inicialmente. No ejecutará borr
 | Artefactos autenticados | M1.4 / Issue #5 | Descarga/importación de imágenes y ejecutables con procedencia confiable |
 | Supervisor externo | M1.5 / Issue #4 | Lanzamiento controlado de Autoruns, parsers externos y herramientas de diagnóstico |
 | Uso offline persistente | Issue #121 | Revalidación segura de tool packs tras cerrar/reiniciar y modo last-known-good |
-| Identidad física y preservación | Issue #136 | Afirmar qué disco físico es origen/destino y habilitar GNU ddrescue |
+| Identidad física y preservación | Issue #136 | Afirmar qué disco físico es origen/destino y habilitar GNU ddrescue o cualquier escritor/particionador |
 | Expediente verificable | Issue #147 | Paquete local portable de evidencia y acciones |
 | Pruebas de laboratorio | Issue #148 | Declarar compatibilidad de USB, UEFI/BIOS, Secure Boot, NVMe/VMD/RAID, cifrado y hardware real |
 
 No ejecutar ni recomendar como automatización:
-- formateo, borrado, particionado, clean, restauración o sobrescritura;
+- formateo, borrado, particionado, clean, restauración o sobrescritura **sin un plan, preflight, backup, aprobación humana y gate de ejecución específico**;
 - CHKDSK /f, fsck con reparación, TestDisk write u otras escrituras sobre origen;
 - bootrec/BCD, cambios de registro offline, restauraciones del sistema o rollback de drivers sin plan y aprobación;
 - firmware/BIOS flash, cambios de Secure Boot, TPM o modo SATA/RAID;
@@ -265,8 +285,8 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 | R3 — Preparador USB | Selección inequívoca, confirmación destructiva, escritura y verificación del pendrive | Threat model, tests de discos removibles/no removibles, no ambigüedad, hardware real |
 | R4a-2 — Validación REGF y snapshot | Comprueba checksum, secuencias, bins/celdas y root NK; captura en memoria de 4 KiB–256 MiB con SHA-256 y cancelación | Implementada; dirty/corrupt/unsupported se separan y la captura se limita a recursos. No equivale a validación de producción |
 | R4a-3 — Metadatos del Registro offline | Adquisición nativa no-follow + parser estricto allowlisted en SOFTWARE/SYSTEM; CLI y Toolbox Desktop | Implementación experimental en rama; nueve campos, hashes y cierre de snapshot. Requiere corpus Windows real, comparación Offreg, revisión independiente y WinPE x64/ARM64 |
-| R4b — Windows Offline Evidence | Lectura allowlisted de EVTX/SrtTrail/CBS/SetupAPI/Registro/BCD sobre instalación seleccionada | EVTX y logs offline aún no implementados; probe WinPE, staging seguro, parser comparado, redacción, límites y corpus real requeridos |
-| R5 — Linux Rescue | SystemRescue, logs, particiones y preservación; integración de imágenes general | Pruebas UEFI/BIOS, LVM/RAID/LUKS y sistema multi-disco |
+| R4b — Windows Offline Evidence | Adquisición/probe de EVTX privado System/Application en CLI + Toolbox; después parser y SrtTrail/CBS/SetupAPI/BCD | Prototipo CLI y UI Toolbox en rama; smoke de staging/query pasó en runner Windows convencional. La integración UI espera una matriz Desktop propia. WinPE x64/ARM64, parser/corpus y revisión independiente pendientes |
+| R4c — Inventario y planificador de particiones/arranque | Layout GPT/MBR, roles, ESP, OS, cifrado y grafo UEFI/BCD/GRUB; diff antes/después sin escribir | ADR-0032; prioridad inmediata tras identidad física #136 y gates M1.4/M1.5; sin executor |\n| R4d — Ejecutor de particiones y boot repair | Crear/eliminar/formatear/resize y reparar boot por operación aprobada | Solo después de R4c, backup verificado, wrappers nativos, simulación y laboratorio; no habilitado |\n| R4e — Flujos multi-OS | Quitar/agregar Windows/Linux, ESP compartida y menú de selección al arrancar | Instaladores oficiales, cargadores firmados, BitLocker/Secure Boot, matrices de hardware y regresión de ambos SO |\n| R5 — Linux Rescue | SystemRescue, logs, particiones y preservación; integración de imágenes general | Pruebas UEFI/BIOS, LVM/RAID/LUKS y sistema multi-disco |
 | R6 — macOS Rescue Guide | Recovery, Diagnostics y DFU Revive/Restore por modelo | Cobertura exacta Apple silicon/Intel/T2; guía no destructiva |
 | R7 — Imágenes y recuperación de medios | Rescuezilla/Clonezilla para medios estables; ddrescue para rescate especializado | #136, Tool Packs, supervisor, revisión independiente y laboratorio |
 | R8 — Reparaciones guiadas | Planes específicos, aprobación, ejecución controlada y rollback | Separar cada operación por riesgo; no liberar reparación genérica |

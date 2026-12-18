@@ -1015,3 +1015,49 @@ export interface WindowsOfflineRegistryMetadataBundleReport {
   tools_invoked: boolean;
   scope_note: string;
 }
+
+
+export interface OfflineEVTXStagedFileInfo {
+  channel: string;
+  source_file_name: string;
+  file_size_bytes: number;
+  snapshot_sha256: string;
+}
+
+export interface OfflineEVTXProbeReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  platform: string;
+  architecture: string;
+  file_size_bytes: number;
+  api_available: boolean;
+  query_succeeded: boolean;
+  event_retrieved: boolean;
+  event_rendered: boolean;
+  event_closed: boolean;
+  query_closed: boolean;
+  error_stage?: string;
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}
+
+export interface WindowsOfflineEVTXProbeReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  selection: WindowsOfflineSelectionReport;
+  channel: string;
+  staged_file: OfflineEVTXStagedFileInfo;
+  probe: OfflineEVTXProbeReport;
+  warnings: WindowsOfflineDiscoveryWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  source_volume_writes_enabled: boolean;
+  staging_copy_created: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}

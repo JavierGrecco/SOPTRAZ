@@ -12,21 +12,26 @@ import (
 const (
 	windowsOfflineDiscoveryTimeout        = 20 * time.Second
 	windowsOfflineRegistryMetadataTimeout = 2 * time.Minute
+	windowsOfflineEVTXProbeTimeout       = 2 * time.Minute
 )
 
 // WindowsOfflineDiscoveryBinding exposes bounded, read-only Windows volume
 // discovery. It never unlocks volumes or reads hive/event-log contents.
 type WindowsOfflineDiscoveryBinding struct {
-	mu             sync.RWMutex
-	ctx            context.Context
-	source         windowsoffline.Source
-	snapshotSource windowsoffline.RegistryHiveSnapshotSource
+	mu                sync.RWMutex
+	ctx               context.Context
+	source            windowsoffline.Source
+	snapshotSource    windowsoffline.RegistryHiveSnapshotSource
+	evtxStagingSource windowsoffline.EVTXStagingSource
+	evtxProbeSource   windowsoffline.EVTXStagedProbeSource
 }
 
 func NewWindowsOfflineDiscoveryBinding() *WindowsOfflineDiscoveryBinding {
-	return NewWindowsOfflineDiscoveryBindingWithSources(
+	return NewWindowsOfflineDiscoveryBindingWithEVTXSources(
 		windowsoffline.NewNativeSource(),
 		windowsoffline.NewNativeRegistryHiveSnapshotSource(),
+		windowsoffline.NewNativeEVTXStagingSource(),
+		windowsoffline.NewNativeEVTXProbeSource(),
 	)
 }
 
@@ -38,7 +43,28 @@ func NewWindowsOfflineDiscoveryBindingWithSources(
 	source windowsoffline.Source,
 	snapshotSource windowsoffline.RegistryHiveSnapshotSource,
 ) *WindowsOfflineDiscoveryBinding {
-	return &WindowsOfflineDiscoveryBinding{source: source, snapshotSource: snapshotSource}
+	return NewWindowsOfflineDiscoveryBindingWithEVTXSources(
+		source,
+		snapshotSource,
+		windowsoffline.NewNativeEVTXStagingSource(),
+		windowsoffline.NewNativeEVTXProbeSource(),
+	)
+}
+
+// NewWindowsOfflineDiscoveryBindingWithEVTXSources injects bounded native/fake
+// providers without exposing a caller-controlled file path or Event Log query.
+func NewWindowsOfflineDiscoveryBindingWithEVTXSources(
+	source windowsoffline.Source,
+	snapshotSource windowsoffline.RegistryHiveSnapshotSource,
+	evtxStagingSource windowsoffline.EVTXStagingSource,
+	evtxProbeSource windowsoffline.EVTXStagedProbeSource,
+) *WindowsOfflineDiscoveryBinding {
+	return &WindowsOfflineDiscoveryBinding{
+		source: source,
+		snapshotSource: snapshotSource,
+		evtxStagingSource: evtxStagingSource,
+		evtxProbeSource: evtxProbeSource,
+	}
 }
 
 func (*WindowsOfflineDiscoveryBinding) ServiceName() string {
@@ -121,4 +147,29 @@ func (binding *WindowsOfflineDiscoveryBinding) ReadWindowsOfflineRegistryMetadat
 	scanCtx, cancel := context.WithTimeout(ctx, windowsOfflineRegistryMetadataTimeout)
 	defer cancel()
 	return windowsoffline.ReadSelectedRegistryMetadataBundle(scanCtx, source, snapshotSource, selectionID), nil
+}
+
+
+// ProbeWindowsOfflineEVTX revalidates the selected Windows installation and
+// checks the allowlisted System/Application log only through private staging.
+// It returns hash and API-stage evidence, never raw events or XML.
+func (binding *WindowsOfflineDiscoveryBinding) ProbeWindowsOfflineEVTX(
+	selectionID string,
+	channel string,
+) (windowsoffline.SelectedOfflineEVTXProbeReport, error) {
+	if binding == nil {
+		return windowsoffline.SelectedOfflineEVTXProbeReport{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, source := binding.ctx, binding.source
+	stagingSource, probeSource := binding.evtxStagingSource, binding.evtxProbeSource
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return windowsoffline.SelectedOfflineEVTXProbeReport{}, ErrBindingNotStarted
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, windowsOfflineEVTXProbeTimeout)
+	defer cancel()
+	return windowsoffline.ProbeSelectedOfflineEVTX(
+		probeCtx, source, stagingSource, probeSource, selectionID, channel,
+	), nil
 }
