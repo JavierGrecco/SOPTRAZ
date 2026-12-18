@@ -18,9 +18,9 @@ const (
 )
 
 var (
-	ErrEVTXStagingUnsupported             = errors.New("native offline EVTX staging is unsupported")
-	ErrEVTXChannelUnsupported             = errors.New("offline EVTX channel is not allowlisted")
-	ErrEVTXStagingSourceVolumeConflict    = errors.New("EVTX staging volume matches selected source volume")
+	ErrEVTXStagingUnsupported               = errors.New("native offline EVTX staging is unsupported")
+	ErrEVTXChannelUnsupported               = errors.New("offline EVTX channel is not allowlisted")
+	ErrEVTXStagingSourceVolumeConflict      = errors.New("EVTX staging volume matches selected source volume")
 	ErrEVTXStagingVolumeIdentityUnavailable = errors.New("EVTX staging volume identity is unavailable")
 )
 
@@ -73,20 +73,20 @@ type EVTXStagedProbeSource interface {
 }
 
 type SelectedOfflineEVTXProbeReport struct {
-	SchemaVersion     string                `json:"schema_version"`
-	GeneratedAt       time.Time             `json:"generated_at"`
-	Status            string                `json:"status"`
-	Selection         SelectionReport       `json:"selection"`
-	Channel           string                `json:"channel"`
-	StagedFile        EVTXStagedFileInfo    `json:"staged_file"`
-	Probe             EVTXProbeReport       `json:"probe"`
-	Warnings          []Warning             `json:"warnings"`
-	MutationsApplied          bool                  `json:"mutations_applied"`
-	DiskWritesEnabled         bool                  `json:"disk_writes_enabled"`
-	SourceVolumeWritesEnabled bool                  `json:"source_volume_writes_enabled"`
-	StagingCopyCreated        bool                  `json:"staging_copy_created"`
-	ToolsInvoked              bool                  `json:"tools_invoked"`
-	ScopeNote                 string                `json:"scope_note"`
+	SchemaVersion             string             `json:"schema_version"`
+	GeneratedAt               time.Time          `json:"generated_at"`
+	Status                    string             `json:"status"`
+	Selection                 SelectionReport    `json:"selection"`
+	Channel                   string             `json:"channel"`
+	StagedFile                EVTXStagedFileInfo `json:"staged_file"`
+	Probe                     EVTXProbeReport    `json:"probe"`
+	Warnings                  []Warning          `json:"warnings"`
+	MutationsApplied          bool               `json:"mutations_applied"`
+	DiskWritesEnabled         bool               `json:"disk_writes_enabled"`
+	SourceVolumeWritesEnabled bool               `json:"source_volume_writes_enabled"`
+	StagingCopyCreated        bool               `json:"staging_copy_created"`
+	ToolsInvoked              bool               `json:"tools_invoked"`
+	ScopeNote                 string             `json:"scope_note"`
 }
 
 func NewNativeEVTXStagingSource() EVTXStagingSource {
@@ -109,13 +109,13 @@ func ProbeSelectedOfflineEVTX(
 	}
 	canonicalChannel, sourceFileName, channelErr := normalizeEVTXChannel(channel)
 	report := SelectedOfflineEVTXProbeReport{
-		SchemaVersion:     EVTXProbeSchemaVersion,
-		GeneratedAt:       time.Now().UTC().Round(0),
-		Status:            EVTXProbeUnavailable,
-		Channel:           canonicalChannel,
-		StagedFile:        EVTXStagedFileInfo{},
-		Probe:             newEVTXProbeReport(),
-		Warnings:          []Warning{},
+		SchemaVersion:             EVTXProbeSchemaVersion,
+		GeneratedAt:               time.Now().UTC().Round(0),
+		Status:                    EVTXProbeUnavailable,
+		Channel:                   canonicalChannel,
+		StagedFile:                EVTXStagedFileInfo{},
+		Probe:                     newEVTXProbeReport(),
+		Warnings:                  []Warning{},
 		MutationsApplied:          false,
 		DiskWritesEnabled:         false,
 		SourceVolumeWritesEnabled: false,
@@ -296,7 +296,6 @@ func (report *SelectedOfflineEVTXProbeReport) addWarning(code, message string) {
 		Message: safeText(message, 240),
 	})
 }
-
 
 func validateEVTXStagedInfo(info EVTXStagedFileInfo, channel, fileName string) error {
 	if info.Channel != channel || info.SourceFileName != fileName ||

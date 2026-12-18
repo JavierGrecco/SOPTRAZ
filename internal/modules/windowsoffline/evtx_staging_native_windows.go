@@ -666,7 +666,6 @@ func markWindowsHandleForDeletion(handle windows.Handle) error {
 	)
 }
 
-
 func sameWindowsEVTXProbeFileIdentity(before, after windows.ByHandleFileInformation) bool {
 	return before.VolumeSerialNumber == after.VolumeSerialNumber &&
 		before.FileIndexHigh == after.FileIndexHigh &&

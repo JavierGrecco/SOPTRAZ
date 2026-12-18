@@ -106,7 +106,6 @@ func equalEVTXBytesForTest(left, right []byte) bool {
 	return difference == 0
 }
 
-
 func TestWindowsEVTXStagingVolumeGUIDExtraction(t *testing.T) {
 	path := strings.ReplaceAll("//?/Volume{01234567-89AB-CDEF-0123-456789ABCDEF}/Windows/Temp", "/", "\\")
 	volumeRef, err := windowsVolumeGUIDFromFinalPath(path)
