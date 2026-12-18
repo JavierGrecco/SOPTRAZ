@@ -83,7 +83,9 @@ func (snapshot *RegistryHiveSnapshot) Inspect() RegistryHiveInspection {
 // Close wipes the snapshot's owned bytes and digest. It is idempotent. This
 // clears this buffer only; it is not a process-wide or forensic memory erase.
 func (snapshot *RegistryHiveSnapshot) Close() {
-	if snapshot == nil { return }
+	if snapshot == nil {
+		return
+	}
 	clear(snapshot.data)
 	snapshot.data = nil
 	clear(snapshot.digest[:])

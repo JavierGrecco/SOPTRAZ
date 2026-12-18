@@ -63,8 +63,12 @@ func TestReadSelectedRegistryMetadataRevalidatesAndCapturesAllowlistedHive(t *te
 	if report.Metadata.SnapshotSHA256 == "" || report.MutationsApplied || report.DiskWritesEnabled || report.ToolsInvoked {
 		t.Fatalf("report missing evidence or violates read-only contract: %+v", report)
 	}
-	if snapshot.Size() != 0 { t.Fatalf("consumed snapshot retained %d bytes", snapshot.Size()) }
-	if _, ok := snapshot.VerifiedSHA256(); ok { t.Fatal("consumed snapshot retained digest") }
+	if snapshot.Size() != 0 {
+		t.Fatalf("consumed snapshot retained %d bytes", snapshot.Size())
+	}
+	if _, ok := snapshot.VerifiedSHA256(); ok {
+		t.Fatal("consumed snapshot retained digest")
+	}
 }
 
 func TestReadSelectedRegistryMetadataDoesNotCaptureStaleSelection(t *testing.T) {

@@ -85,15 +85,33 @@ func TestNilRegistryHiveSnapshotFailsClosed(t *testing.T) {
 func TestRegistryHiveSnapshotCloseWipesOwnedBytesAndDigest(t *testing.T) {
 	data := registryHiveFixture()
 	snapshot, err := CaptureRegistryHiveSnapshot(bytes.NewReader(data), int64(len(data)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ownedBytes := snapshot.data
-	if len(ownedBytes) == 0 { t.Fatal("fixture snapshot unexpectedly empty") }
-	if _, ok := snapshot.VerifiedSHA256(); !ok { t.Fatal("digest unavailable before Close") }
+	if len(ownedBytes) == 0 {
+		t.Fatal("fixture snapshot unexpectedly empty")
+	}
+	if _, ok := snapshot.VerifiedSHA256(); !ok {
+		t.Fatal("digest unavailable before Close")
+	}
 	snapshot.Close()
-	if snapshot.Size() != 0 || snapshot.data != nil { t.Fatalf("snapshot retained data: size=%d", snapshot.Size()) }
-	for i, value := range ownedBytes { if value != 0 { t.Fatalf("owned byte %d not cleared", i) } }
-	if snapshot.digest != ([32]byte{}) { t.Fatal("digest not cleared") }
-	if _, ok := snapshot.VerifiedSHA256(); ok { t.Fatal("closed snapshot still advertises digest") }
-	if report := snapshot.Inspect(); report.Status != RegistryHiveUnavailable { t.Fatalf("closed snapshot did not fail closed: %+v", report) }
+	if snapshot.Size() != 0 || snapshot.data != nil {
+		t.Fatalf("snapshot retained data: size=%d", snapshot.Size())
+	}
+	for i, value := range ownedBytes {
+		if value != 0 {
+			t.Fatalf("owned byte %d not cleared", i)
+		}
+	}
+	if snapshot.digest != ([32]byte{}) {
+		t.Fatal("digest not cleared")
+	}
+	if _, ok := snapshot.VerifiedSHA256(); ok {
+		t.Fatal("closed snapshot still advertises digest")
+	}
+	if report := snapshot.Inspect(); report.Status != RegistryHiveUnavailable {
+		t.Fatalf("closed snapshot did not fail closed: %+v", report)
+	}
 	snapshot.Close()
 }

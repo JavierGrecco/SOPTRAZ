@@ -59,8 +59,12 @@ func TestReadSelectedRegistryMetadataBundleReadsBothAllowlists(t *testing.T) {
 		t.Fatal("bundle must remain strictly read-only")
 	}
 	for hive, snapshot := range source.snapshots {
-		if snapshot.Size() != 0 { t.Errorf("%s snapshot retained %d bytes after report", hive, snapshot.Size()) }
-		if _, ok := snapshot.VerifiedSHA256(); ok { t.Errorf("%s snapshot retained digest after report", hive) }
+		if snapshot.Size() != 0 {
+			t.Errorf("%s snapshot retained %d bytes after report", hive, snapshot.Size())
+		}
+		if _, ok := snapshot.VerifiedSHA256(); ok {
+			t.Errorf("%s snapshot retained digest after report", hive)
+		}
 	}
 }
 
