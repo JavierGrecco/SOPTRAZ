@@ -51,13 +51,13 @@ La guía ya está integrada en Toolbox Desktop y validada por CI; no debe duplic
 
 ## Conectividad desde la propia máquina averiada
 
-Cuando Windows no inicia y esa computadora es la única disponible, la ruta Windows x64 ofrece una alternativa externa para conectarse desde el mismo equipo:
+Cuando Windows no inicia y esa computadora es la única disponible, la ruta Windows x64 ofrece alternativas distintas según el trabajo:
 
-- **WinRE:** primera opción para recuperación nativa, reparación de inicio y Modo seguro cuando está disponible.
-- **WinPE propio de SOPTRAZ:** futuro entorno mínimo para diagnóstico offline y mantenimiento Windows. La red cableada será la primera ruta; WinPE/WinRE no ofrecen conectividad Wi-Fi general.
-- **Hiren's BootCD PE x64:** medio externo opcional cuando se necesita navegador, Network Manager, Wi-Fi o Ethernet para consultar documentación y descargar recursos desde la misma PC. Se obtiene únicamente desde su fuente oficial; SOPTRAZ no lo reempaqueta ni redistribuye.
-- **Compatibilidad:** la conectividad depende del adaptador, firmware y controladores incluidos. No está garantizada en todos los equipos. Ethernet, USB-Ethernet o tethering USB son alternativas solo cuando el hardware las soporta. Hiren's PE actual es x64 y no debe recomendarse para Windows ARM64.
-- **Descargas seguras:** guardar los archivos en una carpeta de staging del USB, no en el disco interno averiado por defecto. Antes de usarlos, comprobar procedencia, firma cuando exista, hardware ID, arquitectura y versión. La descarga no ejecuta instaladores automáticamente.
-- **Privacidad:** no guardar contraseñas Wi-Fi, claves BitLocker ni secretos en informes o registros. El desbloqueo de BitLocker requiere una credencial legítima del propietario/organización.
+- **WinRE:** primera opción para recuperación nativa, reparación de inicio y Modo seguro. Puede usar Ethernet o Wi-Fi en flujos de recuperación compatibles (perfiles preconfigurados, perfiles guardados elegibles o selección manual); no mantiene una conexión general siempre activa y no debe asumirse que trae un navegador.
+- **WinPE propio de SOPTRAZ:** futuro entorno mínimo para diagnóstico offline y mantenimiento Windows. Ethernet será la ruta base; Microsoft no soporta Wi-Fi general en WinPE. Incluir un driver WLAN no cambia ese límite.
+- **Hiren's BootCD PE x64:** medio externo opcional cuando se necesita navegador y red de propósito general para consultar documentación y descargar recursos desde la misma PC. Se obtiene únicamente desde su fuente oficial; SOPTRAZ no lo reempaqueta ni redistribuye. La conectividad depende del adaptador y los drivers.
+- **Alternativas cableadas/USB:** USB-Ethernet con driver compatible. El tethering USB puede funcionar si el teléfono expone RNDIS y el medio contiene `WinPE-RNDIS`; debe probarse con el modelo real y no es universal. Hiren's PE actual es x64 y no debe recomendarse para Windows ARM64.
+- **Descargas seguras:** guardar archivos en staging del USB, no en el disco interno averiado por defecto. Antes de usarlos, comprobar procedencia, firma cuando exista, hardware ID, arquitectura y versión. La descarga no ejecuta instaladores automáticamente.
+- **Privacidad:** no guardar contraseñas Wi-Fi, claves BitLocker ni secretos en informes o registros. El desbloqueo BitLocker requiere credencial legítima del propietario/organización.
 
 **Estado real:** `rescue-readiness` solo recomienda y documenta esta ruta; todavía no crea el medio, no prepara staging, no administra redes, no descarga paquetes ni instala controladores. La compatibilidad Wi-Fi debe probarse en hardware representativo. La preparación del USB y cualquier operación de escritura siguen sujetas a las puertas de confianza, licencias y laboratorio.
