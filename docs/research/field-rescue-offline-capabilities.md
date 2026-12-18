@@ -1,7 +1,7 @@
 # Field Rescue — capacidades offline, mantenimiento y reparación de Windows
 
-**Investigación:** 2026-12-16  
-**Estado:** diseño técnico ampliado. No hay todavía un medio WinPE propio, lector de EVTX offline integrado ni ejecución de reparaciones desde USB.  
+**Investigación:** 2026-12-18  
+**Estado:** diseño técnico ampliado con un probe CLI experimental para comprobar EvtQueryFilePath sobre una muestra benigna. No hay todavía lector/parser EVTX offline, medio WinPE propio ni ejecución de reparaciones desde USB.  
 **Seguimiento:** [Issue #148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
 ## 1. Decisión de producto
