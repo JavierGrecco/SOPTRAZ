@@ -12,7 +12,7 @@ import (
 const (
 	windowsOfflineDiscoveryTimeout        = 20 * time.Second
 	windowsOfflineRegistryMetadataTimeout = 2 * time.Minute
-	windowsOfflineEVTXProbeTimeout       = 2 * time.Minute
+	windowsOfflineEVTXProbeTimeout        = 2 * time.Minute
 )
 
 // WindowsOfflineDiscoveryBinding exposes bounded, read-only Windows volume
@@ -60,10 +60,10 @@ func NewWindowsOfflineDiscoveryBindingWithEVTXSources(
 	evtxProbeSource windowsoffline.EVTXStagedProbeSource,
 ) *WindowsOfflineDiscoveryBinding {
 	return &WindowsOfflineDiscoveryBinding{
-		source: source,
-		snapshotSource: snapshotSource,
+		source:            source,
+		snapshotSource:    snapshotSource,
 		evtxStagingSource: evtxStagingSource,
-		evtxProbeSource: evtxProbeSource,
+		evtxProbeSource:   evtxProbeSource,
 	}
 }
 
@@ -148,7 +148,6 @@ func (binding *WindowsOfflineDiscoveryBinding) ReadWindowsOfflineRegistryMetadat
 	defer cancel()
 	return windowsoffline.ReadSelectedRegistryMetadataBundle(scanCtx, source, snapshotSource, selectionID), nil
 }
-
 
 // ProbeWindowsOfflineEVTX revalidates the selected Windows installation and
 // checks the allowlisted System/Application log only through private staging.
