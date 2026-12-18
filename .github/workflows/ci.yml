@@ -141,6 +141,10 @@ jobs:
       - name: Verify ATA/NVMe SMART ABI against the installed macOS SDK (no hardware access)
         if: runner.os == 'macOS'
         run: bash scripts/dev/check-macos-smart-abi.sh
+      - name: Probe offline EVTX API with pinned fixture (Windows AMD64)
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./scripts/ci/run-windows-offline-evtx-probe.ps1
       - name: Test
         run: go test -count=1 ./...
 
