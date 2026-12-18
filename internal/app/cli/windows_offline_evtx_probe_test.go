@@ -44,8 +44,8 @@ func TestWindowsOfflineEVTXProbeTextDoesNotExposeEventXML(t *testing.T) {
 	report := windowsoffline.EVTXProbeReport{
 		Status:         windowsoffline.EVTXProbePartial,
 		Platform:       "windows",
-		Architecture:  "amd64",
-		FileSizeBytes: 65536,
+		Architecture:   "amd64",
+		FileSizeBytes:  65536,
 		APIAvailable:   true,
 		QuerySucceeded: true,
 		EventRetrieved: true,

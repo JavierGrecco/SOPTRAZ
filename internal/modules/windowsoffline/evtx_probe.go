@@ -17,7 +17,7 @@ const (
 	EVTXProbeUnavailable = "unavailable"
 	EVTXProbeUnsupported = "unsupported"
 
-	EVTXProbeFixtureName = "soptraz-probe.evtx"
+	EVTXProbeFixtureName  = "soptraz-probe.evtx"
 	EVTXProbeMaxPathBytes = 32767
 )
 
@@ -143,7 +143,7 @@ func newEVTXProbeReport() EVTXProbeReport {
 		MutationsApplied:  false,
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
-		ScopeNote: "Comprobación limitada de EvtQueryFilePath sobre el archivo benigno soptraz-probe.evtx. Se recupera y renderiza un solo evento, pero su XML se descarta en memoria y nunca se exporta. No pasar System.evtx ni otros logs del Windows averiado. El handle del archivo se mantiene abierto en solo lectura sin compartir escrituras/borrados y se comparan identidad/metadatos antes y después; esto no equivale todavía al staging privado estable exigido para el lector de producción, porque EvtQuery reabre por ruta. Un resultado disponible solo acredita esta ejecución, arquitectura e imagen concreta; no valida otros WinPE ni implementa todavía el lector offline. La cancelación se comprueba entre llamadas nativas; EvtNext espera como máximo cinco segundos y una llamada nativa bloqueada no puede cancelarse desde el contexto Go.",
+		ScopeNote:         "Comprobación limitada de EvtQueryFilePath sobre el archivo benigno soptraz-probe.evtx. Se recupera y renderiza un solo evento, pero su XML se descarta en memoria y nunca se exporta. No pasar System.evtx ni otros logs del Windows averiado. El handle del archivo se mantiene abierto en solo lectura sin compartir escrituras/borrados y se comparan identidad/metadatos antes y después; esto no equivale todavía al staging privado estable exigido para el lector de producción, porque EvtQuery reabre por ruta. Un resultado disponible solo acredita esta ejecución, arquitectura e imagen concreta; no valida otros WinPE ni implementa todavía el lector offline. La cancelación se comprueba entre llamadas nativas; EvtNext espera como máximo cinco segundos y una llamada nativa bloqueada no puede cancelarse desde el contexto Go.",
 	}
 }
 
