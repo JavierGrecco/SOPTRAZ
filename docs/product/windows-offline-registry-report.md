@@ -4,7 +4,7 @@
 **Seguimiento:** [Issue #148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).  
 **Decisión relacionada:** [ADR-0030](../decisions/ADR-0030-offline-registry-inspection.md).
 
-## Estado de implementación al 2026-12-17
+## Estado de implementación al 2026-12-18
 
 Existe `ReadRegistryMetadataSnapshot` para las hives `SOFTWARE` y `SYSTEM`. Solo interpreta la allowlist definida en este documento y solo cuando la validación estructural previa devuelve `clean`. Cada informe de hive incluye tamaño y SHA-256 de la captura, estados por campo y banderas explícitas de no mutación/no escritura/no invocación de herramientas.
 
@@ -14,7 +14,7 @@ La adquisición nativa Windows abre la raíz del volumen GUID y avanza por `Wind
 
 `ReadSelectedRegistryMetadataBundle` revalida el ID de instalación, lee ambas hives de forma independiente y mantiene estado separado: si una está dirty, corrupta, ausente o inaccesible, no oculta el resultado válido de la otra. Se integró en CLI (`windows-offline-metadata --select ID [--json]`) y en Toolbox Desktop mediante una acción explícita posterior al descubrimiento y selección.
 
-La cabeza `1e16a19` aprobó CI **7/7** y Desktop **4/4** en Windows, Ubuntu, macOS ARM e Intel. Esto valida compilación y pruebas automatizadas, pero **no equivale a validación de producción**: faltan hives reales autorizadas, comparación independiente con Windows/Offreg y ensayos WinRE/WinPE x64/ARM64 en laboratorio. No utilizar todavía en discos de clientes.
+La cabeza `4aecb1a` aprobó CI #1735 **7/7** y Desktop #406 **4/4** en Windows, Ubuntu, macOS ARM e Intel. Esto valida compilación y pruebas automatizadas, pero **no equivale a validación de producción**: faltan hives reales autorizadas, comparación independiente con Windows/Offreg y ensayos WinRE/WinPE x64/ARM64 en laboratorio. No utilizar todavía en discos de clientes.
 
 ## Propósito
 

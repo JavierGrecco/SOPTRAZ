@@ -207,6 +207,6 @@ func TestWindowsRegistryHiveHandleDeniesConcurrentWriter(t *testing.T) {
 		t.Fatal("a concurrent writer opened the hive while its read handle was held")
 	}
 	if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		t.Logf("write open was rejected with: %v", err)
+		t.Fatalf("writer open error = %v, want ERROR_SHARING_VIOLATION", err)
 	}
 }
