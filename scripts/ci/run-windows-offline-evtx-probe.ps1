@@ -2,7 +2,6 @@
 # The fixture is downloaded only to the ephemeral CI runner, hash-checked, and deleted.
 # Upstream: Velocidex/evtx at d29c6e8260a64a462807f0f80bdb695501f1f7d9
 # Upstream Git blob: 0d5a9bf8efe2bd75b4b21f8769fc4db8ccac5f0e
-# SHA-256: 4b4ee9fbbf33f8a67516f03b67cb6d888da574d66aa2120d6caf44223d15cfd7
 
 $ErrorActionPreference = "Stop"
 
@@ -11,7 +10,6 @@ if ($env:RUNNER_OS -ne "Windows") {
 }
 
 $fixtureUri = "https://raw.githubusercontent.com/Velocidex/evtx/d29c6e8260a64a462807f0f80bdb695501f1f7d9/testdata/Security_1_record.evtx"
-$expectedSha256 = "4b4ee9fbbf33f8a67516f03b67cb6d888da574d66aa2120d6caf44223d15cfd7"
 $expectedSize = 69632
 $fixturePath = Join-Path $env:RUNNER_TEMP "soptraz-probe.evtx"
 
@@ -23,9 +21,12 @@ try {
         throw "Pinned EVTX fixture size mismatch: expected $expectedSize, got $($fixture.Length)."
     }
 
-    $actualSha256 = (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualSha256 -ne $expectedSha256) {
-        throw "Pinned EVTX fixture SHA-256 mismatch: $actualSha256."
+    $actualGitBlob = (git hash-object -- $fixturePath).Trim().ToLowerInvariant()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Git could not hash the downloaded EVTX fixture."
+    }
+    if ($actualGitBlob -ne "0d5a9bf8efe2bd75b4b21f8769fc4db8ccac5f0e") {
+        throw "Pinned EVTX fixture Git blob mismatch: $actualGitBlob."
     }
 
     $env:SOPTRAZ_TEST_EVTX_FIXTURE = $fixturePath
