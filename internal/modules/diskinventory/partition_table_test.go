@@ -10,31 +10,35 @@ import (
 
 type partitionFixture struct {
 	first, last uint64
-	unique byte
-	name string
+	unique      byte
+	name        string
 }
 
 func makeGPTFixture(sector uint32, sectors uint64, parts []partitionFixture) []byte {
 	const count, size = 8, 128
 	disk := make([]byte, int(uint64(sector)*sectors))
 	mbr := disk[:512]
-	entry := mbr[partitionMBRPartitionOffset:partitionMBRPartitionOffset+partitionMBRPartitionBytes]
+	entry := mbr[partitionMBRPartitionOffset : partitionMBRPartitionOffset+partitionMBRPartitionBytes]
 	entry[4] = 0xEE
-	protective := sectors-1
-	if protective > uint64(^uint32(0)) { protective = uint64(^uint32(0)) }
+	protective := sectors - 1
+	if protective > uint64(^uint32(0)) {
+		protective = uint64(^uint32(0))
+	}
 	binary.LittleEndian.PutUint32(entry[8:12], 1)
 	binary.LittleEndian.PutUint32(entry[12:16], uint32(protective))
 	mbr[510], mbr[511] = 0x55, 0xAA
 
 	array := make([]byte, count*size)
 	for i, p := range parts {
-		row := array[i*size:(i+1)*size]
+		row := array[i*size : (i+1)*size]
 		writeFixtureGUID(row[:16], 0x28)
 		writeFixtureGUID(row[16:32], p.unique)
 		binary.LittleEndian.PutUint64(row[32:40], p.first)
 		binary.LittleEndian.PutUint64(row[40:48], p.last)
 		for j, r := range []rune(p.name) {
-			if j >= 36 { break }
+			if j >= 36 {
+				break
+			}
 			binary.LittleEndian.PutUint16(row[56+j*2:], uint16(r))
 		}
 	}
@@ -46,7 +50,7 @@ func makeGPTFixture(sector uint32, sectors uint64, parts []partitionFixture) []b
 	writeFixtureGUID(diskGUID, 0x11)
 	firstUsable, lastUsable := uint64(34), sectors-4
 	writeFixtureHeader(disk[uint64(sector):uint64(2)*uint64(sector)], sector, 1, sectors-1, firstUsable, lastUsable, diskGUID, primaryEntries, count, size, crc)
-	backupOffset := (sectors-1)*uint64(sector)
+	backupOffset := (sectors - 1) * uint64(sector)
 	writeFixtureHeader(disk[backupOffset:backupOffset+uint64(sector)], sector, sectors-1, 1, firstUsable, lastUsable, diskGUID, backupEntries, count, size, crc)
 	return disk
 }
@@ -68,14 +72,18 @@ func writeFixtureHeader(dst []byte, sector uint32, current, backup, first, last 
 }
 
 func writeFixtureGUID(dst []byte, seed byte) {
-	for i := range dst { dst[i] = seed+byte(i) }
+	for i := range dst {
+		dst[i] = seed + byte(i)
+	}
 }
 
 func TestPartitionTableGPTChecksBothCopiesAnd4Kn(t *testing.T) {
 	for _, sector := range []uint32{512, 4096} {
 		disk := makeGPTFixture(sector, 100, []partitionFixture{{first: 34, last: 40, unique: 0x31, name: "Datos"}})
 		table, err := ParsePartitionTable(bytes.NewReader(disk), sector, uint64(len(disk)))
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		if table.Scheme != PartitionSchemeGPT || table.Status != PartitionTableValid ||
 			table.Integrity != PartitionIntegrityGPTBothCopies || !table.BackupEntriesChecked || !table.BackupEntriesMatch {
 			t.Fatalf("GPT copies not fully verified: %#v", table)
@@ -90,7 +98,9 @@ func TestPartitionTableGPTUsesBackupOnlyAsPartialEvidence(t *testing.T) {
 	disk := makeGPTFixture(512, 100, []partitionFixture{{first: 34, last: 40, unique: 0x31}})
 	disk[512+16] ^= 0x80
 	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if table.Status != PartitionTablePartial || table.PrimaryHeaderStatus != "invalid" ||
 		table.BackupHeaderStatus != "valid" || table.Integrity != PartitionIntegrityGPTBackupOnly || len(table.Partitions) != 1 {
 		t.Fatalf("backup-only evidence not marked partial: %#v", table)
@@ -119,12 +129,14 @@ func TestPartitionTableGPTReportsCopyDisagreement(t *testing.T) {
 	arrayCRC := crc32.ChecksumIEEE(entries)
 	backupEntries := uint64(97)
 	copy(disk[backupEntries*512:], entries)
-	header := disk[99*512:100*512]
+	header := disk[99*512 : 100*512]
 	binary.LittleEndian.PutUint32(header[88:92], arrayCRC)
 	binary.LittleEndian.PutUint32(header[16:20], 0)
 	binary.LittleEndian.PutUint32(header[16:20], crc32.ChecksumIEEE(header[:92]))
 	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if table.Status != PartitionTablePartial || table.BackupEntriesMatch || table.Partitions[0].LastLBA != 40 {
 		t.Fatalf("GPT disagreement not surfaced: %#v", table)
 	}
@@ -139,14 +151,18 @@ func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 	binary.LittleEndian.PutUint32(first[12:16], 10)
 	mbr[510], mbr[511] = 0x55, 0xAA
 	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if table.Scheme != PartitionSchemeMBR || table.Integrity != PartitionIntegrityMBRStructural || len(table.Partitions) != 1 {
 		t.Fatalf("unexpected MBR result: %#v", table)
 	}
 	first[4] = 0x0F
 	binary.LittleEndian.PutUint32(first[12:16], 50)
 	table, err = ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if table.Status != PartitionTablePartial || len(table.Findings) != 1 || table.Findings[0].Code != "mbr_extended_partitions_not_enumerated" {
 		t.Fatalf("extended MBR incompleteness not reported: %#v", table)
 	}
@@ -174,7 +190,9 @@ func TestPartitionTableRejectsHybridOverlapAndBadGeometry(t *testing.T) {
 type partitionShortReaderAt struct{ data []byte }
 
 func (r partitionShortReaderAt) ReadAt(dst []byte, off int64) (int, error) {
-	if off < 0 || off >= int64(len(r.data)) { return 0, io.EOF }
+	if off < 0 || off >= int64(len(r.data)) {
+		return 0, io.EOF
+	}
 	n := copy(dst[:len(dst)/2], r.data[off:])
 	return n, io.EOF
 }
