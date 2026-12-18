@@ -9,6 +9,8 @@ Modo: exclusivamente de lectura.
 
 El adaptador utiliza la API pública Windows Event Log (EvtQuery, EvtNext, EvtRender, EvtClose) para consultar los canales System y Application. Aplica una ventana temporal predeterminada de 24 horas, configurable hasta siete días, y un límite de 150 eventos por defecto (máximo 500). La consulta utiliza el reloj del sistema para aplicar el filtro relativo; la hora recogida es evidencia operativa, no un ancla temporal de confianza.
 
+El handle de consulta que devuelve EvtQuery tiene afinidad con el hilo del sistema operativo que lo creó. Por eso, el adaptador fija la goroutine Go a ese hilo desde antes de EvtQuery hasta después de cerrar el handle; EvtNext, EvtRender y EvtClose permanecen en el mismo hilo. Esta garantía corresponde a la lectura de canales activos y no habilita la lectura offline de archivos.
+
 Se incluyen eventos de nivel crítico, error y advertencia, además de identificadores seleccionados de inicio/apagado en System. No se ejecutan wevtutil, PowerShell, Event Viewer ni comandos arbitrarios.
 
 En macOS utiliza `OSLogStore.localStoreAndReturnError`, `positionWithDate` y `OSLogEnumerator` de los frameworks públicos OSLog/Foundation. Lee únicamente `OSLogEntryLog` de nivel error/fault y conserva fecha, nivel, subsistema y categoría. La enumeración inversa se acota por resultados y por cantidad inspeccionada. No lee `composedMessage`, componentes del mensaje, argumentos, sender, proceso, PID ni datos de hilo. El acceso depende de los permisos que macOS conceda a la aplicación; no se amplían permisos ni se desactiva la privacidad.

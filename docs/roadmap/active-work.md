@@ -777,3 +777,13 @@ Conclusiones incorporadas:
 - Verificar términos de distribución WinPE/ADK antes de redistribuir un WIM propio. El Wails Desktop existente no se presume compatible con WinPE; el shell de rescate requiere prueba aislada.
 
 El descubrimiento y selección revalidada R4a-1, el parser REGF allowlisted y la adquisición nativa Windows R4a-3 están implementados experimentalmente en la rama #142. El CLI `windows-offline-metadata --select ID [--json]` y la Toolbox Desktop ya exponen la captura de SOFTWARE/SYSTEM con nueve campos autorizados. La cabeza `1e16a19` aprobó CI 7/7 y Desktop 4/4. La captura usa handles relativos/no-follow, límite 256 MiB por hive, copia cancelable y comparación de File ID/metadata. El alcance sigue sin ser apto para producción: faltan hives Windows reales autorizadas, comparación Windows/Offreg, ensayos WinRE/WinPE x64/ARM64 y revisión independiente. Próximo: cerrar ese laboratorio; después implementar EVTX offline y correlación con SrtTrail/CBS/SetupAPI/Panther/BCD bajo contratos separados. No habilitar escritor USB, reparación ni desbloqueo de cifrado.
+
+
+## Field Rescue — afinidad de Event Log y diseño EVTX offline (2026-12-18)
+
+- Se corrigió el ciclo de vida del handle `EvtQuery` en el adaptador de canales activos: `queryWindowsEventChannel` fija la goroutine Go al mismo hilo del SO durante `EvtQuery`, `EvtNext`, `EvtRender` y `EvtClose`. La documentación Microsoft exige esa afinidad; el handle se cierra antes de liberar el hilo.
+- La investigación separa `EvtQueryChannelPath` (canal vivo del anfitrión) de `EvtQueryFilePath` (archivo offline). La lectura offline requiere un contrato de procedencia separado y no está implementada.
+- El diseño propuesto exige staging privado e inmutable: la API nativa recibe una ruta, por lo que no se consultará directamente un archivo original mutable del volumen objetivo. Se deben revalidar volumen/instalación, abrir sin seguir reparse points, copiar, comprobar identidad/metadatos/hash y consultar solo la copia.
+- Se corrige el dato del candidato Rust `omerbenamram/EVTX`: el manifiesto Cargo consultado declara **0.17.0**, no 0.18.0. `Velocidex/evtx` (Go, Apache-2.0) también queda como candidato; no se seleccionó parser ni se agregaron dependencias.
+- ADR-0031 define gates de WinPE x64/ARM64, comparación contra Windows, corpus autorizado, fuzzing, límites, privacidad, licencia y revisión independiente. No se habilita replay/carving, reparación ni herramientas externas.
+- En el SHA anterior `499f474d83e380efb3d9d61584d18edfec462fec`, CI #1732 completó 7/7; Desktop #403 completó 3/4 y el job macOS ARM64 fue cancelado (sin jobs de código fallidos). La nueva cabeza deberá validarse de nuevo en ambas matrices.
