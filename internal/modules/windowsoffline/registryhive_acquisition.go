@@ -93,6 +93,7 @@ func ReadSelectedRegistryMetadata(
 		return report
 	}
 
+	defer snapshot.Close()
 	report.Metadata = ReadRegistryMetadataSnapshot(snapshot, hive)
 	report.Warnings = append(report.Warnings, report.Metadata.Warnings...)
 	report.Status = report.Metadata.Status

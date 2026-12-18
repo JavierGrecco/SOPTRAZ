@@ -787,3 +787,11 @@ El descubrimiento y selección revalidada R4a-1, el parser REGF allowlisted y la
 - Se corrige el dato del candidato Rust `omerbenamram/EVTX`: el manifiesto Cargo consultado declara **0.17.0**, no 0.18.0. `Velocidex/evtx` (Go, Apache-2.0) también queda como candidato; no se seleccionó parser ni se agregaron dependencias.
 - ADR-0031 define gates de WinPE x64/ARM64, comparación contra Windows, corpus autorizado, fuzzing, límites, privacidad, licencia y revisión independiente. No se habilita replay/carving, reparación ni herramientas externas.
 - En el SHA anterior `499f474d83e380efb3d9d61584d18edfec462fec`, CI #1732 completó 7/7; Desktop #403 completó 3/4 y el job macOS ARM64 fue cancelado (sin jobs de código fallidos). La nueva cabeza deberá validarse de nuevo en ambas matrices.
+
+ 
+### Higiene de memoria en Registry Offline — 2026-12-18
+
+- `RegistryHiveSnapshot.Close()` limpia explícitamente el buffer de la hive capturada y su digest, libera la referencia interna y es idempotente.
+- Los flujos de lectura de una hive y de bundle SOFTWARE/SYSTEM cierran cada snapshot inmediatamente después de normalizar los campos permitidos. Un fallo de revalidación de metadatos también limpia la copia antes de descartarla.
+- Se agregaron pruebas para verificar bytes y digest borrados, estado cerrado no reutilizable y cierre de las capturas al finalizar el informe.
+- Límite: se limpia el buffer propio de SOPTRAZ; no se afirma borrado forense de todas las copias internas que el runtime pudiera haber creado.

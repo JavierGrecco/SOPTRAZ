@@ -8,7 +8,8 @@ import (
 )
 
 // RegistryHiveSnapshot owns a bounded immutable copy of one hive file.
-// Its underlying byte slice is intentionally not exposed to callers.
+// Its underlying byte slice is intentionally not exposed to callers. Call
+// Close after parsing to wipe the owned bytes and digest from this object.
 type RegistryHiveSnapshot struct {
 	data   []byte
 	digest [32]byte
@@ -69,7 +70,7 @@ func captureRegistryHiveSnapshotContext(ctx context.Context, reader io.ReaderAt,
 
 // Inspect returns a structural report without exposing or mutating snapshot bytes.
 func (snapshot *RegistryHiveSnapshot) Inspect() RegistryHiveInspection {
-	if snapshot == nil {
+	if snapshot == nil || len(snapshot.data) == 0 {
 		return RegistryHiveInspection{
 			SchemaVersion: RegistryHiveSchemaVersion,
 			Status:        RegistryHiveUnavailable,
@@ -79,7 +80,16 @@ func (snapshot *RegistryHiveSnapshot) Inspect() RegistryHiveInspection {
 	return InspectRegistryHiveSnapshot(snapshot.data)
 }
 
-// Size returns the exact number of bytes captured.
+// Close wipes the snapshot's owned bytes and digest. It is idempotent. This
+// clears this buffer only; it is not a process-wide or forensic memory erase.
+func (snapshot *RegistryHiveSnapshot) Close() {
+	if snapshot == nil { return }
+	clear(snapshot.data)
+	snapshot.data = nil
+	clear(snapshot.digest[:])
+}
+
+// Size returns the exact number of bytes captured. A closed snapshot has size 0.
 func (snapshot *RegistryHiveSnapshot) Size() int64 {
 	if snapshot == nil {
 		return 0
@@ -90,7 +100,7 @@ func (snapshot *RegistryHiveSnapshot) Size() int64 {
 // VerifiedSHA256 returns the digest of the owned snapshot. The boolean is false
 // for a nil snapshot; the digest does not imply the source was stable during capture.
 func (snapshot *RegistryHiveSnapshot) VerifiedSHA256() ([32]byte, bool) {
-	if snapshot == nil {
+	if snapshot == nil || len(snapshot.data) == 0 {
 		return [32]byte{}, false
 	}
 	return snapshot.digest, true

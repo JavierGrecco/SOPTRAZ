@@ -122,7 +122,7 @@ func captureWindowsRegistryHiveAtRoot(
 	}
 	after, err := windowsFileInfoForHandle(windows.Handle(file.Fd()), false)
 	if err != nil || !sameWindowsHiveFileInfo(before, after) {
-		clear(snapshot.data)
+		snapshot.Close()
 		return nil, errors.New("registry hive capture: source identity or metadata changed during capture")
 	}
 	return snapshot, nil

@@ -47,6 +47,7 @@ El parser experimental ya existe y cuenta con límites explícitos y pruebas sin
 8. No escribir, reparar, montar, desbloquear ni cambiar permisos de volúmenes.
 9. La carga de cualquier binario auxiliar requiere procedencia autenticada, hash y firma verificada cuando exista, política TUF aceptada y una ruta privada no sujeta a DLL search-order hijacking. El gate M1.4 / Issue #5 sigue abierto.
 10. Cualquier futura acción de mantenimiento requiere además supervisor, aprobación explícita, backup, rollback y verificación; queda fuera de esta ADR.
+11. Después de extraer el informe allowlisted, el consumidor debe llamar `RegistryHiveSnapshot.Close()`, que limpia el buffer privado y el digest en memoria. Este control de ciclo de vida no constituye garantía de borrado forense de todas las copias que pudiera conservar el runtime.
 
 ## Allowlist inicial propuesta
 
@@ -78,6 +79,7 @@ La siguiente entrega de Field Rescue debe validar este prototipo con hives reale
 - `ReadRegistryMetadataSnapshot` entrega ProductName, EditionID, DisplayVersion, CurrentBuild, UBR e InstallationType desde SOFTWARE, y Current/Default/LastKnownGood desde SYSTEM.
 - Requiere estructura REGF `clean`; dirty, corrupta, parcial o no soportada no se consulta. No se reproducen LOG/LOG1/LOG2.
 - Cada hive conserva estado, hash y advertencias independientes; si una falla, la otra puede seguir disponible y el resultado global será parcial.
+- Los consumidores limpian la copia binaria y el digest de cada hive mediante `Close()` inmediatamente después del parseo; el informe conserva solo campos allowlisted y el SHA-256.
 - CLI: `soptraz windows-offline-metadata --select ID [--json]`. Toolbox Desktop ofrece la misma operación luego de descubrir y revalidar la selección. La interfaz solo muestra los nueve campos allowlisted y declara explícitamente que no hay mutaciones/escrituras/herramientas.
 - Windows CI prueba en directorios temporales apertura relativa, traversal, rechazo de reparse point cuando el runner permite crear symlinks y denegación de escritores concurrentes. Esto no equivale a leer hives reales en volúmenes de clientes ni a probar WinPE.
 - La cabeza `1e16a19` aprobó CI #1727 (7/7) y Desktop #398 (4/4), incluyendo Windows, Ubuntu, macOS ARM/Intel, race detector, fuzzing e higiene.

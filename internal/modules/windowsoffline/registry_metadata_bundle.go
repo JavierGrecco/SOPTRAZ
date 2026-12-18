@@ -85,6 +85,7 @@ func captureSelectedRegistryMetadata(
 	if err != nil {
 		return registryMetadataCaptureFailure(hive, err)
 	}
+	defer snapshot.Close()
 	return ReadRegistryMetadataSnapshot(snapshot, hive)
 }
 

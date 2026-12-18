@@ -39,7 +39,10 @@ Los nombres y valores se normalizarán y limitarán. No se devolverán bytes cru
 4. Abrir la hive con permisos de lectura y sin compartir escritura/borrado; aplicar el límite de 256 MiB, copiar en bloques cancelables de 1 MiB y comparar volumen, File ID, tamaño y marcas de tiempo antes/después. Calcular SHA-256 de la copia inmutable.
 5. Comprobar estructura REGF. Una hive dirty, corrupta, truncada o desconocida no se recupera ni se consulta automáticamente.
 6. Leer solo valores allowlisted mediante el parser experimental.
-7. Cerrar todos los handles, redactar la salida y registrar cobertura/limitaciones.
+7. Borrar explícitamente el buffer privado de la hive y su digest con `RegistryHiveSnapshot.Close()` inmediatamente después de construir el informe normalizado.
+8. Cerrar todos los handles, redactar la salida y registrar cobertura/limitaciones.
+
+El borrado limpia la copia que posee SOPTRAZ y evita conservarla deliberadamente hasta la siguiente recolección del GC. No se presenta como borrado forense de toda la memoria: el runtime puede haber creado otras copias internas.
 
 No se consultarán `LOG`, `LOG1` ni `LOG2`; no se hará replay, reparación, montaje, desbloqueo, escritura o cambio de permisos.
 

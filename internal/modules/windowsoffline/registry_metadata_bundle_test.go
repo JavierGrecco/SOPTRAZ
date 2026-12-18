@@ -58,6 +58,10 @@ func TestReadSelectedRegistryMetadataBundleReadsBothAllowlists(t *testing.T) {
 		report.Software.MutationsApplied || report.System.MutationsApplied {
 		t.Fatal("bundle must remain strictly read-only")
 	}
+	for hive, snapshot := range source.snapshots {
+		if snapshot.Size() != 0 { t.Errorf("%s snapshot retained %d bytes after report", hive, snapshot.Size()) }
+		if _, ok := snapshot.VerifiedSHA256(); ok { t.Errorf("%s snapshot retained digest after report", hive) }
+	}
 }
 
 func TestReadSelectedRegistryMetadataBundleKeepsDirtyHiveNotReadAndOtherHiveAvailable(t *testing.T) {
@@ -150,6 +154,9 @@ func TestReadSelectedRegistryMetadataBundleStopsAfterCancellationBetweenHives(t 
 	}
 	if report.Status != RegistryMetadataPartial {
 		t.Fatalf("canceled partial bundle status = %q, want partial", report.Status)
+	}
+	if source.snapshots["SOFTWARE"].Size() != 0 {
+		t.Fatal("completed SOFTWARE snapshot was not wiped after parsing")
 	}
 	for _, warning := range report.System.Warnings {
 		if warning.Code == "registry_metadata_capture_interrupted" {
