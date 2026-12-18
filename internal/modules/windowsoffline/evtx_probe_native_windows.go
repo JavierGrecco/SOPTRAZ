@@ -16,7 +16,7 @@ const (
 	evtQueryFilePath          = 0x00000002
 	evtQueryForwardDirection  = 0x00000100
 	evtRenderEventXML         = 1
-	evtxProbeMaxFileBytes     = 64 << 20
+	evtxProbeMaxFileBytes     = EVTXStagedMaxFileBytes
 	evtxProbeMaxRenderedBytes = 1 << 20
 	evtxProbeNextTimeoutMs    = 5000
 )
@@ -31,7 +31,31 @@ var (
 
 type nativeEVTXProbeSource struct{}
 
-func (nativeEVTXProbeSource) Probe(ctx context.Context, fixturePath string) (report EVTXProbeReport) {
+func (nativeEVTXProbeSource) Probe(ctx context.Context, fixturePath string) EVTXProbeReport {
+	if err := validateEVTXProbeFixturePath(fixturePath); err != nil {
+		report := newEVTXProbeReport()
+		report.ErrorStage = "fixture_validation"
+		report.addProbeWarning("evtx_probe_fixture_rejected", "La ruta del archivo de prueba no cumple el contrato.")
+		return report
+	}
+	return nativeEVTXProbeSource{}.probePath(ctx, fixturePath, windows.FILE_SHARE_READ)
+}
+
+func (nativeEVTXProbeSource) ProbeStaged(ctx context.Context, staged *EVTXStagedFile) EVTXProbeReport {
+	if staged == nil || validateEVTXStagedPath(staged.path) != nil {
+		report := newEVTXProbeReport()
+		report.ErrorStage = "staging_validation"
+		report.addProbeWarning("evtx_probe_staging_rejected", "La copia privada no cumple el contrato de ruta local.")
+		return report
+	}
+	// The staging lease holds a writable/deletable handle open with a restrictive
+	// share mode. This read-only query handle must share those existing rights.
+	return nativeEVTXProbeSource{}.probePath(
+		ctx, staged.path, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+	)
+}
+
+func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMode uint32) (report EVTXProbeReport) {
 	report = newEVTXProbeReport()
 	if ctx == nil {
 		ctx = context.Background()
@@ -39,16 +63,11 @@ func (nativeEVTXProbeSource) Probe(ctx context.Context, fixturePath string) (rep
 	if err := ctx.Err(); err != nil {
 		report.Status = EVTXProbePartial
 		report.ErrorStage = "cancelled"
-		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de abrir el archivo de prueba.")
-		return report
-	}
-	if err := validateEVTXProbeFixturePath(fixturePath); err != nil {
-		report.ErrorStage = "fixture_validation"
-		report.addProbeWarning("evtx_probe_fixture_rejected", "La ruta del archivo de prueba no cumple el contrato.")
+		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de abrir el archivo.")
 		return report
 	}
 
-	cleanPath := filepath.Clean(fixturePath)
+	cleanPath := filepath.Clean(path)
 	pathPtr, err := windows.UTF16PtrFromString(cleanPath)
 	if err != nil {
 		report.ErrorStage = "fixture_path"
@@ -59,7 +78,7 @@ func (nativeEVTXProbeSource) Probe(ctx context.Context, fixturePath string) (rep
 	fileHandle, err := windows.CreateFile(
 		pathPtr,
 		windows.FILE_READ_DATA|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
-		windows.FILE_SHARE_READ,
+		shareMode,
 		nil,
 		windows.OPEN_EXISTING,
 		windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_SEQUENTIAL_SCAN,

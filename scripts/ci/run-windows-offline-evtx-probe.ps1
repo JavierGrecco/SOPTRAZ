@@ -1,7 +1,6 @@
-# Runs the native EvtQueryFilePath smoke test with a pinned, single-record EVTX fixture.
-# The fixture is downloaded only to the ephemeral CI runner, hash-checked, and deleted.
-# Upstream: Velocidex/evtx at d29c6e8260a64a462807f0f80bdb695501f1f7d9
-# Upstream Git blob: 0d5a9bf8efe2bd75b4b21f8769fc4db8ccac5f0e
+# Runs native offline EVTX API and private-staging smoke tests on an ephemeral Windows runner.
+# The fixture is pinned to an immutable upstream commit, verified by size and Git blob hash,
+# then deleted from RUNNER_TEMP. It is never committed or uploaded as an artifact.
 
 $ErrorActionPreference = "Stop"
 
@@ -11,6 +10,7 @@ if ($env:RUNNER_OS -ne "Windows") {
 
 $fixtureUri = "https://raw.githubusercontent.com/Velocidex/evtx/d29c6e8260a64a462807f0f80bdb695501f1f7d9/testdata/Security_1_record.evtx"
 $expectedSize = 69632
+$expectedGitBlob = "0d5a9bf8efe2bd75b4b21f8769fc4db8ccac5f0e"
 $fixturePath = Join-Path $env:RUNNER_TEMP "soptraz-probe.evtx"
 
 try {
@@ -25,14 +25,14 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Git could not hash the downloaded EVTX fixture."
     }
-    if ($actualGitBlob -ne "0d5a9bf8efe2bd75b4b21f8769fc4db8ccac5f0e") {
+    if ($actualGitBlob -ne $expectedGitBlob) {
         throw "Pinned EVTX fixture Git blob mismatch: $actualGitBlob."
     }
 
     $env:SOPTRAZ_TEST_EVTX_FIXTURE = $fixturePath
-    go test -v -count=1 -run '^TestWindowsEVTXProbeOptionalWinPEFixtureSmoke$' ./internal/modules/windowsoffline
+    go test -v -count=1 -run '^(TestWindowsEVTXProbeOptionalWinPEFixtureSmoke|TestWindowsOfflineEVTXStagingAndQuerySmoke|TestWindowsEVTXStagingVolumeGUIDExtraction|TestWindowsEVTXStagingRefusesSelectedSourceVolume)$' ./internal/modules/windowsoffline
     if ($LASTEXITCODE -ne 0) {
-        throw "Native Windows offline EVTX API probe failed with exit code $LASTEXITCODE."
+        throw "Native Windows offline EVTX staging/API smoke tests failed with exit code $LASTEXITCODE."
     }
 }
 finally {

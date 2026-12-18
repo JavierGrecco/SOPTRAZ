@@ -48,7 +48,12 @@ type EVTXProbeSource interface {
 	Probe(context.Context, string) EVTXProbeReport
 }
 
-func NewNativeEVTXProbeSource() EVTXProbeSource {
+type EVTXProbeEngine interface {
+	EVTXProbeSource
+	EVTXStagedProbeSource
+}
+
+func NewNativeEVTXProbeSource() EVTXProbeEngine {
 	return nativeEVTXProbeSource{}
 }
 
@@ -77,36 +82,7 @@ func ProbeOfflineEVTX(ctx context.Context, source EVTXProbeSource, fixturePath s
 	}
 
 	result := source.Probe(ctx, fixturePath)
-	if result.SchemaVersion == "" {
-		result.SchemaVersion = EVTXProbeSchemaVersion
-	}
-	if result.GeneratedAt.IsZero() {
-		result.GeneratedAt = time.Now().UTC().Round(0)
-	}
-	if result.Platform == "" {
-		result.Platform = runtime.GOOS
-	}
-	if result.Architecture == "" {
-		result.Architecture = runtime.GOARCH
-	}
-	if result.Warnings == nil {
-		result.Warnings = []Warning{}
-	}
-	result.MutationsApplied = false
-	result.DiskWritesEnabled = false
-	result.ToolsInvoked = false
-	if result.Status != EVTXProbeAvailable && result.Status != EVTXProbePartial &&
-		result.Status != EVTXProbeUnavailable && result.Status != EVTXProbeUnsupported {
-		result.Status = EVTXProbeUnavailable
-		result.addProbeWarning("evtx_probe_status_invalid", "El proveedor devolvió un estado fuera del contrato; no se declara soporte.")
-	}
-	if result.Status == EVTXProbeAvailable &&
-		(!result.APIAvailable || !result.QuerySucceeded || !result.EventRetrieved ||
-			!result.EventRendered || !result.EventClosed || !result.QueryClosed) {
-		result.Status = EVTXProbePartial
-		result.addProbeWarning("evtx_probe_incomplete_success", "La API no completó todas las etapas requeridas; no se declara disponible.")
-	}
-	return result
+	return normalizeEVTXProbeReport(result)
 }
 
 func validateEVTXProbeFixturePath(path string) error {
@@ -152,4 +128,37 @@ func (report *EVTXProbeReport) addProbeWarning(code, message string) {
 		return
 	}
 	report.Warnings = append(report.Warnings, Warning{Code: code, Message: message})
+}
+
+func normalizeEVTXProbeReport(result EVTXProbeReport) EVTXProbeReport {
+	if result.SchemaVersion == "" {
+		result.SchemaVersion = EVTXProbeSchemaVersion
+	}
+	if result.GeneratedAt.IsZero() {
+		result.GeneratedAt = time.Now().UTC().Round(0)
+	}
+	if result.Platform == "" {
+		result.Platform = runtime.GOOS
+	}
+	if result.Architecture == "" {
+		result.Architecture = runtime.GOARCH
+	}
+	if result.Warnings == nil {
+		result.Warnings = []Warning{}
+	}
+	result.MutationsApplied = false
+	result.DiskWritesEnabled = false
+	result.ToolsInvoked = false
+	if result.Status != EVTXProbeAvailable && result.Status != EVTXProbePartial &&
+		result.Status != EVTXProbeUnavailable && result.Status != EVTXProbeUnsupported {
+		result.Status = EVTXProbeUnavailable
+		result.addProbeWarning("evtx_probe_status_invalid", "El proveedor devolvió un estado fuera del contrato; no se declara soporte.")
+	}
+	if result.Status == EVTXProbeAvailable &&
+		(!result.APIAvailable || !result.QuerySucceeded || !result.EventRetrieved ||
+			!result.EventRendered || !result.EventClosed || !result.QueryClosed) {
+		result.Status = EVTXProbePartial
+		result.addProbeWarning("evtx_probe_incomplete_success", "La API no completó todas las etapas requeridas; no se declara disponible.")
+	}
+	return result
 }

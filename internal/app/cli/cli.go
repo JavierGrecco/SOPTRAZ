@@ -77,6 +77,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsOfflineMetadata(args, stdout, stderr)
 	case "windows-offline-evtx-probe":
 		return runWindowsOfflineEVTXProbe(args, stdout, stderr)
+	case "windows-offline-evtx":
+		return runWindowsOfflineEVTX(args, stdout, stderr)
 	case "cleanup-report":
 		return runCleanupReport(args, stdout, stderr)
 	case "security-posture-report":
@@ -309,6 +311,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-offline-metadata --select ID [--json]  (SOFTWARE/SYSTEM allowlisted, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-offline-evtx-probe --fixture muestra.evtx [--json]  (prueba API, sin exportar eventos)")
+	fmt.Fprintln(w, "  soptraz windows-offline-evtx --select ID --channel System|Application [--json]  (consulta privada offline)")
 	fmt.Fprintln(w, "  soptraz cleanup-report [--json]")
 	fmt.Fprintln(w, "  soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]")
 	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
@@ -331,5 +334,6 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "windows-offline-discovery enumera volúmenes y revalida una selección por ID.")
 	fmt.Fprintln(w, "windows-offline-metadata revalida el ID y lee nueve campos allowlisted de SOFTWARE/SYSTEM; no procesa logs de transacción, no desbloquea cifrado y no repara.")
 	fmt.Fprintln(w, "windows-offline-evtx-probe comprueba EvtQueryFilePath con un EVTX benigno explícito; no analiza el Windows averiado ni exporta XML.")
+	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")
 	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }
