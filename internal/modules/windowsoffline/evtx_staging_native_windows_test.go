@@ -39,7 +39,7 @@ func TestWindowsOfflineEVTXStagingAndQuerySmoke(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := openWindowsTestDirectoryRoot(t, rootPath)
+	root := openWindowsEVTXTestDirectoryRoot(t, rootPath)
 	defer windows.CloseHandle(root)
 
 	staged, err := stageWindowsEVTXFileAtRoot(context.Background(), root, "Windows", EVTXChannelSystem, "")
@@ -152,7 +152,7 @@ func TestWindowsEVTXStagingRefusesSelectedSourceVolume(t *testing.T) {
 	}
 }
 
-func openWindowsTestDirectoryRoot(t *testing.T, path string) windows.Handle {
+func openWindowsEVTXTestDirectoryRoot(t *testing.T, path string) windows.Handle {
 	t.Helper()
 	encoded, err := windows.UTF16PtrFromString(path)
 	if err != nil {
