@@ -104,6 +104,76 @@ func TestWindowsRegistryHiveRelativeOpenRejectsDirectoryReparsePoint(t *testing.
 	}
 }
 
+func TestWindowsRegistryHiveCaptureRejectsReparsePointsAtEveryPathLevel(t *testing.T) {
+	tests := []struct {
+		name  string
+		level string
+	}{
+		{name: "Windows directory", level: "Windows"},
+		{name: "System32 directory", level: "System32"},
+		{name: "Config directory", level: "Config"},
+		{name: "SOFTWARE hive file", level: "SOFTWARE"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rootPath := t.TempDir()
+			outside := t.TempDir()
+			configOutside := filepath.Join(outside, "System32", "Config")
+			if err := os.MkdirAll(configOutside, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(configOutside, "SOFTWARE"), buildSoftwareMetadataFixture(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			realConfig := filepath.Join(rootPath, "Windows", "System32", "Config")
+			if err := os.MkdirAll(realConfig, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(realConfig, "SOFTWARE"), buildSoftwareMetadataFixture(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			var linkPath string
+			var target string
+			switch test.level {
+			case "Windows":
+				linkPath = filepath.Join(rootPath, "Windows")
+				target = outside
+			case "System32":
+				linkPath = filepath.Join(rootPath, "Windows", "System32")
+				target = filepath.Join(outside, "System32")
+				if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			case "Config":
+				linkPath = filepath.Join(rootPath, "Windows", "System32", "Config")
+				target = configOutside
+			case "SOFTWARE":
+				linkPath = filepath.Join(rootPath, "Windows", "System32", "Config", "SOFTWARE")
+				target = filepath.Join(configOutside, "SOFTWARE")
+			}
+
+			if err := os.RemoveAll(linkPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, linkPath); err != nil {
+				t.Skipf("Windows symlink creation is unavailable in this runner: %v", err)
+			}
+
+			root := openWindowsTestDirectoryRoot(t, rootPath)
+			defer windows.CloseHandle(root)
+			if snapshot, err := captureWindowsRegistryHiveAtRoot(context.Background(), root, "Windows", "SOFTWARE"); err == nil {
+				if snapshot != nil {
+					clear(snapshot.data)
+				}
+				t.Fatal("offline hive capture followed a reparse point in the selected path")
+			}
+		})
+	}
+}
+
 func TestWindowsRegistryHiveHandleDeniesConcurrentWriter(t *testing.T) {
 	rootPath, _ := makeWindowsHiveFixture(t)
 	configPath := filepath.Join(rootPath, "Windows", "System32", "Config")

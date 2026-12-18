@@ -7,9 +7,10 @@ import (
 )
 
 type registryMetadataBundleSource struct {
-	snapshots map[string]*RegistryHiveSnapshot
-	errors    map[string]error
-	calls     []string
+	snapshots       map[string]*RegistryHiveSnapshot
+	errors          map[string]error
+	calls           []string
+	cancelAfterFirst context.CancelFunc
 }
 
 func (source *registryMetadataBundleSource) CaptureRegistryHiveSnapshot(
@@ -21,7 +22,11 @@ func (source *registryMetadataBundleSource) CaptureRegistryHiveSnapshot(
 	if err := source.errors[hive]; err != nil {
 		return nil, err
 	}
-	return source.snapshots[hive], nil
+	snapshot := source.snapshots[hive]
+	if len(source.calls) == 1 && source.cancelAfterFirst != nil {
+		source.cancelAfterFirst()
+	}
+	return snapshot, nil
 }
 
 func TestReadSelectedRegistryMetadataBundleReadsBothAllowlists(t *testing.T) {
@@ -120,4 +125,36 @@ func TestReadSelectedRegistryMetadataBundleReportsUnsupportedPlatform(t *testing
 		report.System.Status != RegistryMetadataUnsupported {
 		t.Fatalf("unsupported platform was disguised: %+v", report)
 	}
+}
+
+func TestReadSelectedRegistryMetadataBundleStopsAfterCancellationBetweenHives(t *testing.T) {
+	discovery, _, selectionID := selectedMetadataFixtures()
+	ctx, cancel := context.WithCancel(context.Background())
+	source := &registryMetadataBundleSource{
+		snapshots: map[string]*RegistryHiveSnapshot{
+			"SOFTWARE": snapshotFixture(t, buildSoftwareMetadataFixture()),
+			"SYSTEM":   snapshotFixture(t, buildSystemMetadataFixture()),
+		},
+		cancelAfterFirst: cancel,
+	}
+
+	report := ReadSelectedRegistryMetadataBundle(ctx, discovery, source, selectionID)
+	if report.Software.Status != RegistryMetadataAvailable {
+		t.Fatalf("first hive should retain its completed result: %+v", report.Software)
+	}
+	if report.System.Status != RegistryMetadataUnavailable {
+		t.Fatalf("second hive should report interruption: %+v", report.System)
+	}
+	if len(source.calls) != 1 || source.calls[0] != "SOFTWARE" {
+		t.Fatalf("canceled bundle continued opening hives: %v", source.calls)
+	}
+	if report.Status != RegistryMetadataPartial {
+		t.Fatalf("canceled partial bundle status = %q, want partial", report.Status)
+	}
+	for _, warning := range report.System.Warnings {
+		if warning.Code == "registry_metadata_capture_interrupted" {
+			return
+		}
+	}
+	t.Fatalf("second hive interruption warning missing: %+v", report.System.Warnings)
 }

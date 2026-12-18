@@ -218,3 +218,93 @@
   .tb-offline-select-button { width:100%; }
   .tb-offline-selection-head { align-items:flex-start; flex-direction:column; }
 }
+
+
+/* Offline Registry evidence — compact, readable and responsive */
+.tb-offline-metadata {
+  display:grid;
+  gap:12px;
+  margin-top:14px;
+  padding-top:13px;
+  border-top:1px solid #e7edf2;
+}
+.tb-offline-metadata > .tb-cleanup-list-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.tb-offline-metadata > .tb-cleanup-list-head strong {
+  color:#304c65;
+  font-size:11px;
+  letter-spacing:.01em;
+}
+.tb-offline-metadata > .tb-cleanup-list-head span {
+  color:#64798d;
+  font-size:9px;
+  font-weight:750;
+  text-transform:uppercase;
+}
+.tb-offline-metadata .tb-offline-installation {
+  padding:12px;
+  border:1px solid #e2eaf0;
+  border-radius:8px;
+  background:#fbfdfe;
+}
+.tb-offline-metadata .tb-offline-volume-head {
+  align-items:center;
+}
+.tb-offline-metadata .tb-offline-volume-head strong {
+  color:#2e4c66;
+  font-size:10px;
+  letter-spacing:.06em;
+}
+.tb-offline-metadata .tb-offline-evidence {
+  padding-bottom:8px;
+  border-bottom:1px solid #e9eff3;
+  line-height:1.5;
+}
+.tb-offline-metadata-fields {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  margin-top:9px;
+}
+.tb-offline-metadata-field {
+  display:grid;
+  min-width:0;
+  gap:3px;
+  padding:8px 9px;
+  border:1px solid #e8eef2;
+  border-radius:6px;
+  background:#fff;
+}
+.tb-offline-metadata-field > span {
+  color:#74889b;
+  font-size:8px;
+  font-weight:750;
+  letter-spacing:.045em;
+  text-transform:uppercase;
+}
+.tb-offline-metadata-field > strong {
+  overflow-wrap:anywhere;
+  color:#29465f;
+  font-size:11px;
+  font-weight:750;
+  line-height:1.4;
+}
+.tb-offline-metadata-field > small {
+  overflow-wrap:anywhere;
+  color:#97a5b2;
+  font-size:7px;
+  line-height:1.35;
+}
+@media (max-width:760px) {
+  .tb-offline-metadata > .tb-cleanup-list-head {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .tb-offline-metadata-fields {
+    grid-template-columns:1fr;
+  }
+}
