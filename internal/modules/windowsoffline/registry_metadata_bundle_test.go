@@ -9,7 +9,7 @@ import (
 type registryMetadataBundleSource struct {
 	snapshots        map[string]*RegistryHiveSnapshot
 	errors           map[string]error
-	calls             []string
+	calls            []string
 	cancelAfterFirst context.CancelFunc
 }
 
