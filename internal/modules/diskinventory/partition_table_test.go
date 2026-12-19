@@ -157,6 +157,11 @@ func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 	if table.Scheme != PartitionSchemeMBR || table.Integrity != PartitionIntegrityMBRStructural || len(table.Partitions) != 1 {
 		t.Fatalf("unexpected MBR result: %#v", table)
 	}
+	if table.Partitions[0].TypeLabel != "HPFS/NTFS/exFAT (MBR 0x07)" ||
+		table.Partitions[0].RoleHint != "microsoft_basic_data_candidate" ||
+		table.Partitions[0].RoleEvidence != "mbr_type_code" {
+		t.Fatalf("MBR type classification missing from parsed table: %#v", table.Partitions[0])
+	}
 	first[4] = 0x0F
 	binary.LittleEndian.PutUint32(first[12:16], 50)
 	table, err = ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
