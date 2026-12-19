@@ -1,0 +1,390 @@
+package ntfsread
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	libntfs "github.com/aoiflux/libntfs"
+)
+
+const (
+	testNTFSSectorBytes = 512
+	testNTFSClusterBytes = 4096
+	testNTFSClusters = 16
+	testNTFSMFTCluster = 4
+	testNTFSMFTRecordBytes = 1024
+)
+
+type readWriteMemory struct {
+	data []byte
+	writes int
+}
+
+func (memory *readWriteMemory) ReadAt(buffer []byte, offset int64) (int, error) {
+	return bytes.NewReader(memory.data).ReadAt(buffer, offset)
+}
+
+func (memory *readWriteMemory) WriteAt(buffer []byte, offset int64) (int, error) {
+	memory.writes++
+	return 0, errors.New("writes are forbidden in this test")
+}
+
+func TestOpenReadOnlyNeverPromotesSourceWriterAndBoundsPartition(t *testing.T) {
+	image := makeNTFSFixture(t)
+	source := &readWriteMemory{data: image}
+	reader, err := OpenReadOnly(source, uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	if !reader.volume.IsReadOnly() || reader.volume.IsWritable() {
+		t.Fatal("NTFS volume must expose the enforced read-only mode")
+	}
+	if reader.volume.VolumeSize() > uint64(len(image)) {
+		t.Fatalf("volume size %d exceeds selected partition %d", reader.volume.VolumeSize(), len(image))
+	}
+	if source.writes != 0 {
+		t.Fatalf("source received %d write calls", source.writes)
+	}
+	if _, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)-1)); err == nil {
+		t.Fatal("truncated partition boundary unexpectedly opened as NTFS")
+	}
+}
+
+func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	found := map[string]Entry{}
+	report, err := reader.Scan(context.Background(), ScanOptions{
+		IncludeDeleted: true,
+		IncludeStreams: true,
+	}, func(entry Entry) error {
+		found[entry.Path] = entry
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if report.Status != StatusAvailable {
+		t.Fatalf("scan status = %q, warnings=%+v", report.Status, report.Warnings)
+	}
+	live, ok := found["/notes.txt"]
+	if !ok {
+		t.Fatalf("live file path not reconstructed; found=%v", mapKeys(found))
+	}
+	if live.Identity.RecordNumber != 6 || live.Identity.SequenceNumber != 4 {
+		t.Fatalf("live file identity = %+v", live.Identity)
+	}
+	if live.ParentReference != 5 || live.ParentSequence != 1 {
+		t.Fatalf("parent identity = %d/%d, want 5/1", live.ParentReference, live.ParentSequence)
+	}
+	if live.SizeBytes != uint64(len("hello from NTFS")) {
+		t.Fatalf("file size = %d", live.SizeBytes)
+	}
+	var unnamed, alternate bool
+	for _, stream := range live.Streams {
+		switch stream.Name {
+		case "":
+			unnamed = stream.Readability == "readable" && stream.SizeBytes == uint64(len("hello from NTFS"))
+		case "Zone.Identifier":
+			alternate = stream.Readability == "readable" && stream.SizeBytes > 0
+		}
+	}
+	if !unnamed || !alternate {
+		t.Fatalf("default stream or ADS missing/unreadable: %+v", live.Streams)
+	}
+
+	deleted, ok := found["/$ORPHAN/7"]
+	if !ok {
+		t.Fatalf("deleted orphan metadata not retained; found=%v", mapKeys(found))
+	}
+	if !deleted.Deleted {
+		t.Fatal("deleted MFT entry was not marked deleted")
+	}
+	for _, stream := range deleted.Streams {
+		if stream.Readability != "not_attempted_deleted_metadata_only" {
+			t.Fatalf("deleted content was incorrectly marked readable: %+v", stream)
+		}
+	}
+	if report.AlternateStreamsObserved == 0 || report.DeletedEntriesObserved == 0 ||
+		report.OrphanedEntriesObserved == 0 {
+		t.Fatalf("scan counters omit ADS/deleted/orphan entries: %+v", report)
+	}
+}
+
+func TestScanHonorsEntryLimitAndCancellation(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
+	report, err := reader.Scan(context.Background(), ScanOptions{
+		MaxEntries: 2,
+		IncludeDeleted: true,
+	}, func(Entry) error { return nil })
+	if err != nil {
+		t.Fatalf("limit should return a partial report, not an unexpected error: %v", err)
+	}
+	if report.Status != StatusPartial {
+		t.Fatalf("limit status = %q, want partial", report.Status)
+	}
+	if report.EntriesVisited != 2 {
+		t.Fatalf("entries visited = %d, want 2", report.EntriesVisited)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled, err := reader.Scan(ctx, ScanOptions{}, func(Entry) error { return nil })
+	if !errors.Is(err, context.Canceled) || cancelled.Status != StatusPartial {
+		t.Fatalf("cancel result = status %q, error %v", cancelled.Status, err)
+	}
+}
+
+func TestCopyStreamIsChunkedBoundedAndVerifiesSequence(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
+	var output bytes.Buffer
+	copied, digest, err := reader.CopyStream(context.Background(),
+		FileIdentity{RecordNumber: 6, SequenceNumber: 4}, "",
+		&output, 1024,
+	)
+	if err != nil {
+		t.Fatalf("CopyStream() error = %v", err)
+	}
+	if copied != uint64(output.Len()) || string(output.Bytes()) != "hello from NTFS" || len(digest) != 64 {
+		t.Fatalf("copied=%d digest=%q output=%q", copied, digest, output.Bytes())
+	}
+
+	if _, _, err := reader.CopyStream(context.Background(),
+		FileIdentity{RecordNumber: 6, SequenceNumber: 3}, "",
+		io.Discard, 1024,
+	); !errors.Is(err, ErrIdentityChanged) {
+		t.Fatalf("wrong sequence error = %v, want ErrIdentityChanged", err)
+	}
+	if _, _, err := reader.CopyStream(context.Background(),
+		FileIdentity{RecordNumber: 6, SequenceNumber: 4}, "",
+		io.Discard, 4,
+	); !errors.Is(err, ErrCopyLimit) {
+		t.Fatalf("copy limit error = %v, want ErrCopyLimit", err)
+	}
+	if _, _, err := reader.CopyStream(context.Background(),
+		FileIdentity{RecordNumber: 6, SequenceNumber: 4}, "Zone.Identifier",
+		io.Discard, 1024,
+	); err != nil {
+		t.Fatalf("copy alternate data stream: %v", err)
+	}
+}
+
+func mapKeys(values map[string]Entry) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func makeNTFSFixture(t *testing.T) []byte {
+	t.Helper()
+	root := makeMFTRecord(t, 5, 1, libntfs.MFTFlagInUse|libntfs.MFTFlagDirectory, ".", 5, 1)
+	file := makeMFTRecord(t, 6, 4, libntfs.MFTFlagInUse, "notes.txt", 5, 1,
+		makeResidentAttribute(libntfs.AttrTypeData, 2, "", []byte("hello from NTFS")),
+		makeResidentAttribute(libntfs.AttrTypeData, 3, "Zone.Identifier", []byte("[ZoneTransfer]\r\nZoneId=3\r\n")),
+	)
+	deleted := makeMFTRecord(t, 7, 8, 0, "lost-note.txt", 900, 2,
+		makeResidentAttribute(libntfs.AttrTypeData, 2, "", []byte("deleted content is metadata only")),
+	)
+
+	const mftClusters = uint64(2)
+	mft := makeMFTRecord(t, 0, 1, libntfs.MFTFlagInUse, "$MFT", 5, 1,
+		makeNonResidentMFTDataAttribute(mftClusters, uint64(testNTFSMFTCluster), uint32(testNTFSClusterBytes)),
+	)
+	image := make([]byte, testNTFSClusters*testNTFSClusterBytes)
+	boot := image[:testNTFSSectorBytes]
+	boot[0], boot[1], boot[2] = 0xEB, 0x52, 0x90
+	copy(boot[3:11], []byte("NTFS    "))
+	binary.LittleEndian.PutUint16(boot[11:13], testNTFSSectorBytes)
+	boot[13] = testNTFSClusterBytes / testNTFSSectorBytes
+	binary.LittleEndian.PutUint64(boot[40:48], uint64(len(image)/testNTFSSectorBytes))
+	binary.LittleEndian.PutUint64(boot[48:56], testNTFSMFTCluster)
+	binary.LittleEndian.PutUint64(boot[56:64], testNTFSMFTCluster)
+	boot[64] = 0xF6
+	boot[68] = 0xF4
+	binary.LittleEndian.PutUint64(boot[72:80], 0x1234567890ABCDEF)
+	binary.LittleEndian.PutUint16(boot[510:512], 0xAA55)
+
+	mftStart := testNTFSMFTCluster * testNTFSClusterBytes
+	putRecord := func(number int, record []byte) {
+		start := mftStart + number*testNTFSMFTRecordBytes
+		copy(image[start:start+testNTFSMFTRecordBytes], record)
+	}
+	putRecord(0, mft)
+	putRecord(5, root)
+	putRecord(6, file)
+	putRecord(7, deleted)
+	return image
+}
+
+func makeMFTRecord(
+	t *testing.T,
+	recordNumber uint32,
+	sequence uint16,
+	flags uint16,
+	name string,
+	parent uint64,
+	parentSequence uint16,
+	extra ...[]byte,
+) []byte {
+	t.Helper()
+	const recordSize = testNTFSMFTRecordBytes
+	const usaOffset = 48
+	usaSize := uint16(recordSize/512) + 1
+	firstAttribute := align8(usaOffset + int(usaSize)*2)
+	record := make([]byte, recordSize)
+
+	standard := make([]byte, 72)
+	timestamp := uint64(libntfs.TimeToNTFSTime(time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)))
+	for offset := 0; offset < 32; offset += 8 {
+		binary.LittleEndian.PutUint64(standard[offset:offset+8], timestamp)
+	}
+	binary.LittleEndian.PutUint32(standard[32:36], 0x20)
+	attributes := [][]byte{
+		makeResidentAttribute(libntfs.AttrTypeStandardInfo, 0, "", standard),
+		makeResidentAttribute(libntfs.AttrTypeFileName, 1, "", makeFileNameValue(name, parent, parentSequence)),
+	}
+	attributes = append(attributes, extra...)
+	offset := firstAttribute
+	for _, attribute := range attributes {
+		copy(record[offset:], attribute)
+		offset += len(attribute)
+	}
+	binary.LittleEndian.PutUint32(record[offset:offset+4], 0xFFFFFFFF)
+	usedSize := align8(offset + 4)
+
+	binary.LittleEndian.PutUint32(record[0:4], libntfs.MFTMagicFILE)
+	binary.LittleEndian.PutUint16(record[4:6], usaOffset)
+	binary.LittleEndian.PutUint16(record[6:8], usaSize)
+	binary.LittleEndian.PutUint64(record[8:16], 0x1122334455667788)
+	binary.LittleEndian.PutUint16(record[16:18], sequence)
+	binary.LittleEndian.PutUint16(record[18:20], 1)
+	binary.LittleEndian.PutUint16(record[20:22], uint16(firstAttribute))
+	binary.LittleEndian.PutUint16(record[22:24], flags)
+	binary.LittleEndian.PutUint32(record[24:28], uint32(usedSize))
+	binary.LittleEndian.PutUint32(record[28:32], recordSize)
+	binary.LittleEndian.PutUint64(record[32:40], 0)
+	binary.LittleEndian.PutUint16(record[40:42], uint16(len(attributes)))
+	binary.LittleEndian.PutUint32(record[44:48], recordNumber)
+
+	const usn = 0x0A0B
+	binary.LittleEndian.PutUint16(record[usaOffset:usaOffset+2], usn)
+	for index := 0; index < int(usaSize)-1; index++ {
+		sectorEnd := (index+1)*512 - 2
+		binary.LittleEndian.PutUint16(record[usaOffset+2+index*2:usaOffset+4+index*2],
+			binary.LittleEndian.Uint16(record[sectorEnd:sectorEnd+2]))
+		binary.LittleEndian.PutUint16(record[sectorEnd:sectorEnd+2], usn)
+	}
+	return record
+}
+
+func makeFileNameValue(name string, parent uint64, parentSequence uint16) []byte {
+	units := utf16.Encode([]rune(name))
+	value := make([]byte, 66+len(units)*2)
+	binary.LittleEndian.PutUint64(value[0:8], parent)
+	binary.LittleEndian.PutUint16(value[8:10], parentSequence)
+	binary.LittleEndian.PutUint64(value[40:48], 4096)
+	binary.LittleEndian.PutUint64(value[48:56], 4096)
+	binary.LittleEndian.PutUint32(value[56:60], 0x20)
+	value[64] = byte(len(units))
+	value[65] = libntfs.NamespaceWin32
+	for index, unit := range units {
+		binary.LittleEndian.PutUint16(value[66+index*2:68+index*2], unit)
+	}
+	return value
+}
+
+func makeResidentAttribute(attrType uint32, id uint16, name string, value []byte) []byte {
+	nameUnits := utf16.Encode([]rune(name))
+	nameOffset := libntfs.ResidentAttributeHeaderSize
+	nameBytes := len(nameUnits) * 2
+	valueOffset := nameOffset
+	if len(nameUnits) > 0 {
+		valueOffset = align8(nameOffset + nameBytes)
+	}
+	length := align8(valueOffset + len(value))
+	attribute := make([]byte, length)
+	binary.LittleEndian.PutUint32(attribute[0:4], attrType)
+	binary.LittleEndian.PutUint32(attribute[4:8], uint32(length))
+	attribute[8] = 0
+	attribute[9] = byte(len(nameUnits))
+	if len(nameUnits) > 0 {
+		binary.LittleEndian.PutUint16(attribute[10:12], uint16(nameOffset))
+	}
+	binary.LittleEndian.PutUint16(attribute[14:16], id)
+	binary.LittleEndian.PutUint32(attribute[16:20], uint32(len(value)))
+	binary.LittleEndian.PutUint16(attribute[20:22], uint16(valueOffset))
+	for index, unit := range nameUnits {
+		binary.LittleEndian.PutUint16(attribute[nameOffset+index*2:nameOffset+index*2+2], unit)
+	}
+	copy(attribute[valueOffset:], value)
+	return attribute
+}
+
+func makeNonResidentMFTDataAttribute(clusters, startCluster uint64, clusterBytes uint32) []byte {
+	run := []byte{0x11, byte(clusters), byte(startCluster), 0}
+	const dataRunOffset = 64
+	length := align8(dataRunOffset + len(run))
+	attribute := make([]byte, length)
+	binary.LittleEndian.PutUint32(attribute[0:4], libntfs.AttrTypeData)
+	binary.LittleEndian.PutUint32(attribute[4:8], uint32(length))
+	attribute[8] = 1
+	binary.LittleEndian.PutUint16(attribute[14:16], 2)
+	binary.LittleEndian.PutUint64(attribute[16:24], 0)
+	binary.LittleEndian.PutUint64(attribute[24:32], clusters-1)
+	binary.LittleEndian.PutUint16(attribute[32:34], dataRunOffset)
+	size := clusters * uint64(clusterBytes)
+	binary.LittleEndian.PutUint64(attribute[40:48], size)
+	binary.LittleEndian.PutUint64(attribute[48:56], size)
+	binary.LittleEndian.PutUint64(attribute[56:64], size)
+	copy(attribute[dataRunOffset:], run)
+	return attribute
+}
+
+func align8(value int) int { return (value + 7) &^ 7 }
+
+func TestReaderCloseIsReported(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.Scan(context.Background(), ScanOptions{}, func(Entry) error { return nil }); !errors.Is(err, ErrReaderClosed) {
+		t.Fatalf("scan after Close error = %v", err)
+	}
+	if err := reader.Close(); !errors.Is(err, ErrReaderClosed) {
+		t.Fatalf("second Close error = %v", err)
+	}
+}
+
+var _ io.ReaderAt = (*readWriteMemory)(nil)
+var _ io.WriterAt = (*readWriteMemory)(nil)
