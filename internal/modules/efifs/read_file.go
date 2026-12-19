@@ -40,7 +40,7 @@ func ReadEFIFileContent(
 	if err != nil {
 		return nil, artifact, err
 	}
-	entry, err := volume.resolveFile(ctx, path)
+	entry, err := volume.resolveFile(ctx, path, maximumBytes)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrEFIFileNotFound):
@@ -80,7 +80,7 @@ func ReadEFIFileContent(
 	return data, artifact, nil
 }
 
-func (volume *fatVolume) resolveFile(ctx context.Context, path string) (directoryEntry, error) {
+func (volume *fatVolume) resolveFile(ctx context.Context, path string, maximumBytes uint64) (directoryEntry, error) {
 	components, ok := splitSafePath(path)
 	if !ok {
 		return directoryEntry{}, ErrEFIFilePathInvalid
@@ -122,7 +122,7 @@ func (volume *fatVolume) resolveFile(ctx context.Context, path string) (director
 			uint64(entry.cluster) > uint64(volume.clusterCount)+1 {
 			return directoryEntry{}, ErrInvalidVolume
 		}
-		if uint64(entry.size) > maxBootArtifactBytes {
+		if uint64(entry.size) > maxBootArtifactBytes || uint64(entry.size) > maximumBytes {
 			return directoryEntry{}, ErrEFIFileTooLarge
 		}
 		if err := volume.validateFileChain(ctx, entry.cluster, uint64(entry.size)); err != nil {
