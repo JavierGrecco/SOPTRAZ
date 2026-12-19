@@ -80,8 +80,8 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 	if report.Status != StatusAvailable {
 		t.Fatalf("scan status = %q, warnings=%+v", report.Status, report.Warnings)
 	}
-	if !report.MFTDataRunsValid || report.MFTRecordsAdvertised == 0 ||
-		report.EntriesVisited != report.MFTRecordsAdvertised ||
+	if !report.MFTDataRunsValid || report.MFTRecordsAdvertised != 9 ||
+		report.MFTRecordsAddressable != 12 || report.EntriesVisited != 9 ||
 		report.EntriesParsed+report.MFTRecordsUnparsed != report.EntriesVisited ||
 		report.MFTRecordsUnreported != 0 {
 		t.Fatalf("MFT coverage counters are inconsistent: %+v", report)
@@ -244,7 +244,7 @@ func makeNTFSFixture(t *testing.T) []byte {
 
 	const mftClusters = uint64(3)
 	mft := makeMFTRecord(t, 0, 1, libntfs.MFTFlagInUse, "$MFT", 5, 1,
-		makeNonResidentMFTDataAttribute(mftClusters, uint64(testNTFSMFTCluster), uint32(testNTFSClusterBytes)),
+		makeNonResidentMFTDataAttributeWithRealSize(mftClusters, uint64(testNTFSMFTCluster), uint32(testNTFSClusterBytes), 9*testNTFSMFTRecordBytes),
 	)
 	image := make([]byte, testNTFSClusters*testNTFSClusterBytes)
 	boot := image[:testNTFSSectorBytes]
@@ -386,6 +386,15 @@ func makeResidentAttribute(attrType uint32, id uint16, name string, value []byte
 }
 
 func makeNonResidentMFTDataAttribute(clusters, startCluster uint64, clusterBytes uint32) []byte {
+	size := clusters * uint64(clusterBytes)
+	return makeNonResidentMFTDataAttributeWithRealSize(clusters, startCluster, clusterBytes, size)
+}
+
+func makeNonResidentMFTDataAttributeWithRealSize(
+	clusters, startCluster uint64,
+	clusterBytes uint32,
+	realSize uint64,
+) []byte {
 	run := []byte{0x11, byte(clusters), byte(startCluster), 0}
 	const dataRunOffset = 64
 	length := align8(dataRunOffset + len(run))
@@ -397,10 +406,10 @@ func makeNonResidentMFTDataAttribute(clusters, startCluster uint64, clusterBytes
 	binary.LittleEndian.PutUint64(attribute[16:24], 0)
 	binary.LittleEndian.PutUint64(attribute[24:32], clusters-1)
 	binary.LittleEndian.PutUint16(attribute[32:34], dataRunOffset)
-	size := clusters * uint64(clusterBytes)
-	binary.LittleEndian.PutUint64(attribute[40:48], size)
-	binary.LittleEndian.PutUint64(attribute[48:56], size)
-	binary.LittleEndian.PutUint64(attribute[56:64], size)
+	allocatedSize := clusters * uint64(clusterBytes)
+	binary.LittleEndian.PutUint64(attribute[40:48], allocatedSize)
+	binary.LittleEndian.PutUint64(attribute[48:56], realSize)
+	binary.LittleEndian.PutUint64(attribute[56:64], realSize)
 	copy(attribute[dataRunOffset:], run)
 	return attribute
 }
