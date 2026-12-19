@@ -119,7 +119,7 @@ func TestMatchEFIFileSystemPartitionRejectsPartialTablesAndWrongSchemes(t *testi
 		Status:        PartitionTablePartial,
 		DiskSizeBytes: 10000 * 512,
 		TotalSectors:  10000,
-		Partitions:    []PartitionTableEntry{{
+		Partitions: []PartitionTableEntry{{
 			Number: 1, UniqueGUID: efiSelectionTestGUID, FirstLBA: 2048, LastLBA: 4095,
 		}},
 	}
@@ -172,7 +172,7 @@ func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
 func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t *testing.T) {
 	report := EFIFileSystemInspection{
 		Status:           EFIInspectionAvailable,
-		MutationsApplied: false,
+		MutationsApplied:   false,
 		Findings:         []Finding{},
 		FilesystemReport: efifs.Report{
 			Status: efifs.StatusAvailable,
@@ -247,15 +247,15 @@ func TestValidateEFIFileSystemInspectionReportEnforcesReadOnlyAndOutputBounds(t 
 func TestValidateEFIFileSystemInspectionReportEnforcesBCDReadOnlyContract(t *testing.T) {
 	report := newEFIFileSystemInspection(EFIFileSystemSelection{})
 	report.BCDStoreReport = &bcdinspection.Report{
-		SchemaVersion: bcdinspection.SchemaVersion,
-		Status: bcdinspection.StatusPartial,
-		Path: bcdinspection.WindowsBCDPath,
+		SchemaVersion:      bcdinspection.SchemaVersion,
+		Status:             bcdinspection.StatusPartial,
+		Path:               bcdinspection.WindowsBCDPath,
 		RegistryHiveStatus: "partial",
-		Findings: []bcdinspection.Finding{},
+		Findings:           []bcdinspection.Finding{},
 		MutationsApplied: false,
-		DiskWritesEnabled: false,
-		ToolsInvoked: false,
-		ScopeNote: "Estructura REGF parcial; no se interpreta el contenido BCD.",
+		DiskWritesEnabled:  false,
+		ToolsInvoked:       false,
+		ScopeNote:          "Estructura REGF parcial; no se interpreta el contenido BCD.",
 	}
 	if err := ValidateEFIFileSystemInspectionReport(report); err != nil {
 		t.Fatalf("valid partial BCD report rejected: %v", err)
