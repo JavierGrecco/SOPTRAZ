@@ -18,7 +18,7 @@ func makeWindowsStorageAccessAlignment(logical, physical, offset uint32) []byte 
 
 func TestParseWindowsStorageAccessAlignment(t *testing.T) {
 	for _, tc := range []struct {
-		name             string
+		name              string
 		logical, physical uint32
 	}{
 		{name: "512 logical on 4K physical", logical: 512, physical: 4096},
