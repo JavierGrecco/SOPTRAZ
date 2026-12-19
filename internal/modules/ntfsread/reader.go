@@ -115,12 +115,17 @@ type ScanReport struct {
 	VolumeBytes               uint64    `json:"volume_bytes"`
 	BytesPerSector            uint32    `json:"bytes_per_sector"`
 	BytesPerCluster           uint32    `json:"bytes_per_cluster"`
-	MFTRecordsAdvertised      uint64    `json:"mft_records_advertised"`
-	EntriesVisited            uint64    `json:"entries_visited"`
-	FilesObserved             uint64    `json:"files_observed"`
-	DirectoriesObserved       uint64    `json:"directories_observed"`
-	DeletedEntriesObserved    uint64    `json:"deleted_entries_observed"`
-	OrphanedEntriesObserved   uint64    `json:"orphaned_entries_observed"`
+	MFTRecordsAdvertised       uint64    `json:"mft_records_advertised"`
+	EntriesVisited             uint64    `json:"entries_visited"`
+	EntriesParsed              uint64    `json:"entries_parsed"`
+	MFTRecordsUnparsed         uint64    `json:"mft_records_unparsed"`
+	MFTRecordsUnreported       uint64    `json:"mft_records_unreported"`
+	MFTDataRunsValid           bool      `json:"mft_data_runs_valid"`
+	FilesObserved              uint64    `json:"files_observed"`
+	DirectoriesObserved        uint64    `json:"directories_observed"`
+	InactiveMFTRecordsObserved uint64    `json:"inactive_mft_records_observed"`
+	DeletedEntriesObserved     uint64    `json:"deleted_entries_observed"`
+	OrphanedEntriesObserved    uint64    `json:"orphaned_entries_observed"`
 	AlternateStreamsObserved  uint64    `json:"alternate_streams_observed"`
 	UnreadableStreamsObserved uint64    `json:"unreadable_streams_observed"`
 	ErrorsObserved            uint64    `json:"errors_observed"`
@@ -237,39 +242,73 @@ func (reader *Reader) Scan(
 	}
 	report.MFTRecordsAdvertised = count
 
-	var stopErr error
-	err = reader.volume.WalkMFT(ctx, libntfs.WalkConfig{}, func(entryNumber uint64, mftEntry *libntfs.MFTEntry) error {
+	maxToVisit := count
+	if maxToVisit > maxEntries {
+		maxToVisit = maxEntries
+	}
+
+	if mftErr := reader.volume.MFTDataRunsError(); mftErr != nil {
+		report.MFTDataRunsValid = false
+		report.addFinding("ntfs_mft_data_runs_invalid", "La lista de clusters de $MFT no pasó la validación de límites. Se conserva la lectura posible, pero la cobertura no se puede declarar completa.")
+	} else {
+		report.MFTDataRunsValid = true
+	}
+
+	for entryNumber := uint64(0); entryNumber < maxToVisit; entryNumber++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			report.Status = StatusPartial
+			report.MFTRecordsUnreported = count - report.EntriesVisited
+			report.addFinding("ntfs_scan_cancelled", "El inventario se interrumpió antes de revisar todos los índices MFT anunciados.")
+			return report, err
 		}
-		if report.EntriesVisited >= maxEntries {
-			stopErr = ErrScanLimit
-			return stopErr
-		}
+
 		report.EntriesVisited++
-		if !mftEntry.IsInUse() && !options.IncludeDeleted {
-			report.DeletedEntriesObserved++
-			return nil
+		mftEntry, entryErr := reader.volume.GetMFTEntry(entryNumber)
+		if entryErr != nil {
+			if errors.Is(entryErr, libntfs.ErrVolumeClosed) {
+				report.Status = StatusPartial
+				report.addFinding("ntfs_volume_closed_during_scan", "El volumen NTFS se cerró durante el recorrido MFT.")
+				return report, entryErr
+			}
+			report.MFTRecordsUnparsed++
+			continue
 		}
+		report.EntriesParsed++
+
+		if !mftEntry.IsInUse() {
+			report.InactiveMFTRecordsObserved++
+			names, _ := mftEntry.FileNames()
+			streams := mftEntry.DataStreams()
+			if len(names) == 0 && len(streams) == 0 {
+				// An inactive/empty MFT slot is not proof of a deleted file.
+				continue
+			}
+			// This is a deleted-metadata candidate only. Its file content can
+			// already have been reused or overwritten and is not recovered here.
+			report.DeletedEntriesObserved++
+			if !options.IncludeDeleted {
+				continue
+			}
+		}
+
 		entry, include, buildErr := reader.buildEntry(entryNumber, mftEntry, options)
 		if buildErr != nil {
 			report.ErrorsObserved++
 			report.addFinding("ntfs_entry_inspection_failed", "Una entrada MFT no pudo normalizarse; el resto del inventario continúa.")
-			return nil
+			continue
 		}
 		if !include {
-			return nil
+			continue
 		}
 		if err := emit(entry); err != nil {
-			return fmt.Errorf("emit NTFS entry %d: %w", entryNumber, err)
+			report.Status = StatusPartial
+			report.addFinding("ntfs_scan_output_failed", "El destino de salida rechazó una entrada; el inventario se detuvo y el resultado queda parcial.")
+			return report, fmt.Errorf("emit NTFS entry %d: %w", entryNumber, err)
 		}
 		if entry.Type == "directory" {
 			report.DirectoriesObserved++
 		} else {
 			report.FilesObserved++
-		}
-		if entry.Deleted {
-			report.DeletedEntriesObserved++
 		}
 		if entry.PathStatus == "orphaned" {
 			report.OrphanedEntriesObserved++
@@ -282,31 +321,27 @@ func (reader *Reader) Scan(
 				report.UnreadableStreamsObserved++
 			}
 		}
-		return nil
-	})
-	switch {
-	case errors.Is(err, ErrScanLimit) || errors.Is(stopErr, ErrScanLimit):
+	}
+
+	if report.EntriesVisited < count {
+		report.MFTRecordsUnreported = count - report.EntriesVisited
 		report.Status = StatusPartial
-		report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite de entradas configurado; todavía puede haber más registros MFT.")
-		return report, nil
-	case err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)):
-		report.Status = StatusPartial
-		report.addFinding("ntfs_scan_cancelled", "El inventario se interrumpió antes de completar el recorrido.")
-		return report, err
-	case err != nil:
-		report.Status = StatusPartial
-		report.addFinding("ntfs_scan_incomplete", "El recorrido MFT terminó con un error; el resultado contiene solo las entradas emitidas antes del fallo.")
-		return report, err
-	default:
-		report.Status = StatusAvailable
-		report.addFinding("ntfs_scan_scope", "Se emitieron las entradas MFT que el parser pudo interpretar. Los registros inválidos o ilegibles que la biblioteca omite no aparecen como archivos; valide la cobertura con una imagen de laboratorio.")
+		report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite configurado antes de revisar todos los índices MFT anunciados; quedan registros sin inspeccionar.")
 		return report, nil
 	}
+	if !report.MFTDataRunsValid {
+		report.Status = StatusPartial
+		return report, nil
+	}
+	report.Status = StatusAvailable
+	report.addFinding("ntfs_scan_scope", "Se revisaron los índices MFT anunciados. Los registros no interpretables se cuentan por separado; los slots inactivos sin metadatos no se consideran archivos borrados. La lista $MFT debe ser válida para declarar el recorrido completo; EFS/WOF y contenido sobrescrito siguen fuera de la recuperación.")
+	return report, nil
 }
 
 func (reader *Reader) newScanReport(options ScanOptions) ScanReport {
 	report := ScanReport{
 		SchemaVersion:          SchemaVersion,
+		MFTDataRunsValid:       false,
 		GeneratedAt:            time.Now().UTC().Round(0),
 		Status:                 StatusUnavailable,
 		Filesystem:             "NTFS",
@@ -368,7 +403,11 @@ func (reader *Reader) buildEntry(
 		entry.Name = filename.Name
 		entry.ParentReference = filename.ParentDirectory
 		entry.ParentSequence = filename.ParentSeqNum
-		entry.Path, entry.PathStatus, _ = reader.resolveEntryPath(entryNumber, filename)
+		var pathFinding *Finding
+		entry.Path, entry.PathStatus, pathFinding = reader.resolveEntryPath(entryNumber, filename)
+		if pathFinding != nil {
+			entry.Warnings = append(entry.Warnings, *pathFinding)
+		}
 	} else {
 		entry.Path = fmt.Sprintf("/$ORPHAN/%d", entryNumber)
 		entry.PathStatus = "orphaned"
