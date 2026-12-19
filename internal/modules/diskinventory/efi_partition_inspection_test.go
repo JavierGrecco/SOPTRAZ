@@ -47,7 +47,7 @@ func TestMatchEFIFileSystemPartitionRequiresExactGPTSignatureAndRange(t *testing
 		Status:        PartitionTableValid,
 		DiskSizeBytes: 10000 * 512,
 		TotalSectors:  10000,
-		Partitions:    []PartitionTableEntry{{
+		Partitions: []PartitionTableEntry{{
 			Number:     1,
 			UniqueGUID: efiSelectionTestGUID,
 			FirstLBA:   2048,
@@ -174,7 +174,7 @@ func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t 
 		MutationsApplied: false,
 		Findings:         []Finding{},
 		FilesystemReport: efifs.Report{
-			Status:    efifs.StatusAvailable,
+			Status: efifs.StatusAvailable,
 			Artifacts: []efifs.Artifact{
 				{Path: "\\EFI\\bootx64.efi", Status: efifs.ArtifactPresent},
 				{Path: "\\EFI\\missing.efi", Status: efifs.ArtifactNotFound},
