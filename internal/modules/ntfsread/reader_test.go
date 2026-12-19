@@ -183,6 +183,39 @@ func TestScanHonorsEntryLimitAndCancellation(t *testing.T) {
 	}
 }
 
+func TestScanEarlyStopReportsRemainingLogicalMFTRecords(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	report, scanErr := reader.Scan(ctx, ScanOptions{IncludeDeleted: true}, func(Entry) error {
+		cancel()
+		return nil
+	})
+	if !errors.Is(scanErr, context.Canceled) {
+		t.Fatalf("scan error = %v, want context.Canceled", scanErr)
+	}
+	if report.Status != StatusPartial || report.EntriesVisited != 1 ||
+		report.MFTRecordsUnreported != report.MFTRecordsAdvertised-1 {
+		t.Fatalf("cancelled scan lost remaining MFT coverage: %+v", report)
+	}
+
+	report, scanErr = reader.Scan(context.Background(), ScanOptions{IncludeDeleted: true}, func(Entry) error {
+		return errors.New("output sink unavailable")
+	})
+	if scanErr == nil {
+		t.Fatal("output error should stop the scan")
+	}
+	if report.Status != StatusPartial || report.EntriesVisited != 1 ||
+		report.MFTRecordsUnreported != report.MFTRecordsAdvertised-1 {
+		t.Fatalf("output failure lost remaining MFT coverage: %+v", report)
+	}
+}
+
 func TestCopyStreamIsChunkedBoundedAndVerifiesSequence(t *testing.T) {
 	image := makeNTFSFixture(t)
 	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
