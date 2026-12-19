@@ -14,7 +14,7 @@ import (
 
 func TestTelemetrySnapshotCommandEmitsValidatedV1JSON(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runTelemetry([]string{"snapshot", "--json"}, &stdout, &stderr); code != 0 {
+	if code := runTelemetry([]string{"telemetry", "snapshot", "--json"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("runTelemetry(snapshot) = %d, stderr = %s", code, stderr.String())
 	}
 	var snapshot fieldinventory.TelemetrySnapshot
