@@ -204,9 +204,9 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	var indexErr error
 	if includeIndexes {
 		indexReport, indexErr = reader.ScanDirectoryIndexes(ctx, ntfsread.IndexScanOptions{
-			MaxMFTEntries:                  maxEntries,
-			MaxIndexEntries:                maxIndexEntries,
-			SkipResidual:                   activeIndexesOnly,
+			MaxMFTEntries:                   maxEntries,
+			MaxIndexEntries:                 maxIndexEntries,
+			SkipResidual:                    activeIndexesOnly,
 			MaxResidualIndexAllocationBytes: maxResidualIndexBytes,
 		}, func(evidence ntfsread.DirectoryIndexEvidence) error {
 			if ndjson {

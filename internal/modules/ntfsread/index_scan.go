@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	libntfs "github.com/aoiflux/libntfs"
@@ -238,8 +239,17 @@ func (reader *Reader) ScanDirectoryIndexes(
 		mftEntry, entryErr := reader.volume.GetMFTEntry(recordNumber)
 		if entryErr != nil || mftEntry == nil {
 			report.MFTRecordsUnparsed++
-			partial = true
-			report.addFinding("ntfs_i30_mft_entry_unparseable", "Uno o más registros MFT no pudieron interpretarse durante la búsqueda de directorios; el análisis $I30 no se declara completo.")
+			unallocated := false
+			if entryErr != nil && mftEntry == nil {
+				unallocated, err = isUnallocatedMFTRecord(reader.volume, mftData.NonResident, recordNumber, recordSize)
+			}
+			if !unallocated {
+				partial = true
+				report.addFinding("ntfs_i30_mft_entry_unparseable", "Uno o más registros MFT no pudieron interpretarse y no se identificaron como slots libres; el análisis $I30 no se declara completo.")
+				if err != nil {
+					report.addFinding("ntfs_i30_mft_slot_status_unavailable", "No se pudo comprobar la cabecera MFT para distinguir un slot libre de un registro dañado.")
+				}
+			}
 			continue
 		}
 		if !mftEntry.IsInUse() || !mftEntry.IsDirectory() {
@@ -508,6 +518,32 @@ func (reader *Reader) ScanDirectoryIndexes(
 		report.addFinding("ntfs_i30_scope", "Se recorrieron árboles $I30 activos y se solicitaron nombres residuales mediante libntfs.ReadDir para los directorios cuya asignación quedó dentro del presupuesto. Los nombres residuales no prueban borrado ni contenido recuperable.")
 	}
 	return report, nil
+}
+
+// isUnallocatedMFTRecord distinguishes a normal ZERO/free MFT slot from a
+// malformed or damaged record when GetMFTEntry cannot parse the record.
+// libntfs uses ErrInvalidMFTEntry for both cases, so inspect only the four-byte
+// magic through the already-validated $MFT data runs rather than parsing error
+// strings or treating every free slot as corruption.
+func isUnallocatedMFTRecord(
+	volume *libntfs.Volume,
+	mftData *libntfs.NonResidentAttribute,
+	recordNumber, recordSize uint64,
+) (bool, error) {
+	if volume == nil || mftData == nil || recordSize == 0 ||
+		recordNumber > uint64(math.MaxInt64)/recordSize {
+		return false, errors.New("invalid MFT slot header selection")
+	}
+	offset := recordNumber * recordSize
+	var header [4]byte
+	n, err := volume.ReadDataRuns(mftData.DataRuns, int64(offset), header[:])
+	if err != nil {
+		return false, err
+	}
+	if n != len(header) {
+		return false, errors.New("short MFT slot header read")
+	}
+	return libntfs.ReadUint32LE(header[:], 0) == libntfs.MFTMagicZERO, nil
 }
 
 func (reader *Reader) indexDirectoryPath(recordNumber uint64, entry *libntfs.MFTEntry) string {

@@ -66,6 +66,34 @@ func TestScanDirectoryIndexesWalksActiveI30AndCrossChecksMFT(t *testing.T) {
 	}
 }
 
+func TestScanDirectoryIndexesMarksDamagedMFTRecordsPartialButIgnoresFreeSlots(t *testing.T) {
+	image := makeNTFSIndexFixture(t,
+		directoryIndexFixtureEntry{recordNumber: 6, sequence: 4, name: "notes.txt", parentSeq: 1},
+	)
+	// A normal zero-magic MFT slot must not make the directory-index report
+	// partial; make a different unused record explicitly damaged.
+	mftStart := testNTFSMFTCluster * testNTFSClusterBytes
+	damagedRecord := mftStart + testNTFSMFTRecordBytes
+	binary.LittleEndian.PutUint32(image[damagedRecord:damagedRecord+4], libntfs.MFTMagicBAAD)
+
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	report, err := reader.ScanDirectoryIndexes(t.Context(), IndexScanOptions{}, func(DirectoryIndexEvidence) error {
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ScanDirectoryIndexes() error = %v", err)
+	}
+	if report.Status != StatusPartial ||
+		!hasIndexFinding(report, "ntfs_i30_mft_entry_unparseable") {
+		t.Fatalf("damaged MFT record was not reflected in the coverage status: %+v", report)
+	}
+}
+
 func TestScanDirectoryIndexesPreservesMFTSequenceMismatch(t *testing.T) {
 	image := makeNTFSIndexFixture(t,
 		directoryIndexFixtureEntry{recordNumber: 6, sequence: 3, name: "notes.txt", parentSeq: 1},
