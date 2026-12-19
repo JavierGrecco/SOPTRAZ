@@ -103,6 +103,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runRescueReadiness(args, stdout, stderr)
 	case "disk-inventory":
 		return runDiskInventory(args, stdout, stderr)
+	case "disk-list":
+		return runDiskList(args, stdout, stderr)
 	case "disk-partitions":
 		return runDiskPartitions(args, stdout, stderr)
 	case "dns-test":
@@ -125,7 +127,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|organization-security-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|organization-security-profile> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -326,6 +328,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
 	fmt.Fprintln(w, "  soptraz rescue-readiness --scenario no-power|no-post|no-display|no-boot|storage-failure [opciones]")
 	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
+	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
 	fmt.Fprintln(w, "  soptraz disk-partitions --number 0 [--json]  (Windows, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
@@ -338,5 +341,5 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "windows-offline-metadata revalida el ID y lee nueve campos allowlisted de SOFTWARE/SYSTEM; no procesa logs de transacción, no desbloquea cifrado y no repara.")
 	fmt.Fprintln(w, "windows-offline-evtx-probe comprueba EvtQueryFilePath con un EVTX benigno explícito; no analiza el Windows averiado ni exporta XML.")
 	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-partitions lee MBR/GPT de un PhysicalDrive Windows seleccionado y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions lee MBR/GPT del PhysicalDrive seleccionado y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

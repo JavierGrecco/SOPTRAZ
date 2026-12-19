@@ -112,3 +112,14 @@ macOS sigue partial/blocked: no se llena PhysicalMedia ni se marca PhysicalLeaf 
 ## Próximo adaptador: Windows
 
 El provider Windows está integrado en `main`, con diseño y límites en [diseño de inventario Windows](../research/windows-disk-inventory-design.md). Usa Volume GUID paths, `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, `IOCTL_DISK_GET_LENGTH_INFO` y `IOCTL_STORAGE_QUERY_PROPERTY`; bloquea USB, Storage Spaces, VHD/VHDX, RAID/LUN y topología parcial. Los identificadores aceptados se pseudonimizan: EUI-64 binario o SCSI Name String T10 válido (`naa.`/`eui.` más extensión lógica); NAA 3 se rechaza por ser localmente asignado. No acepta IQN, strings arbitrarios ni `FCPHName` directo. La captura siempre queda `partial/blocked`: no se demuestra ausencia de handles/escritores del origen. `ReadOnlyKnown` refleja el flag de volumen que informa Windows; no verifica ACL del usuario ni que pueda crearse un archivo de imagen. No se usa PowerShell, WSL ni herramientas externas.
+
+
+## Windows: enumeración física de discos para selección del técnico (PR #142)
+
+La rama Draft agrega `soptraz disk-list [--json]`. Enumera interfaces habilitadas `GUID_DEVINTERFACE_DISK` mediante Configuration Manager y obtiene el número temporal de disco con `IOCTL_STORAGE_GET_DEVICE_NUMBER`. Este camino no depende de la clase de instalación del controlador, por lo que contempla las interfaces de disco presentadas por controladores tradicionales y Native NVMe.
+
+La salida ordena los discos por el número observado y muestra fabricante/modelo, bus, capacidad e identidad pseudonimizada. El serial en claro no se exporta. Las rutas de interfaz se deduplican; las interfaces de particiones no se confunden con un disco completo; un mismo número asociado a identidades o metadatos contradictorios deja el informe `partial` con un bloqueo.
+
+El número `PhysicalDriveN` es efímero: puede cambiar al desconectar/reconectar el dispositivo o reiniciar. No es identidad persistente ni autorización para actuar. La futura selección de un destino debe volver a abrirlo y revalidar su identidad estable, geometría y tabla inmediatamente antes de cada operación.
+
+El comando usa handles compartidos de consulta para metadatos. No monta volúmenes, no lee sectores, no modifica discos, no demuestra exclusividad ni ausencia de escritores. La enumeración actual está implementada solo para Windows; en Linux/macOS devuelve `unsupported` en lugar de simular números Windows. Esta etapa no habilita crear, borrar, formatear o redimensionar particiones ni reparar BCD/GRUB.
