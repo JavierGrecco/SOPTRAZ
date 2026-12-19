@@ -57,6 +57,42 @@ Proyecto alternativo de lectura NTFS y utilidad de comparación. Su documentaci�
 
 Referencia: [libyal/libfsntfs](https://github.com/libyal/libfsntfs).
 
+### Catálogo de capacidades upstream para SOPTRAZ
+
+La integración debe usar el máximo de APIs útiles de la versión fijada sin delegar seguridad ni adquisición del dispositivo al parser.
+
+| API / estructura de libntfs v0.3.6 | Aprovechamiento previsto | Estado |
+|---|---|---|
+| MFT, `GetMFTEntry`, `EachMFTEntry`, nombres, secuencias y timestamps | Inventario y join estable de registros por número+secuencia. | En uso parcial por el scanner propio. |
+| `WalkIndex` y `ReadDir` | Árbol activo `$I30` y nombres residuales de slack/bloques no enlazados. `ReadDir` requiere presupuesto antes de invocarse. | Implementado en rama con límite residual. |
+| `Streams`, `OpenStream`, `ReadSupport` | ADS, streams predeterminados, EFS, LZNT1, sparse y WOF. | ADS y soporte de lectura en uso; extracción de casos especiales aún limitada. |
+| `Fragments`, `IsFragmented`, `AttributeFragments` | Mapa lógico/físico de fragmentos y advertencias de fragmentación para decidir preservación. | Próxima integración. En streams comprimidos los offsets no representan posición descomprimida. |
+| `ReparsePoint`, `IsReparsePoint` | Detectar enlaces, junctions, mount points, WOF y reparse tags. | Próxima integración, sin seguimiento recursivo. |
+| `$UsnJrnl:$J`, `OpenUSNJournal`, `ParseUSNRecord`, `EachUSNRecordContext` | Cronología de renombres, creaciones, cambios, borrados y secuencias. | Próxima integración con presupuesto de bytes/ventana; no recorrer un journal de gigabytes sin límites. |
+| `$LogFile`, `LogRestartArea`, `EachLogRecordContext`, agrupación de transacciones | Contexto diagnóstico de operaciones recientes y salud transaccional. | Próxima integración solo lectura; jamás replay redo/undo. |
+| `ParseSecurityDescriptor`, ACL/SID, EA y Linux attributes | Inventario de permisos NTFS y metadatos WSL/POSIX allowlisted. | En evaluación, sujeto a minimización de datos y pruebas. |
+| `Volume.ReportContext` | API cómoda de reporte completo, pero produce un slice de archivos y no devuelve reporte parcial si se cancela. | No es el camino productivo para volúmenes grandes; SOPTRAZ conserva callbacks y salida incremental. |
+
+## Matriz de disponibilidad por sistema operativo
+
+| Plataforma | Parser/CLI sobre imagen o rango | Selector físico con identidad y revalidación | Entorno de trabajo |
+|---|---|---|---|
+| Windows / WinPE | Núcleo Go compartido; imágenes y rangos acotados. | Proveedor físico inicial Windows/WinPE con fingerprint, firma/rango de partición y revalidación del mismo handle. | Objetivo principal de Field Rescue. |
+| Linux | Mismo parser Go y CLI común con rutas `/dev/...` accesibles en lectura o imágenes. | Falta proveedor físico estable; siguiente adaptador debe basarse en sysfs, major/minor, geometría y revalidación. | Complemento de diagnóstico/rescate, no prioridad por delante de Windows. |
+| macOS | Mismo parser Go y CLI común con `/dev/rdisk...` accesible en lectura o imágenes. | Falta proveedor físico estable; siguiente adaptador debe aprovechar IOKit y validar identidad/partición sobre el mismo handle. | Ruta Apple Recovery/host, respetando diferencias de APFS y hardware Apple. |
+
+La portabilidad del parser no significa que los adaptadores físicos estén completos en los tres sistemas. Hasta que se implementen y prueben los proveedores Linux/macOS, esos sistemas deben usar imágenes/rangos explícitos y el informe debe declarar que la identidad física no fue probada. La misma API de inspección debe llegar a Desktop mediante un binding común, sin duplicar parsers por plataforma.
+
+## Herramientas completas externas: integración con límites
+
+- **The Sleuth Kit (TSK):** referencia independiente para comparar MFT, directorios, timelines y ADS; su matriz multi-OS lo hace útil como oráculo de laboratorio. No incorporar el bundle sin revisar licencias por componente.
+- **TestDisk:** candidato a Tool Pack de recuperación guiada de particiones y copia de archivos. El medio origen debe permanecer sin escritura y las acciones deben requerir plan y aprobación explícita.
+- **PhotoRec:** candidato de último recurso para carving por firma. No conserva los nombres ni la estructura original de carpetas; sus hallazgos deben etiquetarse como carving, no como restauración estructural.
+- **ntfs-3g / ntfsundelete:** oráculo de laboratorio para comparar candidatos MFT y copias; revisar GPL y no exponer utilidades de escritura en el camino normal.
+- **libfsntfs:** parser alternativo de laboratorio para contraste, no dependencia de producción mientras sus límites de madurez, licencia, C/FFI y matriz de compilación no estén resueltos.
+
+Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquitectura, con versión fijada, hash, firma cuando exista, aviso de licencia y prueba de ejecución. La llamada pasa por un adaptador allowlisted sobre una imagen/rango delimitado; nunca se delega la elección de disco, permiso de escritura o aprobación del técnico.
+
 ## Errores y debilidades detectados en SOPTRAZ
 
 | Hallazgo | Causa | Corrección aplicada / pendiente |
@@ -84,13 +120,15 @@ Referencia: [libyal/libfsntfs](https://github.com/libyal/libfsntfs).
 - Exportación por bloques de un stream concreto, identidad MFT número+secuencia, límite de tamaño y SHA-256.
 - Proveedor físico inicial Windows/WinPE que revalida identidad y partición; la compartición del handle no demuestra exclusividad.
 
-### Próxima etapa recomendada
+### Estado actualizado y siguientes etapas
 
-1. Añadir una segunda pasada de índices `$I30` por directorio, con callback/paginación para evitar cargar directorios grandes completos en memoria.
-2. Emitir evidencia de índice separada del registro MFT; no fusionar automáticamente ambas fuentes en una única entrada.
-3. Reconciliar por número+secuencia del MFT, padre+secuencia, nombre y namespace; conservar duplicados y conflictos como hallazgos.
-4. Probar directorios pequeños y grandes, INDX con fixup/bitmap, bloques residuales, índices corruptos parciales, nombres duplicados, hard links, registros reutilizados y entradas dentro de directorios borrados.
-5. Crear corpus NTFS de Windows 10/11 y comparar salidas controladas con TSK `fls`/`istat`/`icat`. Usar libfsntfs como segundo parser de laboratorio donde la compilación lo permita.
-6. Solo después implementar recuperación de contenido borrado: comprobar la asignación de clusters mediante `$Bitmap`, runlists, compresión/sparse, cifrado EFS y consistencia temporal. Nunca tratar un stream extraído como original íntegro si la evidencia no lo demuestra.
+1. **Implementado en esta rama:** recorrido activo de árboles `$I30` mediante `WalkIndex`, bloque por bloque, con evidencia separada de MFT.
+2. **Implementado en esta rama:** lectura residual por `ReadDir` de `$INDEX_ROOT` slack y bloques de asignación no enlazados, con presupuesto de 16 MiB por directorio (32 MiB máximo). La lectura grande se omite y deja el reporte parcial.
+3. **CLI común en integración:** `ntfs-scan --include-indexes` ejecuta la segunda pasada sobre imagen/rango, con salida NDJSON diferenciada y contadores independientes.
+4. **Pendiente:** integrar índices en `ntfs-scan-partition` de Windows/WinPE y en Desktop; implementar proveedores físicos con identidad/revalidación para Linux (sysfs) y macOS (IOKit).
+5. Ampliar corpus de pruebas: INDX fragmentados, bitmap faltante/dañado, directorios mayores al presupuesto, duplicados, hard links, namespaces, secuencias reutilizadas y slack corrupto.
+6. Crear oráculos independientes con TSK/TestDisk sobre imágenes de laboratorio autorizadas.
+7. Añadir USN Journal (ventana de bytes acotada), fragmentación, reparse points, WOF y ACL/SID. Analizar `$LogFile` sin aplicar operaciones redo/undo.
+8. Solo después implementar recuperación de contenido borrado: `$Bitmap`, runlists, compresión/sparse, EFS y consistencia temporal. El hallazgo de un nombre nunca será una promesa de contenido recuperable.
 
-**No habilitado:** escritura/reparación NTFS, recuperación automática de archivos borrados, replay de `$LogFile`, desbloqueo BitLocker/EFS, modificación de particiones o reparación de arranque.
+**No habilitado:** escritura/reparación NTFS, recuperación automática de contenido borrado, replay de `$LogFile`, desbloqueo BitLocker/EFS, modificación de particiones o reparación de arranque.

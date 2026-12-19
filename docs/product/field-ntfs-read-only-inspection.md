@@ -98,3 +98,35 @@ La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con lice
 - [libntfs v0.3.6 — código y licencia](https://github.com/aoiflux/libntfs/tree/v0.3.6)
 - [libntfs v0.3.6 — release](https://github.com/aoiflux/libntfs/releases/tag/v0.3.6)
 - [API documentada del módulo](https://pkg.go.dev/github.com/aoiflux/libntfs@v0.3.6)
+
+## Análisis de índices de directorio y plataformas
+
+La CLI común puede realizar una segunda pasada NTFS opcional sobre una imagen o ruta de dispositivo accesible:
+
+```text
+soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] --include-indexes [--active-indexes-only] [--max-index-entries N] [--max-residual-index-bytes BYTES]
+```
+
+- `--include-indexes` recorre el árbol activo `$I30` con `libntfs.WalkIndex` y, por defecto, solicita a `libntfs.ReadDir` nombres residuales conservados en slack o bloques de índice no enlazados.
+- `--active-indexes-only` omite la lectura residual cuando prima la velocidad o se busca solo el estado actual del árbol.
+- `--max-index-entries` limita las evidencias activas y residuales combinadas; el valor predeterminado es 250.000 y el máximo absoluto 2.000.000.
+- `--max-residual-index-bytes` limita la asignación completa que `ReadDir` puede materializar por directorio. El presupuesto predeterminado es 16 MiB y el máximo absoluto 32 MiB. Los directorios mayores se omiten y el informe queda parcial.
+- La salida NDJSON separa `directory_index_evidence` de las entradas MFT y emite un `index_summary` independiente. Un nombre residual es evidencia histórica, no prueba de eliminación ni de contenido recuperable.
+
+El parser NTFS y la CLI basada en `io.ReaderAt` son comunes a Windows, Linux y macOS. Se pueden analizar imágenes y rutas de dispositivos que cada sistema permita abrir en lectura, siempre con offset y tamaño explícitos. La selección física estable, correlación de tabla y revalidación del mismo handle están implementadas inicialmente para Windows/WinPE. Los proveedores físicos Linux/macOS y la integración de esta segunda pasada en Desktop todavía no están terminados; no deben presentarse como capacidades disponibles.
+
+## Aprovechamiento de las capacidades de libntfs
+
+| Capacidad upstream | Uso actual o plan de SOPTRAZ |
+|---|---|
+| MFT, secuencias, nombres, timestamps, atributos y ADS | Núcleo de inventario y correlación de identidad. |
+| `$I30`: `WalkIndex` | Recorrido activo por bloques, manteniendo VCN y profundidad. |
+| `$I30`: `ReadDir` | Recuperación residual con presupuesto de memoria por directorio; nunca invocarlo sin preflight del tamaño. |
+| Compresión LZNT1, sparse y WOF/CompactOS | Consultar `ReadSupport`; no exportar un stream marcado como no legible ni tratar WOF como bytes de archivo originales. |
+| `Fragments` / `IsFragmented` | Siguiente mejora para estimar fragmentación y decidir cuándo conviene preservar/crear imagen antes de extracción. |
+| `ReparsePoint` | Próxima capa de detección de junctions, symlinks, mount points y tags WOF; no seguirlos recursivamente por defecto. |
+| `$UsnJrnl:$J` y parser USN V2/V3/V4 | Próxima cronología local de cambios, con ventana/bytes/registros acotados y join por MFT número+secuencia. No reconstruye hechos anteriores al journal disponible. |
+| `$LogFile` y parser redo/undo | Próxima lectura diagnóstica de restart area y operaciones. No se aplicará/reproducirá ninguna transacción. |
+| Security descriptors, ACL/SID y extended attributes | Evaluación posterior para reporte de permisos y atributos WSL/POSIX, filtrando datos sensibles. |
+| `Volume.ReportContext` | No usar como salida de producción sin límites: materializa un reporte grande y la cancelación no devuelve un informe parcial. El callback de SOPTRAZ es preferible. |
+

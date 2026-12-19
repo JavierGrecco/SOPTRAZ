@@ -17,15 +17,18 @@ import (
 func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	var sourcePath string
 	var offset, size, maxEntries uint64
+	var maxIndexEntries, maxResidualIndexBytes uint64
 	var offsetSet, sizeSet bool
 	includeDeleted := false
 	includeStreams := true
+	includeIndexes := false
+	activeIndexesOnly := false
 	ndjson := false
 	seen := make(map[string]bool)
 
 	for index := 1; index < len(args); index++ {
 		switch args[index] {
-		case "--source", "--offset", "--size", "--max-entries":
+		case "--source", "--offset", "--size", "--max-entries", "--max-index-entries", "--max-residual-index-bytes":
 			option := args[index]
 			if seen[option] || index+1 >= len(args) {
 				fmt.Fprintf(stderr, "falta un valor válido para %s\n", option)
@@ -59,6 +62,20 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 					return 2
 				}
 				maxEntries = parsed
+			case "--max-index-entries":
+				parsed, err := strconv.ParseUint(value, 10, 64)
+				if err != nil || parsed == 0 || parsed > ntfsread.HardMaxIndexEntries {
+					fmt.Fprintf(stderr, "--max-index-entries debe estar entre 1 y %d\n", ntfsread.HardMaxIndexEntries)
+					return 2
+				}
+				maxIndexEntries = parsed
+			case "--max-residual-index-bytes":
+				parsed, err := strconv.ParseUint(value, 10, 64)
+				if err != nil || parsed == 0 || parsed > ntfsread.HardMaxResidualIndexAllocationBytes {
+					fmt.Fprintf(stderr, "--max-residual-index-bytes debe estar entre 1 y %d\n", ntfsread.HardMaxResidualIndexAllocationBytes)
+					return 2
+				}
+				maxResidualIndexBytes = parsed
 			}
 		case "--include-deleted":
 			if seen["--include-deleted"] {
@@ -74,6 +91,20 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 			}
 			seen["--no-streams"] = true
 			includeStreams = false
+		case "--include-indexes":
+			if seen["--include-indexes"] {
+				fmt.Fprintln(stderr, "opción repetida: --include-indexes")
+				return 2
+			}
+			seen["--include-indexes"] = true
+			includeIndexes = true
+		case "--active-indexes-only":
+			if seen["--active-indexes-only"] {
+				fmt.Fprintln(stderr, "opción repetida: --active-indexes-only")
+				return 2
+			}
+			seen["--active-indexes-only"] = true
+			activeIndexesOnly = true
 		case "--ndjson":
 			if seen["--ndjson"] {
 				fmt.Fprintln(stderr, "opción repetida: --ndjson")
@@ -91,6 +122,14 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	if activeIndexesOnly && !includeIndexes {
+		fmt.Fprintln(stderr, "--active-indexes-only requiere --include-indexes")
+		return 2
+	}
+	if (maxIndexEntries > 0 || maxResidualIndexBytes > 0) && !includeIndexes {
+		fmt.Fprintln(stderr, "--max-index-entries y --max-residual-index-bytes requieren --include-indexes")
+		return 2
+	}
 	if sourcePath == "" || !sizeSet {
 		fmt.Fprintln(stderr, "debes indicar --source y --size; --offset es opcional y por defecto vale cero")
 		writeNTFSScanUsage(stderr)
@@ -160,6 +199,30 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	} else {
 		writeNTFSScanSummaryText(stdout, sourcePath, offset, size, report)
 	}
+
+	var indexReport ntfsread.IndexScanReport
+	var indexErr error
+	if includeIndexes {
+		indexReport, indexErr = reader.ScanDirectoryIndexes(ctx, ntfsread.IndexScanOptions{
+			MaxMFTEntries:                  maxEntries,
+			MaxIndexEntries:                maxIndexEntries,
+			SkipResidual:                   activeIndexesOnly,
+			MaxResidualIndexAllocationBytes: maxResidualIndexBytes,
+		}, func(evidence ntfsread.DirectoryIndexEvidence) error {
+			if ndjson {
+				return encoder.Encode(map[string]any{"kind": "directory_index_evidence", "evidence": evidence})
+			}
+			return writeNTFSIndexEvidenceText(stdout, evidence)
+		})
+		if ndjson {
+			if err := encoder.Encode(map[string]any{"kind": "index_summary", "report": indexReport}); err != nil {
+				fmt.Fprintf(stderr, "no se pudo escribir el resumen de índices NDJSON: %v\n", err)
+				return 1
+			}
+		} else {
+			writeNTFSIndexScanSummaryText(stdout, indexReport)
+		}
+	}
 	if scanErr != nil {
 		if errors.Is(scanErr, context.Canceled) {
 			fmt.Fprintln(stderr, "inventario NTFS cancelado; el resumen indica la cobertura obtenida")
@@ -171,13 +234,28 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	if report.Status != ntfsread.StatusAvailable {
 		return 1
 	}
+	if includeIndexes {
+		if indexErr != nil {
+			if errors.Is(indexErr, context.Canceled) {
+				fmt.Fprintln(stderr, "análisis de índices NTFS cancelado; el resumen indica la cobertura obtenida")
+			} else {
+				fmt.Fprintf(stderr, "análisis de índices NTFS incompleto: %v\n", indexErr)
+			}
+			return 1
+		}
+		if indexReport.Status != ntfsread.StatusAvailable {
+			return 1
+		}
+	}
 	return 0
 }
 
 func writeNTFSScanUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]")
-	fmt.Fprintln(w, "Lee una partición NTFS delimitada explícitamente. La fuente se abre en modo lectura y el parser no conserva capacidad de escritura.")
-	fmt.Fprintln(w, "Las entradas borradas se muestran como metadatos; no se promete recuperar su contenido. EFS y WOF/CompactOS tienen limitaciones declaradas.")
+	fmt.Fprintln(w, "uso: soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
+	fmt.Fprintln(w, "Lee un rango NTFS delimitado explícitamente. La fuente se abre en modo lectura y el parser no conserva capacidad de escritura.")
+	fmt.Fprintln(w, "--include-indexes agrega una segunda fuente de evidencia: árboles $I30 activos y nombres residuales. Por defecto examina slack residual con un límite de memoria por directorio de 16 MiB.")
+	fmt.Fprintln(w, "--active-indexes-only omite slack residual; los nombres residuales son pistas históricas y no prueban que el contenido pueda recuperarse.")
+	fmt.Fprintln(w, "Las entradas MFT borradas se muestran como metadatos; no se promete recuperar su contenido. EFS y WOF/CompactOS tienen limitaciones declaradas.")
 }
 
 func writeNTFSScanEntryText(w io.Writer, entry ntfsread.Entry) error {
@@ -205,6 +283,49 @@ func writeNTFSScanEntryText(w io.Writer, entry ntfsread.Entry) error {
 		}
 	}
 	return nil
+}
+
+func writeNTFSIndexEvidenceText(w io.Writer, evidence ntfsread.DirectoryIndexEvidence) error {
+	kind := "INDICE ACTIVO"
+	if evidence.Residual {
+		kind = "INDICE RESIDUAL · PISTA HISTORICA"
+	}
+	entryPath := evidence.DirectoryPath
+	if entryPath != "/" {
+		entryPath += "/"
+	}
+	entryPath += evidence.Name
+	parentState := "padre verificado"
+	if !evidence.ParentMatchesDirectory {
+		parentState = "padre no coincidente"
+	}
+	_, err := fmt.Fprintf(w, "%-38s %s · MFT %d/%d (%s) · %s\n",
+		kind, entryPath, evidence.Target.RecordNumber, evidence.Target.SequenceNumber,
+		evidence.MFTState, parentState)
+	return err
+}
+
+func writeNTFSIndexScanSummaryText(w io.Writer, report ntfsread.IndexScanReport) {
+	fmt.Fprintln(w, "SOPTRAZ FIELD RESCUE — EVIDENCIA DE INDICES NTFS")
+	fmt.Fprintf(w, "Estado: %s · directorios encontrados: %d · visitados: %d · parciales: %d · no disponibles: %d\n",
+		report.Status, report.DirectoriesDiscovered, report.DirectoriesVisited,
+		report.DirectoriesPartial, report.DirectoriesUnavailable)
+	fmt.Fprintf(w, "MFT descubierta: %d/%d · entradas $I30: %d · activas raíz: %d · activas INDX: %d · residuales: %d · emitidas: %d\n",
+		report.MFTRecordsVisited, report.MFTRecordsAdvertised, report.IndexEntriesVisited,
+		report.IndexEntriesFromRoot, report.IndexEntriesFromBlocks,
+		report.IndexEntriesFromResidual, report.IndexEntriesEmitted)
+	fmt.Fprintf(w, "Referencias MFT: activas coincidentes: %d · inactivas: %d · secuencia distinta: %d · no disponibles: %d · fuera de MFT lógica: %d\n",
+		report.MFTReferencesActive, report.MFTReferencesInactive,
+		report.MFTReferencesSequenceMismatch, report.MFTReferencesUnavailable,
+		report.MFTReferencesOutsideLogicalMFT)
+	fmt.Fprintf(w, "Residual: habilitado: %t · directorios leídos: %d · omitidos por tamaño: %d · bytes asignación leídos: %d · presupuesto por directorio: %d\n",
+		report.ResidualEnabled, report.ResidualDirectoriesVisited,
+		report.ResidualDirectoriesSkipped, report.ResidualAllocationBytesVisited,
+		report.MaxResidualIndexAllocationBytes)
+	for _, finding := range report.Warnings {
+		fmt.Fprintf(w, "  [%s] %s\n", finding.Code, finding.Message)
+	}
+	fmt.Fprintln(w, report.ScopeNote)
 }
 
 func writeNTFSScanSummaryText(w io.Writer, source string, offset, size uint64, report ntfsread.ScanReport) {

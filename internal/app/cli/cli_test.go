@@ -654,6 +654,12 @@ func TestNTFSScanRequiresExplicitSourceAndPartitionSize(t *testing.T) {
 		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-entries", "0"},
 		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-entries", "20000001"},
 		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--no-streams", "--no-streams"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--active-indexes-only"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-index-entries", "100"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-residual-index-bytes", "4096"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-index-entries", "2000001", "--include-indexes"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-residual-index-bytes", "33554433", "--include-indexes"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--include-indexes", "--include-indexes"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := Run(args, &stdout, &stderr); code != 2 {
@@ -667,7 +673,7 @@ func TestNTFSScanHelpIsAvailableWithoutOpeningAnOrigin(t *testing.T) {
 	if code := Run([]string{"ntfs-scan", "--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("ntfs-scan --help code = %d, stderr=%q", code, stderr.String())
 	}
-	for _, expected := range []string{"--source", "--size", "--offset", "--include-deleted", "--no-streams", "--ndjson"} {
+	for _, expected := range []string{"--source", "--size", "--offset", "--include-deleted", "--no-streams", "--include-indexes", "--active-indexes-only", "--max-index-entries", "--max-residual-index-bytes", "--ndjson"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Errorf("NTFS scan help omits %q: %s", expected, stdout.String())
 		}

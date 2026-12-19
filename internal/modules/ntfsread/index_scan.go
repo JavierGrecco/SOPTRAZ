@@ -34,10 +34,10 @@ type IndexScanOptions struct {
 	MaxResidualIndexAllocationBytes uint64
 }
 
-// DirectoryIndexEvidence is one name/reference observed in an active NTFS
-// directory B-tree. It remains separate from the MFT Entry model so that an
-// index key is never silently treated as proof of a live file or recoverable
-// content.
+// DirectoryIndexEvidence is a name/reference observed in an active or
+// residual NTFS directory index. It remains separate from the MFT Entry model
+// so that an index key is never silently treated as proof of a live file or
+// recoverable content.
 type DirectoryIndexEvidence struct {
 	Source                 string       `json:"source"`
 	Directory              FileIdentity `json:"directory"`
@@ -238,6 +238,8 @@ func (reader *Reader) ScanDirectoryIndexes(
 		mftEntry, entryErr := reader.volume.GetMFTEntry(recordNumber)
 		if entryErr != nil || mftEntry == nil {
 			report.MFTRecordsUnparsed++
+			partial = true
+			report.addFinding("ntfs_i30_mft_entry_unparseable", "Uno o más registros MFT no pudieron interpretarse durante la búsqueda de directorios; el análisis $I30 no se declara completo.")
 			continue
 		}
 		if !mftEntry.IsInUse() || !mftEntry.IsDirectory() {
