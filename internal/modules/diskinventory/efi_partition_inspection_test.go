@@ -172,7 +172,7 @@ func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
 func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t *testing.T) {
 	report := EFIFileSystemInspection{
 		Status:           EFIInspectionAvailable,
-		MutationsApplied:   false,
+		MutationsApplied: false,
 		Findings:         []Finding{},
 		FilesystemReport: efifs.Report{
 			Status: efifs.StatusAvailable,
