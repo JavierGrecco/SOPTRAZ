@@ -157,3 +157,41 @@ func TestLogTransactionWindowState(t *testing.T) {
 		})
 	}
 }
+
+
+func TestValidateLogFileFragmentsTilesTheWholeStream(t *testing.T) {
+	fragments := []libntfs.FileFragment{
+		{FileOffset: 0, Length: 4096},
+		{FileOffset: 4096, Length: 2048, Sparse: true},
+		{FileOffset: 6144, Length: 4096},
+	}
+	sparseBytes, sparseRegions, err := validateLogFileFragments(fragments, 10240)
+	if err != nil {
+		t.Fatalf("validateLogFileFragments() error = %v", err)
+	}
+	if sparseBytes != 2048 || sparseRegions != 1 {
+		t.Fatalf("sparse coverage = %d bytes / %d regions", sparseBytes, sparseRegions)
+	}
+}
+
+func TestValidateLogFileFragmentsRejectsIncompleteMaps(t *testing.T) {
+	cases := []struct {
+		name      string
+		fragments []libntfs.FileFragment
+		size      int64
+	}{
+		{name: "missing", fragments: nil, size: 4096},
+		{name: "gap", fragments: []libntfs.FileFragment{{FileOffset: 0, Length: 1024}, {FileOffset: 2048, Length: 2048}}, size: 4096},
+		{name: "overlap", fragments: []libntfs.FileFragment{{FileOffset: 0, Length: 2048}, {FileOffset: 1024, Length: 3072}}, size: 4096},
+		{name: "out of bounds", fragments: []libntfs.FileFragment{{FileOffset: 0, Length: 8192}}, size: 4096},
+		{name: "tail missing", fragments: []libntfs.FileFragment{{FileOffset: 0, Length: 2048}}, size: 4096},
+		{name: "negative length", fragments: []libntfs.FileFragment{{FileOffset: 0, Length: -1}}, size: 4096},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if _, _, err := validateLogFileFragments(test.fragments, test.size); err == nil {
+				t.Fatal("invalid fragment map was accepted")
+			}
+		})
+	}
+}

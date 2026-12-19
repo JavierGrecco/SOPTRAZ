@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -200,12 +201,14 @@ func (reader *Reader) ScanLogFile(
 		addLogFileFinding(&report, "ntfs_logfile_fragments_unavailable", "No se pudo verificar el mapa de asignación de $LogFile; se detuvo la lectura.")
 		return report, fragmentErr
 	}
-	for _, fragment := range fragments {
-		if fragment.Sparse && fragment.Length > 0 {
-			report.SparseBytes += uint64(fragment.Length)
-			report.SparseRegions++
-		}
+	sparseBytes, sparseRegions, fragmentsErr := validateLogFileFragments(fragments, size)
+	if fragmentsErr != nil {
+		report.Status = StatusPartial
+		addLogFileFinding(&report, "ntfs_logfile_fragment_map_invalid", "El mapa de fragmentos de $LogFile no cubre el stream de forma contigua y dentro de sus límites; se detuvo la lectura.")
+		return report, fragmentsErr
 	}
+	report.SparseBytes = sparseBytes
+	report.SparseRegions = sparseRegions
 
 	restart, restartErr := reader.volume.LogRestartArea()
 	if restartErr != nil || restart == nil {
@@ -235,10 +238,9 @@ func (reader *Reader) ScanLogFile(
 	report.CurrentLSN = fmt.Sprintf("%d", restart.CurrentLSN)
 	report.ChkdskLSN = fmt.Sprintf("%d", restart.ChkdskLSN)
 	report.RestartOpenCount = restart.RestartOpenCount
-	if restart.FileSize > 0 && restart.FileSize > uint64(size) {
+	if restart.FileSize > 0 && restart.FileSize != uint64(size) {
 		report.Status = StatusPartial
-		addLogFileFinding(&report, "ntfs_logfile_restart_size_exceeds_stream", "El tamaño informado por RSTR supera el tamaño lógico de $LogFile; la inspección se detuvo.")
-		return report, nil
+		addLogFileFinding(&report, "ntfs_logfile_restart_size_mismatch", "El tamaño declarado por RSTR no coincide con el stream lógico disponible; se inspecciona solo el rango realmente presente y el resultado queda parcial.")
 	}
 	if report.SparseBytes > 0 {
 		report.Status = StatusPartial
@@ -541,6 +543,36 @@ func validateLogFileOptions(options *LogFileScanOptions) error {
 		return fmt.Errorf("$LogFile limits exceed supported maximum")
 	}
 	return nil
+}
+
+func validateLogFileFragments(fragments []libntfs.FileFragment, size int64) (uint64, uint64, error) {
+	if size <= 0 || len(fragments) == 0 {
+		return 0, 0, errors.New("$LogFile stream has no fragments")
+	}
+	var (
+		expectedOffset int64
+		sparseBytes   uint64
+		sparseRegions uint64
+	)
+	for _, fragment := range fragments {
+		if fragment.Length <= 0 || fragment.FileOffset != expectedOffset ||
+			fragment.FileOffset < 0 || fragment.FileOffset > math.MaxInt64-fragment.Length {
+			return sparseBytes, sparseRegions, errors.New("$LogFile fragment map has a gap, overlap, or invalid length")
+		}
+		end := fragment.FileOffset + fragment.Length
+		if end > size {
+			return sparseBytes, sparseRegions, errors.New("$LogFile fragment exceeds the logical stream size")
+		}
+		if fragment.Sparse {
+			sparseBytes += uint64(fragment.Length)
+			sparseRegions++
+		}
+		expectedOffset = end
+	}
+	if expectedOffset != size {
+		return sparseBytes, sparseRegions, errors.New("$LogFile fragment map does not cover the logical stream")
+	}
+	return sparseBytes, sparseRegions, nil
 }
 
 func supportedLogPageSize(size uint32) bool {
