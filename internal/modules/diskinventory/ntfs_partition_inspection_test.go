@@ -88,3 +88,22 @@ func TestDowngradeNTFSInspectionKeepsRevalidationFailureVisible(t *testing.T) {
 		t.Fatalf("missing NTFS scan revalidation warning: %+v", report.ScanReport.Warnings)
 	}
 }
+
+func TestNTFSStreamCopyReportRequiresHashAndReadOnlyHandleOnlyWhenAvailable(t *testing.T) {
+	selection := validNTFSSelectionFixture()
+	report := newNTFSStreamCopyReport(selection, ntfsread.FileIdentity{RecordNumber: 6, SequenceNumber: 4}, "")
+	if err := ValidateNTFSStreamCopyReport(report); err != nil {
+		t.Fatalf("unavailable report without a physical handle should validate: %v", err)
+	}
+	report.Status = NTFSInspectionAvailable
+	report.ReadOnlyHandle = true
+	report.BytesCopied = 15
+	report.SHA256 = strings.Repeat("a", 64)
+	if err := ValidateNTFSStreamCopyReport(report); err != nil {
+		t.Fatalf("available read-only copy report rejected: %v", err)
+	}
+	report.MutationsApplied = true
+	if err := ValidateNTFSStreamCopyReport(report); err != ErrInvalidNTFSInspectionReport {
+		t.Fatalf("write-enabled copy report error = %v", err)
+	}
+}
