@@ -113,6 +113,10 @@ func runNTFSPhysicalScan(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "--select debe contener una huella sha256 estable del inventario físico")
 		return 2
 	}
+	if !diskinventory.ValidNTFSPartitionSelection(selection) {
+		fmt.Fprintln(stderr, "la firma, el esquema o el rango LBA de la partición NTFS no es válido")
+		return 2
+	}
 	if maxEntriesSet {
 		options.MaxEntries = maxEntries
 	}
