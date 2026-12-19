@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"math"
 )
 
 var (
@@ -135,7 +134,7 @@ func (volume *fatVolume) resolveFile(ctx context.Context, path string) (director
 }
 
 func (volume *fatVolume) readFileContent(ctx context.Context, firstCluster uint32, fileSize uint64) ([]byte, error) {
-	if fileSize == 0 || fileSize > maxBootArtifactBytes || fileSize > uint64(math.MaxInt) {
+	if fileSize == 0 || fileSize > maxBootArtifactBytes {
 		return nil, ErrEFIFileTooLarge
 	}
 	required := (fileSize + volume.clusterBytes - 1) / volume.clusterBytes
