@@ -11,7 +11,7 @@ func selectionTestCandidate() PhysicalDiskCandidate {
 		DiskNumber: 2,
 		Device: PhysicalDevice{
 			Name: "PhysicalDrive2", DeviceInstanceID: "windows:physicaldrive:2",
-			StableID: "sha256:" + strings.Repeat("a", 64),
+			StableID:       "sha256:" + strings.Repeat("a", 64),
 			IdentitySource: "serial", CapacityBytes: 1 << 40,
 		},
 		Vendor: "Vendor", Model: "SSD", BusType: 17,
@@ -22,8 +22,8 @@ func selectionTestCandidate() PhysicalDiskCandidate {
 func selectionTestEnumeration() PhysicalDiskEnumeration {
 	return PhysicalDiskEnumeration{
 		CollectionStatus: CollectionOK,
-		Disks: []PhysicalDiskCandidate{selectionTestCandidate()},
-		Findings: []Finding{},
+		Disks:            []PhysicalDiskCandidate{selectionTestCandidate()},
+		Findings:         []Finding{},
 	}
 }
 
@@ -72,15 +72,15 @@ func TestSelectPhysicalDiskCandidateRejectsMissingOrMalformedFingerprint(t *test
 func TestDiskSelectionMatchesInventoryRequiresSameReadOnlyDevice(t *testing.T) {
 	candidate := selectionTestCandidate()
 	report := PhysicalDiskPartitionInventory{
-		Device: candidate.Device,
-		BusType: candidate.BusType,
-		DiskSizeBytes: candidate.Device.CapacityBytes,
-		CollectionStatus: CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
+		Device:                candidate.Device,
+		BusType:               candidate.BusType,
+		DiskSizeBytes:         candidate.Device.CapacityBytes,
+		CollectionStatus:      CollectionOK,
+		IdentityVerified:      true,
+		PhysicalBusSupported:  true,
+		ReadOnlyHandle:        true,
 		ExclusiveAccessProven: false,
-		MutationsApplied: false,
+		MutationsApplied:      false,
 	}
 	if !DiskSelectionMatchesInventory(candidate, report) {
 		t.Fatal("matching read-only inventory was rejected")

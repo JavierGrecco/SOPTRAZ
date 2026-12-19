@@ -17,7 +17,7 @@ func physicalDiskTestEnumeration() diskinventory.PhysicalDiskEnumeration {
 			DiskNumber: 2,
 			Device: diskinventory.PhysicalDevice{
 				Name: "PhysicalDrive2", DeviceInstanceID: "windows:physicaldrive:2",
-				StableID: "sha256:" + strings.Repeat("a", 64),
+				StableID:       "sha256:" + strings.Repeat("a", 64),
 				IdentitySource: "serial", CapacityBytes: 1 << 40,
 			},
 			Vendor: "Vendor", Model: "SSD", BusType: 17,
@@ -30,27 +30,27 @@ func physicalDiskTestEnumeration() diskinventory.PhysicalDiskEnumeration {
 func physicalDiskTestInventory() diskinventory.PhysicalDiskPartitionInventory {
 	candidate := physicalDiskTestEnumeration().Disks[0]
 	return diskinventory.PhysicalDiskPartitionInventory{
-		Device: candidate.Device,
-		BusType: candidate.BusType,
-		LogicalSectorSizeBytes: 512,
+		Device:                  candidate.Device,
+		BusType:                 candidate.BusType,
+		LogicalSectorSizeBytes:  512,
 		PhysicalSectorSizeBytes: 4096,
-		DiskSizeBytes: candidate.Device.CapacityBytes,
+		DiskSizeBytes:           candidate.Device.CapacityBytes,
 		PartitionTable: diskinventory.PartitionTable{
-			Scheme: diskinventory.PartitionSchemeGPT,
-			Status: diskinventory.PartitionTableValid,
-			Integrity: diskinventory.PartitionIntegrityGPTBothCopies,
+			Scheme:                 diskinventory.PartitionSchemeGPT,
+			Status:                 diskinventory.PartitionTableValid,
+			Integrity:              diskinventory.PartitionIntegrityGPTBothCopies,
 			LogicalSectorSizeBytes: 512,
-			DiskSizeBytes: candidate.Device.CapacityBytes,
-			Partitions: []diskinventory.PartitionTableEntry{},
-			Findings: []diskinventory.Finding{},
+			DiskSizeBytes:          candidate.Device.CapacityBytes,
+			Partitions:             []diskinventory.PartitionTableEntry{},
+			Findings:               []diskinventory.Finding{},
 		},
-		CollectionStatus: diskinventory.CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
+		CollectionStatus:      diskinventory.CollectionOK,
+		IdentityVerified:      true,
+		PhysicalBusSupported:  true,
+		ReadOnlyHandle:        true,
 		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []diskinventory.Finding{},
+		MutationsApplied:      false,
+		Findings:              []diskinventory.Finding{},
 	}
 }
 

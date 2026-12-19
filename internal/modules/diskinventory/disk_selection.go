@@ -7,11 +7,11 @@ import (
 )
 
 var (
-	ErrInvalidPhysicalDiskFingerprint       = errors.New("invalid physical disk fingerprint")
-	ErrPhysicalDiskEnumerationIncomplete   = errors.New("physical disk enumeration is incomplete")
-	ErrPhysicalDiskSelectionNotFound        = errors.New("physical disk fingerprint was not found")
-	ErrPhysicalDiskSelectionAmbiguous       = errors.New("physical disk fingerprint is ambiguous")
-	ErrPhysicalDiskSelectionUnverified      = errors.New("physical disk identity or transport is not verified")
+	ErrInvalidPhysicalDiskFingerprint    = errors.New("invalid physical disk fingerprint")
+	ErrPhysicalDiskEnumerationIncomplete = errors.New("physical disk enumeration is incomplete")
+	ErrPhysicalDiskSelectionNotFound     = errors.New("physical disk fingerprint was not found")
+	ErrPhysicalDiskSelectionAmbiguous    = errors.New("physical disk fingerprint is ambiguous")
+	ErrPhysicalDiskSelectionUnverified   = errors.New("physical disk identity or transport is not verified")
 )
 
 // ValidPhysicalDiskFingerprint accepts only the canonical pseudonymized
