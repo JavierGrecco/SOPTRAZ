@@ -246,6 +246,7 @@ func (reader *Reader) Scan(
 			stopErr = ErrScanLimit
 			return stopErr
 		}
+		report.EntriesVisited++
 		entry, include, buildErr := reader.buildEntry(entryNumber, mftEntry, options)
 		if buildErr != nil {
 			report.ErrorsObserved++
@@ -258,7 +259,6 @@ func (reader *Reader) Scan(
 		if err := emit(entry); err != nil {
 			return fmt.Errorf("emit NTFS entry %d: %w", entryNumber, err)
 		}
-		report.EntriesVisited++
 		if entry.Type == "directory" {
 			report.DirectoriesObserved++
 		} else {
@@ -383,7 +383,7 @@ func (reader *Reader) buildEntry(
 		entry.Names = append(entry.Names, NameLink{
 			Name:            name.Name,
 			Namespace:       namespaceName(name.Namespace),
-			ParentReference: libntfs.FileReferenceEntry(name.ParentDirectory),
+			ParentReference: name.ParentDirectory,
 			ParentSequence:  name.ParentSeqNum,
 		})
 	}
