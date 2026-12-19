@@ -247,14 +247,23 @@ test("rejects an expired key when the signature timestamp is at or after key exp
   });
 });
 
-test("rejects an expired key report that is not present in GnuPG verification statuses", async () => {
+test("ignores KEYEXPIRED for an unrelated subkey when the actual signing key is current", async () => {
   await withFixture(async ({ inputDirectory, gpgExecutable, lock }) => {
-    const keyListing = publicKeyListing(expectedPrimary, "e", "1796500000");
-    const mock = mockGpg({ keyListing, verifyStatus: validStatus() });
-    await assert.rejects(
-      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
-      /no informó EXPKEYSIG/
+    const unrelatedSubkey = "B".repeat(40);
+    const keyListing = publicKeyListing() + [
+      "sub:e:255:22:BBBBBBBBBBBBBBBB:1700000000:1796500000:::::e:::::ed25519::",
+      "fpr:::::::::" + unrelatedSubkey + ":"
+    ].join("\n") + "\n";
+    const verifyStatus = validStatus().replace(
+      "[GNUPG:] TRUST_UNDEFINED 0 pgp",
+      "[GNUPG:] KEYEXPIRED 1796500000\n[GNUPG:] TRUST_UNDEFINED 0 pgp"
     );
+    const mock = mockGpg({ keyListing, verifyStatus });
+    const result = await verifySmartmontoolsSource({
+      lock, inputDirectory, gpgExecutable, runCommand: mock.runner
+    });
+    assert.equal(result.verification, "openpgp-signature-verified");
+    assert.equal(result.historicalKeyExpiryAccepted, false);
   });
 });
 
