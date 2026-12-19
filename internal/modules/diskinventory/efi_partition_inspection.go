@@ -24,7 +24,7 @@ const (
 var (
 	ErrInvalidEFIFileSystemSelection  = errors.New("invalid EFI filesystem partition selection")
 	ErrEFIFileSystemPartitionMismatch = errors.New("EFI filesystem partition does not match the selected firmware device path")
-	ErrInvalidEFIFileSystemReport = errors.New("EFI filesystem inspection report violates read-only invariants")
+	ErrInvalidEFIFileSystemReport     = errors.New("EFI filesystem inspection report violates read-only invariants")
 )
 
 type EFIFileSystemSelection struct {
@@ -78,7 +78,7 @@ func InspectPhysicalPartitionEFIPaths(
 
 func newEFIFileSystemInspection(selection EFIFileSystemSelection) EFIFileSystemInspection {
 	report := EFIFileSystemInspection{
-		Status:           EFIInspectionUnavailable,
+		Status: EFIInspectionUnavailable,
 		FilesystemReport: efifs.Report{
 			SchemaVersion:    efifs.SchemaVersion,
 			Status:           efifs.StatusUnavailable,
@@ -279,7 +279,7 @@ func downgradeEFIInspection(report *EFIFileSystemInspection, code, message strin
 func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error {
 	switch report.Status {
 	case EFIInspectionAvailable, EFIInspectionPartial, EFIInspectionUnsupported, EFIInspectionCorrupt, EFIInspectionUnavailable:
-	default: 
+	default:
 		return ErrInvalidEFIFileSystemReport
 	}
 	if report.ExclusiveAccessProven || report.MutationsApplied ||
@@ -308,7 +308,7 @@ func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error
 	}
 	switch report.FilesystemReport.Status {
 	case efifs.StatusAvailable, efifs.StatusPartial, efifs.StatusUnsupported, efifs.StatusCorrupt, efifs.StatusUnavailable:
-	default: 
+	default:
 		return ErrInvalidEFIFileSystemReport
 	}
 	if report.FilesystemReport.FATType != "" &&
@@ -325,7 +325,7 @@ func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error
 		}
 		switch finding.Severity {
 		case "info", "warning", "blocker", "critical":
-		default: 
+		default:
 			return ErrInvalidEFIFileSystemReport
 		}
 	}
@@ -343,7 +343,7 @@ func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error
 		case "windows_boot_manager_candidate", "windows_bcd_store_candidate",
 			"linux_grub_or_shim_candidate", "systemd_boot_candidate",
 			"uefi_fallback_candidate", "efi_file_candidate":
-		default: 
+		default:
 			return ErrInvalidEFIFileSystemReport
 		}
 		switch artifact.Status {
@@ -351,7 +351,7 @@ func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error
 			efifs.ArtifactNotFound, efifs.ArtifactNotFoundIncomplete,
 			efifs.ArtifactAmbiguous, efifs.ArtifactUnresolvable,
 			efifs.ArtifactCorrupt, efifs.ArtifactUnsupported:
-		default: 
+		default:
 			return ErrInvalidEFIFileSystemReport
 		}
 	}
