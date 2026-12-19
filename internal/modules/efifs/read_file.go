@@ -7,12 +7,12 @@ import (
 )
 
 var (
-	ErrEFIFilePathInvalid  = errors.New("EFI file path is invalid")
-	ErrEFIFileNotFound     = errors.New("EFI file was not found")
-	ErrEFIFileAmbiguous    = errors.New("EFI file path is ambiguous")
-	ErrEFIFileIncomplete   = errors.New("EFI file path could not be resolved completely")
-	ErrEFIFileIsDirectory  = errors.New("EFI path identifies a directory")
-	ErrEFIFileTooLarge     = errors.New("EFI file exceeds the requested content limit")
+	ErrEFIFilePathInvalid = errors.New("EFI file path is invalid")
+	ErrEFIFileNotFound    = errors.New("EFI file was not found")
+	ErrEFIFileAmbiguous   = errors.New("EFI file path is ambiguous")
+	ErrEFIFileIncomplete  = errors.New("EFI file path could not be resolved completely")
+	ErrEFIFileIsDirectory = errors.New("EFI path identifies a directory")
+	ErrEFIFileTooLarge    = errors.New("EFI file exceeds the requested content limit")
 )
 
 // ReadEFIFileContent returns a bounded copy of one file from an already
