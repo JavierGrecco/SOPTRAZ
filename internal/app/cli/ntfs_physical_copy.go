@@ -117,6 +117,10 @@ func runNTFSPhysicalCopy(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "--select debe contener una huella sha256 estable del inventario físico")
 		return 2
 	}
+	if !diskinventory.ValidNTFSPartitionSelection(selection) {
+		fmt.Fprintln(stderr, "la firma, el esquema o el rango LBA de la partición NTFS no es válido")
+		return 2
+	}
 	if strings.TrimSpace(destinationPath) == "" {
 		fmt.Fprintln(stderr, "--destination no puede estar vacío")
 		return 2
@@ -192,4 +196,3 @@ func writeNTFSPhysicalCopyUsage(w io.Writer) {
 	fmt.Fprintln(w, "Copia un stream NTFS desde la partición física revalidada, por bloques y con SHA-256. El destino no se sobrescribe.")
 	fmt.Fprintln(w, "No usar el mismo disco físico como origen y destino. Si la revalidación falla, el archivo parcial se descarta.")
 }
-
