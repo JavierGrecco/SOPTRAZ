@@ -158,7 +158,6 @@ func TestLogTransactionWindowState(t *testing.T) {
 	}
 }
 
-
 func TestValidateLogFileFragmentsTilesTheWholeStream(t *testing.T) {
 	fragments := []libntfs.FileFragment{
 		{FileOffset: 0, Length: 4096},

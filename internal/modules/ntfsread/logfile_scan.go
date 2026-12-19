@@ -551,8 +551,8 @@ func validateLogFileFragments(fragments []libntfs.FileFragment, size int64) (uin
 	}
 	var (
 		expectedOffset int64
-		sparseBytes   uint64
-		sparseRegions uint64
+		sparseBytes    uint64
+		sparseRegions  uint64
 	)
 	for _, fragment := range fragments {
 		if fragment.Length <= 0 || fragment.FileOffset != expectedOffset ||
