@@ -3,8 +3,8 @@ package diskinventory
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/binary"
+	"encoding/hex"
 	"hash/crc32"
 	"io"
 	"testing"

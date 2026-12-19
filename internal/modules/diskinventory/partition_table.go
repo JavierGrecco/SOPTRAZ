@@ -47,17 +47,17 @@ var (
 // structure. A partial result is diagnostic evidence only; it cannot authorize
 // a mutation.
 type PartitionTable struct {
-	Scheme                 string                `json:"scheme"`
-	Status                 string                `json:"status"`
-	Integrity              string                `json:"integrity"`
-	LogicalSectorSizeBytes uint32                `json:"logical_sector_size_bytes"`
-	DiskSizeBytes          uint64                `json:"disk_size_bytes"`
-	TotalSectors           uint64                `json:"total_sectors"`
-	DiskGUID               string                `json:"disk_guid,omitempty"`
-	PrimaryHeaderStatus    string                `json:"primary_header_status,omitempty"`
-	BackupHeaderStatus     string                `json:"backup_header_status,omitempty"`
-	BackupEntriesChecked   bool                  `json:"backup_entries_checked,omitempty"`
-	BackupEntriesMatch     bool                  `json:"backup_entries_match,omitempty"`
+	Scheme                 string `json:"scheme"`
+	Status                 string `json:"status"`
+	Integrity              string `json:"integrity"`
+	LogicalSectorSizeBytes uint32 `json:"logical_sector_size_bytes"`
+	DiskSizeBytes          uint64 `json:"disk_size_bytes"`
+	TotalSectors           uint64 `json:"total_sectors"`
+	DiskGUID               string `json:"disk_guid,omitempty"`
+	PrimaryHeaderStatus    string `json:"primary_header_status,omitempty"`
+	BackupHeaderStatus     string `json:"backup_header_status,omitempty"`
+	BackupEntriesChecked   bool   `json:"backup_entries_checked,omitempty"`
+	BackupEntriesMatch     bool   `json:"backup_entries_match,omitempty"`
 	mbrDiskSignatureSHA256 string
 	Partitions             []PartitionTableEntry `json:"partitions"`
 	Findings               []Finding             `json:"findings"`

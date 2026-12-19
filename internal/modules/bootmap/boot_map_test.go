@@ -7,8 +7,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"strings"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
@@ -16,17 +16,17 @@ import (
 )
 
 const (
-	testDiskSize = uint64(10000 * 512)
+	testDiskSize   = uint64(10000 * 512)
 	testUniqueGUID = "04030201-0605-0807-090a-0b0c0d0e0f10"
 )
 
 func TestCollectCorrelatesGPTDevicePathToOnePhysicalPartition(t *testing.T) {
 	candidate := testCandidate(0, "a")
 	table := diskinventory.PartitionTable{
-		Scheme: diskinventory.PartitionSchemeGPT,
-		Status: diskinventory.PartitionTableValid,
+		Scheme:        diskinventory.PartitionSchemeGPT,
+		Status:        diskinventory.PartitionTableValid,
 		DiskSizeBytes: testDiskSize,
-		TotalSectors: 10000,
+		TotalSectors:  10000,
 		Partitions: []diskinventory.PartitionTableEntry{{
 			Number: 1, UniqueGUID: testUniqueGUID, FirstLBA: 2048, LastLBA: 4095,
 			TypeLabel: "EFI System Partition", RoleHint: "efi_system_partition_candidate",
@@ -186,8 +186,8 @@ func collectWith(
 	enumerate := func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
 		return diskinventory.PhysicalDiskEnumeration{
 			CollectionStatus: diskinventory.CollectionOK,
-			Disks: candidates,
-			Findings: []diskinventory.Finding{},
+			Disks:            candidates,
+			Findings:         []diskinventory.Finding{},
 		}, nil
 	}
 	inspect := func(_ context.Context, number uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
@@ -204,72 +204,72 @@ func testCandidate(number uint32, suffix string) diskinventory.PhysicalDiskCandi
 	return diskinventory.PhysicalDiskCandidate{
 		DiskNumber: number,
 		Device: diskinventory.PhysicalDevice{
-			Name: "PhysicalDrive" + strconv.FormatUint(uint64(number), 10),
+			Name:             "PhysicalDrive" + strconv.FormatUint(uint64(number), 10),
 			DeviceInstanceID: "PCI\\VEN_TEST\\" + suffix,
-			StableID: "sha256:" + strings.Repeat(suffix, 64),
-			IdentitySource: "windows_storage_descriptor",
-			CapacityBytes: testDiskSize,
+			StableID:         "sha256:" + strings.Repeat(suffix, 64),
+			IdentitySource:   "windows_storage_descriptor",
+			CapacityBytes:    testDiskSize,
 		},
-		Vendor: "TEST",
-		Model: "SOPTRAZ Fixture Disk",
-		BusType: 17,
-		IdentityVerified: true,
+		Vendor:               "TEST",
+		Model:                "SOPTRAZ Fixture Disk",
+		BusType:              17,
+		IdentityVerified:     true,
 		PhysicalBusSupported: true,
 	}
 }
 
 func testInventory(candidate diskinventory.PhysicalDiskCandidate, table diskinventory.PartitionTable) diskinventory.PhysicalDiskPartitionInventory {
 	return diskinventory.PhysicalDiskPartitionInventory{
-		Device: candidate.Device,
-		BusType: candidate.BusType,
-		LogicalSectorSizeBytes: 512,
+		Device:                  candidate.Device,
+		BusType:                 candidate.BusType,
+		LogicalSectorSizeBytes:  512,
 		PhysicalSectorSizeBytes: 512,
-		DiskSizeBytes: candidate.Device.CapacityBytes,
-		PartitionTable: table,
-		CollectionStatus: diskinventory.CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []diskinventory.Finding{},
+		DiskSizeBytes:           candidate.Device.CapacityBytes,
+		PartitionTable:          table,
+		CollectionStatus:        diskinventory.CollectionOK,
+		IdentityVerified:        true,
+		PhysicalBusSupported:    true,
+		ReadOnlyHandle:          true,
+		ExclusiveAccessProven:   false,
+		MutationsApplied:        false,
+		Findings:                []diskinventory.Finding{},
 	}
 }
 
 func gptTestTable() diskinventory.PartitionTable {
 	return diskinventory.PartitionTable{
-		Scheme: diskinventory.PartitionSchemeGPT,
-		Status: diskinventory.PartitionTableValid,
+		Scheme:        diskinventory.PartitionSchemeGPT,
+		Status:        diskinventory.PartitionTableValid,
 		DiskSizeBytes: testDiskSize,
-		TotalSectors: 10000,
+		TotalSectors:  10000,
 		Partitions: []diskinventory.PartitionTableEntry{{
-			Number: 1,
+			Number:     1,
 			UniqueGUID: testUniqueGUID,
-			FirstLBA: 2048,
-			LastLBA: 4095,
-			TypeLabel: "EFI System Partition",
-			RoleHint: "efi_system_partition_candidate",
-			Name: "EFI",
+			FirstLBA:   2048,
+			LastLBA:    4095,
+			TypeLabel:  "EFI System Partition",
+			RoleHint:   "efi_system_partition_candidate",
+			Name:       "EFI",
 		}},
 	}
 }
 
 func testFirmware(signatureType string, partitionNumber uint32, start, size uint64, signature string) uefiboot.Report {
 	return uefiboot.Report{
-		Status: uefiboot.StatusAvailable,
+		Status:       uefiboot.StatusAvailable,
 		FirmwareType: uefiboot.FirmwareUEFI,
-		BootCurrent: "Boot0001",
+		BootCurrent:  "Boot0001",
 		Options: []uefiboot.BootOption{{
-			Number: "Boot0001",
-			Active: true,
-			Description: "Windows Boot Manager",
+			Number:       "Boot0001",
+			Active:       true,
+			Description:  "Windows Boot Manager",
 			LoaderFamily: "windows_boot_manager",
 			DevicePath: []uefiboot.DevicePathNode{
 				{Instance: 0, Kind: "hard_drive", PartitionNumber: partitionNumber, PartitionStartLBA: start, PartitionSizeLBA: size, PartitionSignatureType: signatureType, PartitionSignatureSHA256: signature},
 				{Instance: 0, Kind: "file_path", Path: "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"},
 			},
 		}},
-		MutationsApplied: false,
+		MutationsApplied:      false,
 		FirmwareWritesEnabled: false,
 	}
 }

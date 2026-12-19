@@ -13,70 +13,70 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	StatusAvailable = "available"
-	StatusPartial = "partial"
+	SchemaVersion     = "1.0.0"
+	StatusAvailable   = "available"
+	StatusPartial     = "partial"
 	StatusUnsupported = "unsupported"
 	MaxDisksInspected = 16
 
-	ReferenceMatchedUnique = "matched_unique"
+	ReferenceMatchedUnique             = "matched_unique"
 	ReferenceMatchedObservedIncomplete = "matched_observed_incomplete"
-	ReferenceAmbiguous = "ambiguous"
-	ReferenceNotFound = "not_found"
-	ReferenceUnresolvable = "unresolvable"
-	ReferenceMetadataMismatch = "metadata_mismatch"
-	ReferenceUnresolvedIncomplete = "unresolved_incomplete"
+	ReferenceAmbiguous                 = "ambiguous"
+	ReferenceNotFound                  = "not_found"
+	ReferenceUnresolvable              = "unresolvable"
+	ReferenceMetadataMismatch          = "metadata_mismatch"
+	ReferenceUnresolvedIncomplete      = "unresolved_incomplete"
 )
 
 type DiskEnumerator func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
 type DiskInspector func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error)
 
 type Finding struct {
-	Code string `json:"code"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
 type PartitionMatch struct {
-	DiskNumber uint32 `json:"disk_number"`
-	DiskFingerprint string `json:"disk_fingerprint"`
-	DiskModel string `json:"disk_model,omitempty"`
-	PartitionScheme string `json:"partition_scheme"`
-	PartitionNumber uint32 `json:"partition_number"`
-	PartitionFirstLBA uint64 `json:"partition_first_lba"`
-	PartitionLastLBA uint64 `json:"partition_last_lba"`
-	PartitionName string `json:"partition_name,omitempty"`
+	DiskNumber         uint32 `json:"disk_number"`
+	DiskFingerprint    string `json:"disk_fingerprint"`
+	DiskModel          string `json:"disk_model,omitempty"`
+	PartitionScheme    string `json:"partition_scheme"`
+	PartitionNumber    uint32 `json:"partition_number"`
+	PartitionFirstLBA  uint64 `json:"partition_first_lba"`
+	PartitionLastLBA   uint64 `json:"partition_last_lba"`
+	PartitionName      string `json:"partition_name,omitempty"`
 	PartitionTypeLabel string `json:"partition_type_label,omitempty"`
-	PartitionRoleHint string `json:"partition_role_hint,omitempty"`
+	PartitionRoleHint  string `json:"partition_role_hint,omitempty"`
 }
 
 type PartitionReference struct {
-	BootOption string `json:"boot_option"`
-	Description string `json:"description"`
-	LoaderFamily string `json:"loader_family"`
-	FirmwareEntryActive bool `json:"firmware_entry_active"`
-	Current bool `json:"current"`
-	Next bool `json:"next"`
-	DevicePathInstance int `json:"device_path_instance"`
-	EFIPath string `json:"efi_path,omitempty"`
-	PartitionNumber uint32 `json:"partition_number"`
-	PartitionStartLBA uint64 `json:"partition_start_lba"`
-	PartitionSizeLBA uint64 `json:"partition_size_lba"`
-	SignatureType string `json:"signature_type"`
-	SignatureSHA256 string `json:"signature_sha256,omitempty"`
-	Status string `json:"status"`
-	Matches []PartitionMatch `json:"matches"`
+	BootOption          string           `json:"boot_option"`
+	Description         string           `json:"description"`
+	LoaderFamily        string           `json:"loader_family"`
+	FirmwareEntryActive bool             `json:"firmware_entry_active"`
+	Current             bool             `json:"current"`
+	Next                bool             `json:"next"`
+	DevicePathInstance  int              `json:"device_path_instance"`
+	EFIPath             string           `json:"efi_path,omitempty"`
+	PartitionNumber     uint32           `json:"partition_number"`
+	PartitionStartLBA   uint64           `json:"partition_start_lba"`
+	PartitionSizeLBA    uint64           `json:"partition_size_lba"`
+	SignatureType       string           `json:"signature_type"`
+	SignatureSHA256     string           `json:"signature_sha256,omitempty"`
+	Status              string           `json:"status"`
+	Matches             []PartitionMatch `json:"matches"`
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	Status string `json:"status"`
-	FirmwareReport uefiboot.Report `json:"firmware_report"`
-	DiskEnumerationStatus string `json:"disk_enumeration_status"`
-	DisksInspected int `json:"disks_inspected"`
-	References []PartitionReference `json:"references"`
-	Findings []Finding `json:"findings"`
-	MutationsApplied bool `json:"mutations_applied"`
+	SchemaVersion         string               `json:"schema_version"`
+	GeneratedAt           time.Time            `json:"generated_at"`
+	Status                string               `json:"status"`
+	FirmwareReport        uefiboot.Report      `json:"firmware_report"`
+	DiskEnumerationStatus string               `json:"disk_enumeration_status"`
+	DisksInspected        int                  `json:"disks_inspected"`
+	References            []PartitionReference `json:"references"`
+	Findings              []Finding            `json:"findings"`
+	MutationsApplied      bool                 `json:"mutations_applied"`
 }
 
 type diskObservation struct {
@@ -95,14 +95,14 @@ func Collect(
 	inspect DiskInspector,
 ) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		Status: StatusPartial,
-		FirmwareReport: firmware,
+		SchemaVersion:         SchemaVersion,
+		GeneratedAt:           time.Now().UTC().Round(0),
+		Status:                StatusPartial,
+		FirmwareReport:        firmware,
 		DiskEnumerationStatus: diskinventory.CollectionUnavailable,
-		References: []PartitionReference{},
-		Findings: []Finding{},
-		MutationsApplied: false,
+		References:            []PartitionReference{},
+		Findings:              []Finding{},
+		MutationsApplied:      false,
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -251,21 +251,21 @@ func buildReferences(firmware uefiboot.Report) []PartitionReference {
 					continue
 				}
 				references = append(references, PartitionReference{
-					BootOption: option.Number,
-					Description: option.Description,
-					LoaderFamily: option.LoaderFamily,
+					BootOption:          option.Number,
+					Description:         option.Description,
+					LoaderFamily:        option.LoaderFamily,
 					FirmwareEntryActive: option.Active,
-					Current: firmware.BootCurrent == option.Number,
-					Next: firmware.BootNext == option.Number,
-					DevicePathInstance: instance,
-					EFIPath: strings.Join(paths, ""),
-					PartitionNumber: node.PartitionNumber,
-					PartitionStartLBA: node.PartitionStartLBA,
-					PartitionSizeLBA: node.PartitionSizeLBA,
-					SignatureType: node.PartitionSignatureType,
-					SignatureSHA256: node.PartitionSignatureSHA256,
-					Status: ReferenceUnresolvable,
-					Matches: []PartitionMatch{},
+					Current:             firmware.BootCurrent == option.Number,
+					Next:                firmware.BootNext == option.Number,
+					DevicePathInstance:  instance,
+					EFIPath:             strings.Join(paths, ""),
+					PartitionNumber:     node.PartitionNumber,
+					PartitionStartLBA:   node.PartitionStartLBA,
+					PartitionSizeLBA:    node.PartitionSizeLBA,
+					SignatureType:       node.PartitionSignatureType,
+					SignatureSHA256:     node.PartitionSignatureSHA256,
+					Status:              ReferenceUnresolvable,
+					Matches:             []PartitionMatch{},
 				})
 			}
 		}
@@ -319,16 +319,16 @@ func correlateReference(reference *PartitionReference, observations []diskObserv
 				continue
 			}
 			reference.Matches = append(reference.Matches, PartitionMatch{
-				DiskNumber: observation.candidate.DiskNumber,
-				DiskFingerprint: observation.candidate.Device.StableID,
-				DiskModel: observation.candidate.Model,
-				PartitionScheme: table.Scheme,
-				PartitionNumber: partition.Number,
-				PartitionFirstLBA: partition.FirstLBA,
-				PartitionLastLBA: partition.LastLBA,
-				PartitionName: partition.Name,
+				DiskNumber:         observation.candidate.DiskNumber,
+				DiskFingerprint:    observation.candidate.Device.StableID,
+				DiskModel:          observation.candidate.Model,
+				PartitionScheme:    table.Scheme,
+				PartitionNumber:    partition.Number,
+				PartitionFirstLBA:  partition.FirstLBA,
+				PartitionLastLBA:   partition.LastLBA,
+				PartitionName:      partition.Name,
 				PartitionTypeLabel: partition.TypeLabel,
-				PartitionRoleHint: partition.RoleHint,
+				PartitionRoleHint:  partition.RoleHint,
 			})
 		}
 	}

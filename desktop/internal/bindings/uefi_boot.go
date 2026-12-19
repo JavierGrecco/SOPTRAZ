@@ -13,12 +13,12 @@ import (
 
 const (
 	uefiBootReportTimeout = 12 * time.Second
-	uefiBootMapTimeout = 45 * time.Second
+	uefiBootMapTimeout    = 45 * time.Second
 )
 
 // UEFIBootBinding exposes a bounded, read-only firmware boot inventory to Field.
 type UEFIBootBinding struct {
-	mu     sync.RWMutex
+	mu        sync.RWMutex
 	ctx       context.Context
 	source    uefiboot.Source
 	enumerate bootmap.DiskEnumerator
@@ -92,7 +92,7 @@ func (binding *UEFIBootBinding) GetUEFIBootReport() (uefiboot.Report, error) {
 	return uefiboot.Collect(scanCtx, source), nil
 }
 
- 
+
 // GetUEFIBootMap links firmware Device Paths to the current read-only
 // physical-disk and GPT/MBR inventory. Every disk is revalidated before its
 // partition table can contribute evidence.
