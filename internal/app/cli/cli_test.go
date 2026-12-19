@@ -735,7 +735,6 @@ func TestNTFSPhysicalScanHelpIsAvailableWithoutOpeningDisk(t *testing.T) {
 	}
 }
 
-
 func TestNTFSPhysicalCopyRequiresFullSelectionAndIdentity(t *testing.T) {
 	base := []string{
 		"ntfs-copy-partition",
