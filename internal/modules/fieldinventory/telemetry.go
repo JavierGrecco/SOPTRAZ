@@ -132,7 +132,7 @@ func CollectTelemetry(ctx context.Context) TelemetrySnapshot {
 		add("system.memory.available_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Available)
 		add("system.memory.total_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Total)
 		add("system.memory.used_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Used)
-		if finite(virtualMemory.UsedPercent) && virtualMemory.UsedPercent >= 0 && virtualMemory.UsedPercent <= 100 {
+		if telemetryPercentAvailable(virtualMemory.Total, virtualMemory.UsedPercent) {
 			add("system.memory.used_percent", "percent", TelemetryMetricAvailable, virtualMemory.UsedPercent)
 		} else {
 			add("system.memory.used_percent", "percent", TelemetryMetricUnavailable, nil)
@@ -149,7 +149,7 @@ func CollectTelemetry(ctx context.Context) TelemetrySnapshot {
 		if swapErr == nil && swapMemory != nil {
 			add("system.swap.total_bytes", "bytes", TelemetryMetricAvailable, swapMemory.Total)
 			add("system.swap.used_bytes", "bytes", TelemetryMetricAvailable, swapMemory.Used)
-			if finite(swapMemory.UsedPercent) && swapMemory.UsedPercent >= 0 && swapMemory.UsedPercent <= 100 {
+			if telemetryPercentAvailable(swapMemory.Total, swapMemory.UsedPercent) {
 				add("system.swap.used_percent", "percent", TelemetryMetricAvailable, swapMemory.UsedPercent)
 			} else {
 				add("system.swap.used_percent", "percent", TelemetryMetricUnavailable, nil)
@@ -277,6 +277,10 @@ func (snapshot TelemetrySnapshot) Validate() error {
 		return fmt.Errorf("collection_status = %q, want %q", snapshot.CollectionStatus, wantStatus)
 	}
 	return nil
+}
+
+func telemetryPercentAvailable(totalBytes uint64, percent float64) bool {
+	return totalBytes > 0 && !math.IsNaN(percent) && !math.IsInf(percent, 0) && percent >= 0 && percent <= 100
 }
 
 func telemetryTimestampIsUTC(value time.Time) bool {
