@@ -21,7 +21,7 @@ const (
 )
 
 var (
-	ErrInvalidEFIFileSystemSelection = errors.New("invalid EFI filesystem partition selection")
+	ErrInvalidEFIFileSystemSelection  = errors.New("invalid EFI filesystem partition selection")
 	ErrEFIFileSystemPartitionMismatch = errors.New("EFI filesystem partition does not match the selected firmware device path")
 )
 
@@ -75,29 +75,32 @@ func InspectPhysicalPartitionEFIPaths(
 }
 
 func newEFIFileSystemInspection(selection EFIFileSystemSelection) EFIFileSystemInspection {
-	return EFIFileSystemInspection{
+	report := EFIFileSystemInspection{
 		Status: EFIInspectionUnavailable,
-		DiskFingerprint: selection.DiskFingerprint,
-		PartitionScheme: selection.PartitionScheme,
-		PartitionNumber: selection.PartitionNumber,
-		PartitionFirstLBA: selection.PartitionFirstLBA,
-		PartitionLastLBA: selection.PartitionLastLBA,
 		FilesystemReport: efifs.Report{
-			SchemaVersion: efifs.SchemaVersion,
-			Status: efifs.StatusUnavailable,
-			PartitionBytes: 0,
-			Artifacts: []efifs.Artifact{},
-			Findings: []efifs.Finding{},
-			VolumeMounted: false,
-			FilesExecuted: false,
+			SchemaVersion   : efifs.SchemaVersion,
+			Status          : efifs.StatusUnavailable,
+			PartitionBytes  : 0,
+			Artifacts       : []efifs.Artifact{},
+			Findings        : []efifs.Finding{},
+			VolumeMounted   : false,
+			FilesExecuted   : false,
 			MutationsApplied: false,
-			ScopeNote: "La inspección requiere un disco físico seleccionado por huella estable y una partición EFI correlacionada mediante su firma y rango LBA. No monta el volumen, no ejecuta archivos y no modifica el medio.",
+			ScopeNote       : "La inspección requiere un disco físico seleccionado por huella estable y una partición EFI correlacionada mediante su firma y rango LBA. No monta el volumen, no ejecuta archivos y no modifica el medio.",
 		},
-		ReadOnlyHandle: false,
+		ReadOnlyHandle       : false,
 		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []Finding{},
+		MutationsApplied     : false,
+		Findings             : []Finding{},
 	}
+	if validEFIFileSystemSelection(selection) {
+		report.DiskFingerprint = selection.DiskFingerprint
+		report.PartitionScheme = selection.PartitionScheme
+		report.PartitionNumber = selection.PartitionNumber
+		report.PartitionFirstLBA = selection.PartitionFirstLBA
+		report.PartitionLastLBA = selection.PartitionLastLBA
+	}
+	return report
 }
 
 func validEFIFileSystemSelection(selection EFIFileSystemSelection) bool {
@@ -228,9 +231,9 @@ func (report *EFIFileSystemInspection) addEFIInspectionFinding(code, message str
 		}
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code: code,
+		Code    : code,
 		Severity: "blocker",
-		Message: message,
+		Message : message,
 	})
 }
 
@@ -253,7 +256,7 @@ func downgradeEFIInspection(report *EFIFileSystemInspection, code, message strin
 	}
 	report.FilesystemReport.Status = efifs.StatusPartial
 	report.FilesystemReport.Findings = append(report.FilesystemReport.Findings, efifs.Finding{
-		Code: "efi_partition_post_read_revalidation_failed",
+		Code   : "efi_partition_post_read_revalidation_failed",
 		Message: message,
 	})
 }

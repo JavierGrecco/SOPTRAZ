@@ -16,11 +16,11 @@ const efiSelectionTestGUID = "04030201-0605-0807-090a-0b0c0d0e0f10"
 func TestValidEFIFileSystemSelectionRequiresStableDiskAndNonzeroSignature(t *testing.T) {
 	signature := gptUniquePartitionGUIDSHA256(efiSelectionTestGUID)
 	selection := EFIFileSystemSelection{
-		DiskFingerprint: "sha256:" + strings.Repeat("a", 64),
-		PartitionScheme: PartitionSchemeGPT,
-		PartitionNumber: 1,
-		PartitionFirstLBA: 2048,
-		PartitionLastLBA: 4095,
+		DiskFingerprint         : "sha256:" + strings.Repeat("a", 64),
+		PartitionScheme         : PartitionSchemeGPT,
+		PartitionNumber         : 1,
+		PartitionFirstLBA       : 2048,
+		PartitionLastLBA        : 4095,
 		PartitionSignatureSHA256: signature,
 	}
 	if !validEFIFileSystemSelection(selection) {
@@ -41,23 +41,23 @@ func TestValidEFIFileSystemSelectionRequiresStableDiskAndNonzeroSignature(t *tes
 
 func TestMatchEFIFileSystemPartitionRequiresExactGPTSignatureAndRange(t *testing.T) {
 	table := PartitionTable{
-		Scheme: PartitionSchemeGPT,
-		Status: PartitionTableValid,
+		Scheme       : PartitionSchemeGPT,
+		Status       : PartitionTableValid,
 		DiskSizeBytes: 10000 * 512,
-		TotalSectors: 10000,
+		TotalSectors : 10000,
 		Partitions: []PartitionTableEntry{{
-			Number: 1,
+			Number    : 1,
 			UniqueGUID: efiSelectionTestGUID,
-			FirstLBA: 2048,
-			LastLBA: 4095,
+			FirstLBA  : 2048,
+			LastLBA   : 4095,
 		}},
 	}
 	selection := EFIFileSystemSelection{
-		DiskFingerprint: "sha256:" + strings.Repeat("b", 64),
-		PartitionScheme: PartitionSchemeGPT,
-		PartitionNumber: 1,
-		PartitionFirstLBA: 2048,
-		PartitionLastLBA: 4095,
+		DiskFingerprint         : "sha256:" + strings.Repeat("b", 64),
+		PartitionScheme         : PartitionSchemeGPT,
+		PartitionNumber         : 1,
+		PartitionFirstLBA       : 2048,
+		PartitionLastLBA        : 4095,
 		PartitionSignatureSHA256: gptUniquePartitionGUIDSHA256(efiSelectionTestGUID),
 	}
 	entry, offset, size, err := matchEFIFileSystemPartition(table, 512, selection)
@@ -73,7 +73,8 @@ func TestMatchEFIFileSystemPartitionRequiresExactGPTSignatureAndRange(t *testing
 		t.Fatalf("LBA mismatch error = %v, want partition mismatch", err)
 	}
 	selection.PartitionFirstLBA = 2048
-	selection.PartitionSignatureSHA256 = strings.Repeat("0", 64)
+	zeroDigest := sha256.Sum256(make([]byte, 16))
+	selection.PartitionSignatureSHA256 = hex.EncodeToString(zeroDigest[:])
 	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrInvalidEFIFileSystemSelection) {
 		t.Fatalf("invalid signature error = %v, want invalid selection", err)
 	}
@@ -93,11 +94,11 @@ func TestMatchEFIFileSystemPartitionUsesMBRDiskSignatureFingerprint(t *testing.T
 		t.Fatalf("ParsePartitionTable() error = %v", err)
 	}
 	selection := EFIFileSystemSelection{
-		DiskFingerprint: "sha256:" + strings.Repeat("c", 64),
-		PartitionScheme: PartitionSchemeMBR,
-		PartitionNumber: 1,
-		PartitionFirstLBA: 1,
-		PartitionLastLBA: 20,
+		DiskFingerprint         : "sha256:" + strings.Repeat("c", 64),
+		PartitionScheme         : PartitionSchemeMBR,
+		PartitionNumber         : 1,
+		PartitionFirstLBA       : 1,
+		PartitionLastLBA        : 20,
 		PartitionSignatureSHA256: table.MBRDiskSignatureSHA256(),
 	}
 	partition, offset, size, err := matchEFIFileSystemPartition(table, 512, selection)
@@ -111,20 +112,20 @@ func TestMatchEFIFileSystemPartitionUsesMBRDiskSignatureFingerprint(t *testing.T
 
 func TestMatchEFIFileSystemPartitionRejectsPartialTablesAndWrongSchemes(t *testing.T) {
 	table := PartitionTable{
-		Scheme: PartitionSchemeGPT,
-		Status: PartitionTablePartial,
+		Scheme       : PartitionSchemeGPT,
+		Status       : PartitionTablePartial,
 		DiskSizeBytes: 10000 * 512,
-		TotalSectors: 10000,
+		TotalSectors : 10000,
 		Partitions: []PartitionTableEntry{{
 			Number: 1, UniqueGUID: efiSelectionTestGUID, FirstLBA: 2048, LastLBA: 4095,
 		}},
 	}
 	selection := EFIFileSystemSelection{
-		DiskFingerprint: "sha256:" + strings.Repeat("d", 64),
-		PartitionScheme: PartitionSchemeGPT,
-		PartitionNumber: 1,
-		PartitionFirstLBA: 2048,
-		PartitionLastLBA: 4095,
+		DiskFingerprint         : "sha256:" + strings.Repeat("d", 64),
+		PartitionScheme         : PartitionSchemeGPT,
+		PartitionNumber         : 1,
+		PartitionFirstLBA       : 2048,
+		PartitionLastLBA        : 4095,
 		PartitionSignatureSHA256: gptUniquePartitionGUIDSHA256(efiSelectionTestGUID),
 	}
 	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrInvalidEFIFileSystemSelection) {

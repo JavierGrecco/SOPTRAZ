@@ -284,9 +284,13 @@ func TestInspectEFIPathsDistinguishesDiskReadFailureFromFilesystemCorruption(t *
 		failAt: fixtureFAT16DataStart,
 	}
 	report := InspectEFIPaths(context.Background(), reader, uint64(len(image)), []string{`\EFI\Microsoft\Boot\bootmgfw.efi`})
-	if report.Status != StatusPartial || len(report.Artifacts) != 1 ||
-		report.Artifacts[0].Status != ArtifactNotFoundIncomplete {
-		t.Fatalf("read failure was not preserved as incomplete evidence: %+v", report)
+	if report.Status != StatusPartial || len(report.Artifacts) != 2 {
+		t.Fatalf("read failure was not preserved as incomplete evidence for Boot Manager and BCD: %+v", report)
+	}
+	for _, artifact := range report.Artifacts {
+		if artifact.Status != ArtifactNotFoundIncomplete {
+			t.Fatalf("read failure status = %q for %s, want incomplete", artifact.Status, artifact.Path)
+		}
 	}
 	for _, finding := range report.Findings {
 		if finding.Code == "efi_filesystem_invalid" {

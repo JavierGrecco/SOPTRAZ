@@ -56,27 +56,27 @@ func inspectPhysicalPartitionEFIPathsNative(
 		return report
 	}
 	device := PhysicalDevice{
-		Name: candidate.Device.Name,
+		Name            : candidate.Device.Name,
 		DeviceInstanceID: candidate.Device.DeviceInstanceID,
-		StableID: stableID,
-		IdentitySource: identitySource,
-		CapacityBytes: capacity,
+		StableID        : stableID,
+		IdentitySource  : identitySource,
+		CapacityBytes   : capacity,
 	}
 	busSupported := windowsPhysicalBusSupported(descriptor.BusType, identitySource)
 	inventory := PhysicalDiskPartitionInventory{
-		Device: device,
-		BusType: descriptor.BusType,
-		LogicalSectorSizeBytes: logicalSector,
+		Device                 : device,
+		BusType                : descriptor.BusType,
+		LogicalSectorSizeBytes : logicalSector,
 		PhysicalSectorSizeBytes: physicalSector,
-		DiskSizeBytes: capacity,
-		PartitionTable: table,
-		CollectionStatus: CollectionOK,
-		IdentityVerified: identityOK,
-		PhysicalBusSupported: busSupported,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []Finding{},
+		DiskSizeBytes          : capacity,
+		PartitionTable         : table,
+		CollectionStatus       : CollectionOK,
+		IdentityVerified       : identityOK,
+		PhysicalBusSupported   : busSupported,
+		ReadOnlyHandle         : true,
+		ExclusiveAccessProven  : false,
+		MutationsApplied       : false,
+		Findings               : []Finding{},
 	}
 	if !identityOK || !busSupported || stableID != candidate.Device.StableID ||
 		identitySource != candidate.Device.IdentitySource ||
@@ -99,13 +99,13 @@ func inspectPhysicalPartitionEFIPathsNative(
 
 	report.ReadOnlyHandle = true
 	reader := windowsPhysicalDiskReaderAt{
-		ctx: ctx,
+		ctx   : ctx,
 		handle: handle,
-		size: capacity,
+		size  : capacity,
 	}
 	partitionReader := boundedPartitionReaderAt{
 		source: reader,
-		start: partitionOffset,
+		start : partitionOffset,
 		length: partitionBytes,
 	}
 	report.FilesystemReport = efifs.InspectEFIPaths(ctx, partitionReader, partitionBytes, paths)
@@ -198,4 +198,3 @@ func mapEFIInspectionStatus(status string) string {
 		return EFIInspectionUnavailable
 	}
 }
-
