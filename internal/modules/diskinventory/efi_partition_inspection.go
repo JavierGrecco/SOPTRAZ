@@ -38,18 +38,18 @@ type EFIFileSystemSelection struct {
 }
 
 type EFIFileSystemInspection struct {
-	Status                string       `json:"status"`
-	DiskFingerprint       string       `json:"disk_fingerprint,omitempty"`
-	PartitionScheme       string       `json:"partition_scheme,omitempty"`
-	PartitionNumber       uint32       `json:"partition_number,omitempty"`
-	PartitionFirstLBA     uint64       `json:"partition_first_lba,omitempty"`
-	PartitionLastLBA      uint64       `json:"partition_last_lba,omitempty"`
+	Status                string                `json:"status"`
+	DiskFingerprint       string                `json:"disk_fingerprint,omitempty"`
+	PartitionScheme       string                `json:"partition_scheme,omitempty"`
+	PartitionNumber       uint32                `json:"partition_number,omitempty"`
+	PartitionFirstLBA     uint64                `json:"partition_first_lba,omitempty"`
+	PartitionLastLBA      uint64                `json:"partition_last_lba,omitempty"`
 	FilesystemReport      efifs.Report          `json:"filesystem_report"`
 	BCDStoreReport        *bcdinspection.Report `json:"bcd_store_report,omitempty"`
-	ReadOnlyHandle        bool         `json:"read_only_handle"`
-	ExclusiveAccessProven bool         `json:"exclusive_access_proven"`
-	MutationsApplied      bool         `json:"mutations_applied"`
-	Findings              []Finding    `json:"findings"`
+	ReadOnlyHandle        bool                  `json:"read_only_handle"`
+	ExclusiveAccessProven bool                  `json:"exclusive_access_proven"`
+	MutationsApplied      bool                  `json:"mutations_applied"`
+	Findings              []Finding             `json:"findings"`
 }
 
 // InspectPhysicalPartitionEFIPaths opens only a partition selected by the
