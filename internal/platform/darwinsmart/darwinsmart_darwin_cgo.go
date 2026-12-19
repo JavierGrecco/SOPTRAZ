@@ -18,6 +18,7 @@ package darwinsmart
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #ifndef kIOATABlockStorageDeviceClass
 #define kIOATABlockStorageDeviceClass "IOATABlockStorageDevice"
@@ -41,10 +42,21 @@ enum {
 
 // The implementation consumes Apple's SDK types directly. The standalone
 // ABI probe checks every documented field offset and the method signature.
+typedef IOReturn (*soptraz_nvme_get_identify_data_fn)(void *, void *, uint32_t);
+
 _Static_assert(sizeof(NVMeSMARTData) == 512,
 	"Apple NVMeSMARTData must be exactly 512 bytes");
+_Static_assert(sizeof(NVMeIdentifyControllerStruct) == 4096,
+	"Apple NVMeIdentifyControllerStruct must be exactly 4096 bytes");
 _Static_assert(offsetof(IONVMeSMARTInterface, SMARTReadData) == 40,
 	"unexpected Apple IONVMeSMARTInterface SMARTReadData offset on 64-bit macOS");
+_Static_assert(offsetof(IONVMeSMARTInterface, GetIdentifyData) == 48,
+	"unexpected Apple IONVMeSMARTInterface GetIdentifyData offset on 64-bit macOS");
+_Static_assert(
+	__builtin_types_compatible_p(
+		__typeof__(((IONVMeSMARTInterface *)0)->GetIdentifyData),
+		soptraz_nvme_get_identify_data_fn),
+	"Apple NVMe GetIdentifyData signature differs from the SDK declaration");
 
 static int soptraz_valid_bsd_name(const char *name) {
 	const char *cursor;
@@ -376,8 +388,25 @@ static int soptraz_is_nvme_smart_candidate(io_service_t service) {
 	if (capable == NULL) {
 		return 0;
 	}
+
+	int smart_capable = 0;
+	const CFTypeID type_id = CFGetTypeID(capable);
+	if (type_id == CFBooleanGetTypeID()) {
+		smart_capable = CFBooleanGetValue((CFBooleanRef)capable) ? 1 : 0;
+	} else if (type_id == CFNumberGetTypeID()) {
+		int64_t number = 0;
+		if (CFNumberGetValue((CFNumberRef)capable, kCFNumberSInt64Type, &number)) {
+			smart_capable = number != 0;
+		}
+	} else if (type_id == CFStringGetTypeID()) {
+		char value[16] = {0};
+		if (CFStringGetCString((CFStringRef)capable, value, sizeof(value), kCFStringEncodingUTF8)) {
+			smart_capable = !strcasecmp(value, "true") || !strcasecmp(value, "yes") ||
+				!strcmp(value, "1");
+		}
+	}
 	CFRelease(capable);
-	return 1;
+	return smart_capable;
 }
 
 // Resolve only the explicitly selected BSD disk and invoke the controller
@@ -473,6 +502,118 @@ static int soptraz_read_nvme_smart(const char *bsd_name, uint8_t *data_out) {
 		: SOPTRAZ_SMART_READ_FAILED;
 }
 
+// Read NVMe Identify data from the exact IOKit provider selected by the graph.
+// The caller supplies 0 for controller Identify or a previously observed,
+// nonzero namespace ID for the experimental namespace Identify path.
+static int soptraz_read_nvme_identify_for_provider(
+	const char *bsd_name,
+	uint64_t expected_provider_registry_id,
+	uint32_t namespace_id,
+	uint8_t *data_out
+) {
+	io_service_t current = MACH_PORT_NULL;
+	io_service_t provider = MACH_PORT_NULL;
+	IOCFPlugInInterface **plugin = NULL;
+	IONVMeSMARTInterface **smart = NULL;
+	SInt32 score = 0;
+	IOReturn result;
+
+	if (!soptraz_valid_bsd_name(bsd_name) ||
+		expected_provider_registry_id == 0 || data_out == NULL) {
+		return SOPTRAZ_SMART_INVALID_NAME;
+	}
+	memset(data_out, 0, 4096);
+
+	CFMutableDictionaryRef matching = IOBSDNameMatching(kIOMainPortDefault, 0, bsd_name);
+	if (matching == NULL) {
+		return SOPTRAZ_SMART_PROVIDER_CHANGED;
+	}
+	current = IOServiceGetMatchingService(kIOMainPortDefault, matching);
+	if (current == MACH_PORT_NULL) {
+		return SOPTRAZ_SMART_PROVIDER_CHANGED;
+	}
+
+	for (unsigned int depth = 0; depth < 64 && current != MACH_PORT_NULL; ++depth) {
+		uint64_t current_registry_id = 0;
+		kern_return_t id_result =
+			IORegistryEntryGetRegistryEntryID(current, &current_registry_id);
+		if (id_result != KERN_SUCCESS || current_registry_id == 0) {
+			IOObjectRelease(current);
+			current = MACH_PORT_NULL;
+			return SOPTRAZ_SMART_PROVIDER_CHANGED;
+		}
+		if (current_registry_id == expected_provider_registry_id) {
+			if (soptraz_is_nvme_smart_candidate(current)) {
+				provider = current;
+				current = MACH_PORT_NULL;
+			} else {
+				IOObjectRelease(current);
+				current = MACH_PORT_NULL;
+			}
+			break;
+		}
+
+		io_service_t parent = MACH_PORT_NULL;
+		IOReturn parent_result = IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent);
+		IOObjectRelease(current);
+		current = MACH_PORT_NULL;
+		if (parent_result != kIOReturnSuccess || parent == MACH_PORT_NULL) {
+			break;
+		}
+		current = parent;
+	}
+	if (current != MACH_PORT_NULL) {
+		IOObjectRelease(current);
+	}
+	if (provider == MACH_PORT_NULL) {
+		return SOPTRAZ_SMART_PROVIDER_CHANGED;
+	}
+
+	result = IOCreatePlugInInterfaceForService(
+		provider, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin, &score);
+	if (result != kIOReturnSuccess || plugin == NULL) {
+		if (plugin != NULL) {
+			IODestroyPlugInInterface(plugin);
+		}
+		IOObjectRelease(provider);
+		return result == kIOReturnNotPrivileged
+			? SOPTRAZ_SMART_PERMISSION_DENIED
+			: SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+	if ((*plugin)->QueryInterface == NULL) {
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+	HRESULT query_result = (*plugin)->QueryInterface(
+		plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart);
+	if (query_result != 0 || smart == NULL || *smart == NULL) {
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+	if ((*smart)->GetIdentifyData == NULL || (*smart)->Release == NULL) {
+		if ((*smart)->Release != NULL) {
+			(*smart)->Release(smart);
+		}
+		IODestroyPlugInInterface(plugin);
+		IOObjectRelease(provider);
+		return SOPTRAZ_SMART_INTERFACE_UNAVAILABLE;
+	}
+
+	result = (*smart)->GetIdentifyData(smart, (void *)data_out, namespace_id);
+	(*smart)->Release(smart);
+	IODestroyPlugInInterface(plugin);
+	IOObjectRelease(provider);
+	if (result != kIOReturnSuccess) {
+		memset(data_out, 0, 4096);
+		return result == kIOReturnNotPrivileged
+			? SOPTRAZ_SMART_PERMISSION_DENIED
+			: SOPTRAZ_SMART_READ_FAILED;
+	}
+	return SOPTRAZ_SMART_OK;
+}
+
 */
 import "C"
 
@@ -521,6 +662,136 @@ func ReadNVMe(ctx context.Context, device string) (NVMeCapture, error) {
 		return NVMeCapture{}, ErrReadFailed
 	default:
 		return NVMeCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante la lectura NVMe SMART")
+	}
+}
+
+func ReadNVMeIdentifyControllerForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+) (NVMeControllerIdentifyCapture, error) {
+	var capture NVMeControllerIdentifyCapture
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return capture, err
+	}
+	bsdName, err := normalizeBSDName(device)
+	if err != nil {
+		return capture, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return capture, ErrInvalidProviderRegistryID
+	}
+	cName := C.CString(bsdName)
+	defer C.free(unsafe.Pointer(cName))
+
+	result := C.soptraz_read_nvme_identify_for_provider(
+		cName,
+		C.uint64_t(expectedProviderRegistryID),
+		C.uint32_t(0),
+		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+	)
+	runtime.KeepAlive(cName)
+	runtime.KeepAlive(&capture)
+	if err := ctx.Err(); err != nil {
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, err
+	}
+	switch result {
+	case C.SOPTRAZ_SMART_OK:
+		return capture, nil
+	case C.SOPTRAZ_SMART_INVALID_NAME:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, ErrInvalidDevice
+	case C.SOPTRAZ_SMART_PROVIDER_CHANGED:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, ErrProviderChanged
+	case C.SOPTRAZ_SMART_PERMISSION_DENIED:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, ErrPermissionDenied
+	case C.SOPTRAZ_SMART_INTERFACE_UNAVAILABLE:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, errors.New("la interfaz NVMe Identify de macOS no está disponible para este provider")
+	case C.SOPTRAZ_SMART_READ_FAILED:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, ErrReadFailed
+	case C.SOPTRAZ_SMART_PROVIDER_UNSUPPORTED:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, ErrProviderUnsupported
+	default:
+		clear(capture.Data[:])
+		return NVMeControllerIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante NVMe controller Identify")
+	}
+}
+
+// ReadNVMeIdentifyNamespaceForProvider is experimental. It passes only a
+// previously observed nonzero NSID to GetIdentifyData and pins the same exact
+// IOKit provider RegistryEntryID. It never scans IDs or promotes namespace
+// identifiers to a physical-media stable ID.
+func ReadNVMeIdentifyNamespaceForProvider(
+	ctx context.Context,
+	device string,
+	expectedProviderRegistryID uint64,
+	namespaceID uint32,
+) (NVMeNamespaceIdentifyCapture, error) {
+	var capture NVMeNamespaceIdentifyCapture
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return capture, err
+	}
+	bsdName, err := normalizeBSDName(device)
+	if err != nil {
+		return capture, err
+	}
+	if expectedProviderRegistryID == 0 {
+		return capture, ErrInvalidProviderRegistryID
+	}
+	if namespaceID == 0 {
+		return capture, ErrInvalidNamespaceID
+	}
+	cName := C.CString(bsdName)
+	defer C.free(unsafe.Pointer(cName))
+
+	result := C.soptraz_read_nvme_identify_for_provider(
+		cName,
+		C.uint64_t(expectedProviderRegistryID),
+		C.uint32_t(namespaceID),
+		(*C.uint8_t)(unsafe.Pointer(&capture.Data[0])),
+	)
+	runtime.KeepAlive(cName)
+	runtime.KeepAlive(&capture)
+	if err := ctx.Err(); err != nil {
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, err
+	}
+	switch result {
+	case C.SOPTRAZ_SMART_OK:
+		return capture, nil
+	case C.SOPTRAZ_SMART_INVALID_NAME:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrInvalidDevice
+	case C.SOPTRAZ_SMART_PROVIDER_CHANGED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrProviderChanged
+	case C.SOPTRAZ_SMART_PERMISSION_DENIED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrPermissionDenied
+	case C.SOPTRAZ_SMART_INTERFACE_UNAVAILABLE:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, errors.New("la interfaz NVMe Identify de macOS no está disponible para este provider")
+	case C.SOPTRAZ_SMART_READ_FAILED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrReadFailed
+	case C.SOPTRAZ_SMART_PROVIDER_UNSUPPORTED:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, ErrProviderUnsupported
+	default:
+		clear(capture.Data[:])
+		return NVMeNamespaceIdentifyCapture{}, errors.New("IOKit devolvió un resultado no reconocido durante NVMe namespace Identify")
 	}
 }
 

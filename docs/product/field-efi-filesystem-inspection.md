@@ -1,0 +1,39 @@
+# Inspección de archivos de arranque EFI — etapa de parser FAT
+
+**Estado:** parser read-only y lector físico Windows integrados en la rama del PR #142. Toolbox incluye una acción de Field que solo se habilita para una referencia UEFI `matched_unique`. La implementación todavía no está integrada en `main`.
+
+## Alcance implementado
+
+El paquete `internal/modules/efifs` expone `InspectEFIPaths(ctx, reader, partitionBytes, paths)`. Consume un `io.ReaderAt` que el llamador debe delimitar exactamente al comienzo y al tamaño de una partición/volumen EFI ya identificado. `diskinventory.InspectPhysicalPartitionEFIPaths` proporciona la selección nativa Windows: vuelve a enumerar, abre el `PhysicalDrive` en `GENERIC_READ`, revalida huella/capacidad/bus/tabla y delimita el rango exacto de la partición antes de invocar el parser.
+
+- Valida el BPB y la geometría del volumen.
+- Reconoce FAT16 y FAT32; FAT12, exFAT, NTFS y otros formatos quedan explícitamente como no compatibles.
+- Recorre directorios y cadenas FAT con límites de tamaño, número de entradas, clusters y rutas.
+- Resuelve nombres largos VFAT verificando secuencias, checksum, UTF-16 y caracteres de control.
+- Comprueba presencia, tamaño declarado, atributos y cobertura de la cadena de clusters de cada archivo EFI solicitado.
+- Si la ruta es Windows Boot Manager, añade la comprobación de su archivo compañero `BCD` en el mismo directorio. En la rama activa, cuando se solicita ese cargador, Field además lee el BCD con un límite de 64 MiB desde el mismo lector de partición delimitado y valida la estructura REGF de una captura en memoria.
+- Distingue presente, ausente tras recorrido completo, ambiguo, no resoluble, observado en recorrido incompleto, corrupto y no compatible.
+
+Las comprobaciones sintéticas cubren FAT16, FAT32, directorios VFAT, Boot Manager y BCD, archivos ausentes, nombres duplicados, rutas inseguras, BPB inválido, FAT12, cadenas de clusters truncadas, cancelación y errores de lectura. La acción de Field valida además el contrato estricto del informe; los resultados se muestran junto a la referencia firmware/disco que los originó.
+
+## Límites y garantías
+
+El módulo FAT consulta metadatos, asignación y, mediante una API de lectura acotada separada, puede devolver bytes de un único archivo solicitado. La inspección Windows usa esa API solo para el BCD fijo. El validador REGF verifica bloque base, secuencias/checksum, bins, celdas y celda raíz. **No interpreta objetos ni elementos BCD, no comprueba referencias a `winload.efi`/instalaciones ni valida el contenido del ejecutable EFI**. Para `bootmgfw.efi` comprueba que exista una entrada `BCD` en el mismo directorio y que su cadena FAT cubra el tamaño declarado; no interpreta objetos, dispositivos ni referencias del almacén BCD. En Linux, GRUB/shim y systemd-boot solo se comprueban rutas que el firmware haya declarado y que el proveedor pueda resolver. Que el archivo exista y su cadena FAT cubra el tamaño declarado no demuestra que el archivo sea auténtico, compatible o ejecutable.
+
+No compara todavía las copias espejo FAT, no comprueba el sector de arranque de respaldo FAT32, no aplica recuperación FSInfo, no soporta directorios por encima del límite de lectura, y no examina automáticamente cargadores no referenciados por las rutas UEFI recibidas. La inspección BCD ya distingue archivo ausente/incompleto de hive REGF estructuralmente limpia, sucia sin replay, corrupta o no compatible. `available` significa solo estructura REGF limpia; no demuestra que el BCD tenga una configuración arrancable. No se procesan LOG/LOG1/LOG2.
+
+`InspectEFIPaths` no monta volúmenes, no ejecuta archivos, no cambia permisos, no altera FAT ni escribe discos. La API física inicial solo está implementada en Windows. No monta volúmenes y no demuestra exclusividad: el handle comparte lectura/escritura con el sistema y otros procesos pueden modificar el medio. Revalida la misma tabla después del análisis y degrada las conclusiones si detecta cambios; aun así, no ofrece una instantánea atómica ni impide escrituras externas.
+
+## Estados que no deben confundirse
+
+- `present`: se localizó la entrada y la cadena FAT cubre el tamaño declarado.
+- `not_found`: el directorio se recorrió completamente y no contiene el componente solicitado.
+- `not_found_incomplete` / `present_observed_incomplete`: se interrumpió o limitó el recorrido; no se declara ausencia ni unicidad.
+- `ambiguous`: el mismo nombre aparece más de una vez; no se escoge una entrada automáticamente.
+- `corrupt`: una estructura o cadena FAT contiene rangos, clusters o referencias inválidas.
+- `unsupported`: el formato o tamaño queda fuera de los límites expresamente admitidos.
+
+Una falla de lectura física queda como captura incompleta/no disponible y nunca se convierte automáticamente en una afirmación de corrupción del sistema de archivos.
+
+
+El binding Desktop comprueba un conjunto de invariantes tipados (estados admitidos, límites de salida y ausencia de montaje, ejecución, escritura y exclusividad). El JSON Schema sigue siendo el contrato estricto para los informes serializados y se valida en las pruebas de contratos del repositorio.

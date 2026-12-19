@@ -9,6 +9,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/graphics"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/thermalreport"
@@ -44,6 +45,10 @@ func collectorsWithObserver(observe func(context.Context)) Collectors {
 			observe(ctx)
 			return eventlogreport.Report{}
 		},
+		Graphics: func(ctx context.Context) graphics.Report {
+			observe(ctx)
+			return graphics.Report{CollectionStatus: graphics.CollectionUnsupported, Adapters: []graphics.Adapter{}, Warnings: []graphics.Warning{}}
+		},
 	}
 }
 
@@ -58,14 +63,17 @@ func TestCollectRunsEverySourceWithItsOwnDeadline(t *testing.T) {
 	}
 
 	report := newWithCollectors(collectorsWithObserver(observe)).Collect(context.Background())
-	if got := calls.Load(); got != 7 {
-		t.Fatalf("collector calls = %d, want 7", got)
+	if got := calls.Load(); got != 8 {
+		t.Fatalf("collector calls = %d, want 8", got)
 	}
 	if missingDeadline.Load() {
 		t.Fatal("at least one collector did not receive a bounded context")
 	}
 	if report.EventLogs == nil {
 		t.Fatal("event-log summary was not included in the assessment")
+	}
+	if report.Graphics == nil || report.Collections.Graphics != graphics.CollectionUnsupported {
+		t.Fatalf("graphics inventory status was not included: %#v", report.Graphics)
 	}
 	if report.MutationsApplied || report.ActiveNetworkTests {
 		t.Fatalf("mutations=%v active_network_tests=%v, want both false", report.MutationsApplied, report.ActiveNetworkTests)
@@ -86,8 +94,8 @@ func TestCollectPropagatesCallerCancellationToEverySource(t *testing.T) {
 	}
 
 	_ = newWithCollectors(collectorsWithObserver(observe)).Collect(ctx)
-	if got := calls.Load(); got != 7 {
-		t.Fatalf("collector calls = %d, want 7", got)
+	if got := calls.Load(); got != 8 {
+		t.Fatalf("collector calls = %d, want 8", got)
 	}
 	if got := missedCancellation.Load(); got != 0 {
 		t.Fatalf("%d collectors did not receive caller cancellation", got)

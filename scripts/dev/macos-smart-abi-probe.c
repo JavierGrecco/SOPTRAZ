@@ -19,9 +19,12 @@ typedef IOReturn (*soptraz_smart_read_thresholds_fn)(void *, ATASMARTDataThresho
 typedef IOReturn (*soptraz_ata_identify_fn)(void *, void *, UInt32, UInt32 *);
 
 typedef IOReturn (*soptraz_nvme_smart_read_data_fn)(void *, NVMeSMARTData *);
+typedef IOReturn (*soptraz_nvme_get_identify_data_fn)(void *, void *, uint32_t);
 
 _Static_assert(sizeof(NVMeSMARTData) == 512,
                "NVMeSMARTData must be exactly 512 bytes");
+_Static_assert(sizeof(NVMeIdentifyControllerStruct) == 4096,
+               "NVMeIdentifyControllerStruct must be exactly 4096 bytes");
 _Static_assert(offsetof(NVMeSMARTData, CRITICAL_WARNING) == 0, "unexpected NVMe critical-warning offset");
 _Static_assert(offsetof(NVMeSMARTData, TEMPERATURE) == 1, "unexpected NVMe temperature offset");
 _Static_assert(offsetof(NVMeSMARTData, AVAILABLE_SPARE) == 3, "unexpected NVMe available-spare offset");
@@ -44,6 +47,11 @@ _Static_assert(
         __typeof__(((IONVMeSMARTInterface *)0)->SMARTReadData),
         soptraz_nvme_smart_read_data_fn),
     "NVMe SMARTReadData signature differs from the SDK declaration");
+_Static_assert(
+    __builtin_types_compatible_p(
+        __typeof__(((IONVMeSMARTInterface *)0)->GetIdentifyData),
+        soptraz_nvme_get_identify_data_fn),
+    "NVMe GetIdentifyData signature differs from the SDK declaration");
 _Static_assert(offsetof(IONVMeSMARTInterface, version) == 32, "unexpected NVMe interface version offset");
 _Static_assert(offsetof(IONVMeSMARTInterface, revision) == 34, "unexpected NVMe interface revision offset");
 _Static_assert(offsetof(IONVMeSMARTInterface, SMARTReadData) == 40, "unexpected NVMe SMARTReadData vtable offset");

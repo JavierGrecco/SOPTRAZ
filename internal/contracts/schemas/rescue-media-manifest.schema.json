@@ -1,0 +1,408 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soptraz.dev/schemas/rescue-media-manifest.schema.json",
+  "title": "SOPTRAZ Field Rescue Media Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "mediaId",
+    "manifestVersion",
+    "name",
+    "description",
+    "mediaType",
+    "createdAt",
+    "upstream",
+    "targetPath",
+    "compatibility",
+    "provenance",
+    "license",
+    "catalogState",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "mediaId": {
+      "type": "string",
+      "pattern": "^soptraz\\.field\\.media\\.[a-z0-9]+([.-][a-z0-9]+)*$",
+      "maxLength": 160
+    },
+    "manifestVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+      "maxLength": 80
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 1000
+    },
+    "mediaType": {
+      "enum": [
+        "iso",
+        "img",
+        "wim",
+        "recovery_environment",
+        "oem_diagnostics"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "upstream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectName",
+        "projectUrl",
+        "releaseUrl",
+        "version",
+        "assetName",
+        "assetUrl"
+      ],
+      "properties": {
+        "projectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "projectUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "releaseUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "assetName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,254}$",
+          "maxLength": 255
+        },
+        "assetUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      }
+    },
+    "targetPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^rescue/media/images/[a-z0-9]+([.-][a-z0-9]+)*/[A-Za-z0-9][A-Za-z0-9._+-]{0,254}$"
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetOperatingSystems",
+        "bootArchitectures",
+        "firmwareModes",
+        "secureBootSupport",
+        "minimumRAMMiB",
+        "minimumUSBBytes",
+        "evidenceUrl"
+      ],
+      "properties": {
+        "targetOperatingSystems": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "windows",
+              "darwin",
+              "linux",
+              "unknown"
+            ]
+          }
+        },
+        "bootArchitectures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "x64",
+              "arm64",
+              "x86",
+              "unknown"
+            ]
+          }
+        },
+        "firmwareModes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "uefi",
+              "bios_legacy",
+              "apple_startup_manager",
+              "oem_preboot",
+              "unknown"
+            ]
+          }
+        },
+        "secureBootSupport": {
+          "enum": [
+            "supported",
+            "conditional",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "minimumRAMMiB": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "minimumUSBBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1099511627776
+        },
+        "evidenceUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "upstreamChecksum": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "algorithm",
+            "digest",
+            "sourceUrl"
+          ],
+          "properties": {
+            "algorithm": {
+              "enum": [
+                "sha256",
+                "sha512"
+              ]
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]+$",
+              "maxLength": 128
+            },
+            "sourceUrl": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 2048
+            }
+          }
+        },
+        "upstreamSignature": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "signatureUrl",
+            "trustAnchorUrl",
+            "signerIdentity"
+          ],
+          "properties": {
+            "format": {
+              "enum": [
+                "openpgp",
+                "minisign",
+                "sigstore",
+                "authenticode",
+                "other"
+              ]
+            },
+            "signatureUrl": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 2048
+            },
+            "trustAnchorUrl": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 2048
+            },
+            "signerIdentity": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 256
+            },
+            "fingerprint": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256
+            }
+          }
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expression",
+        "licenseUrl",
+        "distribution"
+      ],
+      "properties": {
+        "expression": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 256
+        },
+        "licenseUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "distribution": {
+          "enum": [
+            "upstream_link_only",
+            "review_required",
+            "redistribution_allowed",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewEvidenceUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "distribution": {
+                "const": "redistribution_allowed"
+              }
+            },
+            "required": [
+              "distribution"
+            ]
+          },
+          "then": {
+            "required": [
+              "reviewedAt",
+              "reviewEvidenceUrl"
+            ]
+          }
+        }
+      ]
+    },
+    "catalogState": {
+      "enum": [
+        "candidate",
+        "review_required",
+        "blocked"
+      ]
+    },
+    "blockReasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 500
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 500
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "catalogState": {
+            "const": "blocked"
+          }
+        },
+        "required": [
+          "catalogState"
+        ]
+      },
+      "then": {
+        "required": [
+          "blockReasons"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "catalogState": {
+            "enum": [
+              "candidate",
+              "review_required"
+            ]
+          }
+        },
+        "required": [
+          "catalogState"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "blockReasons"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/deviceerrors"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/eventlogreport"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/fieldinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/graphics"
 	assessment "github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/processinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/servicereport"
@@ -25,6 +26,7 @@ const (
 	thermalTimeout      = 5 * time.Second
 	deviceErrorsTimeout = 10 * time.Second
 	eventLogsTimeout    = 15 * time.Second
+	graphicsTimeout     = 8 * time.Second
 )
 
 // Collectors contains the independent read-only collectors that feed the
@@ -38,6 +40,7 @@ type Collectors struct {
 	Thermal      func(context.Context) thermalreport.Report
 	DeviceErrors func(context.Context) deviceerrors.Report
 	EventLogs    func(context.Context) eventlogreport.Report
+	Graphics     func(context.Context) graphics.Report
 }
 
 // UseCase coordinates local snapshots and creates the canonical PC-check
@@ -78,10 +81,13 @@ func nativeCollectors() Collectors {
 		EventLogs: func(ctx context.Context) eventlogreport.Report {
 			return eventlogreport.Collect(ctx, eventlogreport.NewNativeSource(), eventlogreport.DefaultWindowHours, eventlogreport.DefaultLimit)
 		},
+		Graphics: func(ctx context.Context) graphics.Report {
+			return graphics.Collect(ctx, graphics.NewNativeSource())
+		},
 	}
 }
 
-// Collect runs all seven local sources concurrently. Each source receives a
+// Collect runs all eight local sources concurrently. Each source receives a
 // child context with its own hard deadline, derived from the caller's context.
 // A caller can therefore cancel the whole operation without changing the
 // timeout or assessment rules of any individual source.
@@ -97,6 +103,7 @@ func (useCase *UseCase) Collect(ctx context.Context) assessment.Report {
 	var thermal thermalreport.Report
 	var deviceErrors deviceerrors.Report
 	var eventLogs eventlogreport.Report
+	var graphicsReport graphics.Report
 
 	var wait sync.WaitGroup
 	launch := func(timeout time.Duration, collect func(context.Context)) {
@@ -130,7 +137,11 @@ func (useCase *UseCase) Collect(ctx context.Context) assessment.Report {
 	launch(eventLogsTimeout, func(sourceCtx context.Context) {
 		eventLogs = useCase.collectors.EventLogs(sourceCtx)
 	})
+	launch(graphicsTimeout, func(sourceCtx context.Context) {
+		graphicsReport = useCase.collectors.Graphics(sourceCtx)
+	})
 
 	wait.Wait()
-	return assessment.AssessWithEventLogs(system, processes, services, battery, thermal, deviceErrors, eventLogs)
+	report := assessment.AssessWithEventLogs(system, processes, services, battery, thermal, deviceErrors, eventLogs)
+	return assessment.WithGraphicsReport(report, graphicsReport)
 }

@@ -1,0 +1,53 @@
+{
+  "status": "available",
+  "disk_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "partition_scheme": "gpt",
+  "partition_number": 1,
+  "partition_first_lba": 2048,
+  "partition_last_lba": 67583,
+  "filesystem_report": {
+    "schema_version": "1.0.0",
+    "status": "available",
+    "fat_type": "fat32",
+    "bytes_per_sector": 512,
+    "sectors_per_cluster": 1,
+    "cluster_bytes": 512,
+    "cluster_count": 65525,
+    "partition_bytes": 33554432,
+    "volume_bytes": 33554432,
+    "artifacts": [
+      {
+        "path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+        "role": "windows_boot_manager_candidate",
+        "status": "present",
+        "size_bytes": 1048576,
+        "attributes": 32,
+        "cluster": 2048,
+        "directory": false
+      }
+    ],
+    "findings": [],
+    "volume_mounted": false,
+    "files_executed": false,
+    "mutations_applied": false,
+    "scope_note": "Read-only metadata and cluster-chain inspection only."
+  },
+  "read_only_handle": true,
+  "exclusive_access_proven": false,
+  "mutations_applied": false,
+  "findings": [],
+  "bcd_store_report": {
+    "schema_version": "1.0.0",
+    "generated_at": "2026-12-19T12:00:00Z",
+    "status": "available",
+    "path": "\\EFI\\Microsoft\\Boot\\BCD",
+    "file_size_bytes": 8192,
+    "snapshot_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "registry_hive_status": "clean",
+    "findings": [],
+    "mutations_applied": false,
+    "disk_writes_enabled": false,
+    "tools_invoked": false,
+    "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar."
+  }
+}

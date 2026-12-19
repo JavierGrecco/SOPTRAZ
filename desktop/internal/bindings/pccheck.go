@@ -81,6 +81,16 @@ func (binding *PCCheckBinding) StartPCCheck() (coredesktop.PCCheckJob, error) {
 	return service.StartPCCheck()
 }
 
+// StartPCCheckWithStorageCapture starts a diagnostic using a user-selected
+// smartctl JSON capture. The service normalizes it and retains no raw bytes.
+func (binding *PCCheckBinding) StartPCCheckWithStorageCapture(rawJSON string) (coredesktop.PCCheckJob, error) {
+	service, err := binding.currentService()
+	if err != nil {
+		return coredesktop.PCCheckJob{}, err
+	}
+	return service.StartPCCheckWithStorageCapture(rawJSON)
+}
+
 // GetPCCheckJob returns the bounded in-memory snapshot for a running or finished job.
 func (binding *PCCheckBinding) GetPCCheckJob(id string) (coredesktop.PCCheckJob, error) {
 	service, err := binding.currentService()

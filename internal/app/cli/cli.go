@@ -61,12 +61,36 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSystemReport(args, stdout, stderr)
 	case "process-report":
 		return runProcessReport(args, stdout, stderr)
+	case "process-activity-report":
+		return runProcessActivityReport(args, stdout, stderr)
+	case "system-activity-report":
+		return runSystemActivityReport(args, stdout, stderr)
 	case "service-report":
 		return runServiceReport(args, stdout, stderr)
+	case "windows-optimization-report":
+		return runWindowsOptimizationReport(args, stdout, stderr)
+	case "windows-startup-report":
+		return runWindowsStartupReport(args, stdout, stderr)
+	case "windows-offline-discovery":
+		return runWindowsOfflineDiscovery(args, stdout, stderr)
+	case "windows-offline-metadata":
+		return runWindowsOfflineMetadata(args, stdout, stderr)
+	case "windows-offline-evtx-probe":
+		return runWindowsOfflineEVTXProbe(args, stdout, stderr)
+	case "windows-offline-evtx":
+		return runWindowsOfflineEVTX(args, stdout, stderr)
+	case "cleanup-report":
+		return runCleanupReport(args, stdout, stderr)
+	case "security-posture-report":
+		return runSecurityPostureReport(args, stdout, stderr)
+	case "security-evidence-report":
+		return runSecurityEvidenceReport(args, stdout, stderr)
 	case "battery-report":
 		return runBatteryReport(args, stdout, stderr)
 	case "thermal-report":
 		return runThermalReport(args, stdout, stderr)
+	case "graphics-report":
+		return runGraphicsReport(args, stdout, stderr)
 	case "pc-check":
 		return runPCCheck(args, stdout, stderr)
 	case "telemetry":
@@ -77,8 +101,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSCSIVPDReport(args, stdout, stderr)
 	case "recovery-plan":
 		return runRecoveryPlan(args, stdout, stderr)
+	case "rescue-readiness":
+		return runRescueReadiness(args, stdout, stderr)
 	case "disk-inventory":
 		return runDiskInventory(args, stdout, stderr)
+	case "disk-list":
+		return runDiskList(args, stdout, stderr)
+	case "disk-partitions":
+		return runDiskPartitions(args, stdout, stderr)
+	case "ntfs-scan":
+		return runNTFSScan(args, stdout, stderr)
+	case "ntfs-copy":
+		return runNTFSCopy(args, stdout, stderr)
+	case "ntfs-scan-partition":
+		return runNTFSPhysicalScan(args, stdout, stderr)
+	case "ntfs-copy-partition":
+		return runNTFSPhysicalCopy(args, stdout, stderr)
+	case "uefi-boot-report":
+		return runUEFIBootReport(args, stdout, stderr)
 	case "dns-test":
 		return runDNSTest(args, stdout, stderr)
 	case "network-test":
@@ -99,7 +139,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|organization-security-profile> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -279,21 +319,50 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz event-log-report [--hours 1..168] [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz system-report [--json] [--include-network-addresses]")
 	fmt.Fprintln(w, "  soptraz process-report [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz process-activity-report [--interval 1s..30s] [--limit 1..100] [--json]")
+	fmt.Fprintln(w, "  soptraz system-activity-report [--interval 1s..30s] [--json]")
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
+	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
+	fmt.Fprintln(w, "  soptraz windows-offline-metadata --select ID [--json]  (SOFTWARE/SYSTEM allowlisted, solo lectura)")
+	fmt.Fprintln(w, "  soptraz windows-offline-evtx-probe --fixture muestra.evtx [--json]  (prueba API, sin exportar eventos)")
+	fmt.Fprintln(w, "  soptraz windows-offline-evtx --select ID --channel System|Application [--json]  (consulta privada offline)")
+	fmt.Fprintln(w, "  soptraz cleanup-report [--json]")
+	fmt.Fprintln(w, "  soptraz security-posture-report [--profile <id> | --organization-profile perfil.json] [--json]")
+	fmt.Fprintln(w, "  soptraz security-evidence-report [--hours 1..168] [--limit 1..500] [--profile workstation-standard|workstation-shared|workstation-privileged|server|high-value] [--include-processes] [--json]")
 	fmt.Fprintln(w, "  soptraz battery-report [--json]")
 	fmt.Fprintln(w, "  soptraz thermal-report [--json]")
+	fmt.Fprintln(w, "  soptraz graphics-report [--json]")
 	fmt.Fprintln(w, "  soptraz pc-check [--json]")
 	fmt.Fprintln(w, "  soptraz telemetry snapshot --json")
 	fmt.Fprintln(w, "  soptraz telemetry watch [--interval 10s] [--format ndjson]")
 	fmt.Fprintln(w, "  soptraz storage-report --input captura-smartctl.json [--json]")
 	fmt.Fprintln(w, "  soptraz scsi-vpd-report --input captura-vpd83.bin [--json]")
 	fmt.Fprintln(w, "  soptraz recovery-plan --input plan-rescate.json [--json]")
+	fmt.Fprintln(w, "  soptraz rescue-readiness --scenario no-power|no-post|no-display|no-boot|storage-failure [opciones]")
 	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
+	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
+	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
+	fmt.Fprintln(w, "  soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]")
+	fmt.Fprintln(w, "  soptraz ntfs-copy --source <imagen|dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]")
+	fmt.Fprintln(w, "  soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]  (Windows/WinPE)")
+	fmt.Fprintln(w, "  soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]  (Windows/WinPE)")
+	fmt.Fprintln(w, "  soptraz uefi-boot-report [--json]  (Windows/WinPE UEFI, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
-	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report> <archivo.json>")
+	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|organization-security-profile> <archivo.json>")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo ni su configuración. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología de almacenamiento local sin abrir discos; ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "rescue-readiness clasifica síntomas declarados y ofrece orientación; no detecta hardware, no escribe medios ni repara.")
+	fmt.Fprintln(w, "windows-offline-discovery enumera volúmenes y revalida una selección por ID.")
+	fmt.Fprintln(w, "windows-offline-metadata revalida el ID y lee nueve campos allowlisted de SOFTWARE/SYSTEM; no procesa logs de transacción, no desbloquea cifrado y no repara.")
+	fmt.Fprintln(w, "windows-offline-evtx-probe comprueba EvtQueryFilePath con un EVTX benigno explícito; no analiza el Windows averiado ni exporta XML.")
+	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")
+	fmt.Fprintln(w, "ntfs-scan requiere un rango de partición explícito; abre la fuente en lectura, acota el lector a ese rango, recorre la MFT e informa archivos, ADS y metadatos eliminados. No repara ni recupera contenido EFS/WOF.")
+	fmt.Fprintln(w, "ntfs-copy exporta un stream identificado por registro+secuencia MFT, lo copia por bloques con SHA-256 y se niega a sobrescribir destinos existentes; no comprueba que el destino sea otro medio físico.")
+	fmt.Fprintln(w, "ntfs-scan-partition toma una partición por identidad estable + firma + rango LBA, revalida el disco antes y después y solo está soportado desde el proveedor físico Windows/WinPE.")
+	fmt.Fprintln(w, "ntfs-copy-partition exporta un stream MFT de la partición física revalidada, exige destino nuevo y SHA-256, y elimina el archivo parcial cuando la operación no queda validada.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }

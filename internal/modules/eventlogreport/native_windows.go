@@ -170,6 +170,11 @@ func queryWindowsEventChannel(
 	hours int,
 	maximum int,
 ) ([]RawEvent, int, bool, []Warning, error) {
+	// EvtQuery returns a query handle that must only be used on the OS thread
+	// that created it. Keep query, next, render and close on that same thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	path, err := windows.UTF16PtrFromString(channel)
 	if err != nil {
 		return nil, 0, false, nil, ErrSourceUnavailable

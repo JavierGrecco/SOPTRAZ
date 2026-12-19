@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:ntfs-stream-copy",
+  "title": "SOPTRAZ read-only physical NTFS stream copy report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "identity",
+    "stream_name",
+    "bytes_copied",
+    "read_only_handle",
+    "exclusive_access_proven",
+    "mutations_applied",
+    "physical_read_only_proven",
+    "findings"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "partial",
+        "unsupported",
+        "corrupt",
+        "unavailable"
+      ]
+    },
+    "disk_fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "partition_scheme": {
+      "type": "string",
+      "enum": [
+        "gpt",
+        "mbr"
+      ]
+    },
+    "partition_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "partition_first_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "partition_last_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_number",
+        "sequence_number"
+      ],
+      "properties": {
+        "record_number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    "stream_name": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "bytes_copied": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854776000
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "read_only_handle": {
+      "type": "boolean"
+    },
+    "exclusive_access_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "mutations_applied": {
+      "type": "boolean",
+      "const": false
+    },
+    "physical_read_only_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "blocker",
+              "critical"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "available"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "read_only_handle": {
+            "const": true
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "read_only_handle",
+          "sha256"
+        ]
+      }
+    }
+  ]
+}

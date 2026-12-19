@@ -9,6 +9,8 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/supervisor"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 )
@@ -16,18 +18,26 @@ import (
 //go:embed schemas/*.schema.json
 var schemaFS embed.FS
 
-const MaxDocumentBytes = 1 << 20
+const MaxDocumentBytes = limits.MaxDocumentBytes
 
 var schemaFiles = map[string]string{
-	"manifest":              "schemas/module-manifest.schema.json",
-	"action":                "schemas/action-definition.schema.json",
-	"intervention":          "schemas/intervention.schema.json",
-	"event":                 "schemas/intervention-event.schema.json",
-	"checkpoint":            "schemas/audit-checkpoint.schema.json",
-	"artifact":              "schemas/artifact-descriptor.schema.json",
-	"process-profile":       "schemas/process-profile.schema.json",
-	"tool-pack":             "schemas/tool-pack-manifest.schema.json",
-	"disk-inventory-report": "schemas/disk-inventory-report.schema.json",
+	"manifest":                      "schemas/module-manifest.schema.json",
+	"rescue-media":                  "schemas/rescue-media-manifest.schema.json",
+	"rescue-media-target-binding":   "schemas/rescue-media-target-binding.schema.json",
+	"action":                        "schemas/action-definition.schema.json",
+	"intervention":                  "schemas/intervention.schema.json",
+	"event":                         "schemas/intervention-event.schema.json",
+	"checkpoint":                    "schemas/audit-checkpoint.schema.json",
+	"artifact":                      "schemas/artifact-descriptor.schema.json",
+	"process-profile":               "schemas/process-profile.schema.json",
+	"tool-pack":                     "schemas/tool-pack-manifest.schema.json",
+	"disk-inventory-report":         "schemas/disk-inventory-report.schema.json",
+	"disk-partitions-inventory":     "schemas/disk-partitions-inventory.schema.json",
+	"disk-enumeration":              "schemas/disk-enumeration.schema.json",
+	"efi-filesystem-inspection":     "schemas/efi-filesystem-inspection.schema.json",
+	"ntfs-partition-inspection":     "schemas/ntfs-partition-inspection.schema.json",
+	"ntfs-stream-copy":              "schemas/ntfs-stream-copy.schema.json",
+	"organization-security-profile": "schemas/organization-security-profile.schema.json",
 }
 
 var (
@@ -86,6 +96,9 @@ func ValidateDocument(kind string, raw []byte) error {
 	if len(raw) > MaxDocumentBytes {
 		return fmt.Errorf("el documento supera el límite de %d bytes", MaxDocumentBytes)
 	}
+	if kind == "organization-security-profile" && len(raw) > securityposture.MaxOrganizationProfileBytes {
+		return fmt.Errorf("el perfil empresarial supera el límite de %d bytes", securityposture.MaxOrganizationProfileBytes)
+	}
 
 	loadSchemas()
 	if schemaInitErr != nil {
@@ -93,7 +106,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, disk-inventory-report)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, disk-partitions-inventory, disk-enumeration, ntfs-partition-inspection, ntfs-stream-copy, organization-security-profile)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)
@@ -112,6 +125,29 @@ func ValidateDocument(kind string, raw []byte) error {
 	if kind == "tool-pack" {
 		if err := validateToolPackManifest(document); err != nil {
 			return fmt.Errorf("manifiesto de Tool Pack inválido: %w", err)
+		}
+	}
+	if kind == "rescue-media" {
+		if err := validateRescueMediaManifest(document); err != nil {
+			return fmt.Errorf("manifiesto de medio de rescate inválido: %w", err)
+		}
+	}
+	if kind == "rescue-media-target-binding" {
+		if err := validateRescueMediaTargetBinding(document); err != nil {
+			return fmt.Errorf("vínculo de targets de medio de rescate inválido: %w", err)
+		}
+	}
+	if kind == "organization-security-profile" {
+		rawDocument, err := json.Marshal(document)
+		if err != nil {
+			return fmt.Errorf("serializar perfil empresarial validado: %w", err)
+		}
+		var profile securityposture.OrganizationProfile
+		if err := json.Unmarshal(rawDocument, &profile); err != nil {
+			return fmt.Errorf("decodificar perfil empresarial: %w", err)
+		}
+		if err := profile.Validate(); err != nil {
+			return err
 		}
 	}
 	if kind == "process-profile" {

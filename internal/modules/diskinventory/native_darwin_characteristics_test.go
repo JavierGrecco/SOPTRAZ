@@ -11,13 +11,15 @@ import (
 )
 
 type fakeDarwinCFDictionary struct {
-	dictionaryIDs map[string]uintptr
-	values        map[uintptr]map[string]uintptr
-	strings       map[uintptr]string
-	types         map[uintptr]uintptr
-	createdKeys   map[uintptr]bool
-	releases      map[uintptr]int
-	nextID        uintptr
+	dictionaryIDs    map[string]uintptr
+	values           map[uintptr]map[string]uintptr
+	strings          map[uintptr]string
+	types            map[uintptr]uintptr
+	createdKeys      map[uintptr]bool
+	directProperties map[string]uintptr
+	numbers          map[uintptr]int64
+	releases         map[uintptr]int
+	nextID           uintptr
 }
 
 func newFakeDarwinCFDictionaryAPI(
@@ -27,13 +29,15 @@ func newFakeDarwinCFDictionaryAPI(
 	protocolRootType uintptr,
 ) (*darwinStorageAPI, *fakeDarwinCFDictionary) {
 	fake := &fakeDarwinCFDictionary{
-		dictionaryIDs: map[string]uintptr{},
-		values:        map[uintptr]map[string]uintptr{},
-		strings:       map[uintptr]string{},
-		types:         map[uintptr]uintptr{},
-		createdKeys:   map[uintptr]bool{},
-		releases:      map[uintptr]int{},
-		nextID:        100,
+		dictionaryIDs:    map[string]uintptr{},
+		values:           map[uintptr]map[string]uintptr{},
+		strings:          map[uintptr]string{},
+		types:            map[uintptr]uintptr{},
+		createdKeys:      map[uintptr]bool{},
+		directProperties: map[string]uintptr{},
+		numbers:          map[uintptr]int64{},
+		releases:         map[uintptr]int{},
+		nextID:           100,
 	}
 	makeDictionary := func(name string, fields map[string]fakeDarwinCFValue, rootType uintptr) {
 		if fields == nil && rootType == 0 {
@@ -66,7 +70,11 @@ func newFakeDarwinCFDictionaryAPI(
 			return id
 		},
 		registryCreateCFProp: func(_ uint32, key uintptr, _ uintptr, _ uint32) uintptr {
-			return fake.dictionaryIDs[fake.strings[key]]
+			name := fake.strings[key]
+			if direct := fake.directProperties[name]; direct != 0 {
+				return direct
+			}
+			return fake.dictionaryIDs[name]
 		},
 		cfRelease: func(reference uintptr) {
 			fake.releases[reference]++
@@ -75,6 +83,8 @@ func newFakeDarwinCFDictionaryAPI(
 			return fake.types[reference]
 		},
 		cfStringGetTypeID:     func() uintptr { return 42 },
+		cfBooleanGetTypeID:    func() uintptr { return 91 },
+		cfBooleanGetValue:     func(uintptr) uint8 { return 0 },
 		cfDictionaryGetTypeID: func() uintptr { return 80 },
 		cfDictionaryGetValue: func(dictionary, key uintptr) uintptr {
 			return fake.values[dictionary][fake.strings[key]]
@@ -86,7 +96,17 @@ func newFakeDarwinCFDictionaryAPI(
 			return 0
 		},
 		cfNumberGetTypeID: func() uintptr { return 90 },
-		cfNumberGetValue:  func(uintptr, int64, *int64) uint8 { return 0 },
+		cfNumberGetValue: func(reference uintptr, numberType int64, output *int64) uint8 {
+			if numberType != 4 {
+				return 0
+			}
+			number, exists := fake.numbers[reference]
+			if !exists {
+				return 0
+			}
+			*output = number
+			return 1
+		},
 		cfStringGetCString: func(reference uintptr, destination *byte, capacity int64, _ uint32) uint8 {
 			value, exists := fake.strings[reference]
 			if !exists {
@@ -134,6 +154,7 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 	const vendor = "JSON-MUST-NOT-CONTAIN-THIS-VENDOR"
 	const model = "JSON-MUST-NOT-CONTAIN-THIS-MODEL"
 	const guidHex = "0011223344556677"
+	const mediaUUID = "IOMEDIA-UUID-MUST-NOT-LEAVE-THIS-STRUCT"
 
 	value := darwinIOKitStorageCharacteristics{
 		Device: darwinIOKitDeviceCharacteristics{
@@ -165,12 +186,13 @@ func TestDarwinIOKitStorageCharacteristicsJSONOmitsRawIdentityValues(t *testing.
 		Content: darwinIOKitStringField{Present: true, Valid: true, Value: darwinAPFSPhysicalStoreContent},
 		Whole:   darwinIOKitBooleanField{Present: true, Valid: true, Value: true},
 		Size:    darwinIOKitNumberField{Present: true, Valid: true, Value: 1 << 40},
+		UUID:    darwinIOKitStringField{Present: true, Valid: true, Value: mediaUUID},
 	}
 	mediaJSON, err := json.Marshal(media)
 	if err != nil {
 		t.Fatal("could not marshal redacted IOMedia properties")
 	}
-	for _, secret := range []string{"disk9s2", darwinAPFSPhysicalStoreContent, "1099511627776"} {
+	for _, secret := range []string{"disk9s2", darwinAPFSPhysicalStoreContent, "1099511627776", mediaUUID} {
 		if strings.Contains(string(mediaJSON), secret) {
 			t.Fatal("serialized IOMedia properties exposed a raw media property")
 		}
@@ -220,6 +242,56 @@ func TestDarwinIOKitStorageCharacteristicsReadsTypedDictionaries(t *testing.T) {
 				t.Fatalf("borrowed dictionary value %d was incorrectly released", borrowedValue)
 			}
 		}
+	}
+}
+
+func TestDarwinIOKitStorageCharacteristicsReadsNamespaceIDAsOptionalCFNumber(t *testing.T) {
+	tests := []struct {
+		name         string
+		present      bool
+		typeID       uintptr
+		number       int64
+		numberExists bool
+		wantPresent  bool
+		wantValid    bool
+		wantValue    uint64
+	}{
+		{name: "absent"},
+		{name: "valid namespace", present: true, typeID: 90, number: 7, numberExists: true, wantPresent: true, wantValid: true, wantValue: 7},
+		{name: "zero namespace id", present: true, typeID: 90, number: 0, numberExists: true, wantPresent: true, wantValid: true},
+		{name: "negative number", present: true, typeID: 90, number: -1, numberExists: true, wantPresent: true},
+		{name: "wrong CF type", present: true, typeID: 42, wantPresent: true},
+		{name: "failed CFNumber conversion", present: true, typeID: 90, wantPresent: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			api, fake := newFakeDarwinCFDictionaryAPI(nil, nil, 0, 0)
+			const propertyID uintptr = 501
+			if test.present {
+				fake.directProperties[darwinIOKitNamespaceIDKey] = propertyID
+				fake.types[propertyID] = test.typeID
+				if test.numberExists {
+					fake.numbers[propertyID] = test.number
+				}
+			}
+			got, err := api.StorageCharacteristics(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			field := got.NamespaceID
+			if field.Present != test.wantPresent || field.Valid != test.wantValid || field.Value != test.wantValue {
+				t.Fatalf("NamespaceID = %#v, want present=%t valid=%t value=%d",
+					field, test.wantPresent, test.wantValid, test.wantValue)
+			}
+			if test.present && fake.releases[propertyID] != 1 {
+				t.Fatalf("NamespaceID CFNumber released %d times, want once", fake.releases[propertyID])
+			}
+			for reference := range fake.createdKeys {
+				if fake.releases[reference] != 1 {
+					t.Fatalf("created CFString key %d released %d times, want exactly once", reference, fake.releases[reference])
+				}
+			}
+		})
 	}
 }
 
@@ -553,5 +625,111 @@ func TestDarwinIOKitStringFieldFormattingRedactsSensitiveValue(t *testing.T) {
 		if strings.Contains(rendered, secret) {
 			t.Fatalf("sensitive field value escaped into formatter output: %q", rendered)
 		}
+	}
+}
+
+func TestParseDarwinNVMeSMARTCapabilityStringUsesExplicitTokens(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+		valid bool
+	}{
+		{value: "true", want: true, valid: true},
+		{value: " TRUE ", want: true, valid: true},
+		{value: "yes", want: true, valid: true},
+		{value: "1", want: true, valid: true},
+		{value: "false", want: false, valid: true},
+		{value: "NO", want: false, valid: true},
+		{value: "0", want: false, valid: true},
+		{value: "enabled", valid: false},
+		{value: "maybe", valid: false},
+		{value: "", valid: false},
+	} {
+		got, valid := parseDarwinNVMeSMARTCapabilityString(test.value)
+		if got != test.want || valid != test.valid {
+			t.Errorf("parseDarwinNVMeSMARTCapabilityString(%q) = (%t,%t), want (%t,%t)",
+				test.value, got, valid, test.want, test.valid)
+		}
+	}
+}
+
+func TestDarwinNVMeSMARTCapabilityAcceptsTypedCoreFoundationValues(t *testing.T) {
+	const (
+		propertyID uintptr = 900
+		booleanID  uintptr = 91
+		numberID   uintptr = 92
+		stringID   uintptr = 93
+		wrongID    uintptr = 94
+	)
+	for _, test := range []struct {
+		name      string
+		typeID    uintptr
+		boolean   uint8
+		number    int64
+		string    string
+		present   bool
+		want      bool
+		wantValid bool
+	}{
+		{name: "CFBoolean true", typeID: booleanID, boolean: 1, present: true, want: true, wantValid: true},
+		{name: "CFBoolean false", typeID: booleanID, boolean: 0, present: true, want: false, wantValid: true},
+		{name: "CFNumber nonzero", typeID: numberID, number: 2, present: true, want: true, wantValid: true},
+		{name: "CFNumber zero", typeID: numberID, number: 0, present: true, want: false, wantValid: true},
+		{name: "CFString yes", typeID: stringID, string: "YES", present: true, want: true, wantValid: true},
+		{name: "CFString false", typeID: stringID, string: "false", present: true, want: false, wantValid: true},
+		{name: "CFString arbitrary", typeID: stringID, string: "enabled", present: true, want: false, wantValid: false},
+		{name: "wrong CF type", typeID: wrongID, present: true, want: false, wantValid: false},
+		{name: "missing property", present: false, want: false, wantValid: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			released := map[uintptr]int{}
+			api := &darwinStorageAPI{
+				cfStringCreate: func(uintptr, *byte, uint32) uintptr { return 1 },
+				registryCreateCFProp: func(uint32, uintptr, uintptr, uint32) uintptr {
+					if test.present {
+						return propertyID
+					}
+					return 0
+				},
+				cfRelease:          func(reference uintptr) { released[reference]++ },
+				cfGetTypeID:        func(uintptr) uintptr { return test.typeID },
+				cfBooleanGetTypeID: func() uintptr { return booleanID },
+				cfBooleanGetValue:  func(uintptr) uint8 { return test.boolean },
+				cfNumberGetTypeID:  func() uintptr { return numberID },
+				cfNumberGetValue: func(_ uintptr, numberType int64, output *int64) uint8 {
+					if numberType != 4 {
+						t.Fatalf("CFNumber requested type = %d, want kCFNumberSInt64Type (4)", numberType)
+					}
+					*output = test.number
+					return 1
+				},
+				cfStringGetTypeID: func() uintptr { return stringID },
+				cfStringGetCString: func(_ uintptr, output *byte, capacity int64, encoding uint32) uint8 {
+					if encoding != darwinCFStringEncodingUTF8 || int64(len(test.string))+1 > capacity {
+						return 0
+					}
+					copy(unsafe.Slice(output, int(capacity)), test.string+"\x00")
+					return 1
+				},
+			}
+			field, err := api.readBooleanProperty(1, darwinIOKitNVMeSMARTCapableKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if field.Present != test.present || field.Valid != test.wantValid || field.Value != test.want {
+				t.Fatalf("typed capability = %#v, want present=%t valid=%t value=%t",
+					field, test.present, test.wantValid, test.want)
+			}
+			if released[1] != 1 {
+				t.Fatalf("CF property key released %d times, want once", released[1])
+			}
+			wantPropertyReleases := 0
+			if test.present {
+				wantPropertyReleases = 1
+			}
+			if released[propertyID] != wantPropertyReleases {
+				t.Fatalf("CF property released %d times, want %d", released[propertyID], wantPropertyReleases)
+			}
+		})
 	}
 }
