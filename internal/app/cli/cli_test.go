@@ -702,7 +702,9 @@ func TestNTFSCopyHelpIsAvailableWithoutOpeningSourceOrDestination(t *testing.T) 
 			t.Errorf("NTFS copy help omits %q: %s", expected, stdout.String())
 		}
 	}
-}func TestNTFSPhysicalScanRequiresCompleteStablePartitionSelection(t *testing.T) {
+}
+
+func TestNTFSPhysicalScanRequiresCompleteStablePartitionSelection(t *testing.T) {
 	for _, args := range [][]string{
 		{"ntfs-scan-partition"},
 		{"ntfs-scan-partition", "--select", "PhysicalDrive0"},
