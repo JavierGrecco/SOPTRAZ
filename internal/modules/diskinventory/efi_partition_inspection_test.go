@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/efifs"
 )
 
 const efiSelectionTestGUID = "04030201-0605-0807-090a-0b0c0d0e0f10"
@@ -163,5 +165,50 @@ func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
 	digest := sha256.Sum256(raw)
 	if got != hex.EncodeToString(digest[:]) {
 		t.Fatalf("GUID digest = %s, want %x", got, digest)
+	}
+}
+
+
+func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t *testing.T) {
+	report := EFIFileSystemInspection{
+		Status: EFIInspectionAvailable,
+		MutationsApplied: false,
+		Findings: []Finding{},
+		FilesystemReport: efifs.Report{
+			Status: efifs.StatusAvailable,
+			Artifacts: []efifs.Artifact{
+				{Path: "\\EFI\\bootx64.efi", Status: efifs.ArtifactPresent},
+				{Path: "\\EFI\\missing.efi", Status: efifs.ArtifactNotFound},
+				{Path: "\\EFI\\bad.efi", Status: efifs.ArtifactCorrupt},
+				{Path: "\\EFI\\ambiguous.efi", Status: efifs.ArtifactAmbiguous},
+			},
+			Findings: make([]efifs.Finding, 64),
+		},
+	}
+	downgradeEFIInspection(&report, "revalidation_failed", "identity changed")
+	downgradeEFIInspection(&report, "revalidation_failed", "identity changed")
+	if report.Status != EFIInspectionPartial || report.FilesystemReport.Status != efifs.StatusPartial {
+		t.Fatalf("inspection was not downgraded: %+v", report)
+	}
+	want := []string{
+		efifs.ArtifactPresentObservedIncomplete,
+		efifs.ArtifactNotFoundIncomplete,
+		efifs.ArtifactUnresolvable,
+		efifs.ArtifactAmbiguous,
+	}
+	for index, expected := range want {
+		if report.FilesystemReport.Artifacts[index].Status != expected {
+			t.Fatalf("artifact %d status = %q, want %q", index, report.FilesystemReport.Artifacts[index].Status, expected)
+		}
+	}
+	if len(report.FilesystemReport.Findings) != 64 {
+		t.Fatalf("filesystem findings = %d, want capped at 64", len(report.FilesystemReport.Findings))
+	}
+	if len(report.Findings) != 1 || report.Findings[0].Code != "revalidation_failed" {
+		t.Fatalf("revalidation finding was duplicated: %#v", report.Findings)
+	}
+	if report.MutationsApplied || report.FilesystemReport.MutationsApplied ||
+		report.FilesystemReport.VolumeMounted || report.FilesystemReport.FilesExecuted {
+		t.Fatal("downgrade must preserve no-write/no-mount/no-execution assertions")
 	}
 }

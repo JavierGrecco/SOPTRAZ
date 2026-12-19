@@ -1,6 +1,6 @@
 # Inspección de archivos de arranque EFI — etapa de parser FAT
 
-**Estado:** parser read-only interno, en desarrollo dentro del PR #142. Todavía no está conectado al lector nativo de particiones físicas ni a una acción de Field.
+**Estado:** parser read-only y lector físico Windows integrados en la rama del PR #142. Toolbox incluye una acción de Field que solo se habilita para una referencia UEFI `matched_unique`. La implementación todavía no está integrada en `main`.
 
 ## Alcance implementado
 
@@ -14,11 +14,11 @@ El paquete `internal/modules/efifs` expone `InspectEFIPaths(ctx, reader, partiti
 - Si la ruta es Windows Boot Manager, añade la comprobación de su archivo compañero `BCD` en el mismo directorio.
 - Distingue presente, ausente tras recorrido completo, ambiguo, no resoluble, observado en recorrido incompleto, corrupto y no compatible.
 
-Las comprobaciones sintéticas cubren FAT16, FAT32, directorios VFAT, Boot Manager y BCD, archivos ausentes, nombres duplicados, rutas inseguras, BPB inválido, FAT12, cadenas de clusters truncadas, cancelación y errores de lectura.
+Las comprobaciones sintéticas cubren FAT16, FAT32, directorios VFAT, Boot Manager y BCD, archivos ausentes, nombres duplicados, rutas inseguras, BPB inválido, FAT12, cadenas de clusters truncadas, cancelación y errores de lectura. La acción de Field valida además el contrato estricto del informe; los resultados se muestran junto a la referencia firmware/disco que los originó.
 
 ## Límites y garantías
 
-El módulo consulta metadatos FAT y cadenas de asignación; **no lee ni valida el contenido interno del ejecutable EFI ni interpreta todavía la semántica de BCD**. Que el archivo exista y su cadena FAT cubra el tamaño declarado no demuestra que el archivo sea auténtico, compatible o ejecutable.
+El módulo consulta metadatos FAT y cadenas de asignación; **no lee ni valida el contenido interno del ejecutable EFI ni interpreta todavía la semántica de BCD**. Para `bootmgfw.efi` comprueba que exista una entrada `BCD` en el mismo directorio y que su cadena FAT cubra el tamaño declarado; no interpreta objetos, dispositivos ni referencias del almacén BCD. En Linux, GRUB/shim y systemd-boot solo se comprueban rutas que el firmware haya declarado y que el proveedor pueda resolver. Que el archivo exista y su cadena FAT cubra el tamaño declarado no demuestra que el archivo sea auténtico, compatible o ejecutable.
 
 No compara todavía las copias espejo FAT, no comprueba el sector de arranque de respaldo FAT32, no aplica recuperación FSInfo, no soporta directorios por encima del límite de lectura, y no examina automáticamente cargadores no referenciados por las rutas UEFI recibidas. La inspección de BCD es por ahora detección de presencia y asignación FAT, no validación del almacén REGF.
 

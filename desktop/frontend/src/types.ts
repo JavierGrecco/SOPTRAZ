@@ -1229,3 +1229,57 @@ export interface UEFIBootMapReport {
   findings: UEFIBootMapFinding[];
   mutations_applied: boolean;
 }
+
+
+export interface EFIFileSystemArtifact {
+  path: string;
+  role: string;
+  status: string;
+  size_bytes?: number;
+  attributes?: number;
+  cluster?: number;
+  directory?: boolean;
+}
+
+export interface EFIFileSystemReportFinding {
+  code: string;
+  message: string;
+}
+
+export interface EFIFileSystemReport {
+  schema_version: string;
+  status: string;
+  fat_type: string;
+  bytes_per_sector?: number;
+  sectors_per_cluster?: number;
+  cluster_bytes?: number;
+  cluster_count?: number;
+  partition_bytes: number;
+  volume_bytes?: number;
+  artifacts: EFIFileSystemArtifact[];
+  findings: EFIFileSystemReportFinding[];
+  volume_mounted: boolean;
+  files_executed: boolean;
+  mutations_applied: boolean;
+  scope_note: string;
+}
+
+export interface EFIFileSystemInspectionFinding {
+  code: string;
+  severity: string;
+  message: string;
+}
+
+export interface EFIFileSystemInspection {
+  status: string;
+  disk_fingerprint?: string;
+  partition_scheme?: string;
+  partition_number?: number;
+  partition_first_lba?: number;
+  partition_last_lba?: number;
+  filesystem_report: EFIFileSystemReport;
+  read_only_handle: boolean;
+  exclusive_access_proven: boolean;
+  mutations_applied: boolean;
+  findings: EFIFileSystemInspectionFinding[];
+}

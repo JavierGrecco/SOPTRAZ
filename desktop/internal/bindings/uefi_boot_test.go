@@ -78,3 +78,30 @@ func TestUEFIBootBindingMapRequiresStartup(t *testing.T) {
 		t.Fatalf("map error = %v", err)
 	}
 }
+
+func TestUEFIBootBindingEFIFileSystemInspectionRequiresStartup(t *testing.T) {
+	binding := NewUEFIBootBinding()
+	if _, err := binding.InspectEFIFileSystem("", "", 0, 0, 0, "", nil); err != ErrBindingNotStarted {
+		t.Fatalf("filesystem inspection error = %v, want not started", err)
+	}
+}
+
+func TestUEFIBootBindingEFIFileSystemInspectionRejectsInvalidSelectionBeforeOpening(t *testing.T) {
+	binding := NewUEFIBootBindingWithSource(testUEFISource{firmware: uefiboot.FirmwareBIOS})
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := binding.InspectEFIFileSystem(
+		"PhysicalDrive0", "gpt", 1, 2048, 4095, "invalid-signature",
+		[]string{`\EFI\BOOT\BOOTX64.EFI`},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != diskinventory.EFIInspectionUnavailable ||
+		report.ReadOnlyHandle || report.ExclusiveAccessProven || report.MutationsApplied ||
+		report.FilesystemReport.VolumeMounted || report.FilesystemReport.FilesExecuted ||
+		report.FilesystemReport.MutationsApplied {
+		t.Fatalf("invalid selection did not fail closed before opening a disk: %+v", report)
+	}
+}

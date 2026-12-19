@@ -2,9 +2,11 @@ package bindings
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
@@ -14,6 +16,7 @@ import (
 const (
 	uefiBootReportTimeout = 12 * time.Second
 	uefiBootMapTimeout    = 45 * time.Second
+	efiFileSystemTimeout  = 45 * time.Second
 )
 
 // UEFIBootBinding exposes a bounded, read-only firmware boot inventory to Field.
@@ -109,4 +112,46 @@ func (binding *UEFIBootBinding) GetUEFIBootMap() (bootmap.Report, error) {
 	defer cancel()
 	firmware := uefiboot.Collect(scanCtx, source)
 	return bootmap.Collect(scanCtx, firmware, enumerate, inspect), nil
+}
+
+// InspectEFIFileSystem inspects files on one exactly matched EFI partition.
+// Selection is bound to the stable physical-disk fingerprint and the firmware
+// partition signature/range. The response must satisfy the strict read-only
+// contract before it is returned to the Desktop frontend.
+func (binding *UEFIBootBinding) InspectEFIFileSystem(
+	diskFingerprint string,
+	partitionScheme string,
+	partitionNumber uint32,
+	partitionFirstLBA uint64,
+	partitionLastLBA uint64,
+	partitionSignatureSHA256 string,
+	paths []string,
+) (diskinventory.EFIFileSystemInspection, error) {
+	if binding == nil {
+		return diskinventory.EFIFileSystemInspection{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx := binding.ctx
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return diskinventory.EFIFileSystemInspection{}, ErrBindingNotStarted
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, efiFileSystemTimeout)
+	defer cancel()
+	report := diskinventory.InspectPhysicalPartitionEFIPaths(scanCtx, diskinventory.EFIFileSystemSelection{
+		DiskFingerprint:          diskFingerprint,
+		PartitionScheme:          partitionScheme,
+		PartitionNumber:          partitionNumber,
+		PartitionFirstLBA:        partitionFirstLBA,
+		PartitionLastLBA:         partitionLastLBA,
+		PartitionSignatureSHA256: partitionSignatureSHA256,
+	}, paths)
+	raw, err := json.Marshal(report)
+	if err != nil {
+		return diskinventory.EFIFileSystemInspection{}, err
+	}
+	if err := contracts.ValidateDocument("efi-filesystem-inspection", raw); err != nil {
+		return diskinventory.EFIFileSystemInspection{}, err
+	}
+	return report, nil
 }

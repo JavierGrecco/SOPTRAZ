@@ -10,14 +10,14 @@ El parser interpreta EFI_LOAD_OPTION y nodos de Device Path de partición y arch
 
 - La etiqueta y la ruta proceden del firmware: no demuestran que el archivo exista ni que el cargador haya arrancado.
 - El Device Path declara una referencia de partición. Todavía debe correlacionarse con la tabla GPT/MBR; el número de partición no identifica por sí solo un disco.
-- No lee BCD, configuración GRUB/systemd-boot, archivos de sistema ni contenido de particiones. No monta volúmenes.
+- La acción nueva de Field puede comprobar, solo en una partición EFI `matched_unique`, la presencia y la cadena FAT del archivo EFI declarado por UEFI y, para `bootmgfw.efi`, la presencia/asignación del BCD compañero. Todavía no interpreta el formato interno del almacén BCD, no lee `grub.cfg`/`loader.conf` ni otros archivos de sistema. No monta volúmenes.
 - No cambia BootOrder, BootNext, NVRAM, Secure Boot, claves, permisos ni privilegios. No ejecuta BCDBoot, GRUB ni herramientas externas.
 - Windows puede requerir SE_SYSTEM_ENVIRONMENT_NAME. SOPTRAZ no habilita ese privilegio ni eleva el proceso; el acceso denegado queda como captura parcial.
 - BIOS heredado se declara no compatible. Linux/macOS permanecen unsupported hasta disponer de adaptadores nativos propios.
 
 ## Siguiente integración
 
-El siguiente bloque será una inspección read-only independiente de particiones EFI y configuraciones offline (BCD de Windows, GRUB/shim de Linux y systemd-boot). Tendrá que demostrar identidad del volumen y del sistema de archivos, limitar tamaños de lectura, evitar montajes o escrituras y mantener separada la existencia del archivo de la capacidad real de iniciar.
+La comprobación de archivos EFI está conectada al panel Toolbox: solo aparece para una referencia `matched_unique`, utiliza la huella del disco y la firma/rango de partición y vuelve a validar la tabla después de la lectura. Inicialmente solo el proveedor físico Windows admite la operación; Linux/macOS informan no compatible. La siguiente fase será interpretar de forma acotada y de solo lectura el almacén BCD de Windows y las configuraciones GRUB/systemd-boot, sin confundir su presencia con una prueba de arranque.
 
 
 ## Correlación UEFI con discos y particiones

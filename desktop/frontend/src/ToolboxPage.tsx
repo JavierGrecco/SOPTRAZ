@@ -1,11 +1,26 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, UEFIBootMapReport, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
 type Destination = "maintenance" | "diagnosis";
+
+function efiFileSystemInspectionKey(
+  reference: UEFIBootPartitionReference,
+  match: UEFIBootPartitionMatch,
+): string {
+  return [
+    reference.boot_option,
+    reference.device_path_instance,
+    match.disk_fingerprint,
+    match.partition_scheme,
+    match.partition_number,
+    match.partition_first_lba,
+    match.partition_last_lba,
+  ].join(":");
+}
 
 type CatalogItem = {
   id: string;
@@ -251,6 +266,9 @@ export default function ToolboxPage({
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
   const [uefiBootError, setUEFIBootError] = useState<string | null>(null);
+  const [efiFileSystemReports, setEFIFileSystemReports] = useState<Record<string, EFIFileSystemInspection>>({});
+  const [efiFileSystemBusyKey, setEFIFileSystemBusyKey] = useState<string | null>(null);
+  const [efiFileSystemError, setEFIFileSystemError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -342,6 +360,9 @@ export default function ToolboxPage({
     setUEFIBootError(null);
     setUEFIBootReport(null);
     setUEFIBootMapReport(null);
+    setEFIFileSystemReports({});
+    setEFIFileSystemBusyKey(null);
+    setEFIFileSystemError(null);
     try {
       const map = await uefiBootAPI.GetUEFIBootMap();
       setUEFIBootMapReport(map);
@@ -350,6 +371,47 @@ export default function ToolboxPage({
       setUEFIBootError(cause instanceof Error ? cause.message : "No se pudo consultar el inventario de arranque UEFI.");
     } finally {
       setUEFIBootBusy(false);
+    }
+  }
+
+
+  async function inspectEFIFileSystem(
+    reference: UEFIBootPartitionReference,
+    match: UEFIBootPartitionMatch,
+  ) {
+    if (
+      reference.status !== "matched_unique" ||
+      reference.matches.length !== 1 ||
+      !reference.efi_path ||
+      !reference.signature_sha256
+    ) {
+      return;
+    }
+    const key = efiFileSystemInspectionKey(reference, match);
+    setEFIFileSystemBusyKey(key);
+    setEFIFileSystemError(null);
+    setEFIFileSystemReports((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    try {
+      const report = await uefiBootAPI.InspectEFIFileSystem(
+        match.disk_fingerprint,
+        match.partition_scheme,
+        match.partition_number,
+        match.partition_first_lba,
+        match.partition_last_lba,
+        reference.signature_sha256,
+        [reference.efi_path],
+      );
+      setEFIFileSystemReports((current) => ({ ...current, [key]: report }));
+    } catch (cause) {
+      setEFIFileSystemError(
+        cause instanceof Error ? cause.message : "No se pudo inspeccionar la partición EFI seleccionada.",
+      );
+    } finally {
+      setEFIFileSystemBusyKey((current) => current === key ? null : current);
     }
   }
 
@@ -748,6 +810,7 @@ export default function ToolboxPage({
           {uefiBootMapReport && <>
             <div className="tb-cleanup-list-head"><strong>Mapa de referencias UEFI a particiones reales</strong><span>{uefiBootMapReport.disks_inspected} discos inspeccionados · enumeración {uefiBootMapReport.disk_enumeration_status}</span></div>
             <div className="tb-offline-guardrail">Estado del mapa: {uefiBootMapReport.status} · correlación por firma SHA-256 + número de partición + LBA inicial y tamaño</div>
+            {efiFileSystemError && <div className="tb-cleanup-warning" role="alert">{efiFileSystemError}</div>}
             {uefiBootMapReport.references.length > 0 ? <div className="tb-offline-list">
               {uefiBootMapReport.references.map((reference, index) => <article className="tb-offline-volume" key={reference.boot_option + "-" + reference.device_path_instance + "-" + index}>
                 <div className="tb-offline-volume-head">
@@ -756,13 +819,36 @@ export default function ToolboxPage({
                 </div>
                 <div className="tb-offline-volume-meta">Cargador: {reference.loader_family} · partición declarada #{reference.partition_number} · LBA {reference.partition_start_lba} + {reference.partition_size_lba} · {reference.signature_type}</div>
                 {reference.efi_path && <code>{reference.efi_path}</code>}
-                {reference.matches.length > 0 ? reference.matches.map((match, matchIndex) => <div className="tb-offline-evidence" key={match.disk_fingerprint + "-" + match.partition_number + "-" + matchIndex}>
-                  <strong>{match.disk_model || "Disco físico"} · PhysicalDrive{match.disk_number}</strong>
-                  <span>{match.partition_scheme.toUpperCase()} · partición {match.partition_number} · LBA {match.partition_first_lba}–{match.partition_last_lba}</span>
-                  {match.partition_name && <span>Etiqueta: {match.partition_name}</span>}
-                  {match.partition_type_label && <span>{match.partition_type_label}</span>}
-                  <code>{match.disk_fingerprint}</code>
-                </div>) : <p className="tb-cleanup-note">No hay una partición coincidente concluyente en la captura disponible.</p>}
+                {reference.matches.length > 0 ? reference.matches.map((match, matchIndex) => {
+                  const inspectionKey = efiFileSystemInspectionKey(reference, match);
+                  const inspection = efiFileSystemReports[inspectionKey];
+                  const canInspect = reference.status === "matched_unique" &&
+                    reference.matches.length === 1 && Boolean(reference.efi_path && reference.signature_sha256);
+                  return <div className="tb-offline-evidence" key={match.disk_fingerprint + "-" + match.partition_number + "-" + matchIndex}>
+                    <strong>{match.disk_model || "Disco físico"} · PhysicalDrive{match.disk_number}</strong>
+                    <span>{match.partition_scheme.toUpperCase()} · partición {match.partition_number} · LBA {match.partition_first_lba}–{match.partition_last_lba}</span>
+                    {match.partition_name && <span>Etiqueta: {match.partition_name}</span>}
+                    {match.partition_type_label && <span>{match.partition_type_label}</span>}
+                    <code>{match.disk_fingerprint}</code>
+                    {canInspect && <button type="button" className="tb-cleanup-button" onClick={() => inspectEFIFileSystem(reference, match)} disabled={efiFileSystemBusyKey !== null}>
+                      {efiFileSystemBusyKey === inspectionKey ? "Leyendo FAT sin montar…" : inspection ? "Volver a comprobar archivos EFI" : "Comprobar archivos EFI"}
+                    </button>}
+                    {inspection && <div className="tb-offline-evidence">
+                      <strong>Partición EFI · FAT {inspection.filesystem_report.fat_type || "no identificado"} · {inspection.status}</strong>
+                      <span>Handle de solo lectura: {inspection.read_only_handle ? "sí" : "no"} · Acceso exclusivo probado: no</span>
+                      {inspection.filesystem_report.artifacts.map((artifact, artifactIndex) =>
+                        <span key={artifact.path + artifactIndex}>{artifact.path} · {artifact.status} · {artifact.size_bytes ?? 0} bytes</span>
+                      )}
+                      {inspection.filesystem_report.findings.map((finding, findingIndex) =>
+                        <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
+                      )}
+                      {inspection.findings.map((finding, findingIndex) =>
+                        <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
+                      )}
+                      <p className="tb-cleanup-note">La presencia y la cadena FAT no prueban que el ejecutable sea auténtico o que el sistema pueda iniciar. No se montó el volumen, no se ejecutaron archivos y no se modificó el medio.</p>
+                    </div>}
+                  </div>;
+                }) : <p className="tb-cleanup-note">No hay una partición coincidente concluyente en la captura disponible.</p>}
               </article>)}
             </div> : <p className="tb-cleanup-note">Las entradas actuales no contienen una referencia directa a una partición física que pueda correlacionarse.</p>}
             {uefiBootMapReport.findings.map((finding, index) => <p className="tb-cleanup-note" key={finding.code + index}>{finding.code}: {finding.message}</p>)}
