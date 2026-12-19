@@ -72,6 +72,47 @@ func TestValidateNTFSPartitionInspectionReportEnforcesReadOnlyAndBoundedContract
 	}
 }
 
+func TestValidateNTFSPartitionInspectionReportRequiresConsistentMFTCoverage(t *testing.T) {
+	report := newNTFSPartitionInspection(validNTFSSelectionFixture())
+	report.Status = NTFSInspectionAvailable
+	report.ReadOnlyHandle = true
+	report.ScanReport.Status = ntfsread.StatusAvailable
+	report.ScanReport.MFTRecordsAdvertised = 9
+	report.ScanReport.MFTRecordsAddressable = 12
+	report.ScanReport.EntriesVisited = 9
+	report.ScanReport.EntriesParsed = 5
+	report.ScanReport.MFTRecordsUnparsed = 4
+	report.ScanReport.MaxEntries = 100
+	report.ScanReport.MFTDataRunsValid = true
+	if err := ValidateNTFSPartitionInspectionReport(report); err != nil {
+		t.Fatalf("consistent available MFT report rejected: %v", err)
+	}
+
+	badCapacity := report
+	badCapacity.ScanReport.MFTRecordsAddressable = 8
+	if err := ValidateNTFSPartitionInspectionReport(badCapacity); err != ErrInvalidNTFSInspectionReport {
+		t.Fatalf("logical MFT size beyond addressable capacity accepted: %v", err)
+	}
+
+	badCoverage := report
+	badCoverage.ScanReport.MFTRecordsUnreported = 1
+	if err := ValidateNTFSPartitionInspectionReport(badCoverage); err != ErrInvalidNTFSInspectionReport {
+		t.Fatalf("available report with unreported MFT records accepted: %v", err)
+	}
+
+	badParseCount := report
+	badParseCount.ScanReport.MFTRecordsUnparsed = 3
+	if err := ValidateNTFSPartitionInspectionReport(badParseCount); err != ErrInvalidNTFSInspectionReport {
+		t.Fatalf("inconsistent parsed/unparsed counters accepted: %v", err)
+	}
+
+	badStatus := report
+	badStatus.ScanReport.Status = ntfsread.StatusPartial
+	if err := ValidateNTFSPartitionInspectionReport(badStatus); err != ErrInvalidNTFSInspectionReport {
+		t.Fatalf("outer available status with partial scan accepted: %v", err)
+	}
+}
+
 func TestDowngradeNTFSInspectionKeepsRevalidationFailureVisible(t *testing.T) {
 	report := newNTFSPartitionInspection(validNTFSSelectionFixture())
 	report.Status = NTFSInspectionAvailable
