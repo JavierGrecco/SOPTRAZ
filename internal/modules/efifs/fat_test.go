@@ -277,7 +277,6 @@ func makeLFNRecord(name string, shortName []byte) []byte {
 	return record
 }
 
-
 func TestInspectEFIPathsDistinguishesDiskReadFailureFromFilesystemCorruption(t *testing.T) {
 	image := makeFAT16WindowsEFIImage()
 	reader := failAtReaderAt{
