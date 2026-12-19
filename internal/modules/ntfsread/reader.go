@@ -461,6 +461,9 @@ func (reader *Reader) resolveEntryPath(
 	filename *libntfs.FileName,
 ) (string, string, *Finding) {
 	orphan := fmt.Sprintf("/$ORPHAN/%d", entryNumber)
+	if entryNumber == libntfs.MFTEntryRoot {
+		return "/", "reconstructed", nil
+	}
 	if filename == nil || filename.Name == "" {
 		return orphan, "orphaned", &Finding{
 			Code:    "ntfs_path_reconstruction_failed",
