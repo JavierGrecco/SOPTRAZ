@@ -111,6 +111,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runNTFSScan(args, stdout, stderr)
 	case "ntfs-usn-scan":
 		return runNTFSUSNScan(args, stdout, stderr)
+	case "ntfs-log-scan":
+		return runNTFSLogScan(args, stdout, stderr)
 	case "ntfs-copy":
 		return runNTFSCopy(args, stdout, stderr)
 	case "ntfs-scan-partition":
