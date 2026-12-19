@@ -839,20 +839,29 @@ export default function ToolboxPage({
                       {inspection.filesystem_report.artifacts.map((artifact, artifactIndex) =>
                         <span key={artifact.path + artifactIndex}>{artifact.path} · {artifact.status} · {artifact.size_bytes ?? 0} bytes</span>
                       )}
+                      {inspection.bcd_store_report && <div className="tb-offline-evidence">
+                        <strong>BCD de Windows · {inspection.bcd_store_report.status} · hive REGF {inspection.bcd_store_report.registry_hive_status}</strong>
+                        {inspection.bcd_store_report.file_size_bytes != null && <span>Captura: {inspection.bcd_store_report.file_size_bytes} bytes</span>}
+                        {inspection.bcd_store_report.snapshot_sha256 && <code>SHA-256 de la captura · {inspection.bcd_store_report.snapshot_sha256}</code>}
+                        {inspection.bcd_store_report.findings.map((finding, findingIndex) =>
+                          <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
+                        )}
+                        <p className="tb-cleanup-note">{inspection.bcd_store_report.scope_note}</p>
+                      </div>}
                       {inspection.filesystem_report.findings.map((finding, findingIndex) =>
                         <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
                       )}
                       {inspection.findings.map((finding, findingIndex) =>
                         <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
                       )}
-                      <p className="tb-cleanup-note">La presencia y la cadena FAT no prueban que el ejecutable sea auténtico o que el sistema pueda iniciar. No se montó el volumen, no se ejecutaron archivos y no se modificó el medio.</p>
+                      <p className="tb-cleanup-note">La presencia y la cadena FAT no prueban que el ejecutable sea auténtico o que el sistema pueda iniciar. Una hive REGF limpia tampoco valida los objetos y referencias del BCD. No se montó el volumen, no se ejecutaron archivos y no se modificó el medio.</p>
                     </div>}
                   </div>;
                 }) : <p className="tb-cleanup-note">No hay una partición coincidente concluyente en la captura disponible.</p>}
               </article>)}
             </div> : <p className="tb-cleanup-note">Las entradas actuales no contienen una referencia directa a una partición física que pueda correlacionarse.</p>}
             {uefiBootMapReport.findings.map((finding, index) => <p className="tb-cleanup-note" key={finding.code + index}>{finding.code}: {finding.message}</p>)}
-            <p className="tb-cleanup-note">Una coincidencia única confirma la correspondencia de los identificadores y rangos observados, no la existencia del archivo EFI ni la validez de BCD/GRUB. Las coincidencias múltiples, tablas parciales o discos no revalidados nunca se seleccionan automáticamente.</p>
+            <p className="tb-cleanup-note">Una coincidencia única confirma la correspondencia de identificadores y rangos, no la autenticidad del cargador ni una configuración BCD/GRUB arrancable. La inspección BCD solo valida la estructura REGF capturada. Las coincidencias múltiples, tablas parciales o discos no revalidados nunca se seleccionan automáticamente.</p>
           </>}
         </>}
       </section>
