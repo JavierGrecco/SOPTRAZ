@@ -302,7 +302,7 @@ test("rejects a GOODSIG identifier that does not match VALIDSIG signer fingerpri
     const mock = mockGpg({ verifyStatus: output });
     await assert.rejects(
       verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: mock.runner }),
-      /identificador GOOD\\/EXPKEYSIG no coincide/
+      /identificador GOOD\/EXPKEYSIG no coincide/
     );
   });
 });
