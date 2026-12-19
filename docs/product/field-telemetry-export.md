@@ -47,7 +47,7 @@ Todas las métricas declaran `scope: "host"`, `unit`, `availability` y `observed
 | `system.swap.used_percent` | percent | Porcentaje de swap usada |
 | `system.uptime_seconds` | seconds | Uptime, solo Linux en v1 |
 
-El estado general es `ok` solo cuando todas las métricas están disponibles; `partial` cuando solo una parte está disponible; y `unavailable` cuando ninguna lo está. Una capacidad no soportada en una plataforma se marca como `unsupported` con valor nulo, no se simula.
+El estado general es `ok` solo cuando todas las métricas están disponibles; `partial` cuando solo una parte está disponible; y `unavailable` cuando ninguna lo está. Una capacidad no soportada en una plataforma se marca como `unsupported` con valor nulo, no se simula. Cuando la capacidad total de RAM o swap es cero, su porcentaje de uso no está definido y se exporta como `unavailable` con `value: null`; los contadores de bytes conservan el cero observado. El consumidor no debe interpretar ese porcentaje desconocido como 0 %.
 
 ## Privacidad y límites de recolección
 
