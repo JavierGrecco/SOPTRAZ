@@ -1,0 +1,59 @@
+name: Verify smartmontools 7.5 upstream signature
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smartmontools-7-5-upstream-signature
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Acquire pinned assets and verify OpenPGP signature
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check verification tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          gpg --version | head -n 1
+
+      - name: Validate pinned upstream lock
+        run: node scripts/toolpacks/validate-upstream-lock.mjs
+
+      - name: Acquire official source, detached signature and public key
+        run: |
+          node scripts/toolpacks/acquire-upstream-lock.mjs \
+            --tool soptraz.smartmontools \
+            --output .field-toolpack-artifacts
+
+      - name: Verify the real upstream OpenPGP signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          gpg_path="$(command -v gpg)"
+          report="$RUNNER_TEMP/smartmontools-source-verification.json"
+          node scripts/toolpacks/verify-smartmontools-source.mjs \
+            --gpg "$gpg_path" \
+            --input-dir .field-toolpack-artifacts/soptraz.smartmontools \
+            --json > "$report"
+          cat "$report"
+          {
+            echo "## smartmontools 7.5 upstream signature verification"
+            echo
+            echo 'The report below is build-station evidence. It does not authorize execution or TUF import.'
+            echo
+            echo '~~~json'
+            cat "$report"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"

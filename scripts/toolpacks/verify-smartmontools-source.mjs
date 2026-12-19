@@ -26,10 +26,8 @@ const blockedStatuses = new Set([
   "BADSIG",
   "ERRSIG",
   "EXPSIG",
-  "EXPKEYSIG",
   "REVKEYSIG",
   "NO_PUBKEY",
-  "KEYEXPIRED",
   "KEYREVOKED"
 ]);
 const fingerprintPattern = /^[A-F0-9]{40}$/;
@@ -252,50 +250,64 @@ function assertProcessSuccess(result, operation) {
   }
 }
 
+function parseOpenPgpTimestamp(value, label, optional = false) {
+  if (value === "" || value === undefined || value === null) {
+    if (optional) return null;
+    throw new Error("GnuPG no informó " + label);
+  }
+  if (!/^[0-9]+$/.test(value)) {
+    throw new Error("GnuPG devolvió " + label + " no interpretable");
+  }
+  const timestamp = Number(value);
+  if (!Number.isSafeInteger(timestamp)) {
+    throw new Error("GnuPG devolvió " + label + " fuera del rango admitido");
+  }
+  return optional && timestamp === 0 ? null : timestamp;
+}
+
 function parsePrimaryKeyListing(output) {
   const keys = [];
   let current = null;
-  let awaitingFingerprintFor = null;
   for (const line of output.split(/\r?\n/)) {
     if (!line) continue;
     const fields = line.split(":");
     const type = fields[0];
-    if (type === "pub") {
+    if (type === "pub" || type === "sub") {
       current = {
+        type,
         validity: fields[1] || "",
-        expires: fields[6] || "",
+        createdAtRaw: fields[5] || "",
+        expiresAtRaw: fields[6] || "",
         fingerprint: null
       };
       keys.push(current);
-      awaitingFingerprintFor = "pub";
-    } else if (type === "sub") {
-      awaitingFingerprintFor = "sub";
-    } else if (type === "fpr") {
-      if (awaitingFingerprintFor === "pub" && current && !current.fingerprint) {
-        current.fingerprint = (fields[9] || "").toUpperCase();
-      }
-      awaitingFingerprintFor = null;
-    } else {
-      awaitingFingerprintFor = null;
+      continue;
     }
-  }
-  if (keys.length !== 1) {
-    throw new Error("El keyring temporal debe contener exactamente una clave primaria; contiene " + keys.length);
-  }
-  const key = keys[0];
-  if (!fingerprintPattern.test(key.fingerprint || "")) {
-    throw new Error("GnuPG no devolvió un fingerprint primario válido");
-  }
-  if (["r", "e", "d", "i", "n"].includes(key.validity)) {
-    throw new Error("La clave pública importada está revocada, expirada, deshabilitada o inválida");
-  }
-  if (key.expires) {
-    if (!/^[0-9]+$/.test(key.expires)) throw new Error("GnuPG devolvió una expiración de clave no reconocida");
-    if (Number(key.expires) <= Math.floor(Date.now() / 1000)) {
-      throw new Error("La clave pública primaria está expirada");
+    if (type === "fpr" && current && !current.fingerprint) {
+      current.fingerprint = (fields[9] || "").toUpperCase();
     }
+    current = null;
   }
-  return key.fingerprint;
+
+  const primaryKeys = keys.filter(key => key.type === "pub");
+  if (primaryKeys.length !== 1) {
+    throw new Error("El keyring temporal debe contener exactamente una clave primaria; contiene " + primaryKeys.length);
+  }
+
+  for (const key of keys) {
+    if (!fingerprintPattern.test(key.fingerprint || "")) {
+      throw new Error("GnuPG no devolvió un fingerprint completo para la clave " + key.type);
+    }
+    key.createdAt = parseOpenPgpTimestamp(key.createdAtRaw, "la fecha de creación de la clave");
+    key.expiresAt = parseOpenPgpTimestamp(key.expiresAtRaw, "la expiración de la clave", true);
+    delete key.createdAtRaw;
+    delete key.expiresAtRaw;
+  }
+
+  return {
+    primaryFingerprint: primaryKeys[0].fingerprint,
+    keys
+  };
 }
 
 function parseStatusLines(output) {
@@ -316,14 +328,15 @@ function parseStatusLines(output) {
   return statuses;
 }
 
-function requireOneSignature(statuses, expectedFingerprint) {
+function requireOneSignature(statuses, expectedFingerprint, keyring) {
   const blocked = statuses.find(status => blockedStatuses.has(status.name));
   if (blocked) throw new Error("GnuPG rechazó la firma por estado " + blocked.name);
+
   const valid = statuses.filter(status => status.name === "VALIDSIG");
-  const good = statuses.filter(status => status.name === "GOODSIG");
+  const good = statuses.filter(status => status.name === "GOODSIG" || status.name === "EXPKEYSIG");
   if (valid.length !== 1 || good.length !== 1) {
     throw new Error("Se requiere exactamente una firma OpenPGP válida; VALIDSIG=" +
-      valid.length + ", GOODSIG=" + good.length);
+      valid.length + ", GOODSIG/EXPKEYSIG=" + good.length);
   }
 
   const args = valid[0].arguments;
@@ -338,10 +351,23 @@ function requireOneSignature(statuses, expectedFingerprint) {
   if (primaryFingerprint !== expectedFingerprint) {
     throw new Error("La firma no pertenece al fingerprint primario fijado en el lock");
   }
-  const goodKeyId = (good[0].arguments[0] || "").toUpperCase();
-  if (!goodKeyId || !signingFingerprint.endsWith(goodKeyId)) {
-    throw new Error("GOODSIG y VALIDSIG no identifican la misma clave firmante");
+  const primaryKey = keyring.keys.find(key => key.type === "pub" && key.fingerprint === primaryFingerprint);
+  const signingKey = keyring.keys.find(key => key.fingerprint === signingFingerprint);
+  if (!primaryKey || !signingKey) {
+    throw new Error("El fingerprint de la clave firmante no pertenece al único keyring importado");
   }
+  if (keyring.primaryFingerprint !== expectedFingerprint) {
+    throw new Error("El fingerprint de la clave primaria importada no coincide con el lock");
+  }
+
+  const keyId = (good[0].arguments[0] || "").toUpperCase();
+  const acceptedKeyIds = good[0].name === "GOODSIG"
+    ? [signingFingerprint]
+    : [signingFingerprint, primaryFingerprint];
+  if (!keyId || !acceptedKeyIds.some(fingerprint => fingerprint.endsWith(keyId))) {
+    throw new Error("El identificador GOOD/EXPKEYSIG no coincide con la clave que produjo VALIDSIG");
+  }
+
   if (args[8] !== "00") {
     throw new Error("La firma OpenPGP no usa la clase de documento binario esperada (00)");
   }
@@ -356,15 +382,56 @@ function requireOneSignature(statuses, expectedFingerprint) {
   if (!/^[0-9]+$/.test(expirationTimestamp)) {
     throw new Error("VALIDSIG no contiene una expiración de firma interpretable");
   }
-  const expiration = Number(expirationTimestamp);
-  if (!Number.isSafeInteger(expiration) || (expiration !== 0 &&
-      expiration <= Math.floor(Date.now() / 1000))) {
+  const signatureExpiration = Number(expirationTimestamp);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(signatureExpiration) || (signatureExpiration !== 0 &&
+      signatureExpiration <= now)) {
     throw new Error("La firma OpenPGP está expirada");
+  }
+
+  const relevantKeys = primaryKey.fingerprint === signingKey.fingerprint
+    ? [primaryKey]
+    : [primaryKey, signingKey];
+  for (const key of relevantKeys) {
+    if (["r", "d", "i", "n"].includes(key.validity)) {
+      throw new Error("La clave primaria o la clave firmante está revocada, deshabilitada o inválida");
+    }
+    if (key.validity === "e" && key.expiresAt === null) {
+      throw new Error("GnuPG marcó la clave primaria o firmante como expirada sin informar su fecha");
+    }
+    if (key.validity === "e" && key.expiresAt > now) {
+      throw new Error("GnuPG marcó la clave primaria o firmante como expirada antes de tiempo");
+    }
+    if (key.createdAt > signatureTimestamp) {
+      throw new Error("La firma fue creada antes de la creación de la clave " + key.type);
+    }
+    if (key.expiresAt !== null && key.expiresAt <= signatureTimestamp) {
+      throw new Error("La firma fue creada cuando la clave " + key.type + " ya estaba expirada");
+    }
+  }
+
+  const expiredAtVerification = relevantKeys.filter(key =>
+    key.expiresAt !== null && key.expiresAt <= now
+  );
+  // KEYEXPIRED can refer to an unrelated expired subkey; EXPKEYSIG identifies the signer.
+  const expiredKeySignals = statuses.filter(status => status.name === "EXPKEYSIG");
+  if (expiredAtVerification.length > 0 && expiredKeySignals.length === 0) {
+    throw new Error("GnuPG no informó EXPKEYSIG para una clave que figura expirada");
+  }
+  if (expiredKeySignals.length > 0 && expiredAtVerification.length === 0) {
+    throw new Error("GnuPG informó EXPKEYSIG pero la clave fijada no figura expirada");
   }
   return {
     signingFingerprint,
     primaryFingerprint,
-    signatureTimestamp
+    signatureTimestamp,
+    primaryKeyExpiresAt: primaryKey.expiresAt,
+    signingKeyExpiresAt: signingKey.expiresAt,
+    expiredKeysAtVerification: expiredAtVerification.map(key => ({
+      fingerprint: key.fingerprint,
+      expiresAt: key.expiresAt
+    })),
+    historicalKeyExpiryAccepted: expiredAtVerification.length > 0
   };
 }
 
@@ -429,8 +496,8 @@ export async function verifyDetachedSignatureForBuild({
     "--list-keys"
   ], { cwd: workspaceRoot, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
   assertProcessSuccess(listingResult, "La inspección del keyring temporal");
-  const importedFingerprint = parsePrimaryKeyListing(listingResult.stdout);
-  if (importedFingerprint !== expectedFingerprint.toUpperCase()) {
+  const importedKeyring = parsePrimaryKeyListing(listingResult.stdout);
+  if (importedKeyring.primaryFingerprint !== expectedFingerprint.toUpperCase()) {
     throw new Error("El fingerprint de la clave importada no coincide con el lock");
   }
 
@@ -441,7 +508,7 @@ export async function verifyDetachedSignatureForBuild({
     "--verify", privatePaths[1], privatePaths[2]
   ], { cwd: workspaceRoot, env: environment, timeoutMs: processTimeoutMs, maxOutputBytes: maximumProcessOutputBytes });
   assertProcessSuccess(verifyResult, "La verificación de la firma detached");
-  return requireOneSignature(parseStatusLines(verifyResult.stdout), expectedFingerprint.toUpperCase());
+  return requireOneSignature(parseStatusLines(verifyResult.stdout), expectedFingerprint.toUpperCase(), importedKeyring);
 }
 
 export async function verifySmartmontoolsSource({
@@ -516,6 +583,19 @@ export async function verifySmartmontoolsSource({
       },
       signingFingerprint: verification.signingFingerprint,
       signatureCreatedAt: new Date(verification.signatureTimestamp * 1000).toISOString(),
+      keyValidity: {
+        checkedAt: new Date().toISOString(),
+        validAtSignatureTime: true,
+        primaryKeyExpiresAt: verification.primaryKeyExpiresAt === null
+          ? null : new Date(verification.primaryKeyExpiresAt * 1000).toISOString(),
+        signingKeyExpiresAt: verification.signingKeyExpiresAt === null
+          ? null : new Date(verification.signingKeyExpiresAt * 1000).toISOString(),
+        expiredAfterSigning: verification.expiredKeysAtVerification.map(key => ({
+          fingerprint: key.fingerprint,
+          expiredAt: new Date(key.expiresAt * 1000).toISOString()
+        }))
+      },
+      historicalKeyExpiryAccepted: verification.historicalKeyExpiryAccepted,
       acquisitionMode: "developer-build-only",
       executionEnabled: false,
       tufImportEnabled: false

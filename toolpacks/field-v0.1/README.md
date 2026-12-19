@@ -74,7 +74,15 @@ $gpgPath = (Get-Command gpg.exe).Source
 node scripts/toolpacks/verify-smartmontools-source.mjs --gpg $gpgPath --input-dir .field-toolpack-artifacts/soptraz.smartmontools --json
 ```
 
-El comando recibe una ruta absoluta a GnuPG. Verifica nuevamente los SHA-256 de fuente, firma y clave, crea un keyring temporal aislado, importa solo la clave fijada y exige un único resultado de firma válido con la huella primaria esperada. El JSON informa hashes, fingerprint y fecha de firma; es evidencia de la estación de build, **no** una atestación firmada, metadata TUF ni autorización para ejecutar.
+#### Validación real desde GitHub Actions
+
+Después de integrar los cambios, ejecutar manualmente **Actions → Verify smartmontools 7.5 upstream signature → Run workflow**. El workflow valida el lock, adquiere los tres archivos oficiales usando las URLs y SHA-256 fijados, ejecuta GnuPG sobre esos bytes reales y publica el JSON en el resumen de la ejecución. No guarda los assets en Git, no los extrae y no ejecuta los binarios. La ejecución manual es la evidencia pendiente; los tests con claves efímeras no la sustituyen.
+
+El comando recibe una ruta absoluta a GnuPG. Verifica nuevamente los SHA-256 de fuente, firma y clave, crea un keyring temporal aislado, importa solo la clave fijada y exige un único resultado de firma válido con la huella primaria esperada.
+
+**Vigencia histórica de la clave:** una clave primaria o subclave que ya venció al momento de verificar puede aceptarse únicamente si GnuPG entrega una firma criptográficamente válida (`VALIDSIG` + `EXPKEYSIG`) y las fechas de creación/vencimiento de la clave primaria y de la clave firmante demuestran que ambas estaban vigentes cuando se creó la firma. El vencimiento debe ser posterior al timestamp de la firma. Se usa `EXPKEYSIG` porque identifica el vencimiento de la clave que firmó; `KEYEXPIRED` no decide la aceptación, ya que GnuPG también puede emitirlo por subclaves vencidas no utilizadas ([formato de estados de GnuPG](https://github.com/gpg/gnupg/blob/master/doc/DETAILS)). La clave primaria y la subclave firmante se rechazan siempre si están revocadas, deshabilitadas o inválidas; el estado de subclaves que no participaron en la firma no cambia esa decisión. También se rechaza una firma con vencimiento propio ya pasado. La verificación usa la hora actual y no retrocede el reloj de GnuPG, de modo que una revocación posterior no queda oculta. El JSON informa si se aceptó un vencimiento posterior a la firma y las fechas relevantes.
+
+El JSON informa hashes, fingerprints, fecha de firma y evidencia de vigencia; es evidencia de la estación de build, **no** una atestación firmada, metadata TUF ni autorización para ejecutar.
 
 La suite CI cubre estados adversariales y, cuando GnuPG está disponible, crea una clave efímera y verifica una firma real sobre un fixture. Esa prueba acredita el flujo criptográfico del verificador, no que la firma de smartmontools 7.5 haya sido validada con los bytes upstream reales. Esa última comprobación continúa pendiente.
 
