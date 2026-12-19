@@ -64,15 +64,15 @@ type PartitionTable struct {
 // PartitionTableEntry describes an inclusive LBA range. Number is a GPT
 // entry slot or a 1-based primary MBR slot, not a stable device identity.
 type PartitionTableEntry struct {
-	Number     uint32 `json:"number"`
-	TypeGUID   string `json:"type_guid,omitempty"`
-	UniqueGUID string `json:"unique_guid,omitempty"`
-	MBRType    uint8  `json:"mbr_type,omitempty"`
-	FirstLBA   uint64 `json:"first_lba"`
-	LastLBA    uint64 `json:"last_lba"`
-	SizeBytes  uint64 `json:"size_bytes"`
-	Attributes uint64 `json:"attributes,omitempty"`
-	Name       string `json:"name,omitempty"`
+	Number       uint32 `json:"number"`
+	TypeGUID     string `json:"type_guid,omitempty"`
+	UniqueGUID   string `json:"unique_guid,omitempty"`
+	MBRType      uint8  `json:"mbr_type,omitempty"`
+	FirstLBA     uint64 `json:"first_lba"`
+	LastLBA      uint64 `json:"last_lba"`
+	SizeBytes    uint64 `json:"size_bytes"`
+	Attributes   uint64 `json:"attributes,omitempty"`
+	Name         string `json:"name,omitempty"`
 	TypeLabel    string `json:"type_label,omitempty"`
 	RoleHint     string `json:"role_hint,omitempty"`
 	RoleEvidence string `json:"role_evidence,omitempty"`
