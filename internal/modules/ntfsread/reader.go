@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
+	SchemaVersion = "1.1.0"
 
 	StatusAvailable   = "available"
 	StatusPartial     = "partial"
@@ -108,13 +108,13 @@ type ScanOptions struct {
 }
 
 type ScanReport struct {
-	SchemaVersion             string    `json:"schema_version"`
-	GeneratedAt               time.Time `json:"generated_at"`
-	Status                    string    `json:"status"`
-	Filesystem                string    `json:"filesystem"`
-	VolumeBytes               uint64    `json:"volume_bytes"`
-	BytesPerSector            uint32    `json:"bytes_per_sector"`
-	BytesPerCluster           uint32    `json:"bytes_per_cluster"`
+	SchemaVersion              string    `json:"schema_version"`
+	GeneratedAt                time.Time `json:"generated_at"`
+	Status                     string    `json:"status"`
+	Filesystem                 string    `json:"filesystem"`
+	VolumeBytes                uint64    `json:"volume_bytes"`
+	BytesPerSector             uint32    `json:"bytes_per_sector"`
+	BytesPerCluster            uint32    `json:"bytes_per_cluster"`
 	MFTRecordsAdvertised       uint64    `json:"mft_records_advertised"`
 	EntriesVisited             uint64    `json:"entries_visited"`
 	EntriesParsed              uint64    `json:"entries_parsed"`
@@ -126,17 +126,17 @@ type ScanReport struct {
 	InactiveMFTRecordsObserved uint64    `json:"inactive_mft_records_observed"`
 	DeletedEntriesObserved     uint64    `json:"deleted_entries_observed"`
 	OrphanedEntriesObserved    uint64    `json:"orphaned_entries_observed"`
-	AlternateStreamsObserved  uint64    `json:"alternate_streams_observed"`
-	UnreadableStreamsObserved uint64    `json:"unreadable_streams_observed"`
-	ErrorsObserved            uint64    `json:"errors_observed"`
-	MaxEntries                uint64    `json:"max_entries"`
-	IncludeDeleted            bool      `json:"include_deleted"`
-	IncludeStreams            bool      `json:"include_streams"`
-	LibraryReadOnly           bool      `json:"library_read_only"`
-	DiskWritesEnabled         bool      `json:"disk_writes_enabled"`
-	PhysicalReadOnlyProven    bool      `json:"physical_read_only_proven"`
-	Warnings                  []Finding `json:"warnings"`
-	ScopeNote                 string    `json:"scope_note"`
+	AlternateStreamsObserved   uint64    `json:"alternate_streams_observed"`
+	UnreadableStreamsObserved  uint64    `json:"unreadable_streams_observed"`
+	ErrorsObserved             uint64    `json:"errors_observed"`
+	MaxEntries                 uint64    `json:"max_entries"`
+	IncludeDeleted             bool      `json:"include_deleted"`
+	IncludeStreams             bool      `json:"include_streams"`
+	LibraryReadOnly            bool      `json:"library_read_only"`
+	DiskWritesEnabled          bool      `json:"disk_writes_enabled"`
+	PhysicalReadOnlyProven     bool      `json:"physical_read_only_proven"`
+	Warnings                   []Finding `json:"warnings"`
+	ScopeNote                  string    `json:"scope_note"`
 }
 
 type Finding struct {
