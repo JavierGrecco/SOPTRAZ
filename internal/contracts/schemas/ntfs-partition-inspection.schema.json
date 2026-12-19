@@ -60,6 +60,7 @@
         "bytes_per_sector",
         "bytes_per_cluster",
         "mft_records_advertised",
+        "mft_records_addressable",
         "entries_visited",
         "entries_parsed",
         "mft_records_unparsed",
@@ -234,6 +235,11 @@
           "type": "boolean"
         },
         "inactive_mft_records_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "mft_records_addressable": {
           "type": "integer",
           "minimum": 0,
           "maximum": 20000000
