@@ -1,5 +1,5 @@
-import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, UEFIBootReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -133,4 +133,15 @@ const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI
 export const diskInventoryAPI: DiskInventoryAPI = {
   GetPhysicalDiskEnumeration: () => diskInventoryBinding.GetPhysicalDiskEnumeration(),
   InspectPhysicalDiskPartitionsByIdentity: (stableID) => diskInventoryBinding.InspectPhysicalDiskPartitionsByIdentity(stableID),
+};
+
+
+interface UEFIBootAPI {
+  GetUEFIBootReport(): Promise<UEFIBootReport>;
+}
+
+const uefiBootBinding = UEFIBootBinding as unknown as UEFIBootAPI;
+
+export const uefiBootAPI: UEFIBootAPI = {
+  GetUEFIBootReport: () => uefiBootBinding.GetUEFIBootReport(),
 };

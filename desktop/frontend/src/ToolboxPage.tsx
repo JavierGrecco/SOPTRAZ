@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -247,6 +247,9 @@ export default function ToolboxPage({
   const [physicalDiskPartitionReport, setPhysicalDiskPartitionReport] = useState<PhysicalDiskPartitionInventory | null>(null);
   const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
   const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
+  const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
+  const [uefiBootBusy, setUEFIBootBusy] = useState(false);
+  const [uefiBootError, setUEFIBootError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -330,6 +333,20 @@ export default function ToolboxPage({
       setPhysicalDiskPartitionError(cause instanceof Error ? cause.message : "No se pudo revalidar e inspeccionar el disco seleccionado.");
     } finally {
       setPhysicalDiskPartitionBusy(null);
+    }
+  }
+
+  async function inspectUEFIBoot() {
+    setUEFIBootBusy(true);
+    setUEFIBootError(null);
+    setUEFIBootReport(null);
+    try {
+      const report = await uefiBootAPI.GetUEFIBootReport();
+      setUEFIBootReport(report);
+    } catch (cause) {
+      setUEFIBootError(cause instanceof Error ? cause.message : "No se pudo consultar el inventario de arranque UEFI.");
+    } finally {
+      setUEFIBootBusy(false);
     }
   }
 
@@ -681,6 +698,50 @@ export default function ToolboxPage({
               <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
             <div className="tb-cleanup-locked">Handle de solo lectura: {physicalDiskPartitionReport.read_only_handle ? "sí" : "no"} · Exclusividad probada: {physicalDiskPartitionReport.exclusive_access_proven ? "sí" : "no"} · Cambios aplicados: {physicalDiskPartitionReport.mutations_applied ? "sí" : "no"}</div>
           </section>
+        </>}
+      </section>
+
+      <section className="tb-windows-offline-panel">
+        <div className="tb-cleanup-heading">
+          <div>
+            <span className="tb-kicker">FIELD RESCUE · ARRANQUE UEFI · SOLO LECTURA</span>
+            <h3>Entradas de arranque del firmware</h3>
+            <p>Consulta BootCurrent, BootNext, BootOrder y los cargadores declarados por UEFI. Las rutas Windows/Linux son indicios del Device Path, no una prueba de que el sistema o el archivo puedan arrancar.</p>
+          </div>
+          <button type="button" className="tb-cleanup-button" onClick={inspectUEFIBoot} disabled={uefiBootBusy}>
+            {uefiBootBusy ? "Consultando firmware…" : "Examinar arranque UEFI"}
+          </button>
+        </div>
+        <div className="tb-offline-guardrail">Solo lectura de NVRAM · no cambia BootOrder/BootNext · no modifica Secure Boot · no monta volúmenes · no repara BCD/GRUB</div>
+        {uefiBootError && <div className="tb-cleanup-warning" role="alert">{uefiBootError}</div>}
+        {uefiBootReport && <>
+          <div className="tb-cleanup-metrics">
+            <div><span>Estado de captura</span><strong>{uefiBootReport.status}</strong></div>
+            <div><span>Firmware detectado</span><strong>{uefiBootReport.firmware_type}</strong></div>
+            <div><span>Arranque actual</span><strong>{uefiBootReport.boot_current || "No informado"}</strong></div>
+            <div><span>Siguiente arranque</span><strong>{uefiBootReport.boot_next || "No configurado"}</strong></div>
+          </div>
+          {uefiBootReport.boot_order.length > 0 && <div className="tb-offline-evidence">
+            <span>Orden del firmware: {uefiBootReport.boot_order.join(" → ")}</span>
+          </div>}
+          {uefiBootReport.options.length > 0 ? <div className="tb-offline-list">
+            <div className="tb-cleanup-list-head"><strong>Opciones UEFI</strong><span>{uefiBootReport.options.length} entradas interpretadas</span></div>
+            {uefiBootReport.options.map((option) => <article className="tb-offline-volume" key={option.number}>
+              <div className="tb-offline-volume-head">
+                <strong>{option.number} · {option.description || "Entrada sin etiqueta"}</strong>
+                <span className={"tb-offline-state " + (option.active ? "available" : "partial")}>{option.active ? "Activa" : "Inactiva"}</span>
+              </div>
+              <div className="tb-offline-volume-meta">Cargador: {option.loader_family} · posición {option.order_index + 1}</div>
+              {option.device_path.map((node, index) => <div className="tb-offline-evidence" key={option.number + "-" + index}>
+                {node.kind === "hard_drive" && <span>Partición declarada #{node.partition_number} · LBA {node.partition_start_lba} + {node.partition_size_lba} · firma {node.partition_signature_type || "no disponible"} {node.partition_signature_sha256 ? node.partition_signature_sha256.slice(0, 20) + "…" : ""}</span>}
+                {node.kind === "file_path" && <span>Archivo EFI: {node.path}</span>}
+              </div>)}
+              {option.optional_data_present && <p className="tb-cleanup-note">La entrada contiene datos opcionales que SOPTRAZ no lee ni exporta.</p>}
+            </article>)}
+          </div> : <p className="tb-cleanup-note">No hay entradas interpretables. Revisá el estado y las advertencias; esto no demuestra que no existan sistemas instalados.</p>}
+          {uefiBootReport.findings.map((finding, index) => <p className="tb-cleanup-note" key={finding.code + index}>{finding.code}: {finding.message}</p>)}
+          <div className="tb-cleanup-locked">Cambios NVRAM: {uefiBootReport.mutations_applied ? "sí" : "no"} · Escrituras de firmware habilitadas: {uefiBootReport.firmware_writes_enabled ? "sí" : "no"}</div>
+          <p className="tb-cleanup-note">{uefiBootReport.scope_note}</p>
         </>}
       </section>
 

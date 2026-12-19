@@ -1138,3 +1138,46 @@ export interface PhysicalDiskPartitionInventory {
   mutations_applied: boolean;
   findings: DiskInventoryFinding[];
 }
+
+
+export interface UEFIBootFinding {
+  code: string;
+  message: string;
+}
+
+export interface UEFIBootDevicePathNode {
+  instance: number;
+  kind: string;
+  partition_number?: number;
+  partition_start_lba?: number;
+  partition_size_lba?: number;
+  partition_signature_type?: string;
+  partition_signature_sha256?: string;
+  path?: string;
+}
+
+export interface UEFIBootOption {
+  number: string;
+  order_index: number;
+  active: boolean;
+  description: string;
+  loader_family: string;
+  device_path: UEFIBootDevicePathNode[];
+  optional_data_present: boolean;
+}
+
+export interface UEFIBootReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  firmware_type: string;
+  boot_current?: string;
+  boot_next?: string;
+  boot_order: string[];
+  options: UEFIBootOption[];
+  findings: UEFIBootFinding[];
+  mutations_applied: boolean;
+  firmware_writes_enabled: boolean;
+  scope_note: string;
+  privacy_notice: string;
+}
