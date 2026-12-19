@@ -298,19 +298,10 @@ function parsePrimaryKeyListing(output) {
     if (!fingerprintPattern.test(key.fingerprint || "")) {
       throw new Error("GnuPG no devolvió un fingerprint completo para la clave " + key.type);
     }
-    if (["r", "d", "i", "n"].includes(key.validity)) {
-      throw new Error("La clave pública importada está revocada, deshabilitada o inválida");
-    }
     key.createdAt = parseOpenPgpTimestamp(key.createdAtRaw, "la fecha de creación de la clave");
     key.expiresAt = parseOpenPgpTimestamp(key.expiresAtRaw, "la expiración de la clave", true);
     delete key.createdAtRaw;
     delete key.expiresAtRaw;
-    if (key.validity === "e" && key.expiresAt === null) {
-      throw new Error("GnuPG marcó una clave como expirada sin informar su fecha de expiración");
-    }
-    if (key.validity === "e" && key.expiresAt > Math.floor(Date.now() / 1000)) {
-      throw new Error("GnuPG marcó una clave como expirada antes de su fecha de expiración");
-    }
   }
 
   return {
@@ -402,6 +393,15 @@ function requireOneSignature(statuses, expectedFingerprint, keyring) {
     ? [primaryKey]
     : [primaryKey, signingKey];
   for (const key of relevantKeys) {
+    if (["r", "d", "i", "n"].includes(key.validity)) {
+      throw new Error("La clave primaria o la clave firmante está revocada, deshabilitada o inválida");
+    }
+    if (key.validity === "e" && key.expiresAt === null) {
+      throw new Error("GnuPG marcó la clave primaria o firmante como expirada sin informar su fecha");
+    }
+    if (key.validity === "e" && key.expiresAt > now) {
+      throw new Error("GnuPG marcó la clave primaria o firmante como expirada antes de tiempo");
+    }
     if (key.createdAt > signatureTimestamp) {
       throw new Error("La firma fue creada antes de la creación de la clave " + key.type);
     }
