@@ -117,6 +117,19 @@ func enumeratePhysicalDisksNative(ctx context.Context) (PhysicalDiskEnumeration,
 		if !wholeDisk {
 			continue
 		}
+		if !candidate.IdentityVerified {
+			report.markPartial(
+				"windows_disk_stable_identity_unavailable",
+				"blocker",
+				"Se detectó un disco, pero no se pudo verificar una identidad física estable y pseudonimizada.",
+			)
+		}
+		if !candidate.PhysicalBusSupported {
+			report.Findings = append(report.Findings, Finding{
+				Code: "windows_disk_bus_not_supported_for_mutation", Severity: "blocker",
+				Message: "El bus informado no está dentro del conjunto de transporte físico validado; el disco queda solo como evidencia.",
+			})
+		}
 		mergePhysicalDiskCandidate(&report, candidate)
 	}
 	sortPhysicalDiskCandidates(report.Disks)
@@ -177,9 +190,6 @@ func inspectWindowsDiskInterface(ctx context.Context, handle windows.Handle) (Ph
 		BusType:              descriptor.BusType,
 		IdentityVerified:     identityOK,
 		PhysicalBusSupported: windowsPhysicalBusSupported(descriptor.BusType, identitySource),
-	}
-	if !identityOK {
-		return candidate, true, fmt.Errorf("stable physical identity unavailable")
 	}
 	return candidate, true, nil
 }
