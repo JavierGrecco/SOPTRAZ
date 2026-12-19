@@ -22,7 +22,7 @@ const (
 var (
 	ErrUSNJournalSourceRequired = errors.New("se requiere una imagen o dispositivo de origen")
 	ErrUSNJournalRangeInvalid   = errors.New("el rango NTFS seleccionado no es válido")
-	ErrUSNJournalLimitsInvalid = errors.New("los límites de la cronología USN exceden el máximo de Desktop")
+	ErrUSNJournalLimitsInvalid  = errors.New("los límites de la cronología USN exceden el máximo de Desktop")
 )
 
 type USNJournalRequest struct {
