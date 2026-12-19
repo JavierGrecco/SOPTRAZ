@@ -56,27 +56,27 @@ type Artifact struct {
 	Role       string `json:"role"`
 	Status     string `json:"status"`
 	SizeBytes  uint32 `json:"size_bytes,omitempty"`
-	Attributes uint8 `json:"attributes,omitempty"`
+	Attributes uint8  `json:"attributes,omitempty"`
 	Cluster    uint32 `json:"cluster,omitempty"`
-	Directory  bool `json:"directory,omitempty"`
+	Directory  bool   `json:"directory,omitempty"`
 }
 
 type Report struct {
-	SchemaVersion     string `json:"schema_version"`
-	Status            string `json:"status"`
-	FATType           string `json:"fat_type"`
-	BytesPerSector    uint32 `json:"bytes_per_sector,omitempty"`
-	SectorsPerCluster uint32 `json:"sectors_per_cluster,omitempty"`
-	ClusterBytes      uint64 `json:"cluster_bytes,omitempty"`
-	ClusterCount      uint32 `json:"cluster_count,omitempty"`
-	PartitionBytes    uint64 `json:"partition_bytes"`
-	VolumeBytes       uint64 `json:"volume_bytes,omitempty"`
+	SchemaVersion     string     `json:"schema_version"`
+	Status            string     `json:"status"`
+	FATType           string     `json:"fat_type"`
+	BytesPerSector    uint32     `json:"bytes_per_sector,omitempty"`
+	SectorsPerCluster uint32     `json:"sectors_per_cluster,omitempty"`
+	ClusterBytes      uint64     `json:"cluster_bytes,omitempty"`
+	ClusterCount      uint32     `json:"cluster_count,omitempty"`
+	PartitionBytes    uint64     `json:"partition_bytes"`
+	VolumeBytes       uint64     `json:"volume_bytes,omitempty"`
 	Artifacts         []Artifact `json:"artifacts"`
-	Findings          []Finding `json:"findings"`
-	VolumeMounted     bool `json:"volume_mounted"`
-	FilesExecuted     bool `json:"files_executed"`
-	MutationsApplied  bool `json:"mutations_applied"`
-	ScopeNote         string `json:"scope_note"`
+	Findings          []Finding  `json:"findings"`
+	VolumeMounted     bool       `json:"volume_mounted"`
+	FilesExecuted     bool       `json:"files_executed"`
+	MutationsApplied  bool       `json:"mutations_applied"`
+	ScopeNote         string     `json:"scope_note"`
 }
 
 type fatVolume struct {
