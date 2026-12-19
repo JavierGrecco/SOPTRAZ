@@ -14,31 +14,31 @@ import (
 )
 
 const (
-	PartitionSchemeGPT = "gpt"
-	PartitionSchemeMBR = "mbr"
-	PartitionTableValid = "valid"
-	PartitionTablePartial = "partial"
-	PartitionIntegrityGPTBothCopies = "gpt_primary_and_backup_crc_verified"
+	PartitionSchemeGPT               = "gpt"
+	PartitionSchemeMBR               = "mbr"
+	PartitionTableValid              = "valid"
+	PartitionTablePartial            = "partial"
+	PartitionIntegrityGPTBothCopies  = "gpt_primary_and_backup_crc_verified"
 	PartitionIntegrityGPTPrimaryOnly = "gpt_primary_crc_verified"
-	PartitionIntegrityGPTBackupOnly = "gpt_backup_crc_verified"
-	PartitionIntegrityMBRStructural = "mbr_structural_only_no_crc"
+	PartitionIntegrityGPTBackupOnly  = "gpt_backup_crc_verified"
+	PartitionIntegrityMBRStructural  = "mbr_structural_only_no_crc"
 
-	partitionMaxGPTEntries = uint32(4096)
-	partitionMaxGPTEntryBytes = uint32(4096)
-	partitionMinGPTEntryBytes = uint32(128)
-	partitionMaxGPTArrayBytes = uint64(16 << 20)
-	partitionGPTHeaderMinBytes = uint32(92)
+	partitionMaxGPTEntries      = uint32(4096)
+	partitionMaxGPTEntryBytes   = uint32(4096)
+	partitionMinGPTEntryBytes   = uint32(128)
+	partitionMaxGPTArrayBytes   = uint64(16 << 20)
+	partitionGPTHeaderMinBytes  = uint32(92)
 	partitionGPTEntryNameOffset = 56
-	partitionGPTEntryNameBytes = 72
-	partitionGPTSignature = "EFI PART"
+	partitionGPTEntryNameBytes  = 72
+	partitionGPTSignature       = "EFI PART"
 	partitionMBRSignatureOffset = 510
 	partitionMBRPartitionOffset = 446
-	partitionMBRPartitionBytes = 16
-	partitionMBRPartitionCount = 4
+	partitionMBRPartitionBytes  = 16
+	partitionMBRPartitionCount  = 4
 )
 
 var (
-	ErrInvalidPartitionTable = errors.New("invalid partition table")
+	ErrInvalidPartitionTable     = errors.New("invalid partition table")
 	ErrUnsupportedPartitionTable = errors.New("unsupported partition table")
 )
 
@@ -77,19 +77,19 @@ type PartitionTableEntry struct {
 }
 
 type gptHeader struct {
-	revision, headerSize uint32
-	currentLBA, backupLBA uint64
-	firstUsableLBA, lastUsableLBA uint64
-	diskGUID string
-	entriesLBA uint64
+	revision, headerSize              uint32
+	currentLBA, backupLBA             uint64
+	firstUsableLBA, lastUsableLBA     uint64
+	diskGUID                          string
+	entriesLBA                        uint64
 	entryCount, entrySize, entriesCRC uint32
 }
 
 type gptCopy struct {
-	header gptHeader
+	header     gptHeader
 	partitions []PartitionTableEntry
 	rawEntries []byte
-	findings []Finding
+	findings   []Finding
 }
 
 // ParsePartitionTable parses a disk image through a caller-supplied ReaderAt.
@@ -124,19 +124,19 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 	}
 
 	base := PartitionTable{
-		Status: PartitionTableValid,
+		Status:                 PartitionTableValid,
 		LogicalSectorSizeBytes: logicalSectorSize,
-		DiskSizeBytes: diskSizeBytes,
-		TotalSectors: totalSectors,
-		Partitions: []PartitionTableEntry{},
-		Findings: []Finding{},
+		DiskSizeBytes:          diskSizeBytes,
+		TotalSectors:           totalSectors,
+		Partitions:             []PartitionTableEntry{},
+		Findings:               []Finding{},
 	}
 	protective := false
 	mbrEntries := make([]PartitionTableEntry, 0, partitionMBRPartitionCount)
 	protectiveCount := 0
 	for slot := 0; slot < partitionMBRPartitionCount; slot++ {
 		offset := partitionMBRPartitionOffset + slot*partitionMBRPartitionBytes
-		entry := mbr[offset:offset+partitionMBRPartitionBytes]
+		entry := mbr[offset : offset+partitionMBRPartitionBytes]
 		status, typeCode := entry[0], entry[4]
 		start := binary.LittleEndian.Uint32(entry[8:12])
 		size := binary.LittleEndian.Uint32(entry[12:16])
@@ -164,8 +164,8 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 			continue
 		}
 		mbrEntries = append(mbrEntries, PartitionTableEntry{
-			Number: uint32(slot+1), MBRType: typeCode, FirstLBA: uint64(start),
-			LastLBA: endExclusive-1, SizeBytes: uint64(size)*uint64(logicalSectorSize),
+			Number: uint32(slot + 1), MBRType: typeCode, FirstLBA: uint64(start),
+			LastLBA: endExclusive - 1, SizeBytes: uint64(size) * uint64(logicalSectorSize),
 			IsExtended: isExtendedMBRType(typeCode),
 		})
 	}
@@ -198,7 +198,7 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 }
 
 func parseGPT(reader io.ReaderAt, base PartitionTable) (PartitionTable, error) {
-	lastLBA := base.TotalSectors-1
+	lastLBA := base.TotalSectors - 1
 	primary, primaryErr := parseGPTCopy(reader, base, 1, true)
 	backup, backupErr := parseGPTCopy(reader, base, lastLBA, false)
 	base.Scheme = PartitionSchemeGPT
@@ -279,17 +279,17 @@ func parseGPTCopy(reader io.ReaderAt, disk PartitionTable, headerLBA uint64, pri
 	}
 	h := gptHeader{
 		revision: revision, headerSize: headerSize,
-		currentLBA: binary.LittleEndian.Uint64(sector[24:32]),
-		backupLBA: binary.LittleEndian.Uint64(sector[32:40]),
+		currentLBA:     binary.LittleEndian.Uint64(sector[24:32]),
+		backupLBA:      binary.LittleEndian.Uint64(sector[32:40]),
 		firstUsableLBA: binary.LittleEndian.Uint64(sector[40:48]),
-		lastUsableLBA: binary.LittleEndian.Uint64(sector[48:56]),
-		diskGUID: formatGPTGUID(sector[56:72]),
-		entriesLBA: binary.LittleEndian.Uint64(sector[72:80]),
-		entryCount: binary.LittleEndian.Uint32(sector[80:84]),
-		entrySize: binary.LittleEndian.Uint32(sector[84:88]),
-		entriesCRC: binary.LittleEndian.Uint32(sector[88:92]),
+		lastUsableLBA:  binary.LittleEndian.Uint64(sector[48:56]),
+		diskGUID:       formatGPTGUID(sector[56:72]),
+		entriesLBA:     binary.LittleEndian.Uint64(sector[72:80]),
+		entryCount:     binary.LittleEndian.Uint32(sector[80:84]),
+		entrySize:      binary.LittleEndian.Uint32(sector[84:88]),
+		entriesCRC:     binary.LittleEndian.Uint32(sector[88:92]),
 	}
-	lastLBA := disk.TotalSectors-1
+	lastLBA := disk.TotalSectors - 1
 	expectedCurrent, expectedBackup := uint64(1), lastLBA
 	if !primary {
 		expectedCurrent, expectedBackup = lastLBA, 1
@@ -305,15 +305,15 @@ func parseGPTCopy(reader io.ReaderAt, disk PartitionTable, headerLBA uint64, pri
 		h.entrySize < partitionMinGPTEntryBytes || h.entrySize > partitionMaxGPTEntryBytes || h.entrySize%8 != 0 {
 		return gptCopy{}, errors.New("GPT entry count or size outside parser limits")
 	}
-	arrayBytes := uint64(h.entryCount)*uint64(h.entrySize)
+	arrayBytes := uint64(h.entryCount) * uint64(h.entrySize)
 	if arrayBytes == 0 || arrayBytes > partitionMaxGPTArrayBytes {
 		return gptCopy{}, errors.New("GPT entry array exceeds parser limit")
 	}
-	arraySectors := (arrayBytes+uint64(sectorSize)-1)/uint64(sectorSize)
+	arraySectors := (arrayBytes + uint64(sectorSize) - 1) / uint64(sectorSize)
 	if h.entriesLBA >= disk.TotalSectors || arraySectors > disk.TotalSectors-h.entriesLBA {
 		return gptCopy{}, errors.New("GPT entry array outside disk bounds")
 	}
-	arrayEnd := h.entriesLBA+arraySectors
+	arrayEnd := h.entriesLBA + arraySectors
 	if primary {
 		if h.entriesLBA < 2 || arrayEnd > h.firstUsableLBA {
 			return gptCopy{}, errors.New("primary GPT entry array overlaps header or usable partitions")
@@ -337,8 +337,8 @@ func parseGPTEntries(raw []byte, h gptHeader, sectorSize uint32) ([]PartitionTab
 	findings := make([]Finding, 0)
 	seenGUIDs := make(map[string]struct{}, h.entryCount)
 	for i := uint32(0); i < h.entryCount; i++ {
-		offset := uint64(i)*uint64(h.entrySize)
-		entry := raw[int(offset):int(offset+uint64(h.entrySize))]
+		offset := uint64(i) * uint64(h.entrySize)
+		entry := raw[int(offset) : int(offset+uint64(h.entrySize))]
 		typeGUID := formatGPTGUID(entry[:16])
 		if typeGUID == "00000000-0000-0000-0000-000000000000" {
 			continue
@@ -355,11 +355,11 @@ func parseGPTEntries(raw []byte, h gptHeader, sectorSize uint32) ([]PartitionTab
 		if first > last || first < h.firstUsableLBA || last > h.lastUsableLBA || last == math.MaxUint64 {
 			return nil, nil, errors.New("GPT partition range is invalid")
 		}
-		sectors := last-first+1
+		sectors := last - first + 1
 		if sectors > math.MaxUint64/uint64(sectorSize) {
 			return nil, nil, errors.New("GPT partition size overflows")
 		}
-		name, valid := decodeGPTName(entry[partitionGPTEntryNameOffset:partitionGPTEntryNameOffset+partitionGPTEntryNameBytes])
+		name, valid := decodeGPTName(entry[partitionGPTEntryNameOffset : partitionGPTEntryNameOffset+partitionGPTEntryNameBytes])
 		if !valid {
 			findings = append(findings, Finding{
 				Code: "gpt_partition_name_invalid_utf16", Severity: "warning",
@@ -368,8 +368,8 @@ func parseGPTEntries(raw []byte, h gptHeader, sectorSize uint32) ([]PartitionTab
 			name = ""
 		}
 		partitions = append(partitions, PartitionTableEntry{
-			Number: i+1, TypeGUID: typeGUID, UniqueGUID: uniqueGUID, FirstLBA: first, LastLBA: last,
-			SizeBytes: sectors*uint64(sectorSize), Attributes: binary.LittleEndian.Uint64(entry[48:56]), Name: name,
+			Number: i + 1, TypeGUID: typeGUID, UniqueGUID: uniqueGUID, FirstLBA: first, LastLBA: last,
+			SizeBytes: sectors * uint64(sectorSize), Attributes: binary.LittleEndian.Uint64(entry[48:56]), Name: name,
 		})
 	}
 	if err := validatePartitionTableRanges(partitions); err != nil {
@@ -385,7 +385,7 @@ func decodeGPTName(raw []byte) (string, bool) {
 	units := make([]uint16, 0, len(raw)/2)
 	terminated := false
 	for i := 0; i < len(raw); i += 2 {
-		unit := binary.LittleEndian.Uint16(raw[i:i+2])
+		unit := binary.LittleEndian.Uint16(raw[i : i+2])
 		if terminated {
 			if unit != 0 {
 				return "", false
@@ -446,7 +446,7 @@ func formatGPTGUID(raw []byte) string {
 }
 
 func protectiveMBRSize(totalSectors uint64) uint64 {
-	size := totalSectors-1
+	size := totalSectors - 1
 	if size > math.MaxUint32 {
 		return math.MaxUint32
 	}
