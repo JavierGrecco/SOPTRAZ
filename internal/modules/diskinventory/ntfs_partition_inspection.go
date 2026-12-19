@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"errors"
 	"strings"
 
@@ -45,6 +46,139 @@ type NTFSPartitionInspection struct {
 }
 
 type NTFSInspectionEmitter func(ntfsread.Entry) error
+
+type NTFSStreamCopyReport struct {
+	Status                 string `json:"status"`
+	DiskFingerprint        string `json:"disk_fingerprint,omitempty"`
+	PartitionScheme        string `json:"partition_scheme,omitempty"`
+	PartitionNumber        uint32 `json:"partition_number,omitempty"`
+	PartitionFirstLBA      uint64 `json:"partition_first_lba,omitempty"`
+	PartitionLastLBA       uint64 `json:"partition_last_lba,omitempty"`
+	Identity               ntfsread.FileIdentity `json:"identity"`
+	StreamName             string `json:"stream_name"`
+	BytesCopied            uint64 `json:"bytes_copied"`
+	SHA256                 string `json:"sha256,omitempty"`
+	ReadOnlyHandle         bool `json:"read_only_handle"`
+	ExclusiveAccessProven  bool `json:"exclusive_access_proven"`
+	MutationsApplied       bool `json:"mutations_applied"`
+	PhysicalReadOnlyProven bool `json:"physical_read_only_proven"`
+	Findings               []Finding `json:"findings"`
+}
+
+
+// CopyPhysicalPartitionNTFSStream exports one MFT stream from a uniquely
+// selected physical NTFS partition. The native provider revalidates the same
+// disk identity and partition table after the copy; callers must discard the
+// destination unless Status is available.
+func CopyPhysicalPartitionNTFSStream(
+	ctx context.Context,
+	selection NTFSPartitionSelection,
+	identity ntfsread.FileIdentity,
+	streamName string,
+	destination io.Writer,
+	maximumBytes uint64,
+) (NTFSStreamCopyReport, error) {
+	report := newNTFSStreamCopyReport(selection, identity, streamName)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		report.Status = NTFSInspectionPartial
+		report.addFinding("ntfs_copy_cancelled", "La copia se canceló antes de abrir el disco físico.")
+		return report, err
+	}
+	if !validNTFSPartitionSelection(selection) {
+		report.Status = NTFSInspectionUnavailable
+		report.addFinding("ntfs_copy_selection_invalid", "La selección no contiene una huella física y referencia de partición válidas.")
+		return report, ErrInvalidEFIFileSystemSelection
+	}
+	if destination == nil || maximumBytes == 0 {
+		report.Status = NTFSInspectionUnavailable
+		report.addFinding("ntfs_copy_arguments_invalid", "Se requiere un destino de salida y un límite de bytes mayor que cero.")
+		return report, errors.New("NTFS physical copy requires destination and maximumBytes")
+	}
+	return copyPhysicalPartitionNTFSStreamNative(
+		ctx, selection, identity, streamName, destination, maximumBytes,
+	)
+}
+
+func newNTFSStreamCopyReport(
+	selection NTFSPartitionSelection,
+	identity ntfsread.FileIdentity,
+	streamName string,
+) NTFSStreamCopyReport {
+	report := NTFSStreamCopyReport{
+		Status:                 NTFSInspectionUnavailable,
+		Identity:               identity,
+		StreamName:             streamName,
+		ReadOnlyHandle:         false,
+		ExclusiveAccessProven:  false,
+		MutationsApplied:       false,
+		PhysicalReadOnlyProven: false,
+		Findings:               []Finding{},
+	}
+	if validNTFSPartitionSelection(selection) {
+		report.DiskFingerprint = selection.DiskFingerprint
+		report.PartitionScheme = selection.PartitionScheme
+		report.PartitionNumber = selection.PartitionNumber
+		report.PartitionFirstLBA = selection.PartitionFirstLBA
+		report.PartitionLastLBA = selection.PartitionLastLBA
+	}
+	return report
+}
+
+func (report *NTFSStreamCopyReport) addFinding(code, message string) {
+	if report == nil || len(report.Findings) >= 64 {
+		return
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == code {
+			return
+		}
+	}
+	report.Findings = append(report.Findings, Finding{Code: code, Severity: "blocker", Message: message})
+}
+
+func downgradeNTFSStreamCopy(report *NTFSStreamCopyReport, code, message string) {
+	if report == nil {
+		return
+	}
+	report.Status = NTFSInspectionPartial
+	report.addFinding(code, message)
+}
+
+func ValidateNTFSStreamCopyReport(report NTFSStreamCopyReport) error {
+	switch report.Status {
+	case NTFSInspectionAvailable, NTFSInspectionPartial, NTFSInspectionUnsupported, NTFSInspectionCorrupt, NTFSInspectionUnavailable:
+	default:
+		return ErrInvalidNTFSInspectionReport
+	}
+	if report.MutationsApplied || report.ExclusiveAccessProven ||
+		report.PhysicalReadOnlyProven || !report.ReadOnlyHandle ||
+		len(report.Findings) > 64 {
+		return ErrInvalidNTFSInspectionReport
+	}
+	if report.DiskFingerprint != "" {
+		if !ValidPhysicalDiskFingerprint(report.DiskFingerprint) ||
+			(report.PartitionScheme != PartitionSchemeGPT && report.PartitionScheme != PartitionSchemeMBR) ||
+			report.PartitionNumber == 0 ||
+			report.PartitionLastLBA < report.PartitionFirstLBA {
+			return ErrInvalidNTFSInspectionReport
+		}
+	} else if report.PartitionScheme != "" || report.PartitionNumber != 0 ||
+		report.PartitionFirstLBA != 0 || report.PartitionLastLBA != 0 {
+		return ErrInvalidNTFSInspectionReport
+	}
+	if report.Status == NTFSInspectionAvailable && (report.BytesCopied == 0 || len(report.SHA256) != 64) {
+		return ErrInvalidNTFSInspectionReport
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "" || finding.Message == "" || len(finding.Message) > 512 {
+			return ErrInvalidNTFSInspectionReport
+		}
+	}
+	return nil
+}
 
 // InspectPhysicalPartitionNTFS opens only an explicitly selected physical
 // partition whose stable disk identity, partition signature and exact LBA
