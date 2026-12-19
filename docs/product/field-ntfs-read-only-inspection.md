@@ -1,6 +1,6 @@
 # Inspección NTFS offline — SOPTRAZ Field Rescue
 
-**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en `go.sum`.
+**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en los módulos raíz y Desktop. El informe NTFS evoluciona al contrato `1.1.0` para exponer cobertura MFT sin confundir slots libres con archivos.
 
 ## Qué aporta
 
@@ -33,7 +33,7 @@ soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gp
 - `--no-streams`: evita enumerar streams de datos.
 - `--ndjson`: emite una entrada JSON por línea y un resumen final, sin acumular toda la salida en memoria.
 
-La interfaz de módulo permite recorrer MFT entrada por entrada con cancelación y emitir cada registro a un callback. No genera un gran slice con todos los archivos. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
+La interfaz de módulo examina índices MFT en orden, con cancelación y un máximo aplicado a los índices crudos antes de intentar interpretar cada entrada. Emite los registros válidos a un callback y no genera un gran slice con todos los archivos. El informe distingue índices revisados, registros interpretados, registros no interpretables y registros que quedaron sin revisar; además informa si los data runs de `$MFT` pasaron la validación del parser. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
 
 ## Qué significa «todos los archivos»
 
@@ -41,11 +41,11 @@ NTFS mantiene metadatos en la MFT y no todo lo que existe en ella aparece necesa
 
 El resultado debe leerse con estos matices:
 
-1. Se informan las entradas que la biblioteca puede interpretar. Sus caminatas omiten los registros de MFT ilegibles o inválidos; el resumen no afirma que esos registros no existan.
+1. Se informan los índices revisados y los registros que el parser consiguió interpretar. Los registros no interpretables se cuentan aparte; no se presentan como archivos. Si se alcanza el límite, el resultado enumera cuántos índices quedan sin revisar. Si la lista de clusters de `$MFT` no es válida, el estado se degrada a parcial aunque se hayan podido leer algunas entradas.
 2. Las rutas son reconstrucciones de los atributos `$FILE_NAME`. Un registro huérfano se conserva bajo una ruta técnica `/$ORPHAN/<record>`; no se inventa un padre.
 3. Los hard links pueden producir varias referencias a un mismo registro. Se conservan los nombres/relaciones observados y la identidad MFT, en lugar de deduplicar por ruta solamente.
 4. Los ADS aparecen como streams separados, incluido `Zone.Identifier`. Copiar el stream predeterminado no copia automáticamente los alternativos.
-5. Las entradas borradas se muestran como metadatos de recuperación. Esta primera integración no garantiza extraer su contenido: el registro puede haber sido reutilizado, sus clusters sobrescritos o sus referencias incompletas.
+5. Los slots MFT inactivos no se cuentan todos como archivos borrados. Solo los que conservan atributos de nombre o `$DATA` se muestran como candidatos con metadatos; esta primera integración no garantiza extraer su contenido: el registro puede haber sido reutilizado, sus clusters sobrescritos o sus referencias incompletas.
 6. Archivos grandes se leen por rangos; no se usan funciones que carguen el archivo completo en RAM.
 
 ## Limitaciones que deben mostrarse, nunca ocultarse
@@ -63,7 +63,7 @@ El resultado debe leerse con estos matices:
 | Metadatos borrados | Puede haber nombre, tamaño y referencias residuales; eso no implica datos recuperables |
 | $LogFile / $UsnJrnl | El parser puede inspeccionar estructuras/journal a través de sus APIs, pero esta primera etapa no reconstruye transacciones ni declara una cronología forense completa |
 | Volumen BitLocker bloqueado | NTFS no puede leer la estructura subyacente hasta que el volumen haya sido desbloqueado por el operador autorizado en un entorno compatible |
-| Registros MFT dañados/ilegibles | Se omiten o producen hallazgos parciales; nunca se presentan como ausencia concluyente de archivos |
+| Registros MFT dañados/ilegibles | Se cuentan como no interpretables; slots inactivos sin metadatos se separan de candidatos borrados; si `$MFT` data runs están dañados, el informe queda parcial |
 
 La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con licencia MIT y sin dependencias externas, pero su adopción pública es baja y la integración de SOPTRAZ sigue siendo experimental. Se fijó una versión concreta para poder auditar y reproducir la adquisición; no se acepta automáticamente una actualización nueva.
 
@@ -72,6 +72,7 @@ La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con lice
 - `OpenReadOnly` impide que el parser exponga operaciones de escritura sobre la fuente.
 - El lector limita offsets y tamaños a la partición seleccionada.
 - La lectura de archivos usa bloques acotados, contexto/cancelación y hash de salida.
+- El límite máximo se aplica a los índices MFT examinados, incluidos los slots que no se pueden interpretar; el resumen revela registros no interpretables y no revisados.
 - No se monta el volumen, no se repara NTFS, no se reproduce `$LogFile`, no se cambia BitLocker, no se modifica ACL ni se sigue un reparse point para escribir.
 - El módulo no puede probar por sí solo que el handle físico que le entrega un adaptador se haya abierto en `GENERIC_READ`, que sea exclusivo o que el dispositivo no cambie durante la adquisición. La bandera `physical_read_only_proven=false` lo declara expresamente. El proveedor físico Windows abre el disco con `GENERIC_READ` y vuelve a validar identidad/capacidad/bus/geometría/tabla sobre el mismo handle antes y después. La compartición de Windows permite que otros procesos puedan escribir en paralelo: no se afirma exclusividad ni instantánea atómica.
 - El comando CLI abre su origen con `os.Open` (solo lectura) y exige un rango explícito; no selecciona automáticamente Disk 0 ni busca una partición por letra.
@@ -79,7 +80,7 @@ La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con lice
 
 ## Validación requerida antes de producción
 
-1. Probar imágenes NTFS reales y autorizadas de Windows 10/11, volúmenes grandes, MFT fragmentada, ADS, hard links, sparse/compressed, EFS, WOF, reparse points, huérfanos y entradas borradas.
+1. Probar imágenes NTFS reales y autorizadas de Windows 10/11, volúmenes grandes, MFT fragmentada y runlists dañados, ADS, hard links, sparse/compressed, EFS, WOF, reparse points, huérfanos y entradas borradas.
 2. Comparar muestras de inventario y streams con herramientas independientes (Windows/NTFS, Sleuth Kit u otra referencia validada), aclarando diferencias de namespaces, deleted index slack y timestamps.
 3. Fuzzing y corpus del parser upstream fijado; pruebas SOPTRAZ propias para offsets fuera del rango, cancelación, secuencias MFT cambiantes y límites.
 4. WinPE x64/ARM64: abrir una partición seleccionada desde handle de solo lectura, verificar NTFS/BitLocker/Storage Spaces/VMD/RST y cerrar/invalidar correctamente el volumen.
