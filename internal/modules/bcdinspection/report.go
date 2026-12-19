@@ -14,20 +14,20 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	StatusAvailable = "available"
-	StatusPartial = "partial"
-	StatusCorrupt = "corrupt"
+	SchemaVersion     = "1.0.0"
+	StatusAvailable   = "available"
+	StatusPartial     = "partial"
+	StatusCorrupt     = "corrupt"
 	StatusUnsupported = "unsupported"
 	StatusUnavailable = "unavailable"
 
-	WindowsBCDPath = `\EFI\Microsoft\Boot\BCD`
+	WindowsBCDPath   = `\EFI\Microsoft\Boot\BCD`
 	maxBCDStoreBytes = uint64(64 << 20)
-	maxFindings = 16
+	maxFindings      = 16
 )
 
 type Finding struct {
-	Code string `json:"code"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
@@ -36,18 +36,18 @@ type Finding struct {
 // means the REGF structure passed the implemented checks; it does not mean
 // the BCD objects, device references or bootability were validated.
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	Status string `json:"status"`
-	Path string `json:"path"`
-	FileSizeBytes uint32 `json:"file_size_bytes,omitempty"`
-	SnapshotSHA256 string `json:"snapshot_sha256,omitempty"`
-	RegistryHiveStatus string `json:"registry_hive_status"`
-	Findings []Finding `json:"findings"`
-	MutationsApplied bool `json:"mutations_applied"`
-	DiskWritesEnabled bool `json:"disk_writes_enabled"`
-	ToolsInvoked bool `json:"tools_invoked"`
-	ScopeNote string `json:"scope_note"`
+	SchemaVersion      string    `json:"schema_version"`
+	GeneratedAt        time.Time `json:"generated_at"`
+	Status             string    `json:"status"`
+	Path               string    `json:"path"`
+	FileSizeBytes      uint32    `json:"file_size_bytes,omitempty"`
+	SnapshotSHA256     string    `json:"snapshot_sha256,omitempty"`
+	RegistryHiveStatus string    `json:"registry_hive_status"`
+	Findings           []Finding `json:"findings"`
+	MutationsApplied   bool      `json:"mutations_applied"`
+	DiskWritesEnabled  bool      `json:"disk_writes_enabled"`
+	ToolsInvoked       bool      `json:"tools_invoked"`
+	ScopeNote          string    `json:"scope_note"`
 }
 
 // InspectWindowsBCDStore reads only the fixed Windows BCD path from a
@@ -60,16 +60,16 @@ func InspectWindowsBCDStore(
 	partitionBytes uint64,
 ) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: time.Now().UTC().Round(0),
-		Status: StatusUnavailable,
-		Path: WindowsBCDPath,
+		SchemaVersion:      SchemaVersion,
+		GeneratedAt:        time.Now().UTC().Round(0),
+		Status:             StatusUnavailable,
+		Path:               WindowsBCDPath,
 		RegistryHiveStatus: windowsoffline.RegistryHiveUnavailable,
-		Findings: []Finding{},
-		MutationsApplied: false,
-		DiskWritesEnabled: false,
-		ToolsInvoked: false,
-		ScopeNote: "Lectura acotada del archivo BCD de Windows desde el volumen FAT ya delimitado y validación estructural REGF de una copia en memoria. No interpreta objetos/elementos BCD ni comprueba que sus referencias apunten a una instalación arrancable. No reproduce LOG/LOG1/LOG2, no monta, repara, escribe ni ejecuta archivos. El hash identifica los bytes capturados, no autentica su procedencia ni demuestra una lectura atómica frente a escritores externos.",
+		Findings:           []Finding{},
+		MutationsApplied:   false,
+		DiskWritesEnabled:  false,
+		ToolsInvoked:       false,
+		ScopeNote:          "Lectura acotada del archivo BCD de Windows desde el volumen FAT ya delimitado y validación estructural REGF de una copia en memoria. No interpreta objetos/elementos BCD ni comprueba que sus referencias apunten a una instalación arrancable. No reproduce LOG/LOG1/LOG2, no monta, repara, escribe ni ejecuta archivos. El hash identifica los bytes capturados, no autentica su procedencia ni demuestra una lectura atómica frente a escritores externos.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
