@@ -52,10 +52,10 @@ func TestCollectTelemetryReturnsValidatedStablePrivacyMinimizedSnapshot(t *testi
 
 func TestTelemetryPercentAvailableRequiresNonZeroCapacity(t *testing.T) {
 	tests := []struct {
-		name        string
-		totalBytes  uint64
-		percent     float64
-		want        bool
+		name       string
+		totalBytes uint64
+		percent    float64
+		want       bool
 	}{
 		{name: "zero capacity has no defined percentage", totalBytes: 0, percent: 0, want: false},
 		{name: "zero use with capacity", totalBytes: 1024, percent: 0, want: true},
