@@ -51,7 +51,7 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if !strings.Contains(stdout.String(), "process-activity-report") || !strings.Contains(stdout.String(), "system-activity-report") {
 		t.Fatal("help output does not list activity report commands")
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "device-errors-report") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "windows-optimization-report") || !strings.Contains(stdout.String(), "windows-startup-report") || !strings.Contains(stdout.String(), "windows-offline-discovery") || !strings.Contains(stdout.String(), "windows-offline-evtx-probe") || !strings.Contains(stdout.String(), "windows-offline-evtx --select") || !strings.Contains(stdout.String(), "security-evidence-report") || !strings.Contains(stdout.String(), "battery-report") || !strings.Contains(stdout.String(), "thermal-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") || !strings.Contains(stdout.String(), "disk-inventory-report") || !strings.Contains(stdout.String(), "disk-partitions") || !strings.Contains(stdout.String(), "ntfs-scan") || !strings.Contains(stdout.String(), "ntfs-copy") || !strings.Contains(stdout.String(), "ntfs-scan-partition") {
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "device-errors-report") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "windows-optimization-report") || !strings.Contains(stdout.String(), "windows-startup-report") || !strings.Contains(stdout.String(), "windows-offline-discovery") || !strings.Contains(stdout.String(), "windows-offline-evtx-probe") || !strings.Contains(stdout.String(), "windows-offline-evtx --select") || !strings.Contains(stdout.String(), "security-evidence-report") || !strings.Contains(stdout.String(), "battery-report") || !strings.Contains(stdout.String(), "thermal-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") || !strings.Contains(stdout.String(), "disk-inventory-report") || !strings.Contains(stdout.String(), "disk-partitions") || !strings.Contains(stdout.String(), "ntfs-scan") || !strings.Contains(stdout.String(), "ntfs-copy") || !strings.Contains(stdout.String(), "ntfs-scan-partition") || !strings.Contains(stdout.String(), "ntfs-copy-partition") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -731,6 +731,50 @@ func TestNTFSPhysicalScanHelpIsAvailableWithoutOpeningDisk(t *testing.T) {
 	for _, expected := range []string{"--select", "--partition-number", "--first-lba", "--last-lba", "--partition-signature-sha256"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Errorf("physical NTFS help omits %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+
+func TestNTFSPhysicalCopyRequiresFullSelectionAndIdentity(t *testing.T) {
+	base := []string{
+		"ntfs-copy-partition",
+		"--select", "sha256:" + strings.Repeat("a", 64),
+		"--partition-scheme", "gpt",
+		"--partition-number", "1",
+		"--first-lba", "2048",
+		"--last-lba", "4095",
+		"--partition-signature-sha256", strings.Repeat("b", 64),
+		"--record", "6",
+		"--sequence", "4",
+		"--destination", filepath.Join(t.TempDir(), "restored.bin"),
+		"--max-bytes", "4096",
+	}
+	for _, args := range [][]string{
+		{"ntfs-copy-partition"},
+		{"ntfs-copy-partition", "--select", "PhysicalDrive0"},
+		append(append([]string{}, base...), "--max-bytes", "8192"),
+		{"ntfs-copy-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "1", "--first-lba", "2048", "--last-lba", "4095", "--partition-signature-sha256", strings.Repeat("b", 64), "--record", "6", "--sequence", "4", "--destination", "/tmp/out", "--max-bytes", "4096", "--stream", ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code=%d want=2 stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestNTFSPhysicalCopyHelpIsAvailableWithoutCreatingDestination(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "must-not-exist.bin")
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"ntfs-copy-partition", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("help code=%d stderr=%q", code, stderr.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("help must not create destination files")
+	}
+	for _, expected := range []string{"--select", "--record", "--sequence", "--destination", "--max-bytes"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("physical NTFS copy help omits %q: %s", expected, stdout.String())
 		}
 	}
 }
