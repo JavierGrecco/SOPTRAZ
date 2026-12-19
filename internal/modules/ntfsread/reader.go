@@ -247,6 +247,10 @@ func (reader *Reader) Scan(
 			return stopErr
 		}
 		report.EntriesVisited++
+		if !mftEntry.IsInUse() && !options.IncludeDeleted {
+			report.DeletedEntriesObserved++
+			return nil
+		}
 		entry, include, buildErr := reader.buildEntry(entryNumber, mftEntry, options)
 		if buildErr != nil {
 			report.ErrorsObserved++
