@@ -27,7 +27,7 @@ type PhysicalDiskCandidate struct {
 type PhysicalDiskEnumeration struct {
 	CollectionStatus string                  `json:"collection_status"`
 	Disks            []PhysicalDiskCandidate `json:"disks"`
-	Findings         []Finding                `json:"findings"`
+	Findings         []Finding               `json:"findings"`
 }
 
 // EnumeratePhysicalDisks enumerates physical storage on the current platform.
