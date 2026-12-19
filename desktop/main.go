@@ -28,6 +28,7 @@ func main() {
 			application.NewService(bindings.NewDiskInventoryBinding()),
 			application.NewService(bindings.NewUEFIBootBinding()),
 			application.NewService(bindings.NewUSNJournalBinding()),
+			application.NewService(bindings.NewLogFileBinding()),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontendAssets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
