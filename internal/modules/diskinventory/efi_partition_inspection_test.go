@@ -172,7 +172,7 @@ func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
 func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t *testing.T) {
 	report := EFIFileSystemInspection{
 		Status:           EFIInspectionAvailable,
-		MutationsApplied:   false,
+		MutationsApplied: false,
 		Findings:         []Finding{},
 		FilesystemReport: efifs.Report{
 			Status: efifs.StatusAvailable,
@@ -252,7 +252,7 @@ func TestValidateEFIFileSystemInspectionReportEnforcesBCDReadOnlyContract(t *tes
 		Path:               bcdinspection.WindowsBCDPath,
 		RegistryHiveStatus: "partial",
 		Findings:           []bcdinspection.Finding{},
-		MutationsApplied: false,
+		MutationsApplied:   false,
 		DiskWritesEnabled:  false,
 		ToolsInvoked:       false,
 		ScopeNote:          "Estructura REGF parcial; no se interpreta el contenido BCD.",
