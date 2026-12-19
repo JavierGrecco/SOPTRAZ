@@ -198,7 +198,7 @@ func TestCollectUEFIBootReportMarksDeniedNVRAMAccessPartial(t *testing.T) {
 }
 
 func buildLoadOption(description, path string, signatureType byte) []byte {
-	descriptionUnits := append([]uint16{}, []uint16{})
+	descriptionUnits := make([]uint16, 0, len(description)+1)
 	for _, value := range description {
 		descriptionUnits = append(descriptionUnits, uint16(value))
 	}
