@@ -173,7 +173,6 @@ func hasIndexFinding(report IndexScanReport, code string) bool {
 	return false
 }
 
-
 func TestScanDirectoryIndexesRecoversResidualRootSlackWithinBudget(t *testing.T) {
 	image := makeNTFSFixture(t)
 	root := makeMFTRecord(t, 5, 1, libntfs.MFTFlagInUse|libntfs.MFTFlagDirectory, ".", 5, 1,
