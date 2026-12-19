@@ -7,9 +7,9 @@ import (
 
 func TestValidateUSNJournalRequest(t *testing.T) {
 	cases := []struct {
-		name string
+		name    string
 		request USNJournalRequest
-		want error
+		want    error
 	}{
 		{name: "missing source", request: USNJournalRequest{Size: 4096}, want: ErrUSNJournalSourceRequired},
 		{name: "missing size", request: USNJournalRequest{SourcePath: "disk.img"}, want: ErrUSNJournalRangeInvalid},

@@ -279,13 +279,13 @@ func (reader *Reader) resolveUSNIdentity(identity FileIdentity, cache map[FileId
 
 func newUSNScanReport(options USNScanOptions) USNScanReport {
 	report := USNScanReport{
-		SchemaVersion         : USNSchemaVersion,
-		GeneratedAt           : time.Now().UTC(),
-		Status                : StatusAvailable,
-		DiskWritesEnabled     : false,
+		SchemaVersion:          USNSchemaVersion,
+		GeneratedAt:            time.Now().UTC(),
+		Status:                 StatusAvailable,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		Warnings              : []Finding{},
-		ScopeNote             : "La cronología contiene solo registros conservados en $UsnJrnl:$J y leídos dentro de los límites. USN registra motivos de cambio acumulados, no contenido de archivos ni necesariamente cada operación individual. Los registros V4 no tienen timestamp ni nombre. La correlación MFT usa número+secuencia y muestra estado/ruta actual, nunca la ruta histórica. El diario puede haber rotado, perdido rangos, sido borrado o no haber estado habilitado; no demuestra actividad anterior a la retención. El parser opera en solo lectura, pero no prueba exclusividad ni protección física del medio.",
+		Warnings:               []Finding{},
+		ScopeNote:              "La cronología contiene solo registros conservados en $UsnJrnl:$J y leídos dentro de los límites. USN registra motivos de cambio acumulados, no contenido de archivos ni necesariamente cada operación individual. Los registros V4 no tienen timestamp ni nombre. La correlación MFT usa número+secuencia y muestra estado/ruta actual, nunca la ruta histórica. El diario puede haber rotado, perdido rangos, sido borrado o no haber estado habilitado; no demuestra actividad anterior a la retención. El parser opera en solo lectura, pero no prueba exclusividad ni protección física del medio.",
 	}
 	if !options.Since.IsZero() {
 		since := options.Since.UTC()
