@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
@@ -82,7 +81,7 @@ func TestInspectWindowsBCDStoreRejectsMalformedReportInvariants(t *testing.T) {
 		Status: StatusAvailable,
 		Path: WindowsBCDPath,
 		FileSizeBytes: 8192,
-		SnapshotSHA256: strings.Repeat("a", 64),
+		SnapshotSHA256: "",
 		RegistryHiveStatus: windowsoffline.RegistryHiveClean,
 		Findings: []Finding{},
 	}
