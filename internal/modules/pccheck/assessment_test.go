@@ -1360,3 +1360,67 @@ func TestDefaultAssessmentOptionsKeepCurrentConservativeThresholds(t *testing.T)
 		t.Fatalf("default policy = %+v, want %+v", options.Policy, want)
 	}
 }
+
+func TestAssessWithTelemetryOptionsPropagatesClockAndThresholds(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 88
+	system.Memory.AvailableBytes = 1024
+	wantTime := time.Date(2026, 12, 19, 11, 45, 0, 0, time.FixedZone("UTC-3", -3*60*60))
+	options := DefaultAssessmentOptions()
+	options.Now = func() time.Time { return wantTime }
+	options.Policy.MemoryElevatedPercent = 80
+
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionUnsupported}
+	thermal := thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported}
+	report := AssessWithTelemetryOptions(system, processes, services, battery, thermal, options)
+	if !report.GeneratedAt.Equal(wantTime.UTC()) {
+		t.Fatalf("generated_at = %s, want %s", report.GeneratedAt, wantTime.UTC())
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "memory_usage_elevated" {
+			found = finding.Severity == SeverityInfo
+		}
+		if finding.Code == "assessment_policy_invalid" {
+			t.Fatalf("valid telemetry policy was rejected: %#v", report.Findings)
+		}
+	}
+	if !found {
+		t.Fatalf("custom memory threshold was not applied through telemetry assessment: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithEventLogsOptionsUsesSameInjectedClockAndPolicy(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 88
+	system.Memory.AvailableBytes = 1024
+	wantTime := time.Date(2026, 12, 19, 12, 0, 0, 0, time.FixedZone("UTC-3", -3*60*60))
+	options := DefaultAssessmentOptions()
+	options.Now = func() time.Time { return wantTime }
+	options.Policy.MemoryElevatedPercent = 80
+	battery := batteryreport.Report{CollectionStatus: batteryreport.CollectionUnsupported}
+	thermal := thermalreport.Report{CollectionStatus: thermalreport.CollectionUnsupported}
+	devices := deviceerrors.Report{CollectionStatus: deviceerrors.CollectionUnsupported}
+	events := eventlogreport.Report{
+		CollectionStatus: eventlogreport.CollectionUnsupported,
+		WindowHours:      24,
+		Events:           []eventlogreport.Event{},
+	}
+
+	report := AssessWithEventLogsOptions(system, processes, services, battery, thermal, devices, events, options)
+	if !report.GeneratedAt.Equal(wantTime.UTC()) {
+		t.Fatalf("generated_at = %s, want %s", report.GeneratedAt, wantTime.UTC())
+	}
+	if report.EventLogs == nil || report.Collections.EventLogs != eventlogreport.CollectionUnsupported {
+		t.Fatalf("event-log coverage was not preserved: %#v", report.EventLogs)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "memory_usage_elevated" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("custom memory policy was not applied through event-log assessment: %#v", report.Findings)
+	}
+}

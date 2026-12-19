@@ -244,12 +244,28 @@ func AssessWithTelemetry(
 	thermal thermalreport.Report,
 	deviceErrorReports ...deviceerrors.Report,
 ) Report {
+	return AssessWithTelemetryOptions(
+		system, processes, services, battery, thermal, DefaultAssessmentOptions(), deviceErrorReports...,
+	)
+}
+
+// AssessWithTelemetryOptions applies the same policy and injectable clock to
+// the full local assessment, including battery, thermal and PnP observations.
+func AssessWithTelemetryOptions(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	battery batteryreport.Report,
+	thermal thermalreport.Report,
+	options AssessmentOptions,
+	deviceErrorReports ...deviceerrors.Report,
+) Report {
 	var deviceErrorReport *deviceerrors.Report
 	if len(deviceErrorReports) > 0 {
 		value := deviceErrorReports[0]
 		deviceErrorReport = &value
 	}
-	return assess(system, processes, services, &battery, &thermal, deviceErrorReport, DefaultAssessmentOptions())
+	return assess(system, processes, services, &battery, &thermal, deviceErrorReport, options)
 }
 
 // AssessWithEventLogs combines the existing local assessment with a bounded
@@ -263,7 +279,25 @@ func AssessWithEventLogs(
 	deviceErrors deviceerrors.Report,
 	eventLogs eventlogreport.Report,
 ) Report {
-	report := AssessWithTelemetry(system, processes, services, battery, thermal, deviceErrors)
+	return AssessWithEventLogsOptions(
+		system, processes, services, battery, thermal, deviceErrors, eventLogs, DefaultAssessmentOptions(),
+	)
+}
+
+// AssessWithEventLogsOptions also applies one deterministic clock to the base
+// assessment and all event-window correlation. Thresholds and chronology
+// therefore cannot drift between the two stages of a single report.
+func AssessWithEventLogsOptions(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	battery batteryreport.Report,
+	thermal thermalreport.Report,
+	deviceErrors deviceerrors.Report,
+	eventLogs eventlogreport.Report,
+	options AssessmentOptions,
+) Report {
+	report := AssessWithTelemetryOptions(system, processes, services, battery, thermal, options, deviceErrors)
 	for _, item := range eventLogs.Events {
 		if item.Category == eventlogreport.CategoryStorageIO && item.TimeCreated != nil {
 			report.storageEventCandidates = append(report.storageEventCandidates, item)
