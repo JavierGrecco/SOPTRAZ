@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	telemetrySnapshotTimeout       = 5 * time.Second
+	telemetrySnapshotTimeout      = 5 * time.Second
 	DefaultTelemetryWatchInterval = 10 * time.Second
 	MinTelemetryWatchInterval     = 10 * time.Second
 	MaxTelemetryWatchInterval     = time.Hour
