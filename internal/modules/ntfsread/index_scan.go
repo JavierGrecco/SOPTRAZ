@@ -94,16 +94,16 @@ func (reader *Reader) ScanDirectoryIndexes(
 	emit func(DirectoryIndexEvidence) error,
 ) (IndexScanReport, error) {
 	report := IndexScanReport{
-		SchemaVersion:         "1.0.0",
-		GeneratedAt:           time.Now().UTC().Round(0),
-		Status:                StatusUnavailable,
-		Filesystem:            "NTFS",
-		VolumeBytes:           reader.volumeBytes,
-		LibraryReadOnly:       true,
-		DiskWritesEnabled:     false,
+		SchemaVersion:          "1.0.0",
+		GeneratedAt:            time.Now().UTC().Round(0),
+		Status:                 StatusUnavailable,
+		Filesystem:             "NTFS",
+		VolumeBytes:            reader.volumeBytes,
+		LibraryReadOnly:        true,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		Warnings:              []Finding{},
-		ScopeNote:             "Segunda fuente de evidencia NTFS: nombres presentes en el árbol B activo $I30. Se usa WalkIndex por bloques, sin materializar $INDEX_ALLOCATION completa. No recorre slack ni bloques no asignados, no acredita contenido recuperable y no modifica el volumen. Cada referencia se contrasta con el número y la secuencia del registro MFT actual.",
+		Warnings:               []Finding{},
+		ScopeNote:              "Segunda fuente de evidencia NTFS: nombres presentes en el árbol B activo $I30. Se usa WalkIndex por bloques, sin materializar $INDEX_ALLOCATION completa. No recorre slack ni bloques no asignados, no acredita contenido recuperable y no modifica el volumen. Cada referencia se contrasta con el número y la secuencia del registro MFT actual.",
 	}
 	if emit == nil {
 		report.addFinding("ntfs_i30_callback_missing", "No se proporcionó un destino para las evidencias de índice de directorio.")
