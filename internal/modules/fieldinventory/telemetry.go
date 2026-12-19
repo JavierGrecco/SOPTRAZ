@@ -30,7 +30,7 @@ const (
 )
 
 const (
-	telemetryScopeHost = "host"
+	telemetryScopeHost   = "host"
 	telemetryMetricCount = 11
 )
 
