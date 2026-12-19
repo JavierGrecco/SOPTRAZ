@@ -10,7 +10,11 @@ El comando inicial es:
 
 ```text
 soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
+soptraz ntfs-copy --source <imagen-o-dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]
 ```
+
+- `ntfs-scan` enumera el volumen y produce el resumen de cobertura.
+- `ntfs-copy` exporta un stream MFT por número de registro y secuencia, sin cargarlo entero en RAM. La opción `--stream` elige un ADS; si se omite, copia el stream predeterminado `$DATA`. Requiere límite de bytes y crea un destino nuevo sin sobrescribir archivos existentes. Si falla o se cancela, elimina el archivo parcial. **El operador debe elegir un destino en un dispositivo físico independiente**; el comando no puede demostrar esa independencia.
 
 - `--source`: imagen de disco, archivo de partición o dispositivo que el operador elige explícitamente.
 - `--size`: tamaño exacto de la partición NTFS; obligatorio.
@@ -20,7 +24,7 @@ soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] 
 - `--no-streams`: evita enumerar streams de datos.
 - `--ndjson`: emite una entrada JSON por línea y un resumen final, sin acumular toda la salida en memoria.
 
-La interfaz de módulo permite recorrer MFT entrada por entrada con cancelación y emitir cada registro a un callback. No genera un gran slice con todos los archivos. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). También permite copiar un stream a un destino externo por bloques de 1 MiB y calcular SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
+La interfaz de módulo permite recorrer MFT entrada por entrada con cancelación y emitir cada registro a un callback. No genera un gran slice con todos los archivos. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
 
 ## Qué significa «todos los archivos»
 
