@@ -18,11 +18,13 @@ El comando inicial es:
 ```text
 soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
 soptraz ntfs-copy --source <imagen-o-dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]
+soptraz ntfs-usn-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]
 soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
 soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]
 ```
 
 - `ntfs-scan` enumera el volumen y produce el resumen de cobertura.
+- `ntfs-usn-scan` lee `$UsnJrnl:$J` en bloques, con límites por bytes/registros y cancelación. Por defecto lee como máximo 16 MiB y emite hasta 25.000 eventos; los topes absolutos son 128 MiB y 250.000 eventos. `--since` acepta RFC3339 y filtra registros V2/V3 con timestamp. Los registros V4 no contienen timestamp ni nombre y se conservan marcados como tiempo no disponible.
 - `ntfs-copy` y `ntfs-copy-partition` exportan un stream MFT por número de registro y secuencia, sin cargarlo entero en RAM. La opción `--stream` elige un ADS; si se omite, copia el stream predeterminado `$DATA`. Requieren límite de bytes y crean un destino nuevo sin sobrescribir archivos existentes. Si falla o se cancela, eliminan el archivo parcial. En la ruta física, identidad, geometría y tabla se vuelven a comprobar sobre el mismo handle después de la lectura. **El operador debe elegir un destino en un dispositivo físico independiente**; el comando no puede demostrar esa independencia.
 
 - `--source`: imagen de disco, archivo de partición o dispositivo que el operador elige explícitamente.
@@ -66,7 +68,8 @@ El resultado debe leerse con estos matices:
 | Reparse points, junctions, symlinks, WSL | Se informa tag, propietario Microsoft/tercero, indicador relativo y si el tag contiene un destino interpretable. No se exponen rutas de destino ni se siguen enlaces. |
 | Hard links | Se conserva identidad de registro y relaciones de nombre; no se cuentan como contenido independiente |
 | Metadatos borrados | Puede haber nombre, tamaño y referencias residuales; eso no implica datos recuperables |
-| $LogFile / $UsnJrnl | El parser puede inspeccionar estructuras/journal a través de sus APIs, pero esta primera etapa no reconstruye transacciones ni declara una cronología forense completa |
+| `$UsnJrnl:$J` | `ntfs-usn-scan` usa el parser USN V2/V3/V4 de `libntfs`; informa motivos, timestamps disponibles, MFT número+secuencia y estado MFT actual. Presupuesto 16 MiB/25.000 por defecto, topes 128 MiB/250.000; rangos sparse quedan como huecos y degradan el estado. No acredita actividad anterior a la retención, ni reconstruye rutas históricas. |
+| `$LogFile` | Próxima lectura diagnóstica de restart area y operaciones. No se aplicará/reproducirá ninguna transacción |
 | Volumen BitLocker bloqueado | NTFS no puede leer la estructura subyacente hasta que el volumen haya sido desbloqueado por el operador autorizado en un entorno compatible |
 | Registros MFT dañados/ilegibles | Se cuentan como no interpretables; slots inactivos sin metadatos se separan de candidatos borrados; si `$MFT` data runs están dañados, el informe queda parcial |
 
@@ -126,7 +129,7 @@ El parser NTFS y la CLI basada en `io.ReaderAt` son comunes a Windows, Linux y m
 | Compresión LZNT1, sparse y WOF/CompactOS | Consultar `ReadSupport`; no exportar un stream marcado como no legible ni tratar WOF como bytes de archivo originales. |
 | `Fragments` / `IsFragmented` | Informa fragmentación por stream y cuenta segmentos asignados, sparse y residentes sin exponer offsets físicos. |
 | `ReparsePoint` | Clasifica el tag, propietario Microsoft/tercero, indicador relativo y si hay un destino interpretable. No exporta rutas ni sigue enlaces. |
-| `$UsnJrnl:$J` y parser USN V2/V3/V4 | Próxima cronología local de cambios, con ventana/bytes/registros acotados y join por MFT número+secuencia. No reconstruye hechos anteriores al journal disponible. |
+| `$UsnJrnl:$J` y parser USN V2/V3/V4 | Integrado en `ntfs-usn-scan`: lectura fragmentada acotada, presupuesto real de bytes y registros, cancelación, ventana V2/V3 y correlación actual por MFT número+secuencia. V4 queda sin timestamp. Los huecos sparse/retención degradan el resultado; no reconstruye actividad previa al diario. |
 | `$LogFile` y parser redo/undo | Próxima lectura diagnóstica de restart area y operaciones. No se aplicará/reproducirá ninguna transacción. |
 | Security descriptors, ACL/SID y extended attributes | Evaluación posterior para reporte de permisos y atributos WSL/POSIX, filtrando datos sensibles. |
 | `Volume.ReportContext` | No usar como salida de producción sin límites: materializa un reporte grande y la cancelación no devuelve un informe parcial. El callback de SOPTRAZ es preferible. |

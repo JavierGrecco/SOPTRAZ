@@ -109,6 +109,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDiskPartitions(args, stdout, stderr)
 	case "ntfs-scan":
 		return runNTFSScan(args, stdout, stderr)
+	case "ntfs-usn-scan":
+		return runNTFSUSNScan(args, stdout, stderr)
 	case "ntfs-copy":
 		return runNTFSCopy(args, stdout, stderr)
 	case "ntfs-scan-partition":
@@ -341,6 +343,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
 	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
 	fmt.Fprintln(w, "  soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
+	fmt.Fprintln(w, "  soptraz ntfs-usn-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]")
 	fmt.Fprintln(w, "  soptraz ntfs-copy --source <imagen|dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]")
 	fmt.Fprintln(w, "  soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]  (Windows/WinPE)")
 	fmt.Fprintln(w, "  soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]  (Windows/WinPE)")
@@ -358,6 +361,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")
 	fmt.Fprintln(w, "ntfs-scan requiere un rango explícito; funciona con imágenes y rutas de dispositivos accesibles en Windows, Linux y macOS. --include-indexes agrega árboles $I30 activos y evidencia residual con límites de memoria. No modifica el volumen ni demuestra contenido recuperable.")
 	fmt.Fprintln(w, "ntfs-copy exporta un stream identificado por registro+secuencia MFT, lo copia por bloques con SHA-256 y se niega a sobrescribir destinos existentes; no comprueba que el destino sea otro medio físico.")
+	fmt.Fprintln(w, "ntfs-usn-scan consulta $UsnJrnl:$J con presupuesto de bytes/registros, cancelación, filtro temporal y join MFT por número+secuencia. No acredita la actividad anterior a la retención del diario.")
 	fmt.Fprintln(w, "ntfs-scan-partition toma una partición por identidad estable + firma + rango LBA, revalida el disco antes y después y solo está soportado desde el proveedor físico Windows/WinPE.")
 	fmt.Fprintln(w, "ntfs-copy-partition exporta un stream MFT de la partición física revalidada, exige destino nuevo y SHA-256, y elimina el archivo parcial cuando la operación no queda validada.")
 	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
