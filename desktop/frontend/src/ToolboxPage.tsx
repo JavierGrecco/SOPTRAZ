@@ -245,7 +245,6 @@ export default function ToolboxPage({
   const [physicalDiskBusy, setPhysicalDiskBusy] = useState(false);
   const [physicalDiskError, setPhysicalDiskError] = useState<string | null>(null);
   const [physicalDiskPartitionReport, setPhysicalDiskPartitionReport] = useState<PhysicalDiskPartitionInventory | null>(null);
-  const [physicalDiskSelectionID, setPhysicalDiskSelectionID] = useState<string | null>(null);
   const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
   const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
@@ -309,7 +308,6 @@ export default function ToolboxPage({
     setPhysicalDiskError(null);
     setPhysicalDiskEnumeration(null);
     setPhysicalDiskPartitionReport(null);
-    setPhysicalDiskSelectionID(null);
     setPhysicalDiskPartitionError(null);
     try {
       const report = await diskInventoryAPI.GetPhysicalDiskEnumeration();
@@ -323,7 +321,6 @@ export default function ToolboxPage({
 
   async function inspectPhysicalDiskPartitions(stableID: string) {
     setPhysicalDiskPartitionBusy(stableID);
-    setPhysicalDiskSelectionID(stableID);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
     try {
