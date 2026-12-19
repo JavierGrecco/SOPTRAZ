@@ -39,7 +39,7 @@ type USNIdentity struct {
 // USNEvent is one journal record. CurrentPath is a present-day MFT lookup,
 // never a claim about the path the file had when the journal event occurred.
 type USNEvent struct {
-	USN                int64       `json:"usn"`
+	USN                int64       `json:"usn,string"`
 	MajorVersion       uint16      `json:"major_version"`
 	MinorVersion       uint16      `json:"minor_version"`
 	Timestamp          *time.Time  `json:"timestamp,omitempty"`

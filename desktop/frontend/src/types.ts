@@ -1314,7 +1314,7 @@ export interface USNIdentity {
   sequence_number: number;
 }
 export interface USNJournalEvent {
-  usn: number;
+  usn: string;
   major_version: number;
   minor_version: number;
   timestamp?: string;
@@ -1354,8 +1354,8 @@ export interface USNJournalReport {
   records_v4: number;
   records_malformed: number;
   incomplete_tail_bytes: number;
-  first_usn?: number;
-  last_usn?: number;
+  first_usn?: string;
+  last_usn?: string;
   earliest_observed_at?: string;
   latest_observed_at?: string;
   mft_current_matches: number;

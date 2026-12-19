@@ -49,7 +49,8 @@ func validateUSNJournalRequest(request *USNJournalRequest) error {
 	if request.SourcePath == "" {
 		return ErrUSNJournalSourceRequired
 	}
-	if request.Size == 0 || request.Offset > uint64(^uint64(0)>>1)-request.Size {
+	const maxInt64 = uint64(1<<63 - 1)
+	if request.Size == 0 || request.Size > maxInt64 || request.Offset > maxInt64-request.Size {
 		return ErrUSNJournalRangeInvalid
 	}
 	if request.MaxBytes == 0 {
@@ -106,8 +107,10 @@ func ScanUSNJournal(ctx context.Context, request USNJournalRequest) (USNJournalR
 		return nil
 	})
 	response.Report = report
-	if scanErr != nil {
+	if scanErr != nil && response.Report.SchemaVersion == "" {
 		return response, scanErr
 	}
+	// A report with a schema version contains its own partial/unavailable
+	// status and warnings; preserve it instead of rejecting the Wails promise.
 	return response, nil
 }
