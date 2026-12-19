@@ -74,6 +74,10 @@ $gpgPath = (Get-Command gpg.exe).Source
 node scripts/toolpacks/verify-smartmontools-source.mjs --gpg $gpgPath --input-dir .field-toolpack-artifacts/soptraz.smartmontools --json
 ```
 
+#### Validación real desde GitHub Actions
+
+Después de integrar los cambios, ejecutar manualmente **Actions → Verify smartmontools 7.5 upstream signature → Run workflow**. El workflow valida el lock, adquiere los tres archivos oficiales usando las URLs y SHA-256 fijados, ejecuta GnuPG sobre esos bytes reales y publica el JSON en el resumen de la ejecución. No guarda los assets en Git, no los extrae y no ejecuta los binarios. La ejecución manual es la evidencia pendiente; los tests con claves efímeras no la sustituyen.
+
 El comando recibe una ruta absoluta a GnuPG. Verifica nuevamente los SHA-256 de fuente, firma y clave, crea un keyring temporal aislado, importa solo la clave fijada y exige un único resultado de firma válido con la huella primaria esperada.
 
 **Vigencia histórica de la clave:** una clave primaria o subclave que ya venció al momento de verificar puede aceptarse únicamente si GnuPG entrega una firma criptográficamente válida (`VALIDSIG` + `EXPKEYSIG`/`KEYEXPIRED`) y las fechas de creación/vencimiento de la clave primaria y de la clave firmante demuestran que ambas estaban vigentes cuando se creó la firma. El vencimiento debe ser posterior al timestamp de la firma. Las claves revocadas, deshabilitadas o inválidas siguen rechazándose siempre; también se rechaza una firma con vencimiento propio ya pasado. La verificación usa la hora actual y no retrocede el reloj de GnuPG, de modo que una revocación posterior no queda oculta. El JSON informa si se aceptó un vencimiento posterior a la firma y las fechas relevantes.
