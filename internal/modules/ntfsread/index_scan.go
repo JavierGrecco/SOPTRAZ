@@ -373,3 +373,23 @@ func (reader *Reader) indexDirectoryPath(recordNumber uint64, entry *libntfs.MFT
 	path, _, _ := reader.resolveEntryPath(recordNumber, fileName)
 	return path
 }
+
+
+// addFinding retains a bounded set of unique findings for the directory-index
+// scan without allowing damaged volumes to grow the report without limit.
+func (report *IndexScanReport) addFinding(code, message string) {
+	if report == nil || code == "" {
+		return
+	}
+	for _, finding := range report.Warnings {
+		if finding.Code == code {
+			return
+		}
+	}
+	if len(report.Warnings) < 32 {
+		report.Warnings = append(report.Warnings, Finding{
+			Code:    code,
+			Message: message,
+		})
+	}
+}
