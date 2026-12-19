@@ -118,8 +118,25 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 			t.Fatalf("deleted content was incorrectly marked readable: %+v", stream)
 		}
 	}
+
+	staleParent, ok := found["/$ORPHAN/8"]
+	if !ok {
+		t.Fatalf("entry with reused parent sequence must be reported as orphaned; found=%v", mapKeys(found))
+	}
+	if staleParent.PathStatus != "orphaned" || staleParent.ParentReference != 5 || staleParent.ParentSequence != 2 {
+		t.Fatalf("stale parent entry was misclassified: %+v", staleParent)
+	}
+	var staleFinding bool
+	for _, finding := range staleParent.Warnings {
+		if finding.Code == "ntfs_parent_reference_stale" {
+			staleFinding = true
+		}
+	}
+	if !staleFinding {
+		t.Fatalf("stale parent sequence did not produce an explicit finding: %+v", staleParent.Warnings)
+	}
 	if report.AlternateStreamsObserved == 0 || report.DeletedEntriesObserved == 0 ||
-		report.OrphanedEntriesObserved == 0 {
+		report.OrphanedEntriesObserved < 2 {
 		t.Fatalf("scan counters omit ADS/deleted/orphan entries: %+v", report)
 	}
 }
@@ -213,7 +230,7 @@ func makeNTFSFixture(t *testing.T) []byte {
 		makeResidentAttribute(libntfs.AttrTypeData, 2, "", []byte("deleted content is metadata only")),
 	)
 
-	const mftClusters = uint64(2)
+	const mftClusters = uint64(3)
 	mft := makeMFTRecord(t, 0, 1, libntfs.MFTFlagInUse, "$MFT", 5, 1,
 		makeNonResidentMFTDataAttribute(mftClusters, uint64(testNTFSMFTCluster), uint32(testNTFSClusterBytes)),
 	)
@@ -240,6 +257,10 @@ func makeNTFSFixture(t *testing.T) []byte {
 	putRecord(5, root)
 	putRecord(6, file)
 	putRecord(7, deleted)
+	staleParent := makeMFTRecord(t, 8, 2, libntfs.MFTFlagInUse, "stale-parent.txt", 5, 2,
+		makeResidentAttribute(libntfs.AttrTypeData, 2, "", []byte("parent sequence deliberately mismatched")),
+	)
+	putRecord(8, staleParent)
 	return image
 }
 
