@@ -1,6 +1,6 @@
 # Inspección NTFS offline — SOPTRAZ Field Rescue
 
-**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en los módulos raíz y Desktop. El informe NTFS evoluciona al contrato `1.1.0` para exponer cobertura MFT sin confundir slots libres con archivos.
+**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en los módulos raíz y Desktop. El informe NTFS evoluciona al contrato `1.1.0` para exponer cobertura MFT sin confundir slots libres con archivos. El total lógico se toma de `$MFT::$DATA.RealSize`; la capacidad direccionable derivada de los data runs queda en una métrica independiente.
 
 ## Qué aporta
 
@@ -33,7 +33,11 @@ soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gp
 - `--no-streams`: evita enumerar streams de datos.
 - `--ndjson`: emite una entrada JSON por línea y un resumen final, sin acumular toda la salida en memoria.
 
-La interfaz de módulo examina índices MFT en orden, con cancelación y un máximo aplicado a los índices crudos antes de intentar interpretar cada entrada. Emite los registros válidos a un callback y no genera un gran slice con todos los archivos. El informe distingue índices revisados, registros interpretados, registros no interpretables y registros que quedaron sin revisar; además informa si los data runs de `$MFT` pasaron la validación del parser. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
+La interfaz de módulo examina índices MFT en orden, con cancelación y un máximo aplicado a los índices lógicos crudos antes de intentar interpretar cada entrada. El tamaño lógico se obtiene del `$DATA.RealSize` del registro 0 y se divide por el tamaño asignado de cada registro MFT. Se limita adicionalmente a la capacidad que los data runs permiten direccionar: el informe distingue registros lógicos anunciados, capacidad direccionable, registros visitados, interpretados, no interpretables y registros que quedaron sin revisar. Emite los registros válidos a un callback y no genera un gran slice con todos los archivos; también informa si los data runs de `$MFT` pasaron la validación del parser. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
+
+## Comparación con herramientas forenses maduras
+
+The Sleuth Kit combina el recorrido de los índices de directorio con el barrido de MFT de entradas inactivas que todavía apuntan al padre. Esto permite recuperar nombres residuales que sobreviven en los bloques de índice y, a la vez, encontrar registros que ya desaparecieron del árbol. SOPTRAZ todavía implementa solo la segunda parte. `libntfs` v0.3.6 ya ofrece `ReadDir`/`WalkIndex` y devuelve listados parciales con errores explícitos, por lo que será la siguiente fuente de evidencia. La comparación completa y las diferencias de diseño están en `docs/research/ntfs-recovery-patterns.md`.
 
 ## Qué significa «todos los archivos»
 
@@ -41,7 +45,7 @@ NTFS mantiene metadatos en la MFT y no todo lo que existe en ella aparece necesa
 
 El resultado debe leerse con estos matices:
 
-1. Se informan los índices revisados y los registros que el parser consiguió interpretar. Los registros no interpretables se cuentan aparte; no se presentan como archivos. Si se alcanza el límite, el resultado enumera cuántos índices quedan sin revisar. Si la lista de clusters de `$MFT` no es válida, el estado se degrada a parcial aunque se hayan podido leer algunas entradas.
+1. Se informan los registros lógicos definidos por `$MFT::$DATA.RealSize`, la capacidad direccionable de sus data runs y los registros que el parser consiguió interpretar. Los registros no interpretables se cuentan aparte; no se presentan como archivos. Si se alcanza el límite, el resultado enumera cuántos índices lógicos quedan sin revisar. Si la lista de clusters de `$MFT` no es válida o el tamaño lógico excede los runs direccionables, el estado se degrada a parcial.
 2. Las rutas son reconstrucciones de los atributos `$FILE_NAME`. Un registro huérfano se conserva bajo una ruta técnica `/$ORPHAN/<record>`; no se inventa un padre.
 3. Los hard links pueden producir varias referencias a un mismo registro. Se conservan los nombres/relaciones observados y la identidad MFT, en lugar de deduplicar por ruta solamente.
 4. Los ADS aparecen como streams separados, incluido `Zone.Identifier`. Copiar el stream predeterminado no copia automáticamente los alternativos.
