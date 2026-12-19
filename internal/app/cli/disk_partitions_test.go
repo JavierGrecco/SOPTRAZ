@@ -50,7 +50,7 @@ func validPhysicalDiskPartitionInventory() diskinventory.PhysicalDiskPartitionIn
 			}},
 			Findings: []diskinventory.Finding{},
 		},
-		CollectionStatus: CollectionOK,
+		CollectionStatus: diskinventory.CollectionOK,
 		IdentityVerified: true, PhysicalBusSupported: true, ReadOnlyHandle: true,
 		ExclusiveAccessProven: false, MutationsApplied: false, Findings: []diskinventory.Finding{{
 			Code: "windows_read_only_shared_handle_not_exclusive", Severity: "warning",
