@@ -305,10 +305,12 @@ func (reader *Reader) Scan(
 			report.addFinding("ntfs_scan_output_failed", "El destino de salida rechazó una entrada; el inventario se detuvo y el resultado queda parcial.")
 			return report, fmt.Errorf("emit NTFS entry %d: %w", entryNumber, err)
 		}
-		if entry.Type == "directory" {
-			report.DirectoriesObserved++
-		} else {
-			report.FilesObserved++
+		if !entry.Deleted {
+			if entry.Type == "directory" {
+				report.DirectoriesObserved++
+			} else {
+				report.FilesObserved++
+			}
 		}
 		if entry.PathStatus == "orphaned" {
 			report.OrphanedEntriesObserved++
