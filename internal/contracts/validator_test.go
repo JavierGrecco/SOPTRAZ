@@ -36,6 +36,8 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"rescue-media-target-binding", "rescue-media-target-binding.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
 		{"efi-filesystem-inspection", "efi-filesystem-inspection.example.json"},
+		{"ntfs-partition-inspection", "ntfs-partition-inspection.example.json"},
+		{"ntfs-stream-copy", "ntfs-stream-copy.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {
