@@ -51,6 +51,24 @@ func TestTelemetryCommandRejectsUnknownModesAndOutOfRangeIntervals(t *testing.T)
 	}
 }
 
+type telemetryCancelAfterWrites struct {
+	output    *bytes.Buffer
+	cancel    context.CancelFunc
+	stopAfter int
+	writes    int
+}
+
+func (w *telemetryCancelAfterWrites) Write(data []byte) (int, error) {
+	n, err := w.output.Write(data)
+	if err == nil {
+		w.writes++
+		if w.writes == w.stopAfter {
+			w.cancel()
+		}
+	}
+	return n, err
+}
+
 func TestTelemetryWatchEmitsImmediateAndPeriodicNDJSONUntilCancelled(t *testing.T) {
 	snapshot := fieldinventory.CollectTelemetry(context.Background())
 	if err := snapshot.Validate(); err != nil {
@@ -64,22 +82,17 @@ func TestTelemetryWatchEmitsImmediateAndPeriodicNDJSONUntilCancelled(t *testing.
 	ticks <- time.Now()
 
 	var output bytes.Buffer
-	emissions := 0
-	emit := func() error {
-		emissions++
-		if err := json.NewEncoder(&output).Encode(snapshot); err != nil {
-			return err
-		}
-		if emissions == 3 {
-			cancel()
-		}
-		return nil
+	writer := &telemetryCancelAfterWrites{output: &output, cancel: cancel, stopAfter: 3}
+	collections := 0
+	collect := func(context.Context) fieldinventory.TelemetrySnapshot {
+		collections++
+		return snapshot
 	}
-	if err := runTelemetryWatchWithTicks(ctx, ticks, emit); err != nil {
-		t.Fatalf("runTelemetryWatchWithTicks() error = %v", err)
+	if err := runTelemetryWatchLoopWithTicks(ctx, ticks, writer, collect); err != nil {
+		t.Fatalf("runTelemetryWatchLoopWithTicks() error = %v", err)
 	}
-	if emissions != 3 {
-		t.Fatalf("emissions = %d, want immediate sample plus two ticks", emissions)
+	if collections != 3 || writer.writes != 3 {
+		t.Fatalf("collections=%d writes=%d, want one immediate record plus two tick records", collections, writer.writes)
 	}
 
 	scanner := bufio.NewScanner(&output)
