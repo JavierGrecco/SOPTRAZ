@@ -42,9 +42,9 @@ var (
 // read-only API. The underlying ReaderAt is bounded to the selected partition;
 // no NTFS offset can escape into an adjacent partition.
 type Reader struct {
-	mu      sync.RWMutex
-	volume  *libntfs.Volume
-	closed  bool
+	mu          sync.RWMutex
+	volume      *libntfs.Volume
+	closed      bool
 	volumeBytes uint64
 }
 
@@ -152,16 +152,16 @@ type NameLink struct {
 }
 
 type Stream struct {
-	Name          string `json:"name"`
-	SizeBytes     uint64 `json:"size_bytes"`
+	Name           string `json:"name"`
+	SizeBytes      uint64 `json:"size_bytes"`
 	AllocatedBytes uint64 `json:"allocated_bytes"`
-	Resident      bool   `json:"resident"`
-	Readability   string `json:"readability"`
-	Sparse        bool   `json:"sparse"`
-	Compressed    bool   `json:"compressed"`
-	Encrypted     bool   `json:"encrypted"`
-	WOFCompressed bool   `json:"wof_compressed"`
-	BlockingError string `json:"blocking_error,omitempty"`
+	Resident       bool   `json:"resident"`
+	Readability    string `json:"readability"`
+	Sparse         bool   `json:"sparse"`
+	Compressed     bool   `json:"compressed"`
+	Encrypted      bool   `json:"encrypted"`
+	WOFCompressed  bool   `json:"wof_compressed"`
+	BlockingError  string `json:"blocking_error,omitempty"`
 }
 
 type Entry struct {
@@ -313,7 +313,7 @@ func (reader *Reader) newScanReport(options ScanOptions) ScanReport {
 		LibraryReadOnly:        true,
 		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		ScopeNote: "Inventario NTFS desde una referencia de lectura acotada. La biblioteca usa OpenReadOnly y no conserva WriterAt; no escribe el volumen. El adaptador que suministra ReaderAt debe comprobar por separado que el handle físico se abrió en GENERIC_READ. Se recorren registros MFT interpretables, directorios, enlaces duros y streams ADS. EFS se detecta pero no se descifra sin claves; WOF/CompactOS se identifica pero el contenido del stream principal no se reconstruye; las entradas eliminadas se exponen como metadatos, no como contenido recuperado.",
+		ScopeNote:              "Inventario NTFS desde una referencia de lectura acotada. La biblioteca usa OpenReadOnly y no conserva WriterAt; no escribe el volumen. El adaptador que suministra ReaderAt debe comprobar por separado que el handle físico se abrió en GENERIC_READ. Se recorren registros MFT interpretables, directorios, enlaces duros y streams ADS. EFS se detecta pero no se descifra sin claves; WOF/CompactOS se identifica pero el contenido del stream principal no se reconstruye; las entradas eliminadas se exponen como metadatos, no como contenido recuperado.",
 	}
 	if reader != nil && reader.volume != nil {
 		report.BytesPerSector = reader.volume.BytesPerSector()
