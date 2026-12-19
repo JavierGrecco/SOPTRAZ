@@ -39,59 +39,59 @@ type USNIdentity struct {
 // USNEvent is one journal record. CurrentPath is a present-day MFT lookup,
 // never a claim about the path the file had when the journal event occurred.
 type USNEvent struct {
-	USN                 int64       `json:"usn"`
-	MajorVersion        uint16      `json:"major_version"`
-	MinorVersion        uint16      `json:"minor_version"`
-	Timestamp           *time.Time  `json:"timestamp,omitempty"`
-	TimestampAvailable  bool        `json:"timestamp_available"`
-	File                USNIdentity `json:"file"`
-	Parent              USNIdentity `json:"parent"`
-	Name                string      `json:"name,omitempty"`
-	Directory           bool        `json:"directory"`
-	ReasonBits          uint32      `json:"reason_bits"`
-	Reasons             []string    `json:"reasons"`
-	CurrentMFTState     string      `json:"current_mft_state"`
-	CurrentPath         string      `json:"current_path,omitempty"`
-	ParentMFTState      string      `json:"parent_mft_state"`
+	USN                int64       `json:"usn"`
+	MajorVersion       uint16      `json:"major_version"`
+	MinorVersion       uint16      `json:"minor_version"`
+	Timestamp          *time.Time  `json:"timestamp,omitempty"`
+	TimestampAvailable bool        `json:"timestamp_available"`
+	File               USNIdentity `json:"file"`
+	Parent             USNIdentity `json:"parent"`
+	Name               string      `json:"name,omitempty"`
+	Directory          bool        `json:"directory"`
+	ReasonBits         uint32      `json:"reason_bits"`
+	Reasons            []string    `json:"reasons"`
+	CurrentMFTState    string      `json:"current_mft_state"`
+	CurrentPath        string      `json:"current_path,omitempty"`
+	ParentMFTState     string      `json:"parent_mft_state"`
 }
 
 // USNScanReport describes coverage and gaps. PhysicalReadOnlyProven remains
 // false: the parser cannot prove how the caller opened the underlying device.
 type USNScanReport struct {
-	SchemaVersion              string     `json:"schema_version"`
-	GeneratedAt                time.Time  `json:"generated_at"`
-	Status                     string     `json:"status"`
-	VolumeBytes                uint64     `json:"volume_bytes"`
-	JournalBytes               uint64     `json:"journal_bytes"`
-	BytesRead                  uint64     `json:"bytes_read"`
-	MaxBytes                   uint64     `json:"max_bytes"`
-	MaxRecords                 uint64     `json:"max_records"`
-	Since                      *time.Time `json:"since,omitempty"`
-	FirstAllocatedOffset       uint64     `json:"first_allocated_offset"`
-	SparseBytesSkipped         uint64     `json:"sparse_bytes_skipped"`
-	SparseGapsObserved         uint64     `json:"sparse_gaps_observed"`
-	RecordsParsed              uint64     `json:"records_parsed"`
-	RecordsEmitted             uint64     `json:"records_emitted"`
-	RecordsBeforeWindow        uint64     `json:"records_before_window"`
-	RecordsWithUnknownTimestamp uint64    `json:"records_with_unknown_timestamp"`
-	RecordsV4                   uint64    `json:"records_v4"`
-	RecordsMalformed            uint64    `json:"records_malformed"`
-	IncompleteTailBytes         uint64    `json:"incomplete_tail_bytes"`
-	FirstUSN                    *int64    `json:"first_usn,omitempty"`
-	LastUSN                     *int64    `json:"last_usn,omitempty"`
-	EarliestObservedAt           *time.Time `json:"earliest_observed_at,omitempty"`
-	LatestObservedAt             *time.Time `json:"latest_observed_at,omitempty"`
-	MFTCurrentMatches             uint64    `json:"mft_current_matches"`
-	MFTSequenceMismatches         uint64    `json:"mft_sequence_mismatches"`
-	MFTInactiveMatches            uint64    `json:"mft_inactive_matches"`
-	MFTUnavailable                uint64    `json:"mft_unavailable"`
-	ByteLimitReached              bool      `json:"byte_limit_reached"`
-	RecordLimitReached            bool      `json:"record_limit_reached"`
-	LibraryReadOnly               bool      `json:"library_read_only"`
-	DiskWritesEnabled             bool      `json:"disk_writes_enabled"`
-	PhysicalReadOnlyProven        bool      `json:"physical_read_only_proven"`
-	Warnings                      []Finding `json:"warnings"`
-	ScopeNote                     string    `json:"scope_note"`
+	SchemaVersion               string     `json:"schema_version"`
+	GeneratedAt                 time.Time  `json:"generated_at"`
+	Status                      string     `json:"status"`
+	VolumeBytes                 uint64     `json:"volume_bytes"`
+	JournalBytes                uint64     `json:"journal_bytes"`
+	BytesRead                   uint64     `json:"bytes_read"`
+	MaxBytes                    uint64     `json:"max_bytes"`
+	MaxRecords                  uint64     `json:"max_records"`
+	Since                       *time.Time `json:"since,omitempty"`
+	FirstAllocatedOffset        uint64     `json:"first_allocated_offset"`
+	SparseBytesSkipped          uint64     `json:"sparse_bytes_skipped"`
+	SparseGapsObserved          uint64     `json:"sparse_gaps_observed"`
+	RecordsParsed               uint64     `json:"records_parsed"`
+	RecordsEmitted              uint64     `json:"records_emitted"`
+	RecordsBeforeWindow         uint64     `json:"records_before_window"`
+	RecordsWithUnknownTimestamp uint64     `json:"records_with_unknown_timestamp"`
+	RecordsV4                   uint64     `json:"records_v4"`
+	RecordsMalformed            uint64     `json:"records_malformed"`
+	IncompleteTailBytes         uint64     `json:"incomplete_tail_bytes"`
+	FirstUSN                    *int64     `json:"first_usn,omitempty"`
+	LastUSN                     *int64     `json:"last_usn,omitempty"`
+	EarliestObservedAt          *time.Time `json:"earliest_observed_at,omitempty"`
+	LatestObservedAt            *time.Time `json:"latest_observed_at,omitempty"`
+	MFTCurrentMatches           uint64     `json:"mft_current_matches"`
+	MFTSequenceMismatches       uint64     `json:"mft_sequence_mismatches"`
+	MFTInactiveMatches          uint64     `json:"mft_inactive_matches"`
+	MFTUnavailable              uint64     `json:"mft_unavailable"`
+	ByteLimitReached            bool       `json:"byte_limit_reached"`
+	RecordLimitReached          bool       `json:"record_limit_reached"`
+	LibraryReadOnly             bool       `json:"library_read_only"`
+	DiskWritesEnabled           bool       `json:"disk_writes_enabled"`
+	PhysicalReadOnlyProven      bool       `json:"physical_read_only_proven"`
+	Warnings                    []Finding  `json:"warnings"`
+	ScopeNote                   string     `json:"scope_note"`
 }
 
 type usnRecordStream interface {
@@ -167,7 +167,9 @@ func (reader *Reader) ScanUSNJournal(
 	}
 
 	cache := make(map[FileIdentity]usnMFTMatch)
-	scanReport, scanErr := scanUSNJournalStream(ctx, journal, options, func(record *libntfs.USNRecord) error {
+	var scanReport USNScanReport
+	var scanErr error
+	scanReport, scanErr = scanUSNJournalStream(ctx, journal, options, func(record *libntfs.USNRecord) error {
 		event := USNEvent{
 			USN:                record.USN,
 			MajorVersion:       record.MajorVersion,
@@ -277,13 +279,13 @@ func (reader *Reader) resolveUSNIdentity(identity FileIdentity, cache map[FileId
 
 func newUSNScanReport(options USNScanOptions) USNScanReport {
 	report := USNScanReport{
-		SchemaVersion:       USNSchemaVersion,
-		GeneratedAt:         time.Now().UTC(),
-		Status:              StatusAvailable,
-		DiskWritesEnabled:   false,
+		SchemaVersion         : USNSchemaVersion,
+		GeneratedAt           : time.Now().UTC(),
+		Status                : StatusAvailable,
+		DiskWritesEnabled     : false,
 		PhysicalReadOnlyProven: false,
-		Warnings:            []Finding{},
-		ScopeNote: "La cronología contiene solo registros conservados en $UsnJrnl:$J y leídos dentro de los límites. USN registra motivos de cambio acumulados, no contenido de archivos ni necesariamente cada operación individual. Los registros V4 no tienen timestamp ni nombre. La correlación MFT usa número+secuencia y muestra estado/ruta actual, nunca la ruta histórica. El diario puede haber rotado, perdido rangos, sido borrado o no haber estado habilitado; no demuestra actividad anterior a la retención. El parser opera en solo lectura, pero no prueba exclusividad ni protección física del medio.",
+		Warnings              : []Finding{},
+		ScopeNote             : "La cronología contiene solo registros conservados en $UsnJrnl:$J y leídos dentro de los límites. USN registra motivos de cambio acumulados, no contenido de archivos ni necesariamente cada operación individual. Los registros V4 no tienen timestamp ni nombre. La correlación MFT usa número+secuencia y muestra estado/ruta actual, nunca la ruta histórica. El diario puede haber rotado, perdido rangos, sido borrado o no haber estado habilitado; no demuestra actividad anterior a la retención. El parser opera en solo lectura, pero no prueba exclusividad ni protección física del medio.",
 	}
 	if !options.Since.IsZero() {
 		since := options.Since.UTC()

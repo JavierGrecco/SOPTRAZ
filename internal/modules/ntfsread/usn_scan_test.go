@@ -58,13 +58,13 @@ func TestScanUSNJournalStreamCarriesRecordAcrossReadChunks(t *testing.T) {
 		data: data,
 		fragments: []libntfs.FileFragment{{
 			FileOffset: 0,
-			Length: int64(len(data)),
+			Length:     int64(len(data)),
 		}},
 	}
 
 	var events []libntfs.USNRecord
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		MaxBytes: uint64(len(data)),
+		MaxBytes:   uint64(len(data)),
 		MaxRecords: 10,
 	}, func(event *libntfs.USNRecord) error {
 		events = append(events, *event)
@@ -92,13 +92,13 @@ func TestScanUSNJournalStreamEnforcesByteBudget(t *testing.T) {
 		data: data,
 		fragments: []libntfs.FileFragment{{
 			FileOffset: 0,
-			Length: int64(len(data)),
+			Length:     int64(len(data)),
 		}},
 	}
 	const budget = uint64(1024)
 
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		MaxBytes: budget,
+		MaxBytes:   budget,
 		MaxRecords: 10,
 	}, func(*libntfs.USNRecord) error { return nil })
 	if err != nil {
@@ -127,7 +127,7 @@ func TestScanUSNJournalStreamSkipsSparseRetentionGap(t *testing.T) {
 
 	var names []string
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		MaxBytes: uint64(len(record)),
+		MaxBytes:   uint64(len(record)),
 		MaxRecords: 10,
 	}, func(event *libntfs.USNRecord) error {
 		names = append(names, event.Name)
@@ -158,14 +158,14 @@ func TestScanUSNJournalStreamAppliesTimeWindowButKeepsV4Visible(t *testing.T) {
 		data: data,
 		fragments: []libntfs.FileFragment{{
 			FileOffset: 0,
-			Length: int64(len(data)),
+			Length:     int64(len(data)),
 		}},
 	}
 
 	var names []string
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		Since: since,
-		MaxBytes: uint64(len(data)),
+		Since:      since,
+		MaxBytes:   uint64(len(data)),
 		MaxRecords: 10,
 	}, func(event *libntfs.USNRecord) error {
 		names = append(names, event.Name)
@@ -190,13 +190,13 @@ func TestScanUSNJournalStreamStopsAtRecordLimit(t *testing.T) {
 		data: data,
 		fragments: []libntfs.FileFragment{{
 			FileOffset: 0,
-			Length: int64(len(data)),
+			Length:     int64(len(data)),
 		}},
 	}
 
 	var emitted int
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		MaxBytes: uint64(len(data)),
+		MaxBytes:   uint64(len(data)),
 		MaxRecords: 1,
 	}, func(*libntfs.USNRecord) error {
 		emitted++
@@ -212,11 +212,11 @@ func TestScanUSNJournalStreamRejectsFragmentOutsideJournal(t *testing.T) {
 		data: make([]byte, 32),
 		fragments: []libntfs.FileFragment{{
 			FileOffset: 16,
-			Length: 32,
+			Length:     32,
 		}},
 	}
 	report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
-		MaxBytes: 32,
+		MaxBytes:   32,
 		MaxRecords: 10,
 	}, func(*libntfs.USNRecord) error { return nil })
 	if err != nil {
