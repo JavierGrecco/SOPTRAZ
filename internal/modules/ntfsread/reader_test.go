@@ -80,6 +80,15 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 	if report.Status != StatusAvailable {
 		t.Fatalf("scan status = %q, warnings=%+v", report.Status, report.Warnings)
 	}
+	if !report.MFTDataRunsValid || report.MFTRecordsAdvertised == 0 ||
+		report.EntriesVisited != report.MFTRecordsAdvertised ||
+		report.EntriesParsed+report.MFTRecordsUnparsed != report.EntriesVisited ||
+		report.MFTRecordsUnreported != 0 {
+		t.Fatalf("MFT coverage counters are inconsistent: %+v", report)
+	}
+	if report.InactiveMFTRecordsObserved == 0 || report.DeletedEntriesObserved != 1 {
+		t.Fatalf("inactive MFT records and deleted metadata candidates were conflated: %+v", report)
+	}
 	live, ok := found["/notes.txt"]
 	if !ok {
 		t.Fatalf("live file path not reconstructed; found=%v", mapKeys(found))
@@ -161,6 +170,9 @@ func TestScanHonorsEntryLimitAndCancellation(t *testing.T) {
 	}
 	if report.EntriesVisited != 2 {
 		t.Fatalf("entries visited = %d, want 2", report.EntriesVisited)
+	}
+	if report.MFTRecordsUnreported != report.MFTRecordsAdvertised-2 {
+		t.Fatalf("unreported MFT count = %d, advertised=%d", report.MFTRecordsUnreported, report.MFTRecordsAdvertised)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
