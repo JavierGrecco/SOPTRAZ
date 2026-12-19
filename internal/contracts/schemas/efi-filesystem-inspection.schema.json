@@ -263,6 +263,105 @@
           }
         }
       }
+    },
+    "bcd_store_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "status",
+        "path",
+        "registry_hive_status",
+        "findings",
+        "mutations_applied",
+        "disk_writes_enabled",
+        "tools_invoked",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "corrupt",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "const": "\\\\EFI\\\\Microsoft\\\\Boot\\\\BCD"
+        },
+        "file_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "registry_hive_status": {
+          "type": "string",
+          "enum": [
+            "clean",
+            "dirty_unreplayed",
+            "partial",
+            "corrupt",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "mutations_applied": {
+          "type": "boolean",
+          "const": false
+        },
+        "disk_writes_enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "tools_invoked": {
+          "type": "boolean",
+          "const": false
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }
