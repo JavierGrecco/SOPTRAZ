@@ -31,7 +31,7 @@ const (
 
 const (
 	telemetryScopeHost = "host"
-	telemetryMetricCount = 10
+	telemetryMetricCount = 11
 )
 
 // TelemetrySnapshot is the versioned, privacy-minimized public export. It
