@@ -14,15 +14,15 @@ import (
 )
 
 const (
-	testNTFSSectorBytes = 512
-	testNTFSClusterBytes = 4096
-	testNTFSClusters = 16
-	testNTFSMFTCluster = 4
+	testNTFSSectorBytes    = 512
+	testNTFSClusterBytes   = 4096
+	testNTFSClusters       = 16
+	testNTFSMFTCluster     = 4
 	testNTFSMFTRecordBytes = 1024
 )
 
 type readWriteMemory struct {
-	data []byte
+	data   []byte
 	writes int
 }
 
@@ -133,7 +133,7 @@ func TestScanHonorsEntryLimitAndCancellation(t *testing.T) {
 	defer reader.Close()
 
 	report, err := reader.Scan(context.Background(), ScanOptions{
-		MaxEntries: 2,
+		MaxEntries:     2,
 		IncludeDeleted: true,
 	}, func(Entry) error { return nil })
 	if err != nil {
