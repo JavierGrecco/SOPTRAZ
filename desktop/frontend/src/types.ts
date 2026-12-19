@@ -1181,3 +1181,51 @@ export interface UEFIBootReport {
   scope_note: string;
   privacy_notice: string;
 }
+
+export interface UEFIBootMapFinding {
+  code: string;
+  message: string;
+}
+
+export interface UEFIBootPartitionMatch {
+  disk_number: number;
+  disk_fingerprint: string;
+  disk_model?: string;
+  partition_scheme: string;
+  partition_number: number;
+  partition_first_lba: number;
+  partition_last_lba: number;
+  partition_name?: string;
+  partition_type_label?: string;
+  partition_role_hint?: string;
+}
+
+export interface UEFIBootPartitionReference {
+  boot_option: string;
+  description: string;
+  loader_family: string;
+  firmware_entry_active: boolean;
+  current: boolean;
+  next: boolean;
+  device_path_instance: number;
+  efi_path?: string;
+  partition_number: number;
+  partition_start_lba: number;
+  partition_size_lba: number;
+  signature_type: string;
+  signature_sha256?: string;
+  status: string;
+  matches: UEFIBootPartitionMatch[];
+}
+
+export interface UEFIBootMapReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: string;
+  firmware_report: UEFIBootReport;
+  disk_enumeration_status: string;
+  disks_inspected: number;
+  references: UEFIBootPartitionReference[];
+  findings: UEFIBootMapFinding[];
+  mutations_applied: boolean;
+}

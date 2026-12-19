@@ -2,6 +2,8 @@ package diskinventory
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/binary"
 	"hash/crc32"
 	"io"
@@ -145,6 +147,8 @@ func TestPartitionTableGPTReportsCopyDisagreement(t *testing.T) {
 func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 	disk := make([]byte, 100*512)
 	mbr := disk[:512]
+	mbrDiskSignature := []byte{0x12, 0x34, 0x56, 0x78}
+	copy(mbr[440:444], mbrDiskSignature)
 	first := mbr[446:462]
 	first[4] = 0x07
 	binary.LittleEndian.PutUint32(first[8:12], 1)
@@ -156,6 +160,10 @@ func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 	}
 	if table.Scheme != PartitionSchemeMBR || table.Integrity != PartitionIntegrityMBRStructural || len(table.Partitions) != 1 {
 		t.Fatalf("unexpected MBR result: %#v", table)
+	}
+	expectedSignatureHash := sha256.Sum256(mbrDiskSignature)
+	if table.MBRDiskSignatureSHA256() != hex.EncodeToString(expectedSignatureHash[:]) {
+		t.Fatal("MBR disk signature fingerprint was not captured")
 	}
 	if table.Partitions[0].TypeLabel != "HPFS/NTFS/exFAT (MBR 0x07)" ||
 		table.Partitions[0].RoleHint != "microsoft_basic_data_candidate" ||

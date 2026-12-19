@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, UEFIBootMapReport, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -248,6 +248,7 @@ export default function ToolboxPage({
   const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
   const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
+  const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
   const [uefiBootError, setUEFIBootError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
@@ -340,9 +341,11 @@ export default function ToolboxPage({
     setUEFIBootBusy(true);
     setUEFIBootError(null);
     setUEFIBootReport(null);
+    setUEFIBootMapReport(null);
     try {
-      const report = await uefiBootAPI.GetUEFIBootReport();
-      setUEFIBootReport(report);
+      const map = await uefiBootAPI.GetUEFIBootMap();
+      setUEFIBootMapReport(map);
+      setUEFIBootReport(map.firmware_report);
     } catch (cause) {
       setUEFIBootError(cause instanceof Error ? cause.message : "No se pudo consultar el inventario de arranque UEFI.");
     } finally {
@@ -742,6 +745,29 @@ export default function ToolboxPage({
           {uefiBootReport.findings.map((finding, index) => <p className="tb-cleanup-note" key={finding.code + index}>{finding.code}: {finding.message}</p>)}
           <div className="tb-cleanup-locked">Cambios NVRAM: {uefiBootReport.mutations_applied ? "sí" : "no"} · Escrituras de firmware habilitadas: {uefiBootReport.firmware_writes_enabled ? "sí" : "no"}</div>
           <p className="tb-cleanup-note">{uefiBootReport.scope_note}</p>
+          {uefiBootMapReport && <>
+            <div className="tb-cleanup-list-head"><strong>Mapa de referencias UEFI a particiones reales</strong><span>{uefiBootMapReport.disks_inspected} discos inspeccionados · enumeración {uefiBootMapReport.disk_enumeration_status}</span></div>
+            <div className="tb-offline-guardrail">Estado del mapa: {uefiBootMapReport.status} · correlación por firma SHA-256 + número de partición + LBA inicial y tamaño</div>
+            {uefiBootMapReport.references.length > 0 ? <div className="tb-offline-list">
+              {uefiBootMapReport.references.map((reference, index) => <article className="tb-offline-volume" key={reference.boot_option + "-" + reference.device_path_instance + "-" + index}>
+                <div className="tb-offline-volume-head">
+                  <strong>{reference.boot_option} · {reference.description || "Entrada sin etiqueta"}</strong>
+                  <span className={"tb-offline-state " + (reference.status === "matched_unique" ? "available" : "partial")}>{reference.status}</span>
+                </div>
+                <div className="tb-offline-volume-meta">Cargador: {reference.loader_family} · partición declarada #{reference.partition_number} · LBA {reference.partition_start_lba} + {reference.partition_size_lba} · {reference.signature_type}</div>
+                {reference.efi_path && <code>{reference.efi_path}</code>}
+                {reference.matches.length > 0 ? reference.matches.map((match, matchIndex) => <div className="tb-offline-evidence" key={match.disk_fingerprint + "-" + match.partition_number + "-" + matchIndex}>
+                  <strong>{match.disk_model || "Disco físico"} · PhysicalDrive{match.disk_number}</strong>
+                  <span>{match.partition_scheme.toUpperCase()} · partición {match.partition_number} · LBA {match.partition_first_lba}–{match.partition_last_lba}</span>
+                  {match.partition_name && <span>Etiqueta: {match.partition_name}</span>}
+                  {match.partition_type_label && <span>{match.partition_type_label}</span>}
+                  <code>{match.disk_fingerprint}</code>
+                </div>) : <p className="tb-cleanup-note">No hay una partición coincidente concluyente en la captura disponible.</p>}
+              </article>)}
+            </div> : <p className="tb-cleanup-note">Las entradas actuales no contienen una referencia directa a una partición física que pueda correlacionarse.</p>}
+            {uefiBootMapReport.findings.map((finding, index) => <p className="tb-cleanup-note" key={finding.code + index}>{finding.code}: {finding.message}</p>)}
+            <p className="tb-cleanup-note">Una coincidencia única confirma la correspondencia de los identificadores y rangos observados, no la existencia del archivo EFI ni la validez de BCD/GRUB. Las coincidencias múltiples, tablas parciales o discos no revalidados nunca se seleccionan automáticamente.</p>
+          </>}
         </>}
       </section>
 

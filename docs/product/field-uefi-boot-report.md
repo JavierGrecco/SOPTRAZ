@@ -17,4 +17,22 @@ El parser interpreta EFI_LOAD_OPTION y nodos de Device Path de partición y arch
 
 ## Siguiente integración
 
-Correlacionar cada referencia Hard Drive Device Path (firma, inicio LBA, tamaño LBA y número de partición) con una única partición observada en GPT/MBR. Cero o varias coincidencias dejan la relación desconocida. Luego se podrán añadir lecturas offline acotadas de BCD y directorios EFI, sin inferir salud de arranque por el nombre del cargador.
+El siguiente bloque será una inspección read-only independiente de particiones EFI y configuraciones offline (BCD de Windows, GRUB/shim de Linux y systemd-boot). Tendrá que demostrar identidad del volumen y del sistema de archivos, limitar tamaños de lectura, evitar montajes o escrituras y mantener separada la existencia del archivo de la capacidad real de iniciar.
+
+
+## Correlación UEFI con discos y particiones
+
+La operación **Examinar arranque UEFI** de Field devuelve también un mapa correlacionado de las rutas de firmware con las tablas MBR/GPT que SOPTRAZ puede leer mediante handles de solo lectura.
+
+La correlación no depende solamente del nombre del cargador ni del tipo de partición:
+
+- GPT: SHA-256 de los 16 bytes de Unique Partition GUID en el orden de bytes definido por GPT/EFI, más el número de partición, LBA inicial y tamaño exactos.
+- MBR: SHA-256 de la firma de disco de cuatro bytes, más el número de partición primaria y el rango LBA exacto.
+- Cada disco se selecciona por huella estable y se vuelve a validar después de inspeccionar la tabla. Se requieren identidad verificada, bus admitido y handle read-only.
+- Se inspeccionan como máximo 16 discos en una consulta. Una enumeración, inspección o tabla incompleta impide declarar una coincidencia única o una ausencia concluyente.
+
+Los estados por referencia incluyen `matched_unique`, `matched_observed_incomplete`, `ambiguous`, `not_found`, `metadata_mismatch`, `unresolvable` y `unresolved_incomplete`. Si dos discos contienen la misma identidad de partición, SOPTRAZ conserva ambas coincidencias como ambiguas y no elige ninguna.
+
+Para correlacionar MBR, el parser mantiene solamente el SHA-256 de la firma de disco en memoria. No serializa ni muestra la firma MBR original. Tampoco expone seriales, GUID crudos de identificación del disco ni identificadores sensibles.
+
+El mapa confirma correspondencia entre los identificadores y rangos observados. No prueba que el archivo EFI siga presente, que BCD/GRUB sea válido, que Windows/Linux esté instalado o que el equipo pueda iniciar. No escribe NVRAM, no cambia BootOrder/BootNext, no monta volúmenes y no modifica particiones.

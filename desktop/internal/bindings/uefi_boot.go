@@ -5,25 +5,44 @@ import (
 	"sync"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const uefiBootReportTimeout = 12 * time.Second
+const (
+	uefiBootReportTimeout = 12 * time.Second
+	uefiBootMapTimeout = 45 * time.Second
+)
 
 // UEFIBootBinding exposes a bounded, read-only firmware boot inventory to Field.
 type UEFIBootBinding struct {
 	mu     sync.RWMutex
-	ctx    context.Context
-	source uefiboot.Source
+	ctx       context.Context
+	source    uefiboot.Source
+	enumerate bootmap.DiskEnumerator
+	inspect   bootmap.DiskInspector
 }
 
 func NewUEFIBootBinding() *UEFIBootBinding {
-	return NewUEFIBootBindingWithSource(uefiboot.NewNativeSource())
+	return NewUEFIBootBindingWithProviders(
+		uefiboot.NewNativeSource(),
+		diskinventory.EnumeratePhysicalDisks,
+		diskinventory.InspectPhysicalDiskPartitions,
+	)
 }
 
 func NewUEFIBootBindingWithSource(source uefiboot.Source) *UEFIBootBinding {
-	return &UEFIBootBinding{source: source}
+	return NewUEFIBootBindingWithProviders(source, nil, nil)
+}
+
+func NewUEFIBootBindingWithProviders(
+	source uefiboot.Source,
+	enumerate bootmap.DiskEnumerator,
+	inspect bootmap.DiskInspector,
+) *UEFIBootBinding {
+	return &UEFIBootBinding{source: source, enumerate: enumerate, inspect: inspect}
 }
 
 func (*UEFIBootBinding) ServiceName() string {
@@ -71,4 +90,24 @@ func (binding *UEFIBootBinding) GetUEFIBootReport() (uefiboot.Report, error) {
 	scanCtx, cancel := context.WithTimeout(ctx, uefiBootReportTimeout)
 	defer cancel()
 	return uefiboot.Collect(scanCtx, source), nil
+}
+
+ 
+// GetUEFIBootMap links firmware Device Paths to the current read-only
+// physical-disk and GPT/MBR inventory. Every disk is revalidated before its
+// partition table can contribute evidence.
+func (binding *UEFIBootBinding) GetUEFIBootMap() (bootmap.Report, error) {
+	if binding == nil {
+		return bootmap.Report{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, source, enumerate, inspect := binding.ctx, binding.source, binding.enumerate, binding.inspect
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return bootmap.Report{}, ErrBindingNotStarted
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, uefiBootMapTimeout)
+	defer cancel()
+	firmware := uefiboot.Collect(scanCtx, source)
+	return bootmap.Collect(scanCtx, firmware, enumerate, inspect), nil
 }

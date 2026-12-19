@@ -138,10 +138,12 @@ export const diskInventoryAPI: DiskInventoryAPI = {
 
 interface UEFIBootAPI {
   GetUEFIBootReport(): Promise<UEFIBootReport>;
+  GetUEFIBootMap(): Promise<UEFIBootMapReport>;
 }
 
 const uefiBootBinding = UEFIBootBinding as unknown as UEFIBootAPI;
 
 export const uefiBootAPI: UEFIBootAPI = {
   GetUEFIBootReport: () => uefiBootBinding.GetUEFIBootReport(),
+  GetUEFIBootMap: () => uefiBootBinding.GetUEFIBootMap(),
 };

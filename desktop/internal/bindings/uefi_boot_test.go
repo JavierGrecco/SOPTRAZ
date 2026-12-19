@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -41,5 +43,38 @@ func TestUEFIBootBindingReturnsUnsupportedBIOSReportReadOnly(t *testing.T) {
 	}
 	if report.MutationsApplied || report.FirmwareWritesEnabled {
 		t.Fatal("firmware report must remain read-only")
+	}
+}
+
+func TestUEFIBootBindingMapKeepsBIOSUnsupportedAndReadOnly(t *testing.T) {
+	binding := NewUEFIBootBindingWithProviders(
+		testUEFISource{firmware: uefiboot.FirmwareBIOS},
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return diskinventory.PhysicalDiskEnumeration{CollectionStatus: diskinventory.CollectionOK}, nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			t.Fatal("BIOS mode must not inspect physical partitions through the UEFI map")
+			return diskinventory.PhysicalDiskPartitionInventory{}, nil
+		},
+	)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := binding.GetUEFIBootMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.MutationsApplied || report.FirmwareReport.MutationsApplied || report.FirmwareReport.FirmwareWritesEnabled {
+		t.Fatal("UEFI boot map must remain read-only")
+	}
+	if report.Status != bootmap.StatusUnsupported {
+		t.Fatalf("unexpected BIOS map status: %s", report.Status)
+	}
+}
+
+func TestUEFIBootBindingMapRequiresStartup(t *testing.T) {
+	binding := NewUEFIBootBinding()
+	if _, err := binding.GetUEFIBootMap(); err != ErrBindingNotStarted {
+		t.Fatalf("map error = %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package diskinventory
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -57,8 +58,19 @@ type PartitionTable struct {
 	BackupHeaderStatus     string                `json:"backup_header_status,omitempty"`
 	BackupEntriesChecked   bool                  `json:"backup_entries_checked,omitempty"`
 	BackupEntriesMatch     bool                  `json:"backup_entries_match,omitempty"`
+	mbrDiskSignatureSHA256 string
 	Partitions             []PartitionTableEntry `json:"partitions"`
 	Findings               []Finding             `json:"findings"`
+}
+
+// MBRDiskSignatureSHA256 returns a one-way fingerprint of the four-byte MBR
+// disk signature captured during the same read-only sector inspection. The
+// raw value is not serialized or exposed.
+func (table PartitionTable) MBRDiskSignatureSHA256() string {
+	if table.Scheme != PartitionSchemeMBR {
+		return ""
+	}
+	return table.mbrDiskSignatureSHA256
 }
 
 // PartitionTableEntry describes an inclusive LBA range. Number is a GPT
@@ -133,6 +145,12 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 		TotalSectors:           totalSectors,
 		Partitions:             []PartitionTableEntry{},
 		Findings:               []Finding{},
+	}
+	// UEFI MBR Hard Drive Device Paths carry this four-byte disk signature.
+	// Retain only its digest in memory; the raw value is never exposed.
+	if !bytes.Equal(mbr[440:444], []byte{0, 0, 0, 0}) {
+		digest := sha256.Sum256(mbr[440:444])
+		base.mbrDiskSignatureSHA256 = hex.EncodeToString(digest[:])
 	}
 	protective := false
 	mbrEntries := make([]PartitionTableEntry, 0, partitionMBRPartitionCount)
