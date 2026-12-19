@@ -49,6 +49,88 @@ func TestCollectTelemetryReturnsValidatedStablePrivacyMinimizedSnapshot(t *testi
 	}
 }
 
+func TestTelemetrySnapshotValidateRequiresUTCNumericValuesAndScopeNote(t *testing.T) {
+	base := CollectTelemetry(context.Background())
+	if err := base.Validate(); err != nil {
+		t.Fatalf("base snapshot is invalid: %v", err)
+	}
+
+	withAvailableValue := func(metricName, rawValue string) TelemetrySnapshot {
+		snapshot := base
+		snapshot.Metrics = append([]TelemetryMetric(nil), base.Metrics...)
+		found := false
+		availableCount := 0
+		for index := range snapshot.Metrics {
+			if snapshot.Metrics[index].Name == metricName {
+				snapshot.Metrics[index].Availability = TelemetryMetricAvailable
+				snapshot.Metrics[index].Value = json.RawMessage(rawValue)
+				found = true
+			}
+			if snapshot.Metrics[index].Availability == TelemetryMetricAvailable {
+				availableCount++
+			}
+		}
+		if !found {
+			t.Fatalf("metric %q not found in fixture", metricName)
+		}
+		switch {
+		case availableCount == 0:
+			snapshot.CollectionStatus = TelemetryCollectionUnavailable
+		case availableCount == len(snapshot.Metrics):
+			snapshot.CollectionStatus = TelemetryCollectionOK
+		default:
+			snapshot.CollectionStatus = TelemetryCollectionPartial
+		}
+		return snapshot
+	}
+
+	invalidValues := []struct {
+		name       string
+		metricName string
+		value      string
+	}{
+		{name: "counter string", metricName: "system.cpu.logical_cores", value: "\"8\""},
+		{name: "counter boolean", metricName: "system.cpu.logical_cores", value: "true"},
+		{name: "fractional counter", metricName: "system.cpu.logical_cores", value: "8.5"},
+		{name: "negative counter", metricName: "system.cpu.logical_cores", value: "-1"},
+		{name: "percentage over 100", metricName: "system.memory.used_percent", value: "100.1"},
+		{name: "negative percentage", metricName: "system.memory.used_percent", value: "-0.1"},
+	}
+	for _, test := range invalidValues {
+		t.Run(test.name, func(t *testing.T) {
+			snapshot := withAvailableValue(test.metricName, test.value)
+			if err := snapshot.Validate(); err == nil {
+				t.Fatalf("Validate() accepted %s for %s", test.value, test.metricName)
+			}
+		})
+	}
+
+	nonUTCSnapshot := base
+	nonUTCSnapshot.GeneratedAt = base.GeneratedAt.In(time.FixedZone("UTC+1", 3600))
+	if err := nonUTCSnapshot.Validate(); err == nil {
+		t.Fatal("Validate() accepted a non-UTC generated_at timestamp")
+	}
+
+	nonUTCMetric := base
+	nonUTCMetric.Metrics = append([]TelemetryMetric(nil), base.Metrics...)
+	nonUTCMetric.Metrics[0].ObservedAt = base.Metrics[0].ObservedAt.In(time.FixedZone("UTC+1", 3600))
+	if err := nonUTCMetric.Validate(); err == nil {
+		t.Fatal("Validate() accepted a non-UTC observed_at timestamp")
+	}
+
+	blankScope := base
+	blankScope.ScopeNote = "  "
+	if err := blankScope.Validate(); err == nil {
+		t.Fatal("Validate() accepted an empty scope_note")
+	}
+
+	oversizedScope := base
+	oversizedScope.ScopeNote = strings.Repeat("x", 1025)
+	if err := oversizedScope.Validate(); err == nil {
+		t.Fatal("Validate() accepted a scope_note larger than 1024 bytes")
+	}
+}
+
 func TestTelemetrySnapshotValidateRejectsMutationAndIncorrectAvailability(t *testing.T) {
 	snapshot := CollectTelemetry(context.Background())
 
