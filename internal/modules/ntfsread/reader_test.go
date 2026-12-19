@@ -6,9 +6,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	libntfs "github.com/aoiflux/libntfs"
 )
