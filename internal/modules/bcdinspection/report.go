@@ -1,6 +1,7 @@
 package bcdinspection
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -89,7 +90,7 @@ func InspectWindowsBCDStore(
 	}
 	defer clear(content)
 
-	snapshot, err := windowsoffline.CaptureRegistryHiveSnapshot(strings.NewReader(string(content)), int64(len(content)))
+	snapshot, err := windowsoffline.CaptureRegistryHiveSnapshot(bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		if len(content) < 4096 {
 			report.Status = StatusCorrupt
