@@ -82,6 +82,10 @@ go run ./cmd/soptraz host-info
 go run ./cmd/soptraz pc-check
 go run ./cmd/soptraz pc-check --json
 
+# En desarrollo: telemetría ligera de solo lectura
+go run ./cmd/soptraz telemetry snapshot --json
+go run ./cmd/soptraz telemetry watch --interval 10s --format ndjson
+
 # Informes especializados
 go run ./cmd/soptraz system-report
 go run ./cmd/soptraz process-report
@@ -282,6 +286,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 
 - [Visión y alcance](docs/product/vision.md)
 - [Diagnóstico inicial del PC](docs/product/field-pc-check.md)
+- [Exportación de telemetría Field](docs/product/field-telemetry-export.md) (en desarrollo)
 - [Informe de sistema](docs/product/field-system-report.md)
 - [Procesos y servicios](docs/product/field-process-report.md)
 - [Almacenamiento](docs/product/field-storage-report.md)
