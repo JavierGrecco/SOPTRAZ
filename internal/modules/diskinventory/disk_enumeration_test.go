@@ -6,7 +6,8 @@ func testPhysicalDiskCandidate(number uint32, stableID string) PhysicalDiskCandi
 	return PhysicalDiskCandidate{
 		DiskNumber: number,
 		Device: PhysicalDevice{
-			Name: "PhysicalDrive0", DeviceInstanceID: "windows:physicaldrive:0",
+			Name: "PhysicalDrive" + string(rune('0'+number)),
+			DeviceInstanceID: "windows:physicaldrive:" + string(rune('0'+number)),
 			StableID: stableID, IdentitySource: "vpd83", CapacityBytes: 1 << 40,
 		},
 		Vendor: "Vendor", Model: "Model", BusType: 17,
@@ -36,17 +37,35 @@ func TestMergePhysicalDiskCandidateBlocksConflictingDiskNumber(t *testing.T) {
 	}
 }
 
+func TestMergePhysicalDiskCandidateBlocksDuplicateStableIdentityAcrossNumbers(t *testing.T) {
+	report := newPhysicalDiskEnumeration()
+	stableID := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	mergePhysicalDiskCandidate(&report, testPhysicalDiskCandidate(1, stableID))
+	mergePhysicalDiskCandidate(&report, testPhysicalDiskCandidate(2, stableID))
+	if len(report.Disks) != 2 || report.CollectionStatus != CollectionPartial ||
+		len(report.Findings) != 1 || report.Findings[0].Code != "windows_duplicate_physical_identity" {
+		t.Fatalf("duplicate identity was not preserved and blocked: %#v", report)
+	}
+}
+
 func TestMergePhysicalDiskCandidateSortsOnlyAtFinalization(t *testing.T) {
 	report := newPhysicalDiskEnumeration()
 	for _, number := range []uint32{8, 2, 5} {
-		candidate := testPhysicalDiskCandidate(number, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-		candidate.Device.Name = "PhysicalDrive"
-		candidate.Device.DeviceInstanceID = "windows:physicaldrive"
-		candidate.Device.StableID = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-		mergePhysicalDiskCandidate(&report, candidate)
+		mergePhysicalDiskCandidate(&report, testPhysicalDiskCandidate(number, "sha256:"+string(make([]byte, 0))))
 	}
 	sortPhysicalDiskCandidates(report.Disks)
 	if report.Disks[0].DiskNumber != 2 || report.Disks[1].DiskNumber != 5 || report.Disks[2].DiskNumber != 8 {
 		t.Fatalf("disks were not sorted by transient number: %#v", report.Disks)
+	}
+}
+
+func TestMergePhysicalDiskCandidateRetainsUnverifiedIdentityWithoutPromoting(t *testing.T) {
+	report := newPhysicalDiskEnumeration()
+	candidate := testPhysicalDiskCandidate(4, "")
+	candidate.IdentityVerified = false
+	candidate.Device.IdentitySource = "unknown"
+	mergePhysicalDiskCandidate(&report, candidate)
+	if len(report.Disks) != 1 || report.CollectionStatus != CollectionOK {
+		t.Fatalf("diagnostic evidence should be retained pending provider finding: %#v", report)
 	}
 }

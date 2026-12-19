@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	windowsStorageDeviceNumberSize         = 12
+	windowsStorageDeviceNumberSize          = 12
 	windowsFileDeviceDisk                   = 7
 	windowsStoragePartitionNumberUnassigned = ^uint32(0)
 )

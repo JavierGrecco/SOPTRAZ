@@ -125,10 +125,11 @@ func enumeratePhysicalDisksNative(ctx context.Context) (PhysicalDiskEnumeration,
 			)
 		}
 		if !candidate.PhysicalBusSupported {
-			report.Findings = append(report.Findings, Finding{
-				Code: "windows_disk_bus_not_supported_for_mutation", Severity: "blocker",
-				Message: "El bus informado no está dentro del conjunto de transporte físico validado; el disco queda solo como evidencia.",
-			})
+			report.markPartial(
+				"windows_disk_bus_not_supported_for_selection",
+				"blocker",
+				"El bus informado no pertenece al conjunto de transporte físico revisado; el disco queda solo como evidencia y no es seleccionable.",
+			)
 		}
 		mergePhysicalDiskCandidate(&report, candidate)
 	}
@@ -140,6 +141,17 @@ func enumeratePhysicalDisksNative(ctx context.Context) (PhysicalDiskEnumeration,
 		})
 	}
 	return report, nil
+}
+
+func windowsDiskEnumerationBusSupported(busType uint32, identitySource string) bool {
+	switch busType {
+	case windowsStorageBusATA, windowsStorageBusSAS, windowsStorageBusSATA, windowsStorageBusNVMe:
+		return true
+	case windowsStorageBusSCSI:
+		return identitySource == "vpd83"
+	default:
+		return false
+	}
 }
 
 func inspectWindowsDiskInterface(ctx context.Context, handle windows.Handle) (PhysicalDiskCandidate, bool, error) {
@@ -189,7 +201,7 @@ func inspectWindowsDiskInterface(ctx context.Context, handle windows.Handle) (Ph
 		Model:                descriptor.Product,
 		BusType:              descriptor.BusType,
 		IdentityVerified:     identityOK,
-		PhysicalBusSupported: windowsPhysicalBusSupported(descriptor.BusType, identitySource),
+		PhysicalBusSupported: windowsDiskEnumerationBusSupported(descriptor.BusType, identitySource),
 	}
 	return candidate, true, nil
 }

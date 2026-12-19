@@ -23,13 +23,13 @@ func TestParseWindowsStorageDeviceNumber(t *testing.T) {
 		wantError bool
 	}{
 		{
-			name: "PhysicalDrive0",
-			data: makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 0, 0),
+			name:   "PhysicalDrive0",
+			data:   makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 0, 0),
 			number: 0, isDisk: true,
 		},
 		{
-			name: "unpartitioned whole disk",
-			data: makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 7, windowsStoragePartitionNumberUnassigned),
+			name:   "unpartitioned whole disk",
+			data:   makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 7, windowsStoragePartitionNumberUnassigned),
 			number: 7, isDisk: true,
 		},
 		{
@@ -41,23 +41,23 @@ func TestParseWindowsStorageDeviceNumber(t *testing.T) {
 			data: makeWindowsStorageDeviceNumber(3, 2, 0),
 		},
 		{
-			name: "MPIO number rejected",
-			data: makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, windowsStoragePartitionNumberUnassigned, 0),
+			name:      "MPIO number rejected",
+			data:      makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, windowsStoragePartitionNumberUnassigned, 0),
 			wantError: true,
 		},
 		{
-			name: "out of range number rejected",
-			data: makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 4096, 0),
+			name:      "out of range number rejected",
+			data:      makeWindowsStorageDeviceNumber(windowsFileDeviceDisk, 4096, 0),
 			wantError: true,
 		},
 		{
-			name: "truncated response rejected",
-			data: make([]byte, windowsStorageDeviceNumberSize-1),
+			name:      "truncated response rejected",
+			data:      make([]byte, windowsStorageDeviceNumberSize-1),
 			wantError: true,
 		},
 		{
-			name: "oversized response rejected",
-			data: make([]byte, windowsStorageDeviceNumberSize+1),
+			name:      "oversized response rejected",
+			data:      make([]byte, windowsStorageDeviceNumberSize+1),
 			wantError: true,
 		},
 	} {

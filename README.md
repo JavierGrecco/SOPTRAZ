@@ -141,11 +141,17 @@ go run ./cmd/soptraz windows-offline-discovery --select win-<sha256> --json
 ## 🧑‍🔧 Herramientas del técnico
 ### Inventario de particiones Windows (solo lectura)
 
-El comando `soptraz disk-partitions --number 0` consulta de forma explícita un `PhysicalDriveN`, obtiene geometría lógica/física y muestra la tabla MBR/GPT, incluyendo roles candidatos para cada partición. Puede emitir JSON con `--json`, validado contra el contrato embebido `disk-partitions-inventory`.
+En Windows, `soptraz disk-list` enumera los discos detectados y muestra su fabricante, modelo, capacidad, bus y huella pseudonimizada. Para consultar la tabla MBR/GPT, el técnico puede seleccionar por esa huella sin escribir un índice temporal:
 
-Esta primera integración está disponible en Windows. En Linux/macOS responde como no soportada, en vez de fingir una cobertura equivalente. El índice `PhysicalDriveN` es un selector temporal y no una identidad persistente. La consulta usa un handle compartido de solo lectura: no demuestra exclusividad, no detecta por sí sola sistemas operativos instalados ni sus dependencias de arranque y no permite crear, borrar o formatear particiones.
+```bash
+soptraz disk-list
+soptraz disk-partitions --select sha256:<huella>
+soptraz disk-partitions --select sha256:<huella> --json
+```
 
-Ejemplo: `soptraz disk-partitions --number 0 --json`.
+También se conserva `--number N` para diagnóstico explícito y casos de laboratorio. Con `--select`, SOPTRAZ exige una enumeración completa, identidad y bus admitidos, una única coincidencia, y vuelve a consultar identidad, capacidad, bus y referencia del dispositivo al abrirlo. Si algo cambió, conserva el informe como parcial y devuelve error.
+
+Esta primera integración de enumeración/particiones está disponible en Windows dentro del PR #142, todavía no integrada en `main`. En Linux/macOS responde como no soportada, en vez de fingir cobertura equivalente. Los handles son compartidos y de solo lectura: no demuestran exclusividad, no identifican por sí solos sistemas operativos ni dependencias de arranque y no permiten crear, borrar o formatear particiones.
 
 
 SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.

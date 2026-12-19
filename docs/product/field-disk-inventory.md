@@ -123,3 +123,12 @@ La salida ordena los discos por el número observado y muestra fabricante/modelo
 El número `PhysicalDriveN` es efímero: puede cambiar al desconectar/reconectar el dispositivo o reiniciar. No es identidad persistente ni autorización para actuar. La futura selección de un destino debe volver a abrirlo y revalidar su identidad estable, geometría y tabla inmediatamente antes de cada operación.
 
 El comando usa handles compartidos de consulta para metadatos. No monta volúmenes, no lee sectores, no modifica discos, no demuestra exclusividad ni ausencia de escritores. La enumeración actual está implementada solo para Windows; en Linux/macOS devuelve `unsupported` en lugar de simular números Windows. Esta etapa no habilita crear, borrar, formatear o redimensionar particiones ni reparar BCD/GRUB.
+
+
+### Selección del disco y revalidación
+
+El flujo Windows enlaza `disk-list` con `disk-partitions --select sha256:<huella>`. La huella es un selector pseudonimizado: debe existir exactamente una coincidencia, con identidad y bus admitidos, en una enumeración completa. Una captura parcial, una identidad repetida entre números temporales o una selección ambigua bloquea la apertura.
+
+Después de resolver el número temporal, el inspector vuelve a abrir el dispositivo y consulta su identidad, origen de identidad, capacidad y bus junto con la tabla MBR/GPT. La CLI compara esos datos, además del nombre y la referencia temporal del dispositivo, con la selección original. Cualquier diferencia conserva el informe como `partial` y termina con error. Así se detecta una sustitución o cambio entre enumeración y lectura, aunque no se demuestra exclusividad ni se bloquean cambios concurrentes del hardware.
+
+El comando mantiene `--number N` como selector explícito para laboratorio, pero el flujo recomendado para el técnico es la huella. No guardar ni reutilizar la huella como autorización: sigue siendo metadato sensible y correlacionable.
