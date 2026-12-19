@@ -209,14 +209,17 @@ func (snapshot TelemetrySnapshot) Validate() error {
 	if snapshot.SchemaVersion != TelemetrySchemaV1 {
 		return fmt.Errorf("unsupported telemetry schema_version %q", snapshot.SchemaVersion)
 	}
-	if snapshot.GeneratedAt.IsZero() {
-		return errors.New("telemetry generated_at is required")
+	if snapshot.GeneratedAt.IsZero() || !telemetryTimestampIsUTC(snapshot.GeneratedAt) {
+		return errors.New("telemetry generated_at must be a valid UTC timestamp")
 	}
 	if snapshot.Metrics == nil || len(snapshot.Metrics) != len(telemetryMetricDefinitions) {
 		return fmt.Errorf("telemetry metrics must contain exactly %d entries", len(telemetryMetricDefinitions))
 	}
 	if snapshot.MutationsApplied {
 		return errors.New("telemetry export must remain read-only")
+	}
+	if strings.TrimSpace(snapshot.ScopeNote) == "" || len(snapshot.ScopeNote) > 1024 {
+		return errors.New("telemetry scope_note is required and must not exceed 1024 bytes")
 	}
 
 	availableCount := 0
@@ -231,8 +234,8 @@ func (snapshot TelemetrySnapshot) Validate() error {
 		if metric.Scope != telemetryScopeHost {
 			return fmt.Errorf("metrics[%d].scope must be %q", index, telemetryScopeHost)
 		}
-		if metric.ObservedAt.IsZero() || metric.ObservedAt.After(snapshot.GeneratedAt) {
-			return fmt.Errorf("metrics[%d].observed_at must be set and no later than generated_at", index)
+		if metric.ObservedAt.IsZero() || !telemetryTimestampIsUTC(metric.ObservedAt) || metric.ObservedAt.After(snapshot.GeneratedAt) {
+			return fmt.Errorf("metrics[%d].observed_at must be UTC and no later than generated_at", index)
 		}
 		if !json.Valid(metric.Value) {
 			return fmt.Errorf("metrics[%d].value must be a JSON scalar", index)
@@ -250,6 +253,9 @@ func (snapshot TelemetrySnapshot) Validate() error {
 		case TelemetryMetricAvailable:
 			if decoded == nil {
 				return fmt.Errorf("metrics[%d].value must not be null when available", index)
+			}
+			if err := validateTelemetryNumericValue(metric.Name, metric.Value); err != nil {
+				return fmt.Errorf("metrics[%d]: %w", index, err)
 			}
 			availableCount++
 		case TelemetryMetricUnavailable, TelemetryMetricUnsupported:
@@ -269,6 +275,27 @@ func (snapshot TelemetrySnapshot) Validate() error {
 	}
 	if snapshot.CollectionStatus != wantStatus {
 		return fmt.Errorf("collection_status = %q, want %q", snapshot.CollectionStatus, wantStatus)
+	}
+	return nil
+}
+
+func telemetryTimestampIsUTC(value time.Time) bool {
+	_, offset := value.Zone()
+	return offset == 0
+}
+
+func validateTelemetryNumericValue(metricName string, raw json.RawMessage) error {
+	value := strings.TrimSpace(string(raw))
+	switch metricName {
+	case "system.memory.used_percent", "system.swap.used_percent":
+		parsed, err := strconv.ParseFloat(value, 64)
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 || parsed > 100 {
+			return fmt.Errorf("telemetry metric %q must be a finite number between 0 and 100", metricName)
+		}
+	default:
+		if _, err := strconv.ParseUint(value, 10, 64); err != nil {
+			return fmt.Errorf("telemetry metric %q must be a non-negative integer", metricName)
+		}
 	}
 	return nil
 }
