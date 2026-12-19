@@ -89,7 +89,7 @@ func CollectTelemetry(ctx context.Context) TelemetrySnapshot {
 		SchemaVersion:    TelemetrySchemaV1,
 		GeneratedAt:      generatedAt,
 		CollectionStatus: TelemetryCollectionUnavailable,
-		Metrics:          make([]TelemetryMetric, 0, telemetryMetricCount+1),
+		Metrics:          make([]TelemetryMetric, 0, telemetryMetricCount),
 		MutationsApplied: false,
 		ScopeNote:        "Snapshot local de solo lectura. No incluye identidad del host, direcciones de red, puntos de montaje, nombres/PID de procesos, eventos ni hallazgos de diagnóstico. Los valores no disponibles se conservan como null con disponibilidad explícita.",
 	}
@@ -132,7 +132,7 @@ func CollectTelemetry(ctx context.Context) TelemetrySnapshot {
 		add("system.memory.available_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Available)
 		add("system.memory.total_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Total)
 		add("system.memory.used_bytes", "bytes", TelemetryMetricAvailable, virtualMemory.Used)
-		if finite(virtualMemory.UsedPercent) && virtualMemory.UsedPercent >= 0 {
+		if finite(virtualMemory.UsedPercent) && virtualMemory.UsedPercent >= 0 && virtualMemory.UsedPercent <= 100 {
 			add("system.memory.used_percent", "percent", TelemetryMetricAvailable, virtualMemory.UsedPercent)
 		} else {
 			add("system.memory.used_percent", "percent", TelemetryMetricUnavailable, nil)
@@ -149,7 +149,7 @@ func CollectTelemetry(ctx context.Context) TelemetrySnapshot {
 		if swapErr == nil && swapMemory != nil {
 			add("system.swap.total_bytes", "bytes", TelemetryMetricAvailable, swapMemory.Total)
 			add("system.swap.used_bytes", "bytes", TelemetryMetricAvailable, swapMemory.Used)
-			if finite(swapMemory.UsedPercent) && swapMemory.UsedPercent >= 0 {
+			if finite(swapMemory.UsedPercent) && swapMemory.UsedPercent >= 0 && swapMemory.UsedPercent <= 100 {
 				add("system.swap.used_percent", "percent", TelemetryMetricAvailable, swapMemory.UsedPercent)
 			} else {
 				add("system.swap.used_percent", "percent", TelemetryMetricUnavailable, nil)
