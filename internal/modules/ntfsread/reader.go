@@ -372,7 +372,7 @@ func (reader *Reader) Scan(
 	}
 
 	if report.EntriesVisited < logicalRecords {
-		report.MFTRecordsUnreported = count - report.EntriesVisited
+		report.MFTRecordsUnreported = logicalRecords - report.EntriesVisited
 		report.Status = StatusPartial
 		report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite configurado antes de revisar todos los índices MFT anunciados; quedan registros sin inspeccionar.")
 		return report, nil
