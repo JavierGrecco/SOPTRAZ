@@ -32,6 +32,10 @@ func runNTFSLogScan(args []string, stdout, stderr io.Writer) int {
 			seen[option] = true
 			value := args[index+1]
 			index++
+			if option == "--source" {
+				sourcePath = value
+				continue
+			}
 			parsed, err := strconv.ParseUint(value, 10, 64)
 			if err != nil {
 				fmt.Fprintf(stderr, "%s debe ser un entero decimal válido\n", option)

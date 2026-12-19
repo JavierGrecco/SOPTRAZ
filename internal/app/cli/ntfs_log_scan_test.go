@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,5 +38,21 @@ func TestRunNTFSLogScanRejectsDuplicateBudget(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "--max-bytes") {
 		t.Fatalf("duplicate-option error is missing: %q", stderr.String())
+	}
+}
+
+
+func TestRunNTFSLogScanAcceptsSourcePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partition.img")
+	if err := os.WriteFile(path, make([]byte, 512), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"ntfs-log-scan", "--source", path, "--size", "512"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("Run() exit code = %d, want 1 after opening a non-NTFS image; stderr=%q", code, stderr.String())
+	}
+	if strings.Contains(stderr.String(), "--source debe ser un entero") {
+		t.Fatalf("source path was parsed as a number: %q", stderr.String())
 	}
 }

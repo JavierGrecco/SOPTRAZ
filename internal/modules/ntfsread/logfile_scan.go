@@ -261,7 +261,7 @@ func (reader *Reader) ScanLogFile(
 		report.Status = StatusPartial
 		addLogFileFinding(&report, "ntfs_logfile_record_limit_reached", "Se alcanzó el máximo de registros configurado antes de terminar el log circular.")
 	}
-	if walkErr != nil && !errors.Is(walkErr, context.Canceled) {
+	if walkErr != nil && !cancelledDuringRead {
 		return report, walkErr
 	}
 	if len(records) == 0 {
@@ -278,6 +278,9 @@ func (reader *Reader) ScanLogFile(
 	attributes, attributeNames, attributeWarnings := collectLogAttributeTables(records)
 	for _, warning := range attributeWarnings {
 		addLogFileFinding(&report, warning.Code, warning.Message)
+	}
+	if len(attributeWarnings) > 0 {
+		report.Status = StatusPartial
 	}
 	for offset, name := range attributeNames {
 		if entry, ok := attributes[offset]; ok {
