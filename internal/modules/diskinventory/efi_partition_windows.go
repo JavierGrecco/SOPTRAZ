@@ -6,9 +6,11 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"golang.org/x/sys/windows"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bcdinspection"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/efifs"
 )
 
@@ -110,6 +112,10 @@ func inspectPhysicalPartitionEFIPathsNative(
 	}
 	report.FilesystemReport = efifs.InspectEFIPaths(ctx, partitionReader, partitionBytes, paths)
 	report.Status = mapEFIInspectionStatus(report.FilesystemReport.Status)
+	if requestsWindowsBootManagerPath(paths) {
+		bcdReport := bcdinspection.InspectWindowsBCDStore(ctx, partitionReader, partitionBytes)
+		report.BCDStoreReport = &bcdReport
+	}
 
 	if err := ctx.Err(); err != nil {
 		downgradeEFIInspection(&report, "efi_partition_inspection_cancelled", "La consulta se canceló antes de completar la revalidación posterior; los resultados observados permanecen parciales.")
@@ -197,4 +203,15 @@ func mapEFIInspectionStatus(status string) string {
 	default:
 		return EFIInspectionUnavailable
 	}
+}
+
+func requestsWindowsBootManagerPath(paths []string) bool {
+	const windowsBootManagerPath = "EFI\\Microsoft\\Boot\\bootmgfw.efi"
+	for _, path := range paths {
+		cleaned := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(path), "/", "\\"), "\\")
+		if strings.EqualFold(cleaned, windowsBootManagerPath) {
+			return true
+		}
+	}
+	return false
 }
