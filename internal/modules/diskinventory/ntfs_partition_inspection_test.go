@@ -102,6 +102,11 @@ func TestNTFSStreamCopyReportRequiresHashAndReadOnlyHandleOnlyWhenAvailable(t *t
 	if err := ValidateNTFSStreamCopyReport(report); err != nil {
 		t.Fatalf("available read-only copy report rejected: %v", err)
 	}
+	empty := report
+	empty.BytesCopied = 0
+	if err := ValidateNTFSStreamCopyReport(empty); err != nil {
+		t.Fatalf("verified empty-file copy report rejected: %v", err)
+	}
 	report.MutationsApplied = true
 	if err := ValidateNTFSStreamCopyReport(report); err != ErrInvalidNTFSInspectionReport {
 		t.Fatalf("write-enabled copy report error = %v", err)
