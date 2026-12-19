@@ -116,6 +116,7 @@ type ScanReport struct {
 	BytesPerSector             uint32    `json:"bytes_per_sector"`
 	BytesPerCluster            uint32    `json:"bytes_per_cluster"`
 	MFTRecordsAdvertised       uint64    `json:"mft_records_advertised"`
+	MFTRecordsAddressable      uint64    `json:"mft_records_addressable"`
 	EntriesVisited             uint64    `json:"entries_visited"`
 	EntriesParsed              uint64    `json:"entries_parsed"`
 	MFTRecordsUnparsed         uint64    `json:"mft_records_unparsed"`
@@ -234,15 +235,60 @@ func (reader *Reader) Scan(
 		return report, ErrReaderClosed
 	}
 
-	count, err := reader.volume.MFTEntryCount()
+	// MFTEntryCount reports the capacity addressable through the allocated
+	// $MFT data runs. It can exceed the logical $MFT stream length. Use the
+	// actual unnamed $DATA RealSize from record 0 for the number of records
+	// promised by the filesystem, while retaining addressable capacity as a
+	// hard read bound.
+	addressableRecords, err := reader.volume.MFTEntryCount()
 	if err != nil {
 		report.Status = StatusPartial
-		report.addFinding("ntfs_mft_count_unavailable", "No se pudo determinar el límite de registros de la MFT.")
+		report.addFinding("ntfs_mft_count_unavailable", "No se pudo determinar el máximo de registros MFT direccionables.")
 		return report, err
 	}
-	report.MFTRecordsAdvertised = count
+	report.MFTRecordsAddressable = addressableRecords
 
-	maxToVisit := count
+	mftEntry, err := reader.volume.GetMFTEntry(libntfs.MFTEntryMFT)
+	if err != nil || mftEntry == nil {
+		report.Status = StatusPartial
+		report.addFinding("ntfs_mft_record_zero_unavailable", "No se pudo leer el registro 0 ($MFT) para determinar el tamaño lógico de la tabla.")
+		if err == nil {
+			err = errors.New("NTFS MFT record zero is unavailable")
+		}
+		return report, err
+	}
+	recordSize := uint64(mftEntry.AllocatedSize)
+	sectorSize := uint64(reader.volume.BytesPerSector())
+	if recordSize < 512 || recordSize > 64*1024 || sectorSize == 0 ||
+		recordSize%sectorSize != 0 {
+		report.Status = StatusPartial
+		report.addFinding("ntfs_mft_record_size_invalid", "El tamaño del registro MFT no es válido o no está alineado con el sector lógico.")
+		return report, nil
+	}
+	mftData := mftEntry.FindPrimaryNonResidentDataAttribute()
+	if mftData == nil || mftData.NonResident == nil {
+		report.Status = StatusPartial
+		report.addFinding("ntfs_mft_data_attribute_unavailable", "El registro 0 no contiene un $DATA no residente primario interpretable.")
+		return report, nil
+	}
+	logicalMFTBytes := mftData.NonResident.RealSize
+	if logicalMFTBytes == 0 || logicalMFTBytes%recordSize != 0 ||
+		logicalMFTBytes > mftData.NonResident.AllocatedSize {
+		report.Status = StatusPartial
+		report.addFinding("ntfs_mft_logical_size_invalid", "El tamaño lógico de $MFT es cero, no es múltiplo del registro MFT o supera su asignación.")
+		return report, nil
+	}
+	logicalRecords := logicalMFTBytes / recordSize
+	report.MFTRecordsAdvertised = logicalRecords
+	if logicalRecords > addressableRecords {
+		report.Status = StatusPartial
+		report.MFTRecordsUnreported = logicalRecords - addressableRecords
+		report.addFinding("ntfs_mft_logical_size_exceeds_runs", "El tamaño lógico de $MFT supera la capacidad direccionable por sus data runs; no se recorre fuera del límite físico.")
+	}
+	maxToVisit := logicalRecords
+	if maxToVisit > addressableRecords {
+		maxToVisit = addressableRecords
+	}
 	if maxToVisit > maxEntries {
 		maxToVisit = maxEntries
 	}
@@ -257,7 +303,7 @@ func (reader *Reader) Scan(
 	for entryNumber := uint64(0); entryNumber < maxToVisit; entryNumber++ {
 		if err := ctx.Err(); err != nil {
 			report.Status = StatusPartial
-			report.MFTRecordsUnreported = count - report.EntriesVisited
+			report.MFTRecordsUnreported = logicalRecords - report.EntriesVisited
 			report.addFinding("ntfs_scan_cancelled", "El inventario se interrumpió antes de revisar todos los índices MFT anunciados.")
 			return report, err
 		}
@@ -325,7 +371,7 @@ func (reader *Reader) Scan(
 		}
 	}
 
-	if report.EntriesVisited < count {
+	if report.EntriesVisited < logicalRecords {
 		report.MFTRecordsUnreported = count - report.EntriesVisited
 		report.Status = StatusPartial
 		report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite configurado antes de revisar todos los índices MFT anunciados; quedan registros sin inspeccionar.")
@@ -336,7 +382,7 @@ func (reader *Reader) Scan(
 		return report, nil
 	}
 	report.Status = StatusAvailable
-	report.addFinding("ntfs_scan_scope", "Se revisaron los índices MFT anunciados. Los registros no interpretables se cuentan por separado; los slots inactivos sin metadatos no se consideran archivos borrados. La lista $MFT debe ser válida para declarar el recorrido completo; EFS/WOF y contenido sobrescrito siguen fuera de la recuperación.")
+	report.addFinding("ntfs_scan_scope", "Se revisaron los registros lógicos declarados por $MFT::$DATA.RealSize; la capacidad asignada de los data runs se informa aparte. Los registros no interpretables se cuentan por separado; los slots inactivos sin metadatos no se consideran archivos borrados. La lista $MFT debe ser válida para declarar el recorrido completo; EFS/WOF y contenido sobrescrito siguen fuera de la recuperación.")
 	return report, nil
 }
 
