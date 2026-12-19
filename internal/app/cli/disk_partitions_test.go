@@ -29,22 +29,22 @@ func validPhysicalDiskPartitionInventory() diskinventory.PhysicalDiskPartitionIn
 	return diskinventory.PhysicalDiskPartitionInventory{
 		Device: diskinventory.PhysicalDevice{
 			Name: "PhysicalDrive2", DeviceInstanceID: "windows:physicaldrive:2",
-			StableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			StableID:       "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			IdentitySource: "serial", CapacityBytes: 1 << 40,
 		},
 		BusType: 17, LogicalSectorSizeBytes: 512, PhysicalSectorSizeBytes: 4096,
 		DiskSizeBytes: 1 << 40,
 		PartitionTable: diskinventory.PartitionTable{
 			Scheme: diskinventory.PartitionSchemeGPT, Status: diskinventory.PartitionTableValid,
-			Integrity: diskinventory.PartitionIntegrityGPTBothCopies,
+			Integrity:              diskinventory.PartitionIntegrityGPTBothCopies,
 			LogicalSectorSizeBytes: 512, DiskSizeBytes: 1 << 40, TotalSectors: 1 << 31,
-			DiskGUID: "11111111-2222-3333-4444-555555555555",
+			DiskGUID:           "11111111-2222-3333-4444-555555555555",
 			BackupHeaderStatus: "valid", PrimaryHeaderStatus: "valid",
 			BackupEntriesChecked: true, BackupEntriesMatch: true,
 			Partitions: []diskinventory.PartitionTableEntry{{
 				Number: 1, TypeGUID: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
 				UniqueGUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				FirstLBA: 2048, LastLBA: 534527, SizeBytes: 272629760,
+				FirstLBA:   2048, LastLBA: 534527, SizeBytes: 272629760,
 				TypeLabel: "EFI System Partition", RoleHint: "efi_system_partition_candidate",
 				RoleEvidence: "gpt_type_guid",
 			}},
