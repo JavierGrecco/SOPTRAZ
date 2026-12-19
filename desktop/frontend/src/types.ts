@@ -1270,6 +1270,21 @@ export interface EFIFileSystemInspectionFinding {
   message: string;
 }
 
+export interface BCDStoreInspectionReport {
+  schema_version: string;
+  generated_at: string;
+  status: string;
+  path: string;
+  file_size_bytes?: number;
+  snapshot_sha256?: string;
+  registry_hive_status: string;
+  findings: EFIFileSystemReportFinding[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}
+
 export interface EFIFileSystemInspection {
   status: string;
   disk_fingerprint?: string;
@@ -1278,6 +1293,7 @@ export interface EFIFileSystemInspection {
   partition_first_lba?: number;
   partition_last_lba?: number;
   filesystem_report: EFIFileSystemReport;
+  bcd_store_report?: BCDStoreInspectionReport;
   read_only_handle: boolean;
   exclusive_access_proven: boolean;
   mutations_applied: boolean;
