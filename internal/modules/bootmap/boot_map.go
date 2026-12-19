@@ -288,6 +288,10 @@ func correlateReference(reference *PartitionReference, observations []diskObserv
 		reference.Status = ReferenceUnresolvable
 		return
 	}
+	if isZeroSignatureDigest(reference.SignatureType, reference.SignatureSHA256) {
+		reference.Status = ReferenceUnresolvable
+		return
+	}
 
 	signatureObserved := false
 	metadataMismatch := false
@@ -369,6 +373,20 @@ func gptUniqueGUIDSHA256(value string) string {
 	raw[6], raw[7] = raw[7], raw[6]
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:])
+}
+
+func isZeroSignatureDigest(signatureType, digest string) bool {
+	var signatureLength int
+	switch signatureType {
+	case "gpt":
+		signatureLength = 16
+	case "mbr":
+		signatureLength = 4
+	default:
+		return true
+	}
+	zeroSignatureDigest := sha256.Sum256(make([]byte, signatureLength))
+	return digest == hex.EncodeToString(zeroSignatureDigest[:])
 }
 
 func inclusivePartitionSize(first, last uint64) (uint64, bool) {

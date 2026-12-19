@@ -92,6 +92,28 @@ func TestCollectRequiresPostInspectionIdentityAndReadOnlyRevalidation(t *testing
 	}
 }
 
+func TestCollectRejectsZeroPartitionSignaturesAsUnresolvable(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		kind string
+		size int
+	}{
+		{name: "zero GPT unique GUID", kind: "gpt", size: 16},
+		{name: "zero MBR disk signature", kind: "mbr", size: 4},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			zeroDigest := sha256.Sum256(make([]byte, test.size))
+			candidate := testCandidate(0, "a")
+			report := collectWith(t, []diskinventory.PhysicalDiskCandidate{candidate}, map[uint32]diskinventory.PhysicalDiskPartitionInventory{
+				0: testInventory(candidate, gptTestTable()),
+			}, testFirmware(test.kind, 1, 2048, 2048, hex.EncodeToString(zeroDigest[:])))
+			if report.References[0].Status != ReferenceUnresolvable {
+				t.Fatalf("zero %s identity was treated as a resolvable reference: %s", test.kind, report.References[0].Status)
+			}
+		})
+	}
+}
+
 func TestCollectRejectsMalformedSignatureHashAsUnresolvable(t *testing.T) {
 	candidate := testCandidate(0, "a")
 	report := collectWith(t, []diskinventory.PhysicalDiskCandidate{candidate}, map[uint32]diskinventory.PhysicalDiskPartitionInventory{

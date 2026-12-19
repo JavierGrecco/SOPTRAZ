@@ -33,6 +33,6 @@ La correlación no depende solamente del nombre del cargador ni del tipo de part
 
 Los estados por referencia incluyen `matched_unique`, `matched_observed_incomplete`, `ambiguous`, `not_found`, `metadata_mismatch`, `unresolvable` y `unresolved_incomplete`. Si dos discos contienen la misma identidad de partición, SOPTRAZ conserva ambas coincidencias como ambiguas y no elige ninguna.
 
-Para correlacionar MBR, el parser mantiene solamente el SHA-256 de la firma de disco en memoria. No serializa ni muestra la firma MBR original. Tampoco expone seriales, GUID crudos de identificación del disco ni identificadores sensibles.
+Para correlacionar MBR, el parser mantiene solamente el SHA-256 de la firma de disco en memoria. No serializa ni muestra la firma MBR original. Las firmas de identidad vacías (GUID GPT o firma MBR de ceros) se clasifican como no resolubles, nunca como una partición ausente. Tampoco expone seriales, GUID crudos de identificación del disco ni identificadores sensibles.
 
 El mapa confirma correspondencia entre los identificadores y rangos observados. No prueba que el archivo EFI siga presente, que BCD/GRUB sea válido, que Windows/Linux esté instalado o que el equipo pueda iniciar. No escribe NVRAM, no cambia BootOrder/BootNext, no monta volúmenes y no modifica particiones.

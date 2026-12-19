@@ -92,7 +92,6 @@ func (binding *UEFIBootBinding) GetUEFIBootReport() (uefiboot.Report, error) {
 	return uefiboot.Collect(scanCtx, source), nil
 }
 
-
 // GetUEFIBootMap links firmware Device Paths to the current read-only
 // physical-disk and GPT/MBR inventory. Every disk is revalidated before its
 // partition table can contribute evidence.
