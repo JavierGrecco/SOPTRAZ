@@ -139,6 +139,14 @@ go run ./cmd/soptraz windows-offline-discovery --select win-<sha256> --json
 ---
 
 ## 🧑‍🔧 Herramientas del técnico
+### Inventario de particiones Windows (solo lectura)
+
+El comando `soptraz disk-partitions --number 0` consulta de forma explícita un `PhysicalDriveN`, obtiene geometría lógica/física y muestra la tabla MBR/GPT, incluyendo roles candidatos para cada partición. Puede emitir JSON con `--json`, validado contra el contrato embebido `disk-partitions-inventory`.
+
+Esta primera integración está disponible en Windows. En Linux/macOS responde como no soportada, en vez de fingir una cobertura equivalente. El índice `PhysicalDriveN` es un selector temporal y no una identidad persistente. La consulta usa un handle compartido de solo lectura: no demuestra exclusividad, no detecta por sí sola sistemas operativos instalados ni sus dependencias de arranque y no permite crear, borrar o formatear particiones.
+
+Ejemplo: `soptraz disk-partitions --number 0 --json`.
+
 
 SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.
 

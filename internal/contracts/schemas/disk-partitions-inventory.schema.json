@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:disk-partitions-inventory",
+  "title": "SOPTRAZ physical disk partition inventory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device",
+    "bus_type",
+    "logical_sector_size_bytes",
+    "physical_sector_size_bytes",
+    "disk_size_bytes",
+    "partition_table",
+    "collection_status",
+    "identity_verified",
+    "physical_bus_supported",
+    "read_only_handle",
+    "exclusive_access_proven",
+    "mutations_applied",
+    "findings"
+  ],
+  "properties": {
+    "device": {
+      "$ref": "#/$defs/device"
+    },
+    "bus_type": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "logical_sector_size_bytes": {
+      "type": "integer",
+      "enum": [
+        512,
+        4096
+      ]
+    },
+    "physical_sector_size_bytes": {
+      "type": "integer",
+      "minimum": 512,
+      "maximum": 1048576
+    },
+    "disk_size_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "partition_table": {
+      "$ref": "#/$defs/partitionTable"
+    },
+    "collection_status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "partial",
+        "unavailable",
+        "unsupported",
+        "timed_out"
+      ]
+    },
+    "identity_verified": {
+      "type": "boolean"
+    },
+    "physical_bus_supported": {
+      "type": "boolean"
+    },
+    "read_only_handle": {
+      "type": "boolean"
+    },
+    "exclusive_access_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "mutations_applied": {
+      "type": "boolean",
+      "const": false
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    }
+  },
+  "$defs": {
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "stable_id",
+        "identity_source",
+        "capacity_bytes"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "device_instance_id": {
+          "type": "string"
+        },
+        "major_minor": {
+          "type": "string"
+        },
+        "stable_id": {
+          "type": "string"
+        },
+        "identity_source": {
+          "type": "string"
+        },
+        "capacity_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "blocker",
+            "warning"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "partitionTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scheme",
+        "status",
+        "integrity",
+        "logical_sector_size_bytes",
+        "disk_size_bytes",
+        "total_sectors",
+        "partitions",
+        "findings"
+      ],
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "gpt",
+            "mbr"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "valid",
+            "partial"
+          ]
+        },
+        "integrity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "logical_sector_size_bytes": {
+          "type": "integer",
+          "enum": [
+            512,
+            4096
+          ]
+        },
+        "disk_size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total_sectors": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "disk_guid": {
+          "type": "string"
+        },
+        "primary_header_status": {
+          "type": "string"
+        },
+        "backup_header_status": {
+          "type": "string"
+        },
+        "backup_entries_checked": {
+          "type": "boolean"
+        },
+        "backup_entries_match": {
+          "type": "boolean"
+        },
+        "partitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/partition"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        }
+      }
+    },
+    "partition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "first_lba",
+        "last_lba",
+        "size_bytes"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type_guid": {
+          "type": "string"
+        },
+        "unique_guid": {
+          "type": "string"
+        },
+        "mbr_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "first_lba": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_lba": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attributes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "type_label": {
+          "type": "string"
+        },
+        "role_hint": {
+          "type": "string"
+        },
+        "role_evidence": {
+          "type": "string"
+        },
+        "is_extended": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

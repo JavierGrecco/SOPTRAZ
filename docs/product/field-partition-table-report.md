@@ -45,9 +45,15 @@ El adaptador no monta volúmenes, no detecta instalaciones de SO, no lee BCD/GRU
 
 `valid` solo significa que la estructura superó las comprobaciones implementadas. No confirma salud del disco, filesystem, cifrado, exclusividad, instalación de un SO ni cadena de arranque.
 
+## Integración CLI Windows
+
+El comando `soptraz disk-partitions --number N [--json]` invoca el adaptador Windows nativo para un `PhysicalDriveN` seleccionado por el técnico. La salida de texto muestra capacidad, geometría, esquema MBR/GPT, integridad y roles candidatos; la opción JSON valida el resultado contra el contrato embebido `disk-partitions-inventory`.
+
+En plataformas distintas de Windows, este comando devuelve `unsupported`; no sustituye el inventario Linux/macOS existente ni simula una compatibilidad no implementada. El número de disco es solo selector efímero. La consulta no demuestra exclusividad ni identifica por sí sola una instalación de SO o una dependencia EFI.
+
 ## Próxima etapa
 
-1. Integrar la captura Windows en un comando CLI y pantalla Desktop estrictamente de lectura.
+1. Integrar la captura en una pantalla Desktop estrictamente de lectura.
 2. Asociar particiones con volúmenes GUID y filesystem sin montar ni alterar el sistema.
 3. Detectar instalaciones Windows fuera de línea, distinguiendo evidencia confirmada de heurísticas.
 4. Construir el grafo partición → volumen → disco y SO → ESP → archivos EFI → entrada NVRAM.

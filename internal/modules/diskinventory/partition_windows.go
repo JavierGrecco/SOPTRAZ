@@ -15,60 +15,42 @@ import (
 
 const windowsStorageAccessAlignmentProperty uint32 = 6 // StorageAccessAlignmentProperty.
 
-// WindowsDiskPartitionInventory is a read-only snapshot of one Windows disk.
-// Its shared handle does not prove exclusivity or prevent concurrent writers.
-type WindowsDiskPartitionInventory struct {
-	Device                  PhysicalDevice `json:"device"`
-	BusType                 uint32         `json:"bus_type"`
-	LogicalSectorSizeBytes  uint32         `json:"logical_sector_size_bytes"`
-	PhysicalSectorSizeBytes uint32         `json:"physical_sector_size_bytes"`
-	DiskSizeBytes           uint64         `json:"disk_size_bytes"`
-	PartitionTable          PartitionTable `json:"partition_table"`
-	CollectionStatus        string         `json:"collection_status"`
-	IdentityVerified        bool           `json:"identity_verified"`
-	PhysicalBusSupported    bool           `json:"physical_bus_supported"`
-	ReadOnlyHandle          bool           `json:"read_only_handle"`
-	ExclusiveAccessProven   bool           `json:"exclusive_access_proven"`
-	MutationsApplied        bool           `json:"mutations_applied"`
-	Findings                []Finding      `json:"findings"`
-}
-
 // InspectWindowsPhysicalDiskPartitions reads only MBR/GPT metadata from a
 // PhysicalDriveN opened with GENERIC_READ and shared access. It never mounts,
 // executes an external tool, or writes to the device.
-func InspectWindowsPhysicalDiskPartitions(ctx context.Context, diskNumber uint32) (WindowsDiskPartitionInventory, error) {
+func InspectWindowsPhysicalDiskPartitions(ctx context.Context, diskNumber uint32) (PhysicalDiskPartitionInventory, error) {
 	if diskNumber > 4095 {
-		return WindowsDiskPartitionInventory{}, ErrInvalidInput
+		return PhysicalDiskPartitionInventory{}, ErrInvalidInput
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if err := ctx.Err(); err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 
 	path := fmt.Sprintf("\\\\.\\PhysicalDrive%d", diskNumber)
 	handle, err := openWindowsReadOnlyQueryHandle(path)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	defer windows.CloseHandle(handle)
 
 	capacity, err := queryWindowsDiskLength(ctx, handle)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	descriptorData, err := queryWindowsStorageProperty(ctx, handle, windowsStorageDeviceProperty)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	descriptor, err := parseWindowsStorageDeviceDescriptor(descriptorData)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	stableID, identitySource, identityOK, err := windowsIdentityFingerprint(ctx, handle, descriptor)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	if !identityOK {
 		identitySource = "unknown"
@@ -76,16 +58,16 @@ func InspectWindowsPhysicalDiskPartitions(ctx context.Context, diskNumber uint32
 
 	alignmentData, err := queryWindowsStorageProperty(ctx, handle, windowsStorageAccessAlignmentProperty)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, fmt.Errorf("query storage access alignment: %w", err)
+		return PhysicalDiskPartitionInventory{}, fmt.Errorf("query storage access alignment: %w", err)
 	}
 	logicalSector, physicalSector, err := parseWindowsStorageAccessAlignment(alignmentData)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 
 	table, err := ParsePartitionTable(windowsPhysicalDiskReaderAt{ctx: ctx, handle: handle, size: capacity}, logicalSector, capacity)
 	if err != nil {
-		return WindowsDiskPartitionInventory{}, err
+		return PhysicalDiskPartitionInventory{}, err
 	}
 	busSupported := windowsPhysicalBusSupported(descriptor.BusType, identitySource)
 	result := WindowsDiskPartitionInventory{
