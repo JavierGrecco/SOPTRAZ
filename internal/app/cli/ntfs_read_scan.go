@@ -17,7 +17,7 @@ import (
 func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	var sourcePath string
 	var offset, size, maxEntries uint64
-	var offsetSet, sizeSet, maxSet bool
+	var offsetSet, sizeSet bool
 	includeDeleted := false
 	includeStreams := true
 	ndjson := false
@@ -58,7 +58,7 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintf(stderr, "--max-entries debe estar entre 1 y %d\n", ntfsread.HardMaxEntries)
 					return 2
 				}
-				maxEntries, maxSet = parsed, true
+				maxEntries = parsed
 			}
 		case "--include-deleted":
 			if seen["--include-deleted"] {
