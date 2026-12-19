@@ -213,9 +213,14 @@ func writeNTFSScanSummaryText(w io.Writer, source string, offset, size uint64, r
 	fmt.Fprintf(w, "Rango: offset %d · tamaño %d bytes\n", offset, size)
 	fmt.Fprintf(w, "Estado: %s · volumen NTFS: %d bytes\n", report.Status, report.VolumeBytes)
 	fmt.Fprintf(w, "Geometría: sector %d bytes · cluster %d bytes\n", report.BytesPerSector, report.BytesPerCluster)
-	fmt.Fprintf(w, "Entradas MFT visitadas: %d · límite: %d\n", report.EntriesVisited, report.MaxEntries)
-	fmt.Fprintf(w, "Archivos: %d · directorios: %d · eliminados: %d · huérfanos: %d\n",
-		report.FilesObserved, report.DirectoriesObserved, report.DeletedEntriesObserved, report.OrphanedEntriesObserved)
+	fmt.Fprintf(w, "Índices MFT revisados: %d/%d · interpretados: %d · no interpretables: %d · sin revisar: %d · límite: %d\n",
+		report.EntriesVisited, report.MFTRecordsAdvertised, report.EntriesParsed,
+		report.MFTRecordsUnparsed, report.MFTRecordsUnreported, report.MaxEntries)
+	fmt.Fprintf(w, "Lista de clusters $MFT válida: %t · archivos activos: %d · directorios activos: %d · candidatos eliminados: %d · huérfanos: %d\n",
+		report.MFTDataRunsValid, report.FilesObserved, report.DirectoriesObserved,
+		report.DeletedEntriesObserved, report.OrphanedEntriesObserved)
+	fmt.Fprintf(w, "Registros MFT inactivos: %d (no todos representan archivos eliminados)\n",
+		report.InactiveMFTRecordsObserved)
 	fmt.Fprintf(w, "Streams alternativos: %d · streams no legibles: %d · errores de entrada: %d\n",
 		report.AlternateStreamsObserved, report.UnreadableStreamsObserved, report.ErrorsObserved)
 	fmt.Fprintf(w, "Parser solo lectura: %t · escrituras de disco desde el parser: %t · exclusividad física probada: %t\n",
