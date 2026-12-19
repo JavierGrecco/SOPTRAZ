@@ -10,16 +10,16 @@ import (
 )
 
 const (
-	fixtureBytesPerSector = 512
-	fixtureFAT16Sectors = 5073
-	fixtureFAT16Reserved = 1
-	fixtureFAT16Count = 2
-	fixtureFAT16Size = 20
+	fixtureBytesPerSector   = 512
+	fixtureFAT16Sectors     = 5073
+	fixtureFAT16Reserved    = 1
+	fixtureFAT16Count       = 2
+	fixtureFAT16Size        = 20
 	fixtureFAT16RootEntries = 512
 	fixtureFAT16RootSectors = fixtureFAT16RootEntries * 32 / fixtureBytesPerSector
-	fixtureFAT16DataStart = (fixtureFAT16Reserved + fixtureFAT16Count*fixtureFAT16Size + fixtureFAT16RootSectors) * fixtureBytesPerSector
-	fixtureFAT32Sectors = 66550
-	fixtureFAT32Size = 512
+	fixtureFAT16DataStart   = (fixtureFAT16Reserved + fixtureFAT16Count*fixtureFAT16Size + fixtureFAT16RootSectors) * fixtureBytesPerSector
+	fixtureFAT32Sectors     = 66550
+	fixtureFAT32Size        = 512
 )
 
 func TestInspectEFIPathsFindsWindowsBootManagerAndBCDThroughVFATName(t *testing.T) {
