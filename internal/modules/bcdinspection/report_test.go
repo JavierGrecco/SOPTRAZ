@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 )
@@ -140,7 +141,10 @@ func makeFAT16ImageWithBCD(content []byte) []byte {
 
 	rootOffset := (testReservedSectors + testFATCount*testFATSectors) * testSectorSize
 	writeFAT16Entry(image[rootOffset:rootOffset+32], []byte("EFI        "), 0x10, 2, 0)
-	writeFAT16Entry(fat16Cluster(image, 2)[:32], []byte("MICROS~1   "), 0x10, 3, 0)
+	dirEFI := fat16Cluster(image, 2)
+	shortMicrosoft := []byte("MICROS~1   ")
+	copy(dirEFI[:32], makeLongNameRecord("Microsoft", shortMicrosoft))
+	writeFAT16Entry(dirEFI[32:64], shortMicrosoft, 0x10, 3, 0)
 	writeFAT16Entry(fat16Cluster(image, 3)[:32], []byte("BOOT       "), 0x10, 4, 0)
 	writeFAT16Entry(fat16Cluster(image, 4)[:32], []byte("BCD        "), 0x20, 7, uint32(len(content)))
 
@@ -174,7 +178,8 @@ func makeCleanRegistryHive() []byte {
 
 	const allocatedCellSize = 88
 	root := bin[32:]
-	binary.LittleEndian.PutUint32(root[:4], uint32(-int32(allocatedCellSize)))
+	allocatedSize := int32(allocatedCellSize)
+	binary.LittleEndian.PutUint32(root[:4], uint32(-allocatedSize))
 	payload := root[4:]
 	copy(payload[:2], "nk")
 	binary.LittleEndian.PutUint16(payload[2:4], 0x20)
@@ -232,3 +237,32 @@ func (reader failingReaderAt) ReadAt(buffer []byte, offset int64) (int, error) {
 	return reader.source.ReadAt(buffer, offset)
 }
 
+
+func makeLongNameRecord(name string, shortName []byte) []byte {
+	record := bytes.Repeat([]byte{0xFF}, 32)
+	record[0] = 0x41
+	record[11] = 0x0F
+	record[12] = 0
+	record[13] = longNameChecksum(shortName)
+	record[26], record[27] = 0, 0
+	units := append(utf16.Encode([]rune(name)), 0)
+	for len(units) < 13 {
+		units = append(units, 0xFFFF)
+	}
+	index := 0
+	for _, span := range [][2]int{{1, 11}, {14, 26}, {28, 32}} {
+		for offset := span[0]; offset < span[1]; offset += 2 {
+			binary.LittleEndian.PutUint16(record[offset:offset+2], units[index])
+			index++
+		}
+	}
+	return record
+}
+
+func longNameChecksum(shortName []byte) byte {
+	var checksum byte
+	for _, value := range shortName {
+		checksum = ((checksum & 1) << 7) + (checksum >> 1) + value
+	}
+	return checksum
+}
