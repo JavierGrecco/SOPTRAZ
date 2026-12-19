@@ -339,7 +339,26 @@ func ValidateNTFSPartitionInspectionReport(report NTFSPartitionInspection) error
 			return ErrInvalidNTFSInspectionReport
 		}
 	}
-	if report.Status == NTFSInspectionAvailable && !report.ReadOnlyHandle {
+	scan := report.ScanReport
+	if scan.EntriesParsed > scan.EntriesVisited ||
+		scan.MFTRecordsUnparsed != scan.EntriesVisited-scan.EntriesParsed ||
+		scan.EntriesVisited > scan.MFTRecordsAdvertised ||
+		scan.EntriesVisited > scan.MFTRecordsAddressable ||
+		scan.MFTRecordsUnreported > scan.MFTRecordsAdvertised-scan.EntriesVisited ||
+		(scan.MaxEntries > 0 && scan.EntriesVisited > scan.MaxEntries) ||
+		scan.MaxEntries > ntfsread.HardMaxEntries {
+		return ErrInvalidNTFSInspectionReport
+	}
+	if scan.Status == ntfsread.StatusAvailable &&
+		(!scan.MFTDataRunsValid ||
+			scan.EntriesVisited != scan.MFTRecordsAdvertised ||
+			scan.MFTRecordsUnreported != 0 ||
+			scan.ErrorsObserved != 0 ||
+			scan.MFTRecordsAddressable < scan.MFTRecordsAdvertised) {
+		return ErrInvalidNTFSInspectionReport
+	}
+	if report.Status == NTFSInspectionAvailable &&
+		(!report.ReadOnlyHandle || scan.Status != ntfsread.StatusAvailable) {
 		return ErrInvalidNTFSInspectionReport
 	}
 	if report.ScanReport.Status != ntfsread.StatusAvailable &&
