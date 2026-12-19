@@ -1299,3 +1299,78 @@ export interface EFIFileSystemInspection {
   mutations_applied: boolean;
   findings: EFIFileSystemInspectionFinding[];
 }
+
+
+export interface USNJournalRequest {
+  source_path: string;
+  offset: number;
+  size: number;
+  since?: string;
+  max_bytes?: number;
+  max_records?: number;
+}
+export interface USNIdentity {
+  record_number: number;
+  sequence_number: number;
+}
+export interface USNJournalEvent {
+  usn: number;
+  major_version: number;
+  minor_version: number;
+  timestamp?: string;
+  timestamp_available: boolean;
+  file: USNIdentity;
+  parent: USNIdentity;
+  name?: string;
+  directory: boolean;
+  reason_bits: number;
+  reasons: string[];
+  current_mft_state: string;
+  current_path?: string;
+  parent_mft_state: string;
+}
+export interface USNJournalFinding {
+  code: string;
+  severity?: string;
+  message: string;
+}
+export interface USNJournalReport {
+  schema_version: string;
+  generated_at: string;
+  status: string;
+  volume_bytes: number;
+  journal_bytes: number;
+  bytes_read: number;
+  max_bytes: number;
+  max_records: number;
+  since?: string;
+  first_allocated_offset: number;
+  sparse_bytes_skipped: number;
+  sparse_gaps_observed: number;
+  records_parsed: number;
+  records_emitted: number;
+  records_before_window: number;
+  records_with_unknown_timestamp: number;
+  records_v4: number;
+  records_malformed: number;
+  incomplete_tail_bytes: number;
+  first_usn?: number;
+  last_usn?: number;
+  earliest_observed_at?: string;
+  latest_observed_at?: string;
+  mft_current_matches: number;
+  mft_sequence_mismatches: number;
+  mft_inactive_matches: number;
+  mft_unavailable: number;
+  byte_limit_reached: boolean;
+  record_limit_reached: boolean;
+  library_read_only: boolean;
+  disk_writes_enabled: boolean;
+  physical_read_only_proven: boolean;
+  warnings: USNJournalFinding[];
+  scope_note: string;
+}
+export interface USNJournalResponse {
+  report: USNJournalReport;
+  events: USNJournalEvent[];
+}

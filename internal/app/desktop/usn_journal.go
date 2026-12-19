@@ -41,13 +41,16 @@ type USNJournalResponse struct {
 
 // ScanUSNJournal reuses the same bounded NTFS reader as the CLI. SourcePath
 // is opened read-only and only the caller-selected byte range is exposed.
-func ScanUSNJournal(ctx context.Context, request USNJournalRequest) (USNJournalResponse, error) {
+func validateUSNJournalRequest(request *USNJournalRequest) error {
+	if request == nil {
+		return ErrUSNJournalSourceRequired
+	}
 	request.SourcePath = strings.TrimSpace(request.SourcePath)
 	if request.SourcePath == "" {
-		return USNJournalResponse{}, ErrUSNJournalSourceRequired
+		return ErrUSNJournalSourceRequired
 	}
 	if request.Size == 0 || request.Offset > uint64(^uint64(0)>>1)-request.Size {
-		return USNJournalResponse{}, ErrUSNJournalRangeInvalid
+		return ErrUSNJournalRangeInvalid
 	}
 	if request.MaxBytes == 0 {
 		request.MaxBytes = DefaultUSNDesktopMaxBytes
@@ -56,7 +59,14 @@ func ScanUSNJournal(ctx context.Context, request USNJournalRequest) (USNJournalR
 		request.MaxRecords = DefaultUSNDesktopMaxRecords
 	}
 	if request.MaxBytes > HardUSNDesktopMaxBytes || request.MaxRecords > HardUSNDesktopMaxRecords {
-		return USNJournalResponse{}, ErrUSNJournalLimitsInvalid
+		return ErrUSNJournalLimitsInvalid
+	}
+	return nil
+}
+
+func ScanUSNJournal(ctx context.Context, request USNJournalRequest) (USNJournalResponse, error) {
+	if err := validateUSNJournalRequest(&request); err != nil {
+		return USNJournalResponse{}, err
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -88,7 +98,7 @@ func ScanUSNJournal(ctx context.Context, request USNJournalRequest) (USNJournalR
 	}
 	defer reader.Close()
 
-	response := USNJournalResponse{Events: make([]ntfsread.USNEvent, 0, min(request.MaxRecords, 1_000))}
+	response := USNJournalResponse{Events: make([]ntfsread.USNEvent, 0, int(min(request.MaxRecords, uint64(1_000))))}
 	report, scanErr := reader.ScanUSNJournal(ctx, ntfsread.USNScanOptions{
 		Since: request.Since, MaxBytes: request.MaxBytes, MaxRecords: request.MaxRecords,
 	}, func(event ntfsread.USNEvent) error {
