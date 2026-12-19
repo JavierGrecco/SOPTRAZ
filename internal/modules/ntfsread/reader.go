@@ -366,8 +366,8 @@ func (reader *Reader) buildEntry(
 	filename, nameErr := mftEntry.GetFileName()
 	if nameErr == nil && filename != nil {
 		entry.Name = filename.Name
-		entry.ParentReference = libntfs.FileReferenceEntry(filename.ParentDirectory)
-		entry.ParentSequence = libntfs.FileReferenceSequence(filename.ParentDirectory)
+		entry.ParentReference = filename.ParentDirectory
+		entry.ParentSequence = filename.ParentSeqNum
 		entry.Path, _ = reader.volume.PathFor(entryNumber)
 	}
 	if entry.Path == "" {
