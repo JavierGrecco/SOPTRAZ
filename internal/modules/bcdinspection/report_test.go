@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/efifs"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 )
 
@@ -82,7 +82,7 @@ func TestInspectWindowsBCDStoreRejectsMalformedReportInvariants(t *testing.T) {
 		Status: StatusAvailable,
 		Path: WindowsBCDPath,
 		FileSizeBytes: 8192,
-		SnapshotSHA256: bytes.Repeat([]byte{'a'}, 64)[0:0].String(),
+		SnapshotSHA256: strings.Repeat("a", 64),
 		RegistryHiveStatus: windowsoffline.RegistryHiveClean,
 		Findings: []Finding{},
 	}
@@ -233,4 +233,3 @@ func (reader failingReaderAt) ReadAt(buffer []byte, offset int64) (int, error) {
 	return reader.source.ReadAt(buffer, offset)
 }
 
-var _ = efifs.StatusAvailable
