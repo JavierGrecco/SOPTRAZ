@@ -28,38 +28,38 @@ type NTFSPartitionSelection struct {
 }
 
 type NTFSPartitionInspection struct {
-	Status                 string                `json:"status"`
-	DiskFingerprint        string                `json:"disk_fingerprint,omitempty"`
-	PartitionScheme        string                `json:"partition_scheme,omitempty"`
-	PartitionNumber        uint32                `json:"partition_number,omitempty"`
-	PartitionFirstLBA      uint64                `json:"partition_first_lba,omitempty"`
-	PartitionLastLBA       uint64                `json:"partition_last_lba,omitempty"`
-	ScanReport            ntfsread.ScanReport    `json:"scan_report"`
-	ReadOnlyHandle        bool                   `json:"read_only_handle"`
-	ExclusiveAccessProven bool                   `json:"exclusive_access_proven"`
-	MutationsApplied      bool                   `json:"mutations_applied"`
-	PhysicalReadOnlyProven bool                  `json:"physical_read_only_proven"`
-	Findings              []Finding              `json:"findings"`
+	Status                  string               `json:"status"`
+	DiskFingerprint         string               `json:"disk_fingerprint,omitempty"`
+	PartitionScheme         string               `json:"partition_scheme,omitempty"`
+	PartitionNumber         uint32               `json:"partition_number,omitempty"`
+	PartitionFirstLBA       uint64               `json:"partition_first_lba,omitempty"`
+	PartitionLastLBA        uint64               `json:"partition_last_lba,omitempty"`
+	ScanReport              ntfsread.ScanReport  `json:"scan_report"`
+	ReadOnlyHandle          bool                 `json:"read_only_handle"`
+	ExclusiveAccessProven   bool                 `json:"exclusive_access_proven"`
+	MutationsApplied        bool                 `json:"mutations_applied"`
+	PhysicalReadOnlyProven  bool                 `json:"physical_read_only_proven"`
+	Findings                []Finding            `json:"findings"`
 }
 
 type NTFSInspectionEmitter func(ntfsread.Entry) error
 
 type NTFSStreamCopyReport struct {
-	Status                 string `json:"status"`
-	DiskFingerprint        string `json:"disk_fingerprint,omitempty"`
-	PartitionScheme        string `json:"partition_scheme,omitempty"`
-	PartitionNumber        uint32 `json:"partition_number,omitempty"`
-	PartitionFirstLBA      uint64 `json:"partition_first_lba,omitempty"`
-	PartitionLastLBA       uint64 `json:"partition_last_lba,omitempty"`
-	Identity               ntfsread.FileIdentity `json:"identity"`
-	StreamName             string                `json:"stream_name"`
-	BytesCopied            uint64                `json:"bytes_copied"`
-	SHA256                 string                `json:"sha256,omitempty"`
-	ReadOnlyHandle         bool                  `json:"read_only_handle"`
-	ExclusiveAccessProven  bool                  `json:"exclusive_access_proven"`
-	MutationsApplied       bool                  `json:"mutations_applied"`
-	PhysicalReadOnlyProven bool                  `json:"physical_read_only_proven"`
-	Findings               []Finding             `json:"findings"`
+	Status                  string                `json:"status"`
+	DiskFingerprint         string                `json:"disk_fingerprint,omitempty"`
+	PartitionScheme         string                `json:"partition_scheme,omitempty"`
+	PartitionNumber         uint32                `json:"partition_number,omitempty"`
+	PartitionFirstLBA       uint64                `json:"partition_first_lba,omitempty"`
+	PartitionLastLBA        uint64                `json:"partition_last_lba,omitempty"`
+	Identity                ntfsread.FileIdentity `json:"identity"`
+	StreamName              string                `json:"stream_name"`
+	BytesCopied             uint64                `json:"bytes_copied"`
+	SHA256                  string                `json:"sha256,omitempty"`
+	ReadOnlyHandle          bool                  `json:"read_only_handle"`
+	ExclusiveAccessProven   bool                  `json:"exclusive_access_proven"`
+	MutationsApplied        bool                  `json:"mutations_applied"`
+	PhysicalReadOnlyProven  bool                  `json:"physical_read_only_proven"`
+	Findings                []Finding             `json:"findings"`
 }
 
 // CopyPhysicalPartitionNTFSStream exports one MFT stream from a uniquely
@@ -208,6 +208,10 @@ func InspectPhysicalPartitionNTFS(
 	return inspectPhysicalPartitionNTFSNative(ctx, selection, options, emit)
 }
 
+func ValidNTFSPartitionSelection(selection NTFSPartitionSelection) bool {
+	return validNTFSPartitionSelection(selection)
+}
+
 func validNTFSPartitionSelection(selection NTFSPartitionSelection) bool {
 	return validEFIFileSystemSelection(EFIFileSystemSelection{
 		DiskFingerprint:          selection.DiskFingerprint,
@@ -347,4 +351,3 @@ func ValidateNTFSPartitionInspectionReport(report NTFSPartitionInspection) error
 	}
 	return nil
 }
-
