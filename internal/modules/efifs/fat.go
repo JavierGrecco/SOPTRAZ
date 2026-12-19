@@ -117,15 +117,15 @@ type longNameState struct {
 
 func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uint64, paths []string) Report {
 	report := Report{
-		SchemaVersion   : SchemaVersion,
-		Status          : StatusUnavailable,
-		PartitionBytes  : partitionBytes,
-		Artifacts       : []Artifact{},
-		Findings        : []Finding{},
-		VolumeMounted   : false,
-		FilesExecuted   : false,
+		SchemaVersion:    SchemaVersion,
+		Status:           StatusUnavailable,
+		PartitionBytes:   partitionBytes,
+		Artifacts:        []Artifact{},
+		Findings:         []Finding{},
+		VolumeMounted:    false,
+		FilesExecuted:    false,
 		MutationsApplied: false,
-		ScopeNote       : "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar. Un archivo presente puede estar dañado, manipulado o ser incompatible.",
+		ScopeNote:        "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar. Un archivo presente puede estar dañado, manipulado o ser incompatible.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -314,24 +314,24 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 		return nil, fmt.Errorf("%w: FAT is too small for the declared cluster count", ErrInvalidVolume)
 	}
 	volume := &fatVolume{
-		reader             : reader,
-		partitionBytes     : partitionBytes,
-		volumeBytes        : volumeBytes,
-		bytesPerSector     : uint32(bytesPerSector),
-		sectorsPerCluster  : sectorsPerCluster,
-		clusterBytes       : clusterBytes,
-		reservedSectors    : reserved,
-		fatCount           : fatCount,
-		fatSectors         : fatSectors,
-		activeFAT          : activeFAT,
-		rootEntryCount     : rootEntries,
+		reader:              reader,
+		partitionBytes:      partitionBytes,
+		volumeBytes:         volumeBytes,
+		bytesPerSector:      uint32(bytesPerSector),
+		sectorsPerCluster:   sectorsPerCluster,
+		clusterBytes:        clusterBytes,
+		reservedSectors:     reserved,
+		fatCount:            fatCount,
+		fatSectors:          fatSectors,
+		activeFAT:           activeFAT,
+		rootEntryCount:      rootEntries,
 		rootDirectoryOffset: (uint64(reserved) + fatAreaSectors) * uint64(bytesPerSector),
-		rootDirectoryBytes : rootDirectoryBytes,
-		rootCluster        : rootCluster,
-		dataOffset         : firstDataSector * uint64(bytesPerSector),
-		clusterCount       : uint32(clusterCount64),
-		fatType            : fatType,
-		entrySize          : entrySize,
+		rootDirectoryBytes:  rootDirectoryBytes,
+		rootCluster:         rootCluster,
+		dataOffset:          firstDataSector * uint64(bytesPerSector),
+		clusterCount:        uint32(clusterCount64),
+		fatType:             fatType,
+		entrySize:           entrySize,
 	}
 	return volume, nil
 }
@@ -607,11 +607,11 @@ func parseDirectoryEntries(raw []byte) ([]directoryEntry, bool) {
 		clusterHigh := uint32(binary.LittleEndian.Uint16(record[20:22]))
 		clusterLow := uint32(binary.LittleEndian.Uint16(record[26:28]))
 		entries = append(entries, directoryEntry{
-			name      : name,
-			shortName : shortName,
+			name:       name,
+			shortName:  shortName,
 			attributes: attributes,
-			cluster   : (clusterHigh << 16) | clusterLow,
-			size      : binary.LittleEndian.Uint32(record[28:32]),
+			cluster:    (clusterHigh << 16) | clusterLow,
+			size:       binary.LittleEndian.Uint32(record[28:32]),
 		})
 	}
 	return entries, false
@@ -814,13 +814,13 @@ func classifyArtifact(path string) string {
 
 func artifactFromEntry(path string, entry directoryEntry, status string) Artifact {
 	return Artifact{
-		Path      : path,
-		Role      : classifyArtifact(path),
-		Status    : status,
-		SizeBytes : entry.size,
+		Path:       path,
+		Role:       classifyArtifact(path),
+		Status:     status,
+		SizeBytes:  entry.size,
 		Attributes: entry.attributes,
-		Cluster   : entry.cluster,
-		Directory : entry.attributes&0x10 != 0,
+		Cluster:    entry.cluster,
+		Directory:  entry.attributes&0x10 != 0,
 	}
 }
 
