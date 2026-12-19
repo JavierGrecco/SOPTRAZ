@@ -313,6 +313,7 @@ func (reader *Reader) Scan(
 		if entryErr != nil {
 			if errors.Is(entryErr, libntfs.ErrVolumeClosed) {
 				report.Status = StatusPartial
+				report.MFTRecordsUnreported = logicalRecords - report.EntriesVisited
 				report.addFinding("ntfs_volume_closed_during_scan", "El volumen NTFS se cerró durante el recorrido MFT.")
 				return report, entryErr
 			}
@@ -348,6 +349,7 @@ func (reader *Reader) Scan(
 		}
 		if err := emit(entry); err != nil {
 			report.Status = StatusPartial
+			report.MFTRecordsUnreported = logicalRecords - report.EntriesVisited
 			report.addFinding("ntfs_scan_output_failed", "El destino de salida rechazó una entrada; el inventario se detuvo y el resultado queda parcial.")
 			return report, fmt.Errorf("emit NTFS entry %d: %w", entryNumber, err)
 		}
@@ -374,11 +376,22 @@ func (reader *Reader) Scan(
 	if report.EntriesVisited < logicalRecords {
 		report.MFTRecordsUnreported = logicalRecords - report.EntriesVisited
 		report.Status = StatusPartial
-		report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite configurado antes de revisar todos los índices MFT anunciados; quedan registros sin inspeccionar.")
+		if maxEntries < logicalRecords && report.EntriesVisited >= maxEntries {
+			report.addFinding("ntfs_scan_entry_limit_reached", "El inventario alcanzó el límite configurado antes de revisar todos los índices MFT lógicos anunciados; quedan registros sin inspeccionar.")
+		} else if addressableRecords < logicalRecords {
+			report.addFinding("ntfs_mft_addressable_capacity_short", "Los data runs permiten direccionar menos registros que los declarados por el tamaño lógico de $MFT; la lectura se detuvo en el límite seguro.")
+		} else {
+			report.addFinding("ntfs_scan_incomplete", "El inventario se detuvo antes de revisar todos los índices MFT lógicos anunciados.")
+		}
 		return report, nil
 	}
 	if !report.MFTDataRunsValid {
 		report.Status = StatusPartial
+		return report, nil
+	}
+	if report.ErrorsObserved > 0 {
+		report.Status = StatusPartial
+		report.addFinding("ntfs_entry_normalization_partial", "Una o más entradas MFT no pudieron normalizarse; los registros interpretados se conservan, pero el inventario no se declara completo.")
 		return report, nil
 	}
 	report.Status = StatusAvailable
