@@ -73,7 +73,10 @@ type PartitionTableEntry struct {
 	SizeBytes  uint64 `json:"size_bytes"`
 	Attributes uint64 `json:"attributes,omitempty"`
 	Name       string `json:"name,omitempty"`
-	IsExtended bool   `json:"is_extended,omitempty"`
+	TypeLabel    string `json:"type_label,omitempty"`
+	RoleHint     string `json:"role_hint,omitempty"`
+	RoleEvidence string `json:"role_evidence,omitempty"`
+	IsExtended   bool   `json:"is_extended,omitempty"`
 }
 
 type gptHeader struct {
@@ -163,11 +166,13 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 			}
 			continue
 		}
-		mbrEntries = append(mbrEntries, PartitionTableEntry{
+		partition := PartitionTableEntry{
 			Number: uint32(slot + 1), MBRType: typeCode, FirstLBA: uint64(start),
 			LastLBA: endExclusive - 1, SizeBytes: uint64(size) * uint64(logicalSectorSize),
 			IsExtended: isExtendedMBRType(typeCode),
-		})
+		}
+		applyPartitionTypeClassification(&partition)
+		mbrEntries = append(mbrEntries, partition)
 	}
 	if protectiveCount > 1 {
 		return PartitionTable{}, fmt.Errorf("%w: multiple protective MBR entries", ErrInvalidPartitionTable)
@@ -367,10 +372,12 @@ func parseGPTEntries(raw []byte, h gptHeader, sectorSize uint32) ([]PartitionTab
 			})
 			name = ""
 		}
-		partitions = append(partitions, PartitionTableEntry{
+		partition := PartitionTableEntry{
 			Number: i + 1, TypeGUID: typeGUID, UniqueGUID: uniqueGUID, FirstLBA: first, LastLBA: last,
 			SizeBytes: sectors * uint64(sectorSize), Attributes: binary.LittleEndian.Uint64(entry[48:56]), Name: name,
-		})
+		}
+		applyPartitionTypeClassification(&partition)
+		partitions = append(partitions, partition)
 	}
 	if err := validatePartitionTableRanges(partitions); err != nil {
 		return nil, nil, err

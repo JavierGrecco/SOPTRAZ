@@ -29,7 +29,9 @@
 
 `valid` significa solo que la estructura superó las comprobaciones implementadas. No confirma salud del disco, integridad del filesystem, identidad física, cifrado, instalación de un SO ni cadena de arranque.
 
-El parser no asigna roles ESP/MSR/WinRE/OEM, no lee BCD/GRUB/systemd-boot, no consulta UEFI NVRAM y no determina dependencias entre sistemas. Los GUID y nombres son metadatos correlacionables y deben tratarse como sensibles en reportes.
+El parser clasifica identificadores GPT conocidos (ESP, MSR, Microsoft Basic Data, Windows Recovery, Linux filesystem/swap/LVM y Apple APFS/HFS+/Boot) y códigos MBR comunes. Cada entrada puede incluir `type_label`, `role_hint` y `role_evidence`. Los roles terminan en `_candidate` deliberadamente: el GUID/código describe el tipo declarado de la partición, no demuestra que allí exista un sistema operativo, que esa ESP esté activa o que una partición sea prescindible. En MBR, por ejemplo, el código 0x07 puede corresponder a NTFS, exFAT o HPFS y 0x82 puede corresponder a Linux swap o Solaris. Los identificadores desconocidos se conservan como desconocidos y no se adivinan.
+
+El parser todavía no lee BCD/GRUB/systemd-boot, no consulta UEFI NVRAM y no determina dependencias entre sistemas. Los GUID y nombres son metadatos correlacionables y deben tratarse como sensibles en reportes.
 
 ## Próxima etapa
 
