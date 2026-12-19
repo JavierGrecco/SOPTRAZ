@@ -1,5 +1,5 @@
-import { ActivityReviewBinding, CleanupBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -120,4 +120,17 @@ export const windowsOfflineDiscoveryAPI: WindowsOfflineDiscoveryAPI = {
   SelectWindowsOfflineInstallation: (selectionID) => windowsOfflineDiscoveryBinding.SelectWindowsOfflineInstallation(selectionID),
   ReadWindowsOfflineRegistryMetadata: (selectionID) => windowsOfflineDiscoveryBinding.ReadWindowsOfflineRegistryMetadata(selectionID),
   ProbeWindowsOfflineEVTX: (selectionID, channel) => windowsOfflineDiscoveryBinding.ProbeWindowsOfflineEVTX(selectionID, channel),
+};
+
+
+interface DiskInventoryAPI {
+  GetPhysicalDiskEnumeration(): Promise<PhysicalDiskEnumeration>;
+  InspectPhysicalDiskPartitionsByIdentity(stableID: string): Promise<PhysicalDiskPartitionInventory>;
+}
+
+const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;
+
+export const diskInventoryAPI: DiskInventoryAPI = {
+  GetPhysicalDiskEnumeration: () => diskInventoryBinding.GetPhysicalDiskEnumeration(),
+  InspectPhysicalDiskPartitionsByIdentity: (stableID) => diskInventoryBinding.InspectPhysicalDiskPartitionsByIdentity(stableID),
 };

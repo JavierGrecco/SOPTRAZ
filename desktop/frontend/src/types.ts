@@ -1061,3 +1061,80 @@ export interface WindowsOfflineEVTXProbeReport {
   tools_invoked: boolean;
   scope_note: string;
 }
+
+
+export interface PhysicalDiskDevice {
+  name?: string;
+  device_instance_id?: string;
+  stable_id?: string;
+  identity_source?: string;
+  capacity_bytes?: number;
+}
+
+export interface DiskInventoryFinding {
+  code: string;
+  severity: string;
+  message: string;
+}
+
+export interface PhysicalDiskCandidate {
+  disk_number: number;
+  device: PhysicalDiskDevice;
+  vendor?: string;
+  model?: string;
+  bus_type: number;
+  identity_verified: boolean;
+  physical_bus_supported: boolean;
+}
+
+export interface PhysicalDiskEnumeration {
+  collection_status: string;
+  disks: PhysicalDiskCandidate[];
+  findings: DiskInventoryFinding[];
+}
+
+export interface PhysicalPartitionEntry {
+  number: number;
+  type_guid?: string;
+  unique_guid?: string;
+  mbr_type?: number;
+  first_lba: number;
+  last_lba: number;
+  size_bytes: number;
+  name?: string;
+  type_label?: string;
+  role_hint?: string;
+  role_evidence?: string;
+}
+
+export interface PhysicalPartitionTable {
+  scheme: string;
+  status: string;
+  integrity: string;
+  logical_sector_size_bytes: number;
+  disk_size_bytes: number;
+  total_sectors: number;
+  disk_guid?: string;
+  primary_header_status?: string;
+  backup_header_status?: string;
+  backup_entries_checked?: boolean;
+  backup_entries_match?: boolean;
+  partitions: PhysicalPartitionEntry[];
+  findings: DiskInventoryFinding[];
+}
+
+export interface PhysicalDiskPartitionInventory {
+  device: PhysicalDiskDevice;
+  bus_type: number;
+  logical_sector_size_bytes: number;
+  physical_sector_size_bytes: number;
+  disk_size_bytes: number;
+  partition_table: PhysicalPartitionTable;
+  collection_status: string;
+  identity_verified: boolean;
+  physical_bus_supported: boolean;
+  read_only_handle: boolean;
+  exclusive_access_proven: boolean;
+  mutations_applied: boolean;
+  findings: DiskInventoryFinding[];
+}

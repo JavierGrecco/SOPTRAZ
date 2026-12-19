@@ -132,3 +132,17 @@ El flujo Windows enlaza `disk-list` con `disk-partitions --select sha256:<huella
 Después de resolver el número temporal, el inspector vuelve a abrir el dispositivo y consulta su identidad, origen de identidad, capacidad y bus junto con la tabla MBR/GPT. La CLI compara esos datos, además del nombre y la referencia temporal del dispositivo, con la selección original. Cualquier diferencia conserva el informe como `partial` y termina con error. Así se detecta una sustitución o cambio entre enumeración y lectura, aunque no se demuestra exclusividad ni se bloquean cambios concurrentes del hardware.
 
 El comando mantiene `--number N` como selector explícito para laboratorio, pero el flujo recomendado para el técnico es la huella. No guardar ni reutilizar la huella como autorización: sigue siendo metadato sensible y correlacionable.
+
+
+## Vista gráfica de discos y particiones en Field
+
+La Toolbox Desktop incorpora en esta rama un panel Windows/WinPE para enumerar discos físicos y consultar su tabla GPT/MBR:
+
+- presenta el número de dispositivo temporal, modelo, bus, capacidad y huella pseudónima; nunca publica el serial en claro;
+- antes de abrir la tabla, vuelve a enumerar el almacenamiento, exige una huella única con identidad y transporte verificados y vuelve a comparar identidad, capacidad, bus e instancia después de la lectura;
+- muestra particiones, rangos LBA, tipo y pistas de rol EFI cuando el parser puede justificarlas;
+- conserva los resultados parciales y los bloqueos; no interpreta una captura incompleta como un mapa fiable.
+
+El panel no crea, borra, formatea ni redimensiona particiones; tampoco modifica BCD, GRUB, EFI, NVRAM ni el orden de arranque. Los handles se mantienen compartidos y de solo lectura: **no se demuestra exclusividad ni ausencia de escritores**. La selección por huella identifica el objeto para esta inspección, no autoriza una intervención.
+
+La vista requiere un provider Windows. En macOS/Linux el inventario físico de plataforma correspondiente sigue separado; no se muestra un estado vacío como si significara ausencia de discos.

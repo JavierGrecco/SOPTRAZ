@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,32 +109,23 @@ func runDiskPartitionsWithProviders(
 			}
 			return 1
 		}
-		if enumeration.CollectionStatus != diskinventory.CollectionOK {
-			fmt.Fprintf(stderr, "enumeración %s: no se permite seleccionar un disco con una captura incompleta\n", enumeration.CollectionStatus)
-			for _, finding := range enumeration.Findings {
-				fmt.Fprintf(stderr, "  [%s] %s: %s\n", strings.ToUpper(finding.Severity), finding.Code, finding.Message)
-			}
-			return 1
-		}
-		matches := make([]diskinventory.PhysicalDiskCandidate, 0, 1)
-		for _, candidate := range enumeration.Disks {
-			if candidate.Device.StableID == selectedIdentity {
-				matches = append(matches, candidate)
-			}
-		}
-		if len(matches) != 1 {
-			if len(matches) == 0 {
+		candidate, selectionErr := diskinventory.SelectPhysicalDiskCandidate(enumeration, selectedIdentity)
+		if selectionErr != nil {
+			switch {
+			case errors.Is(selectionErr, diskinventory.ErrPhysicalDiskEnumerationIncomplete):
+				fmt.Fprintf(stderr, "enumeración %s: no se permite seleccionar un disco con una captura incompleta\n", enumeration.CollectionStatus)
+				for _, finding := range enumeration.Findings {
+					fmt.Fprintf(stderr, "  [%s] %s: %s\n", strings.ToUpper(finding.Severity), finding.Code, finding.Message)
+				}
+			case errors.Is(selectionErr, diskinventory.ErrPhysicalDiskSelectionNotFound):
 				fmt.Fprintln(stderr, "la huella seleccionada no aparece en el inventario actual")
-			} else {
+			case errors.Is(selectionErr, diskinventory.ErrPhysicalDiskSelectionAmbiguous):
 				fmt.Fprintln(stderr, "la huella seleccionada corresponde a más de un disco; la selección es ambigua")
+			case errors.Is(selectionErr, diskinventory.ErrPhysicalDiskSelectionUnverified):
+				fmt.Fprintln(stderr, "el disco detectado no tiene identidad y transporte verificados; no puede seleccionarse")
+			default:
+				fmt.Fprintf(stderr, "no se pudo validar la huella del disco: %v\n", selectionErr)
 			}
-			return 1
-		}
-		candidate := matches[0]
-		if !candidate.IdentityVerified || !candidate.PhysicalBusSupported ||
-			candidate.Device.StableID == "" || candidate.Device.CapacityBytes == 0 ||
-			candidate.DiskNumber > 4095 {
-			fmt.Fprintln(stderr, "el disco detectado no tiene identidad y transporte verificados; no puede seleccionarse")
 			return 1
 		}
 		selectedCandidate = &candidate
@@ -187,28 +177,11 @@ func runDiskPartitionsWithProviders(
 }
 
 func validPhysicalDiskFingerprint(value string) bool {
-	const prefix = "sha256:"
-	if len(value) != len(prefix)+hex.EncodedLen(32) || !strings.HasPrefix(value, prefix) || value != strings.ToLower(value) {
-		return false
-	}
-	decoded := make([]byte, hex.DecodedLen(len(value)-len(prefix)))
-	_, err := hex.Decode(decoded, []byte(value[len(prefix):]))
-	return err == nil
+	return diskinventory.ValidPhysicalDiskFingerprint(value)
 }
 
 func diskSelectionMatchesInventory(candidate diskinventory.PhysicalDiskCandidate, report diskinventory.PhysicalDiskPartitionInventory) bool {
-	return report.IdentityVerified &&
-		report.PhysicalBusSupported &&
-		report.ReadOnlyHandle &&
-		!report.ExclusiveAccessProven &&
-		!report.MutationsApplied &&
-		report.Device.StableID == candidate.Device.StableID &&
-		report.Device.IdentitySource == candidate.Device.IdentitySource &&
-		report.Device.CapacityBytes == candidate.Device.CapacityBytes &&
-		report.DiskSizeBytes == candidate.Device.CapacityBytes &&
-		report.BusType == candidate.BusType &&
-		report.Device.Name == candidate.Device.Name &&
-		report.Device.DeviceInstanceID == candidate.Device.DeviceInstanceID
+	return diskinventory.DiskSelectionMatchesInventory(candidate, report)
 }
 
 func isDecimalNumber(value string) bool {

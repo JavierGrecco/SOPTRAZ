@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { cleanupAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, windowsOfflineDiscoveryAPI } from "./bridge";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 
 type Tab = "catalog" | "packs";
@@ -99,8 +99,8 @@ const catalogItems: CatalogItem[] = [
     title: "Salud de discos y almacenamiento",
     status: "partial",
     summary: "Combina inventario nativo, análisis de capturas SMART/NVMe y señales de volumen sin convertir datos ausentes en un diagnóstico sano.",
-    current: "El parser de capturas y algunos adaptadores nativos existen; smartctl todavía no se ejecuta desde SOPTRAZ y la identidad física sigue limitada por plataforma.",
-    next: "Completar el Tool Pack smartmontools, adaptar JSON de smartctl a la evidencia Field y cerrar identidad/seguridad antes de cualquier rescate.",
+    current: "El CLI enumera discos físicos Windows por huella pseudónima y lee tablas GPT/MBR con revalidación; esta rama incorpora esa vista al Toolbox Field. Sigue siendo solo lectura y no demuestra exclusividad. smartctl todavía no se ejecuta desde SOPTRAZ y la identidad física sigue limitada por plataforma.",
+    next: "Validar el panel con SSD internos/externos, USB bridges y escenarios RAID/multipath; luego completar el Tool Pack smartmontools y correlacionar sus datos con la evidencia Field. No habilitar escrituras ni reparaciones hasta cerrar identidad, rollback y autorización.",
     destination: "diagnosis",
   },
   {
@@ -241,6 +241,13 @@ export default function ToolboxPage({
   const [windowsOfflineEVTXReport, setWindowsOfflineEVTXReport] = useState<WindowsOfflineEVTXProbeReport | null>(null);
   const [windowsOfflineEVTXBusy, setWindowsOfflineEVTXBusy] = useState(false);
   const [windowsOfflineEVTXError, setWindowsOfflineEVTXError] = useState<string | null>(null);
+  const [physicalDiskEnumeration, setPhysicalDiskEnumeration] = useState<PhysicalDiskEnumeration | null>(null);
+  const [physicalDiskBusy, setPhysicalDiskBusy] = useState(false);
+  const [physicalDiskError, setPhysicalDiskError] = useState<string | null>(null);
+  const [physicalDiskPartitionReport, setPhysicalDiskPartitionReport] = useState<PhysicalDiskPartitionInventory | null>(null);
+  const [physicalDiskSelectionID, setPhysicalDiskSelectionID] = useState<string | null>(null);
+  const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
+  const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -294,6 +301,38 @@ export default function ToolboxPage({
       setRescueError(cause instanceof Error ? cause.message : "No se pudo generar la orientación de recuperación.");
     } finally {
       setRescueBusy(false);
+    }
+  }
+
+  async function discoverPhysicalDisks() {
+    setPhysicalDiskBusy(true);
+    setPhysicalDiskError(null);
+    setPhysicalDiskEnumeration(null);
+    setPhysicalDiskPartitionReport(null);
+    setPhysicalDiskSelectionID(null);
+    setPhysicalDiskPartitionError(null);
+    try {
+      const report = await diskInventoryAPI.GetPhysicalDiskEnumeration();
+      setPhysicalDiskEnumeration(report);
+    } catch (cause) {
+      setPhysicalDiskError(cause instanceof Error ? cause.message : "No se pudo enumerar los discos físicos. Esta vista requiere Windows o WinPE.");
+    } finally {
+      setPhysicalDiskBusy(false);
+    }
+  }
+
+  async function inspectPhysicalDiskPartitions(stableID: string) {
+    setPhysicalDiskPartitionBusy(stableID);
+    setPhysicalDiskSelectionID(stableID);
+    setPhysicalDiskPartitionError(null);
+    setPhysicalDiskPartitionReport(null);
+    try {
+      const report = await diskInventoryAPI.InspectPhysicalDiskPartitionsByIdentity(stableID);
+      setPhysicalDiskPartitionReport(report);
+    } catch (cause) {
+      setPhysicalDiskPartitionError(cause instanceof Error ? cause.message : "No se pudo revalidar e inspeccionar el disco seleccionado.");
+    } finally {
+      setPhysicalDiskPartitionBusy(null);
     }
   }
 
@@ -563,6 +602,89 @@ export default function ToolboxPage({
             Escritura USB: {rescueReport.usb_write_enabled ? "habilitada" : "deshabilitada"} · Ejecución externa: {rescueReport.external_tools_invoked ? "realizada" : "no realizada"} · Escrituras en disco: {rescueReport.disk_writes_enabled ? "habilitadas" : "deshabilitadas"} · Cambios: {rescueReport.mutations_applied ? "aplicados" : "ninguno"}
           </div>
         </div>}
+      </section>
+
+      <section className="tb-windows-offline-panel">
+        <div className="tb-cleanup-heading">
+          <div>
+            <span className="tb-kicker">FIELD RESCUE · ALMACENAMIENTO · SOLO LECTURA</span>
+            <h3>Discos físicos y mapa de particiones</h3>
+            <p>Enumera los discos físicos en Windows/WinPE y permite consultar su tabla GPT o MBR desde Field. Antes de abrir la tabla, SOPTRAZ vuelve a enumerar y verifica la misma huella; los discos ambiguos o con inventario parcial quedan bloqueados.</p>
+          </div>
+          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null}>
+            {physicalDiskBusy ? "Enumerando discos…" : "Examinar discos"}
+          </button>
+        </div>
+        <div className="tb-offline-guardrail">Sin montaje de volúmenes · sin lectura de contenidos · sin exclusividad · sin escrituras · sin cambios de particiones ni del arranque</div>
+        {physicalDiskError && <div className="tb-cleanup-warning" role="alert">{physicalDiskError}</div>}
+        {physicalDiskEnumeration && <>
+          <div className="tb-cleanup-metrics">
+            <div><span>Estado de captura</span><strong>{physicalDiskEnumeration.collection_status}</strong></div>
+            <div><span>Discos detectados</span><strong>{physicalDiskEnumeration.disks.length}</strong></div>
+            <div><span>Hallazgos</span><strong>{physicalDiskEnumeration.findings.length}</strong></div>
+            <div><span>Operaciones de escritura</span><strong>No disponibles</strong></div>
+          </div>
+          {physicalDiskEnumeration.disks.length > 0 ? <div className="tb-offline-list">
+            <div className="tb-cleanup-list-head"><strong>Discos físicos encontrados</strong><span>La huella es pseudónima; no se muestra el serial</span></div>
+            {physicalDiskEnumeration.disks.map((disk) => <article className="tb-offline-volume" key={disk.device.stable_id || disk.disk_number}>
+              <div className="tb-offline-volume-head">
+                <strong>{disk.vendor || disk.model || "Disco físico"} · PhysicalDrive{disk.disk_number}</strong>
+                <span className={"tb-offline-state " + (disk.identity_verified && disk.physical_bus_supported ? "available" : "partial")}>
+                  {disk.identity_verified && disk.physical_bus_supported ? "Identidad y bus verificados" : "Selección bloqueada"}
+                </span>
+              </div>
+              <div className="tb-offline-volume-meta">{disk.model || "Modelo no disponible"} · {bytesLabel(disk.device.capacity_bytes || 0)} · Bus {disk.bus_type}</div>
+              <code>{disk.device.stable_id || "Huella estable no disponible"}</code>
+              <button
+                type="button"
+                className="tb-offline-select-button"
+                onClick={() => disk.device.stable_id && inspectPhysicalDiskPartitions(disk.device.stable_id)}
+                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null}
+              >
+                {physicalDiskPartitionBusy === disk.device.stable_id ? "Revalidando e inspeccionando…" : "Ver tabla de particiones"}
+              </button>
+              {(!disk.identity_verified || !disk.physical_bus_supported || !disk.device.stable_id) &&
+                <p className="tb-cleanup-note">Este dispositivo no tiene una identidad física y un transporte suficientemente verificados para seleccionarlo por huella.</p>}
+            </article>)}
+          </div> : <p className="tb-cleanup-note">La captura no devolvió discos seleccionables. Revisá el estado y los hallazgos; una lista vacía no demuestra que el equipo carezca de almacenamiento.</p>}
+          {physicalDiskEnumeration.findings.map((finding, index) =>
+            <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
+        </>}
+        {physicalDiskPartitionError && <div className="tb-cleanup-warning" role="alert">{physicalDiskPartitionError}</div>}
+        {physicalDiskPartitionReport && <>
+          <section className="tb-offline-metadata" aria-label="Mapa de particiones del disco seleccionado">
+            <div className="tb-cleanup-list-head">
+              <strong>Tabla {physicalDiskPartitionReport.partition_table.scheme || "desconocida"} · {physicalDiskPartitionReport.device.name || "Disco seleccionado"}</strong>
+              <span className={"tb-offline-state " + (physicalDiskPartitionReport.partition_table.status === "valid" && physicalDiskPartitionReport.collection_status === "ok" ? "available" : "partial")}>
+                {physicalDiskPartitionReport.partition_table.status} · {physicalDiskPartitionReport.collection_status}
+              </span>
+            </div>
+            <div className="tb-offline-evidence">
+              <span>Capacidad leída: {bytesLabel(physicalDiskPartitionReport.disk_size_bytes)}</span>
+              <span>Sector lógico: {physicalDiskPartitionReport.logical_sector_size_bytes} B</span>
+              <span>Sector físico: {physicalDiskPartitionReport.physical_sector_size_bytes} B</span>
+              <span>Integridad: {physicalDiskPartitionReport.partition_table.integrity}</span>
+              <span>Identidad revalidada: {physicalDiskPartitionReport.identity_verified ? "Sí" : "No"}</span>
+            </div>
+            {physicalDiskPartitionReport.partition_table.partitions.length > 0 ? <div className="tb-offline-list">
+              <div className="tb-cleanup-list-head"><strong>Particiones detectadas</strong><span>{physicalDiskPartitionReport.partition_table.partitions.length} entradas</span></div>
+              {physicalDiskPartitionReport.partition_table.partitions.map((partition) => <article className="tb-offline-volume" key={partition.number}>
+                <div className="tb-offline-volume-head">
+                  <strong>{partition.name || partition.type_label || "Partición " + partition.number}</strong>
+                  <span>{bytesLabel(partition.size_bytes)}</span>
+                </div>
+                <div className="tb-offline-volume-meta">
+                  {partition.role_hint || "Rol sin clasificar"} · LBA {partition.first_lba}–{partition.last_lba}
+                  {partition.mbr_type ? " · MBR 0x" + partition.mbr_type.toString(16).toUpperCase() : ""}
+                </div>
+                {partition.type_guid && <code>{partition.type_guid}</code>}
+              </article>)}
+            </div> : <p className="tb-cleanup-note">La tabla no contiene particiones que el parser pueda enumerar.</p>}
+            {[...physicalDiskPartitionReport.findings, ...physicalDiskPartitionReport.partition_table.findings].map((finding, index) =>
+              <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
+            <div className="tb-cleanup-locked">Handle de solo lectura: {physicalDiskPartitionReport.read_only_handle ? "sí" : "no"} · Exclusividad probada: {physicalDiskPartitionReport.exclusive_access_proven ? "sí" : "no"} · Cambios aplicados: {physicalDiskPartitionReport.mutations_applied ? "sí" : "no"}</div>
+          </section>
+        </>}
       </section>
 
       <section className="tb-windows-offline-panel">
