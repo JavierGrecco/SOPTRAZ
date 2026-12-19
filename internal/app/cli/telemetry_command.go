@@ -129,11 +129,24 @@ func runTelemetryWatchLoop(
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	return runTelemetryWatchWithTicks(ctx, ticker.C, output, collect, emit)
+}
+
+func runTelemetryWatchWithTicks(
+	ctx context.Context,
+	ticks <-chan time.Time,
+	output io.Writer,
+	collect func(context.Context) fieldinventory.TelemetrySnapshot,
+	emit func() error,
+) error {
+	if ctx == nil || ticks == nil || output == nil || collect == nil || emit == nil {
+		return errors.New("telemetry watch loop dependencies are required")
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-ticker.C:
+		case <-ticks:
 			if err := emit(); err != nil {
 				return err
 			}
