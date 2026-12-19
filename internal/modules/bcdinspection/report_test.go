@@ -91,11 +91,11 @@ func TestInspectWindowsBCDStoreRejectsMalformedReportInvariants(t *testing.T) {
 		t.Fatal("available report without snapshot digest was accepted")
 	}
 	report = Report{
-		SchemaVersion: SchemaVersion,
+		SchemaVersion:      SchemaVersion,
 		Status:             StatusPartial,
 		Path:               WindowsBCDPath,
 		RegistryHiveStatus: windowsoffline.RegistryHivePartial,
-		Findings: []Finding{},
+		Findings:           []Finding{},
 	}
 	report.DiskWritesEnabled = true
 	if err := ValidateReport(report); err == nil {
