@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,7 +20,6 @@ func runNTFSPhysicalCopy(args []string, stdout, stderr io.Writer) int {
 	var identity ntfsread.FileIdentity
 	var streamName, destinationPath string
 	var maximumBytes uint64
-	var maximumSet bool
 	seen := make(map[string]bool)
 
 	for index := 1; index < len(args); index++ {
@@ -79,6 +77,10 @@ func runNTFSPhysicalCopy(args []string, stdout, stderr io.Writer) int {
 				}
 				identity.SequenceNumber = uint16(parsed)
 			case "--stream":
+				if strings.TrimSpace(value) == "" {
+					fmt.Fprintln(stderr, "--stream no puede estar vacío")
+					return 2
+				}
 				streamName = value
 			case "--destination":
 				destinationPath = value
@@ -88,7 +90,7 @@ func runNTFSPhysicalCopy(args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintln(stderr, "--max-bytes debe ser un límite decimal mayor que cero")
 					return 2
 				}
-				maximumBytes, maximumSet = parsed, true
+				maximumBytes = parsed
 			}
 		case "--help", "-h":
 			writeNTFSPhysicalCopyUsage(stdout)
@@ -191,6 +193,3 @@ func writeNTFSPhysicalCopyUsage(w io.Writer) {
 	fmt.Fprintln(w, "No usar el mismo disco físico como origen y destino. Si la revalidación falla, el archivo parcial se descarta.")
 }
 
-// Keep json imported for shared command output conventions and future structured
-// copy summaries; direct output remains concise for this first CLI iteration.
-var _ = json.Valid
