@@ -35,5 +35,19 @@
   "read_only_handle": true,
   "exclusive_access_proven": false,
   "mutations_applied": false,
-  "findings": []
+  "findings": [],
+  "bcd_store_report": {
+    "schema_version": "1.0.0",
+    "generated_at": "2026-12-19T12:00:00Z",
+    "status": "available",
+    "path": "\\EFI\\Microsoft\\Boot\\BCD",
+    "file_size_bytes": 8192,
+    "snapshot_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "registry_hive_status": "clean",
+    "findings": [],
+    "mutations_applied": false,
+    "disk_writes_enabled": false,
+    "tools_invoked": false,
+    "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar."
+  }
 }
