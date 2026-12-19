@@ -6,6 +6,12 @@
 
 El paquete `internal/modules/ntfsread` abre un rango de partición delimitado a través de `libntfs.OpenReadOnly`. La API que recibe el origen expone solo `io.ReaderAt`; el parser no recibe `io.WriterAt`. El lector usa `io.NewSectionReader` para impedir que lecturas NTFS salgan del rango indicado.
 
+Los comandos disponibles en esta rama son:
+
+- `ntfs-scan`: análisis de una imagen o rango de bytes que el operador selecciona explícitamente. Es útil para laboratorio y para imágenes de preservación.
+- `ntfs-scan-partition`: proveedor físico Windows/WinPE. Selecciona mediante huella SHA-256 del disco + esquema/número de partición + firma SHA-256 + LBA inicial/final. Reenumera y vuelve a consultar identidad, geometría y tabla sobre el mismo handle después del recorrido. No acepta `PhysicalDriveN` como identidad y no asume letras de volumen.
+- `ntfs-copy`: copia un stream identificado por número+secuencia MFT a un archivo nuevo, por bloques, con SHA-256. No sobrescribe el destino; elimina el parcial ante error.
+
 El comando inicial es:
 
 ```text
@@ -64,7 +70,7 @@ La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con lice
 - El lector limita offsets y tamaños a la partición seleccionada.
 - La lectura de archivos usa bloques acotados, contexto/cancelación y hash de salida.
 - No se monta el volumen, no se repara NTFS, no se reproduce `$LogFile`, no se cambia BitLocker, no se modifica ACL ni se sigue un reparse point para escribir.
-- El módulo no puede probar por sí solo que el handle físico que le entrega un adaptador se haya abierto en `GENERIC_READ`, que sea exclusivo o que el dispositivo no cambie durante la adquisición. La bandera `physical_read_only_proven=false` lo declara expresamente. El proveedor nativo debe abrir el disco con permisos de lectura y volver a validar identidad/capacidad/tabla antes y después.
+- El módulo no puede probar por sí solo que el handle físico que le entrega un adaptador se haya abierto en `GENERIC_READ`, que sea exclusivo o que el dispositivo no cambie durante la adquisición. La bandera `physical_read_only_proven=false` lo declara expresamente. El proveedor físico Windows abre el disco con `GENERIC_READ` y vuelve a validar identidad/capacidad/bus/geometría/tabla sobre el mismo handle antes y después. La compartición de Windows permite que otros procesos puedan escribir en paralelo: no se afirma exclusividad ni instantánea atómica.
 - El comando CLI abre su origen con `os.Open` (solo lectura) y exige un rango explícito; no selecciona automáticamente Disk 0 ni busca una partición por letra.
 - Una imagen o copia de preservación sigue siendo la opción recomendada cuando el medio presenta fallos físicos o lecturas inestables. No someter un disco sospechoso a un recorrido MFT completo si eso puede empeorar la condición.
 
@@ -74,7 +80,7 @@ La biblioteca upstream v0.3.6 es una implementación Go de lectura NTFS con lice
 2. Comparar muestras de inventario y streams con herramientas independientes (Windows/NTFS, Sleuth Kit u otra referencia validada), aclarando diferencias de namespaces, deleted index slack y timestamps.
 3. Fuzzing y corpus del parser upstream fijado; pruebas SOPTRAZ propias para offsets fuera del rango, cancelación, secuencias MFT cambiantes y límites.
 4. WinPE x64/ARM64: abrir una partición seleccionada desde handle de solo lectura, verificar NTFS/BitLocker/Storage Spaces/VMD/RST y cerrar/invalidar correctamente el volumen.
-5. Conectar la inspección física al selector por identidad estable y mantener evidencia de revalidación posterior. No exponer la acción de recuperación de archivos a un destino que esté en el mismo disco origen.
+5. Ensayar el selector físico y su revalidación posterior en WinPE x64/ARM64 y en discos/puentes/controladores de laboratorio. No exponer la acción de recuperación de archivos a un destino que esté en el mismo disco origen.
 6. Revisar la licencia MIT y el checksum del módulo fijado en el release. No actualizar la biblioteca sin revisar cambios de parser, fuzzers y dependencias.
 
 **No autorizado todavía:** reparación de filesystem, recuperación automatizada de contenido borrado, escritura de particiones, reconstrucción BCD/EFI, descifrado EFS, desbloqueo BitLocker, replay de logs y recuperación física de sectores defectuosos.
