@@ -413,15 +413,7 @@ function requireOneSignature(statuses, expectedFingerprint, keyring) {
   const expiredAtVerification = relevantKeys.filter(key =>
     key.expiresAt !== null && key.expiresAt <= now
   );
-  const expiryEvents = statuses.filter(status => status.name === "KEYEXPIRED");
-  for (const event of expiryEvents) {
-    const expiryTimestamp = parseOpenPgpTimestamp(event.arguments[0], "la fecha del estado KEYEXPIRED");
-    const matchingKey = relevantKeys.find(key => key.expiresAt === expiryTimestamp);
-    if (!matchingKey || expiryTimestamp <= signatureTimestamp || expiryTimestamp > now) {
-      throw new Error("GnuPG informó una expiración de clave que no coincide con la clave firmante");
-    }
-  }
-
+  // KEYEXPIRED can refer to an unrelated expired subkey; EXPKEYSIG identifies the signer.
   const expiredKeySignals = statuses.filter(status => status.name === "EXPKEYSIG");
   if (expiredAtVerification.length > 0 && expiredKeySignals.length === 0) {
     throw new Error("GnuPG no informó EXPKEYSIG para una clave que figura expirada");
@@ -429,10 +421,6 @@ function requireOneSignature(statuses, expectedFingerprint, keyring) {
   if (expiredKeySignals.length > 0 && expiredAtVerification.length === 0) {
     throw new Error("GnuPG informó EXPKEYSIG pero la clave fijada no figura expirada");
   }
-  if (expiredKeySignals.length > 0 && expiryEvents.length === 0) {
-    throw new Error("GnuPG informó EXPKEYSIG sin evidencia KEYEXPIRED asociada");
-  }
-
   return {
     signingFingerprint,
     primaryFingerprint,
