@@ -11,14 +11,14 @@ import (
 )
 
 const (
-	testSectorSize = 512
-	testTotalSectors = 5073
+	testSectorSize      = 512
+	testTotalSectors    = 5073
 	testReservedSectors = 1
-	testFATCount = 2
-	testFATSectors = 20
-	testRootEntries = 512
-	testRootSectors = testRootEntries * 32 / testSectorSize
-	testDataStart = (testReservedSectors + testFATCount*testFATSectors + testRootSectors) * testSectorSize
+	testFATCount        = 2
+	testFATSectors      = 20
+	testRootEntries     = 512
+	testRootSectors     = testRootEntries * 32 / testSectorSize
+	testDataStart       = (testReservedSectors + testFATCount*testFATSectors + testRootSectors) * testSectorSize
 )
 
 func TestInspectWindowsBCDStoreAcceptsOnlyStructurallyCleanREGFSnapshot(t *testing.T) {
@@ -78,13 +78,13 @@ func TestInspectWindowsBCDStoreReportsMissingAndReadFailureWithoutClaimingCorrup
 
 func TestInspectWindowsBCDStoreRejectsMalformedReportInvariants(t *testing.T) {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		Status: StatusAvailable,
-		Path: WindowsBCDPath,
-		FileSizeBytes: 8192,
-		SnapshotSHA256: "",
+		SchemaVersion:      SchemaVersion,
+		Status:             StatusAvailable,
+		Path:               WindowsBCDPath,
+		FileSizeBytes:      8192,
+		SnapshotSHA256:     "",
 		RegistryHiveStatus: windowsoffline.RegistryHiveClean,
-		Findings: []Finding{},
+		Findings:           []Finding{},
 	}
 	// A valid-looking status without an actual snapshot digest must not pass.
 	if err := ValidateReport(report); err == nil {
@@ -92,8 +92,8 @@ func TestInspectWindowsBCDStoreRejectsMalformedReportInvariants(t *testing.T) {
 	}
 	report = Report{
 		SchemaVersion: SchemaVersion,
-		Status: StatusPartial,
-		Path: WindowsBCDPath,
+		Status:             StatusPartial,
+		Path:               WindowsBCDPath,
 		RegistryHiveStatus: windowsoffline.RegistryHivePartial,
 		Findings: []Finding{},
 	}
@@ -236,7 +236,6 @@ func (reader failingReaderAt) ReadAt(buffer []byte, offset int64) (int, error) {
 	}
 	return reader.source.ReadAt(buffer, offset)
 }
-
 
 func makeLongNameRecord(name string, shortName []byte) []byte {
 	record := bytes.Repeat([]byte{0xFF}, 32)
