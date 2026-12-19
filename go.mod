@@ -3,6 +3,7 @@ module github.com/JavierGrecco/SOPTRAZ
 go 1.27.4
 
 require (
+	github.com/aoiflux/libntfs v0.3.6
 	github.com/coreos/go-systemd/v22 v22.7.0
 	github.com/ebitengine/purego v0.11.3
 	github.com/go-ole/go-ole v1.2.6
