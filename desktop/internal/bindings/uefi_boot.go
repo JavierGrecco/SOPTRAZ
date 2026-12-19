@@ -2,11 +2,9 @@ package bindings
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/contracts"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
@@ -146,11 +144,7 @@ func (binding *UEFIBootBinding) InspectEFIFileSystem(
 		PartitionLastLBA:         partitionLastLBA,
 		PartitionSignatureSHA256: partitionSignatureSHA256,
 	}, paths)
-	raw, err := json.Marshal(report)
-	if err != nil {
-		return diskinventory.EFIFileSystemInspection{}, err
-	}
-	if err := contracts.ValidateDocument("efi-filesystem-inspection", raw); err != nil {
+	if err := diskinventory.ValidateEFIFileSystemInspectionReport(report); err != nil {
 		return diskinventory.EFIFileSystemInspection{}, err
 	}
 	return report, nil

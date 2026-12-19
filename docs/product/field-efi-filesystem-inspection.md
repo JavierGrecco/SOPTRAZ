@@ -34,3 +34,6 @@ No compara todavía las copias espejo FAT, no comprueba el sector de arranque de
 - `unsupported`: el formato o tamaño queda fuera de los límites expresamente admitidos.
 
 Una falla de lectura física queda como captura incompleta/no disponible y nunca se convierte automáticamente en una afirmación de corrupción del sistema de archivos.
+
+
+El binding Desktop comprueba un conjunto de invariantes tipados (estados admitidos, límites de salida y ausencia de montaje, ejecución, escritura y exclusividad). El JSON Schema sigue siendo el contrato estricto para los informes serializados y se valida en las pruebas de contratos del repositorio.

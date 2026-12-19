@@ -13,16 +13,18 @@ import (
 )
 
 const (
-	EFIInspectionAvailable   = "available"
-	EFIInspectionPartial     = "partial"
-	EFIInspectionUnsupported = "unsupported"
-	EFIInspectionCorrupt     = "corrupt"
-	EFIInspectionUnavailable = "unavailable"
+	EFIInspectionAvailable        = "available"
+	EFIInspectionPartial          = "partial"
+	EFIInspectionUnsupported      = "unsupported"
+	EFIInspectionCorrupt          = "corrupt"
+	EFIInspectionUnavailable      = "unavailable"
+	maxEFIFileSystemArtifactBytes = uint64(128 << 20)
 )
 
 var (
 	ErrInvalidEFIFileSystemSelection  = errors.New("invalid EFI filesystem partition selection")
 	ErrEFIFileSystemPartitionMismatch = errors.New("EFI filesystem partition does not match the selected firmware device path")
+	ErrInvalidEFIFileSystemReport = errors.New("EFI filesystem inspection report violates read-only invariants")
 )
 
 type EFIFileSystemSelection struct {
@@ -76,7 +78,7 @@ func InspectPhysicalPartitionEFIPaths(
 
 func newEFIFileSystemInspection(selection EFIFileSystemSelection) EFIFileSystemInspection {
 	report := EFIFileSystemInspection{
-		Status: EFIInspectionUnavailable,
+		Status:           EFIInspectionUnavailable,
 		FilesystemReport: efifs.Report{
 			SchemaVersion:    efifs.SchemaVersion,
 			Status:           efifs.StatusUnavailable,
@@ -269,4 +271,89 @@ func downgradeEFIInspection(report *EFIFileSystemInspection, code, message strin
 			Message: message,
 		})
 	}
+}
+
+// ValidateEFIFileSystemInspectionReport checks the bounded fields and
+// no-side-effect invariants before a typed report crosses a UI boundary.
+// The JSON Schema remains the portable, strict contract for serialized files.
+func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error {
+	switch report.Status {
+	case EFIInspectionAvailable, EFIInspectionPartial, EFIInspectionUnsupported, EFIInspectionCorrupt, EFIInspectionUnavailable:
+	default: 
+		return ErrInvalidEFIFileSystemReport
+	}
+	if report.ExclusiveAccessProven || report.MutationsApplied ||
+		report.FilesystemReport.VolumeMounted ||
+		report.FilesystemReport.FilesExecuted ||
+		report.FilesystemReport.MutationsApplied ||
+		len(report.Findings) > 64 ||
+		len(report.FilesystemReport.Findings) > 64 ||
+		len(report.FilesystemReport.Artifacts) > 256 ||
+		report.FilesystemReport.SchemaVersion != efifs.SchemaVersion ||
+		report.FilesystemReport.ScopeNote == "" {
+		return ErrInvalidEFIFileSystemReport
+	}
+	if report.DiskFingerprint != "" {
+		if !ValidPhysicalDiskFingerprint(report.DiskFingerprint) ||
+			(report.PartitionScheme != PartitionSchemeGPT && report.PartitionScheme != PartitionSchemeMBR) ||
+			report.PartitionNumber == 0 ||
+			report.PartitionLastLBA < report.PartitionFirstLBA {
+			return ErrInvalidEFIFileSystemReport
+		}
+	} else if report.PartitionScheme != "" ||
+		report.PartitionNumber != 0 ||
+		report.PartitionFirstLBA != 0 ||
+		report.PartitionLastLBA != 0 {
+		return ErrInvalidEFIFileSystemReport
+	}
+	switch report.FilesystemReport.Status {
+	case efifs.StatusAvailable, efifs.StatusPartial, efifs.StatusUnsupported, efifs.StatusCorrupt, efifs.StatusUnavailable:
+	default: 
+		return ErrInvalidEFIFileSystemReport
+	}
+	if report.FilesystemReport.FATType != "" &&
+		report.FilesystemReport.FATType != efifs.FAT16 &&
+		report.FilesystemReport.FATType != efifs.FAT32 {
+		return ErrInvalidEFIFileSystemReport
+	}
+	if report.FilesystemReport.Status == efifs.StatusAvailable && !report.ReadOnlyHandle {
+		return ErrInvalidEFIFileSystemReport
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "" || finding.Message == "" || len(finding.Message) > 512 {
+			return ErrInvalidEFIFileSystemReport
+		}
+		switch finding.Severity {
+		case "info", "warning", "blocker", "critical":
+		default: 
+			return ErrInvalidEFIFileSystemReport
+		}
+	}
+	for _, finding := range report.FilesystemReport.Findings {
+		if finding.Code == "" || finding.Message == "" || len(finding.Message) > 512 {
+			return ErrInvalidEFIFileSystemReport
+		}
+	}
+	for _, artifact := range report.FilesystemReport.Artifacts {
+		if artifact.Path == "" || len(artifact.Path) > 1024 ||
+			uint64(artifact.SizeBytes) > maxEFIFileSystemArtifactBytes {
+			return ErrInvalidEFIFileSystemReport
+		}
+		switch artifact.Role {
+		case "windows_boot_manager_candidate", "windows_bcd_store_candidate",
+			"linux_grub_or_shim_candidate", "systemd_boot_candidate",
+			"uefi_fallback_candidate", "efi_file_candidate":
+		default: 
+			return ErrInvalidEFIFileSystemReport
+		}
+		switch artifact.Status {
+		case efifs.ArtifactPresent, efifs.ArtifactPresentObservedIncomplete,
+			efifs.ArtifactNotFound, efifs.ArtifactNotFoundIncomplete,
+			efifs.ArtifactAmbiguous, efifs.ArtifactUnresolvable,
+			efifs.ArtifactCorrupt, efifs.ArtifactUnsupported:
+		default: 
+			return ErrInvalidEFIFileSystemReport
+		}
+	}
+	return nil
 }

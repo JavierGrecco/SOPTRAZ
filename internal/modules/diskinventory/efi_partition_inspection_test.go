@@ -47,7 +47,7 @@ func TestMatchEFIFileSystemPartitionRequiresExactGPTSignatureAndRange(t *testing
 		Status:        PartitionTableValid,
 		DiskSizeBytes: 10000 * 512,
 		TotalSectors:  10000,
-		Partitions: []PartitionTableEntry{{
+		Partitions:    []PartitionTableEntry{{
 			Number:     1,
 			UniqueGUID: efiSelectionTestGUID,
 			FirstLBA:   2048,
@@ -118,7 +118,7 @@ func TestMatchEFIFileSystemPartitionRejectsPartialTablesAndWrongSchemes(t *testi
 		Status:        PartitionTablePartial,
 		DiskSizeBytes: 10000 * 512,
 		TotalSectors:  10000,
-		Partitions: []PartitionTableEntry{{
+		Partitions:    []PartitionTableEntry{{
 			Number: 1, UniqueGUID: efiSelectionTestGUID, FirstLBA: 2048, LastLBA: 4095,
 		}},
 	}
@@ -168,14 +168,13 @@ func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
 	}
 }
 
-
 func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t *testing.T) {
 	report := EFIFileSystemInspection{
-		Status: EFIInspectionAvailable,
+		Status:           EFIInspectionAvailable,
 		MutationsApplied: false,
-		Findings: []Finding{},
+		Findings:         []Finding{},
 		FilesystemReport: efifs.Report{
-			Status: efifs.StatusAvailable,
+			Status:    efifs.StatusAvailable,
 			Artifacts: []efifs.Artifact{
 				{Path: "\\EFI\\bootx64.efi", Status: efifs.ArtifactPresent},
 				{Path: "\\EFI\\missing.efi", Status: efifs.ArtifactNotFound},
@@ -210,5 +209,36 @@ func TestDowngradeEFIInspectionDegradesEvidenceWithoutExceedingContractBounds(t 
 	if report.MutationsApplied || report.FilesystemReport.MutationsApplied ||
 		report.FilesystemReport.VolumeMounted || report.FilesystemReport.FilesExecuted {
 		t.Fatal("downgrade must preserve no-write/no-mount/no-execution assertions")
+	}
+}
+
+func TestValidateEFIFileSystemInspectionReportEnforcesReadOnlyAndOutputBounds(t *testing.T) {
+	valid := newEFIFileSystemInspection(EFIFileSystemSelection{})
+	if err := ValidateEFIFileSystemInspectionReport(valid); err != nil {
+		t.Fatalf("valid unavailable report rejected: %v", err)
+	}
+
+	mounted := valid
+	mounted.FilesystemReport.VolumeMounted = true
+	if err := ValidateEFIFileSystemInspectionReport(mounted); err != ErrInvalidEFIFileSystemReport {
+		t.Fatalf("mounted report error = %v, want invalid report", err)
+	}
+
+	exclusive := valid
+	exclusive.ExclusiveAccessProven = true
+	if err := ValidateEFIFileSystemInspectionReport(exclusive); err != ErrInvalidEFIFileSystemReport {
+		t.Fatalf("exclusive access report error = %v, want invalid report", err)
+	}
+
+	tooManyFindings := valid
+	tooManyFindings.Findings = make([]Finding, 65)
+	if err := ValidateEFIFileSystemInspectionReport(tooManyFindings); err != ErrInvalidEFIFileSystemReport {
+		t.Fatalf("finding overflow error = %v, want invalid report", err)
+	}
+
+	tooManyArtifacts := valid
+	tooManyArtifacts.FilesystemReport.Artifacts = make([]efifs.Artifact, 257)
+	if err := ValidateEFIFileSystemInspectionReport(tooManyArtifacts); err != ErrInvalidEFIFileSystemReport {
+		t.Fatalf("artifact overflow error = %v, want invalid report", err)
 	}
 }
