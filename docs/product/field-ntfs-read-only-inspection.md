@@ -10,17 +10,20 @@ Los comandos disponibles en esta rama son:
 
 - `ntfs-scan`: análisis de una imagen o rango de bytes que el operador selecciona explícitamente. Es útil para laboratorio y para imágenes de preservación.
 - `ntfs-scan-partition`: proveedor físico Windows/WinPE. Selecciona mediante huella SHA-256 del disco + esquema/número de partición + firma SHA-256 + LBA inicial/final. Reenumera y vuelve a consultar identidad, geometría y tabla sobre el mismo handle después del recorrido. No acepta `PhysicalDriveN` como identidad y no asume letras de volumen.
-- `ntfs-copy`: copia un stream identificado por número+secuencia MFT a un archivo nuevo, por bloques, con SHA-256. No sobrescribe el destino; elimina el parcial ante error.
+- `ntfs-copy`: copia un stream desde una imagen o rango de bytes explícito, por bloques y con SHA-256.
+- `ntfs-copy-partition`: exporta un stream desde una partición física Windows/WinPE revalidada. Usa huella del disco + esquema/número + firma/rango LBA; requiere la identidad MFT número+secuencia, un límite de bytes y un destino nuevo. No sobrescribe el destino y elimina el parcial si la copia o revalidación falla.
 
 El comando inicial es:
 
 ```text
 soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
 soptraz ntfs-copy --source <imagen-o-dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]
+soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
+soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]
 ```
 
 - `ntfs-scan` enumera el volumen y produce el resumen de cobertura.
-- `ntfs-copy` exporta un stream MFT por número de registro y secuencia, sin cargarlo entero en RAM. La opción `--stream` elige un ADS; si se omite, copia el stream predeterminado `$DATA`. Requiere límite de bytes y crea un destino nuevo sin sobrescribir archivos existentes. Si falla o se cancela, elimina el archivo parcial. **El operador debe elegir un destino en un dispositivo físico independiente**; el comando no puede demostrar esa independencia.
+- `ntfs-copy` y `ntfs-copy-partition` exportan un stream MFT por número de registro y secuencia, sin cargarlo entero en RAM. La opción `--stream` elige un ADS; si se omite, copia el stream predeterminado `$DATA`. Requieren límite de bytes y crean un destino nuevo sin sobrescribir archivos existentes. Si falla o se cancela, eliminan el archivo parcial. En la ruta física, identidad, geometría y tabla se vuelven a comprobar sobre el mismo handle después de la lectura. **El operador debe elegir un destino en un dispositivo físico independiente**; el comando no puede demostrar esa independencia.
 
 - `--source`: imagen de disco, archivo de partición o dispositivo que el operador elige explícitamente.
 - `--size`: tamaño exacto de la partición NTFS; obligatorio.
