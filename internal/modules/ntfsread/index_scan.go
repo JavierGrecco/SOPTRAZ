@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	DefaultMaxIndexEntries = uint64(250_000)
-	HardMaxIndexEntries    = uint64(2_000_000)
+	DefaultMaxIndexEntries                  = uint64(250_000)
+	HardMaxIndexEntries                     = uint64(2_000_000)
+	DefaultMaxResidualIndexAllocationBytes = uint64(16 << 20)
+	HardMaxResidualIndexAllocationBytes    = uint64(32 << 20)
 )
 
 var ErrIndexScanLimit = errors.New("NTFS directory index entry limit reached")
@@ -20,9 +22,16 @@ type IndexScanOptions struct {
 	// MaxMFTEntries bounds the directory discovery pass over raw MFT indexes.
 	// Zero selects DefaultMaxEntries, shared with the normal MFT scan.
 	MaxMFTEntries uint64
-	// MaxIndexEntries bounds callbacks from all active $I30 trees combined.
+	// MaxIndexEntries bounds all active and residual $I30 evidence combined.
 	// Zero selects DefaultMaxIndexEntries.
 	MaxIndexEntries uint64
+	// SkipResidual disables libntfs.ReadDir recovery of names retained in
+	// index slack or blocks no longer belonging to the active B-tree.
+	SkipResidual bool
+	// MaxResidualIndexAllocationBytes bounds the full allocation that ReadDir
+	// may materialize for one directory. Zero selects 16 MiB; values above
+	// HardMaxResidualIndexAllocationBytes are rejected.
+	MaxResidualIndexAllocationBytes uint64
 }
 
 // DirectoryIndexEvidence is one name/reference observed in an active NTFS
@@ -41,6 +50,7 @@ type DirectoryIndexEvidence struct {
 	ParentMatchesDirectory bool         `json:"parent_matches_directory"`
 	MFTState               string       `json:"mft_state"`
 	TargetType             string       `json:"target_type"`
+	Residual               bool         `json:"residual"`
 	Depth                  int          `json:"depth"`
 	BlockVCN               int64        `json:"block_vcn"`
 	BlockType              string       `json:"block_type"`
@@ -65,7 +75,14 @@ type IndexScanReport struct {
 	IndexEntriesEmitted            uint64    `json:"index_entries_emitted"`
 	IndexEntriesFromRoot           uint64    `json:"index_entries_from_root"`
 	IndexEntriesFromBlocks         uint64    `json:"index_entries_from_blocks"`
+	IndexEntriesFromResidual       uint64    `json:"index_entries_from_residual"`
 	IndexEntriesWithoutName        uint64    `json:"index_entries_without_name"`
+	ResidualDirectoriesVisited    uint64    `json:"residual_directories_visited"`
+	ResidualDirectoriesSkipped    uint64    `json:"residual_directories_skipped"`
+	ResidualEntriesVisited         uint64    `json:"residual_entries_visited"`
+	ResidualEntriesEmitted         uint64    `json:"residual_entries_emitted"`
+	ResidualAllocationBytesVisited uint64    `json:"residual_allocation_bytes_visited"`
+	ResidualEnabled                bool      `json:"residual_enabled"`
 	MFTReferencesActive            uint64    `json:"mft_references_active"`
 	MFTReferencesInactive          uint64    `json:"mft_references_inactive"`
 	MFTReferencesSequenceMismatch  uint64    `json:"mft_references_sequence_mismatch"`
@@ -74,6 +91,7 @@ type IndexScanReport struct {
 	ParentReferencesMismatch       uint64    `json:"parent_references_mismatch"`
 	MaxMFTEntries                  uint64    `json:"max_mft_entries"`
 	MaxIndexEntries                uint64    `json:"max_index_entries"`
+	MaxResidualIndexAllocationBytes uint64   `json:"max_residual_index_allocation_bytes"`
 	LibraryReadOnly                bool      `json:"library_read_only"`
 	DiskWritesEnabled              bool      `json:"disk_writes_enabled"`
 	PhysicalReadOnlyProven         bool      `json:"physical_read_only_proven"`
@@ -81,13 +99,12 @@ type IndexScanReport struct {
 	ScopeNote                      string    `json:"scope_note"`
 }
 
-// ScanDirectoryIndexes walks active $I30 B-trees using libntfs.WalkIndex. The
-// library reads reachable INDX blocks one at a time; SOPTRAZ never calls
-// ReadDir here because that API materializes the complete $INDEX_ALLOCATION.
-//
-// This first pass deliberately reports only active B-tree entries. Unallocated
-// index slack and residual names require a separate bounded allocation scan;
-// they are not inferred from this result.
+// ScanDirectoryIndexes walks active $I30 B-trees using libntfs.WalkIndex and
+// then, by default, uses libntfs.ReadDir to recover residual names from index
+// slack and unlinked allocation blocks. ReadDir materializes an entire
+// $INDEX_ALLOCATION, so SOPTRAZ checks its declared RealSize against a strict
+// per-directory byte budget before invoking it. Larger directories retain
+// active-tree evidence but make the overall result partial.
 func (reader *Reader) ScanDirectoryIndexes(
 	ctx context.Context,
 	options IndexScanOptions,
@@ -103,7 +120,8 @@ func (reader *Reader) ScanDirectoryIndexes(
 		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
 		Warnings:               []Finding{},
-		ScopeNote:              "Segunda fuente de evidencia NTFS: nombres presentes en el árbol B activo $I30. Se usa WalkIndex por bloques, sin materializar $INDEX_ALLOCATION completa. No recorre slack ni bloques no asignados, no acredita contenido recuperable y no modifica el volumen. Cada referencia se contrasta con el número y la secuencia del registro MFT actual.",
+		ResidualEnabled:        !options.SkipResidual,
+		ScopeNote:              "Segunda fuente de evidencia NTFS: combina el árbol B activo $I30 (WalkIndex por bloques) con nombres residuales recuperados por libntfs.ReadDir dentro de un límite de asignación por directorio. Los nombres residuales son candidatos históricos, no prueba de archivo borrado ni de contenido recuperable. Cada referencia se contrasta con el número y la secuencia actuales de MFT. No modifica el volumen.",
 	}
 	if emit == nil {
 		report.addFinding("ntfs_i30_callback_missing", "No se proporcionó un destino para las evidencias de índice de directorio.")
@@ -136,8 +154,18 @@ func (reader *Reader) ScanDirectoryIndexes(
 		report.addFinding("ntfs_i30_entry_limit_invalid", "El límite de entradas $I30 supera el máximo absoluto admitido.")
 		return report, nil
 	}
+	maxResidualBytes := options.MaxResidualIndexAllocationBytes
+	if maxResidualBytes == 0 {
+		maxResidualBytes = DefaultMaxResidualIndexAllocationBytes
+	}
+	if maxResidualBytes > HardMaxResidualIndexAllocationBytes {
+		report.Status = StatusUnsupported
+		report.addFinding("ntfs_i30_residual_limit_invalid", "El límite de asignación residual supera el máximo absoluto admitido.")
+		return report, nil
+	}
 	report.MaxMFTEntries = maxMFTEntries
 	report.MaxIndexEntries = maxIndexEntries
+	report.MaxResidualIndexAllocationBytes = maxResidualBytes
 
 	reader.mu.RLock()
 	defer reader.mu.RUnlock()
@@ -332,10 +360,126 @@ func (reader *Reader) ScanDirectoryIndexes(
 			report.addFinding("ntfs_i30_entry_limit_reached", "Se alcanzó el límite global de evidencias $I30; los índices restantes no se recorrieron.")
 			return report, nil
 		}
+		directoryPartial := false
 		if walkErr != nil {
-			report.DirectoriesPartial++
+			directoryPartial = true
 			partial = true
 			report.addFinding("ntfs_i30_walk_partial", "Un árbol $I30 estaba ausente, dañado o parcialmente ilegible; se conservan las entradas emitidas, pero el índice no se declara completo.")
+		}
+
+		if !options.SkipResidual {
+			indexAllocation := mftEntry.FindAttribute(libntfs.AttrTypeIndexAllocation, "$I30")
+			var allocationBytes uint64
+			if indexAllocation != nil && indexAllocation.NonResident != nil {
+				allocationBytes = indexAllocation.NonResident.RealSize
+			}
+			if allocationBytes > maxResidualBytes {
+				report.ResidualDirectoriesSkipped++
+				directoryPartial = true
+				partial = true
+				report.addFinding("ntfs_i30_residual_allocation_limit", "Se omitió la recuperación residual de un directorio porque su $INDEX_ALLOCATION supera el límite de memoria por directorio; el árbol activo sí fue analizado.")
+			} else {
+				report.ResidualDirectoriesVisited++
+				report.ResidualAllocationBytesVisited += allocationBytes
+				residualEntries, residualErr := directory.ReadDir()
+				if residualErr != nil {
+					directoryPartial = true
+					partial = true
+					report.addFinding("ntfs_i30_residual_read_partial", "libntfs.ReadDir devolvió un índice residual incompleto o dañado; se conservan las entradas que pudo recuperar.")
+				}
+				for _, residualEntry := range residualEntries {
+					if !residualEntry.Deleted {
+						continue
+					}
+					if err := ctx.Err(); err != nil {
+						report.Status = StatusPartial
+						report.MFTRecordsUnreported = logicalRecords - report.MFTRecordsVisited
+						report.addFinding("ntfs_i30_cancelled", "El recorrido se canceló durante la lectura de nombres residuales de un árbol $I30.")
+						return report, err
+					}
+					if report.IndexEntriesVisited >= maxIndexEntries {
+						report.Status = StatusPartial
+						report.MFTRecordsUnreported = logicalRecords - report.MFTRecordsVisited
+						report.addFinding("ntfs_i30_entry_limit_reached", "Se alcanzó el límite global de evidencias $I30 durante la recuperación residual; los índices restantes no se recorrieron.")
+						return report, nil
+					}
+					report.IndexEntriesVisited++
+					report.ResidualEntriesVisited++
+					if residualEntry.Name == "" {
+						report.IndexEntriesWithoutName++
+						continue
+					}
+
+					parentReference := libntfs.FileReferenceEntry(residualEntry.ParentReference)
+					parentSequence := libntfs.FileReferenceSequence(residualEntry.ParentReference)
+					parentMatches := parentReference == directoryIdentity.RecordNumber &&
+						parentSequence == directoryIdentity.SequenceNumber
+					if !parentMatches {
+						report.ParentReferencesMismatch++
+						report.addFinding("ntfs_i30_parent_reference_mismatch", "Una entrada residual $I30 declara un directorio padre o una secuencia distintos del directorio que contiene el índice.")
+					}
+
+					evidence := DirectoryIndexEvidence{
+						Source:                 "ntfs_i30_residual_space",
+						Directory:              directoryIdentity,
+						DirectoryPath:          directoryPath,
+						Target:                 FileIdentity{RecordNumber: residualEntry.EntryNum, SequenceNumber: residualEntry.SequenceNum},
+						Name:                   residualEntry.Name,
+						Namespace:              namespaceName(residualEntry.Namespace),
+						ParentReference:        parentReference,
+						ParentSequence:         parentSequence,
+						ParentMatchesDirectory: parentMatches,
+						Residual:               true,
+						Depth:                  -1,
+						BlockVCN:               -2,
+						BlockType:              "residual_index_space",
+					}
+					switch {
+					case residualEntry.EntryNum >= logicalRecords:
+						evidence.MFTState = "outside_logical_mft"
+						report.MFTReferencesOutsideLogicalMFT++
+					default:
+						target, targetErr := reader.volume.GetMFTEntry(residualEntry.EntryNum)
+						switch {
+						case targetErr != nil || target == nil:
+							evidence.MFTState = "unavailable"
+							report.MFTReferencesUnavailable++
+						case !target.IsInUse():
+							evidence.MFTState = "inactive"
+							report.MFTReferencesInactive++
+						case target.SequenceNum != residualEntry.SequenceNum:
+							evidence.MFTState = "sequence_mismatch"
+							report.MFTReferencesSequenceMismatch++
+							report.addFinding("ntfs_i30_mft_sequence_mismatch", "Una referencia residual $I30 apunta a un número MFT cuya secuencia actual no coincide; se conserva como evidencia contradictoria.")
+						default:
+							evidence.MFTState = "active_match"
+							report.MFTReferencesActive++
+							if target.IsDirectory() {
+								evidence.TargetType = "directory"
+							} else {
+								evidence.TargetType = "file"
+							}
+						}
+					}
+					if residualEntry.IsDirectory {
+						evidence.TargetType = "directory"
+					} else if evidence.TargetType == "unknown" {
+						evidence.TargetType = "file"
+					}
+
+					if emitErr := emit(evidence); emitErr != nil {
+						report.Status = StatusPartial
+						report.MFTRecordsUnreported = logicalRecords - report.MFTRecordsVisited
+						report.addFinding("ntfs_i30_output_failed", "El destino rechazó una evidencia residual $I30; el recorrido se detuvo y queda parcial.")
+						return report, fmt.Errorf("emit residual NTFS directory index evidence: %w", emitErr)
+					}
+					report.IndexEntriesEmitted++
+					report.ResidualEntriesEmitted++
+				}
+			}
+		}
+		if directoryPartial {
+			report.DirectoriesPartial++
 		}
 	}
 
@@ -355,7 +499,11 @@ func (reader *Reader) ScanDirectoryIndexes(
 		return report, nil
 	}
 	report.Status = StatusAvailable
-	report.addFinding("ntfs_i30_scope", "Estado disponible significa que se recorrieron los árboles $I30 activos encontrados dentro del límite MFT. No incluye bloques libres, slack residual, nombres borrados fuera del árbol ni contenido de archivos.")
+	if options.SkipResidual {
+		report.addFinding("ntfs_i30_scope", "Se recorrieron únicamente los árboles $I30 activos encontrados dentro del límite MFT. Se omitió intencionalmente la recuperación residual; este resultado no representa una búsqueda de nombres históricos.")
+	} else {
+		report.addFinding("ntfs_i30_scope", "Se recorrieron árboles $I30 activos y se solicitaron nombres residuales mediante libntfs.ReadDir para los directorios cuya asignación quedó dentro del presupuesto. Los nombres residuales no prueban borrado ni contenido recuperable.")
+	}
 	return report, nil
 }
 
