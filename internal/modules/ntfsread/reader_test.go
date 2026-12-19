@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"testing"
@@ -147,6 +148,85 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 	if report.AlternateStreamsObserved == 0 || report.DeletedEntriesObserved == 0 ||
 		report.OrphanedEntriesObserved < 2 {
 		t.Fatalf("scan counters omit ADS/deleted/orphan entries: %+v", report)
+	}
+}
+
+func TestScanReportsFragmentationAndReparseClassificationWithoutTargetPath(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reparseValue, err := libntfs.EncodeSymlinkReparse("hidden-private-target", "safe-display-name", true)
+	if err != nil {
+		t.Fatalf("EncodeSymlinkReparse() error = %v", err)
+	}
+	fileRecord := makeMFTRecord(t, 6, 4, libntfs.MFTFlagInUse, "notes.txt", 5, 1,
+		makeResidentAttribute(libntfs.AttrTypeData, 2, "", []byte("hello from NTFS")),
+		makeResidentAttribute(libntfs.AttrTypeData, 3, "Zone.Identifier", []byte("[ZoneTransfer]\r\nZoneId=3\r\n")),
+		makeResidentAttribute(libntfs.AttrTypeReparsePoint, 4, "", reparseValue),
+	)
+	mftStart := testNTFSMFTCluster * testNTFSClusterBytes
+	start := mftStart + 6*testNTFSMFTRecordBytes
+	copy(image[start:start+testNTFSMFTRecordBytes], fileRecord)
+
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	var found Entry
+	report, err := reader.Scan(context.Background(), ScanOptions{IncludeStreams: true}, func(entry Entry) error {
+		if entry.Path == "/notes.txt" {
+			found = entry
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if report.Status != StatusAvailable {
+		t.Fatalf("scan status = %q, warnings=%+v", report.Status, report.Warnings)
+	}
+
+	if found.ReparsePoint == nil {
+		t.Fatal("reparse point classification was not reported")
+	}
+	if found.ReparsePoint.TagName != "SYMLINK" ||
+		found.ReparsePoint.TagValue != libntfs.ReparsePointSymlink ||
+		!found.ReparsePoint.MicrosoftOwned ||
+		!found.ReparsePoint.Relative ||
+		!found.ReparsePoint.TargetAvailable {
+		t.Fatalf("reparse point classification = %+v", found.ReparsePoint)
+	}
+
+	var defaultStream, alternateStream *Stream
+	for index := range found.Streams {
+		stream := &found.Streams[index]
+		switch stream.Name {
+		case "":
+			defaultStream = stream
+		case "Zone.Identifier":
+			alternateStream = stream
+		}
+	}
+	if defaultStream == nil || alternateStream == nil {
+		t.Fatalf("expected default and ADS stream evidence: %+v", found.Streams)
+	}
+	for _, stream := range []*Stream{defaultStream, alternateStream} {
+		if !stream.FragmentationAvailable {
+			t.Fatalf("fragmentation layout unavailable for stream %q", stream.Name)
+		}
+		if stream.Fragmented || stream.AllocatedExtentCount != 0 ||
+			stream.SparseExtentCount != 0 || stream.ResidentExtentCount != 1 {
+			t.Fatalf("resident stream layout is inconsistent: %+v", stream)
+		}
+	}
+
+	encoded, err := json.Marshal(found)
+	if err != nil {
+		t.Fatalf("json.Marshal(entry) error = %v", err)
+	}
+	if bytes.Contains(encoded, []byte("hidden-private-target")) ||
+		bytes.Contains(encoded, []byte("safe-display-name")) {
+		t.Fatalf("reparse target names must not cross the report boundary: %s", encoded)
 	}
 }
 

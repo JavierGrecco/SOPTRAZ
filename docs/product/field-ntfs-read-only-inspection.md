@@ -58,11 +58,12 @@ El resultado debe leerse con estos matices:
 |---|---|
 | NTFS normal, resident/non-resident | Lectura desde MFT/data runs en modo solo lectura |
 | Archivos comprimidos NTFS LZNT1 | La biblioteca soporta la lectura/descompresión cuando la unidad de compresión es válida |
-| Sparse files | Se reconocen los huecos dispersos; no tratarlos como bytes físicos presentes |
+| Sparse files | Se reconocen los huecos dispersos; no tratarlos como bytes físicos presentes. El reporte de streams incluye huecos y segmentos asignados | 
+| Fragmentación de streams | Se informa si el stream está fragmentado y se cuentan segmentos asignados, sparse y residentes, sin revelar offsets físicos. En streams comprimidos los segmentos describen unidades físicas, no posiciones del contenido descomprimido |
 | Alternate Data Streams | Enumeración y lectura por nombre de stream |
 | EFS | Se detecta como cifrado y se bloquea la lectura sin claves/certificados autorizados; no se intenta descifrar ni se solicita persistir claves |
 | WOF / CompactOS | Se marca el stream principal como no legible porque puede contener un stub; la reconstrucción de `WofCompressedData` queda para una etapa aparte |
-| Reparse points, junctions, symlinks, WSL | Se identifican; no se siguen recursivamente como si fueran directorios ordinarios sin una política específica |
+| Reparse points, junctions, symlinks, WSL | Se informa tag, propietario Microsoft/tercero, indicador relativo y si el tag contiene un destino interpretable. No se exponen rutas de destino ni se siguen enlaces. |
 | Hard links | Se conserva identidad de registro y relaciones de nombre; no se cuentan como contenido independiente |
 | Metadatos borrados | Puede haber nombre, tamaño y referencias residuales; eso no implica datos recuperables |
 | $LogFile / $UsnJrnl | El parser puede inspeccionar estructuras/journal a través de sus APIs, pero esta primera etapa no reconstruye transacciones ni declara una cronología forense completa |
@@ -123,8 +124,8 @@ El parser NTFS y la CLI basada en `io.ReaderAt` son comunes a Windows, Linux y m
 | `$I30`: `WalkIndex` | Recorrido activo por bloques, manteniendo VCN y profundidad. |
 | `$I30`: `ReadDir` | Recuperación residual con presupuesto de memoria por directorio; nunca invocarlo sin preflight del tamaño. |
 | Compresión LZNT1, sparse y WOF/CompactOS | Consultar `ReadSupport`; no exportar un stream marcado como no legible ni tratar WOF como bytes de archivo originales. |
-| `Fragments` / `IsFragmented` | Siguiente mejora para estimar fragmentación y decidir cuándo conviene preservar/crear imagen antes de extracción. |
-| `ReparsePoint` | Próxima capa de detección de junctions, symlinks, mount points y tags WOF; no seguirlos recursivamente por defecto. |
+| `Fragments` / `IsFragmented` | Informa fragmentación por stream y cuenta segmentos asignados, sparse y residentes sin exponer offsets físicos. |
+| `ReparsePoint` | Clasifica el tag, propietario Microsoft/tercero, indicador relativo y si hay un destino interpretable. No exporta rutas ni sigue enlaces. |
 | `$UsnJrnl:$J` y parser USN V2/V3/V4 | Próxima cronología local de cambios, con ventana/bytes/registros acotados y join por MFT número+secuencia. No reconstruye hechos anteriores al journal disponible. |
 | `$LogFile` y parser redo/undo | Próxima lectura diagnóstica de restart area y operaciones. No se aplicará/reproducirá ninguna transacción. |
 | Security descriptors, ACL/SID y extended attributes | Evaluación posterior para reporte de permisos y atributos WSL/POSIX, filtrando datos sensibles. |

@@ -158,37 +158,53 @@ type NameLink struct {
 }
 
 type Stream struct {
-	Name           string `json:"name"`
-	SizeBytes      uint64 `json:"size_bytes"`
-	AllocatedBytes uint64 `json:"allocated_bytes"`
-	Resident       bool   `json:"resident"`
-	Readability    string `json:"readability"`
-	Sparse         bool   `json:"sparse"`
-	Compressed     bool   `json:"compressed"`
-	Encrypted      bool   `json:"encrypted"`
-	WOFCompressed  bool   `json:"wof_compressed"`
-	BlockingError  string `json:"blocking_error,omitempty"`
+	Name                   string `json:"name"`
+	SizeBytes              uint64 `json:"size_bytes"`
+	AllocatedBytes         uint64 `json:"allocated_bytes"`
+	Resident               bool   `json:"resident"`
+	Readability            string `json:"readability"`
+	Sparse                 bool   `json:"sparse"`
+	Compressed             bool   `json:"compressed"`
+	Encrypted              bool   `json:"encrypted"`
+	WOFCompressed          bool   `json:"wof_compressed"`
+	BlockingError          string `json:"blocking_error,omitempty"`
+	FragmentationAvailable bool   `json:"fragmentation_available"`
+	Fragmented             bool   `json:"fragmented"`
+	AllocatedExtentCount   uint32 `json:"allocated_extent_count"`
+	SparseExtentCount      uint32 `json:"sparse_extent_count"`
+	ResidentExtentCount    uint32 `json:"resident_extent_count"`
 }
 
 type Entry struct {
-	Identity        FileIdentity `json:"identity"`
-	Path            string       `json:"path"`
-	PathStatus      string       `json:"path_status"`
-	ParentReference uint64       `json:"parent_reference,omitempty"`
-	ParentSequence  uint16       `json:"parent_sequence,omitempty"`
-	Name            string       `json:"name,omitempty"`
-	Type            string       `json:"type"`
-	Deleted         bool         `json:"deleted"`
-	HardLinkCount   uint16       `json:"hard_link_count"`
-	SizeBytes       uint64       `json:"size_bytes,omitempty"`
-	Attributes      uint32       `json:"attributes,omitempty"`
-	CreatedAt       *time.Time   `json:"created_at,omitempty"`
-	ModifiedAt      *time.Time   `json:"modified_at,omitempty"`
-	MFTChangedAt    *time.Time   `json:"mft_changed_at,omitempty"`
-	AccessedAt      *time.Time   `json:"accessed_at,omitempty"`
-	Names           []NameLink   `json:"names,omitempty"`
-	Streams         []Stream     `json:"streams,omitempty"`
-	Warnings        []Finding    `json:"warnings,omitempty"`
+	Identity        FileIdentity      `json:"identity"`
+	Path            string            `json:"path"`
+	PathStatus      string            `json:"path_status"`
+	ParentReference uint64            `json:"parent_reference,omitempty"`
+	ParentSequence  uint16            `json:"parent_sequence,omitempty"`
+	Name            string            `json:"name,omitempty"`
+	Type            string            `json:"type"`
+	Deleted         bool              `json:"deleted"`
+	HardLinkCount   uint16            `json:"hard_link_count"`
+	SizeBytes       uint64            `json:"size_bytes,omitempty"`
+	Attributes      uint32            `json:"attributes,omitempty"`
+	CreatedAt       *time.Time        `json:"created_at,omitempty"`
+	ModifiedAt      *time.Time        `json:"modified_at,omitempty"`
+	MFTChangedAt    *time.Time        `json:"mft_changed_at,omitempty"`
+	AccessedAt      *time.Time        `json:"accessed_at,omitempty"`
+	Names           []NameLink        `json:"names,omitempty"`
+	Streams         []Stream          `json:"streams,omitempty"`
+	ReparsePoint    *ReparsePointInfo `json:"reparse_point,omitempty"`
+	Warnings        []Finding         `json:"warnings,omitempty"`
+}
+
+// ReparsePointInfo exposes only the safe classification of a reparse point.
+// It deliberately omits substitute/print target paths and raw reparse data.
+type ReparsePointInfo struct {
+	TagName         string `json:"tag_name"`
+	TagValue        uint32 `json:"tag_value"`
+	MicrosoftOwned  bool   `json:"microsoft_owned"`
+	Relative        bool   `json:"relative"`
+	TargetAvailable bool   `json:"target_available"`
 }
 
 // Scan walks parsable MFT entries without materializing a full-volume file
@@ -528,6 +544,24 @@ func (reader *Reader) buildEntry(
 	if file.Size() > 0 {
 		entry.SizeBytes = uint64(file.Size())
 	}
+	if file.IsReparsePoint() {
+		reparse, reparseErr := file.ReparsePoint()
+		if reparseErr != nil {
+			entry.Warnings = append(entry.Warnings, Finding{
+				Code:    "ntfs_reparse_point_inspection_failed",
+				Message: "La entrada declara un reparse point, pero su etiqueta no pudo interpretarse; no se siguió el destino.",
+			})
+		} else if reparse != nil {
+			_, _, targetAvailable := reparse.Target()
+			entry.ReparsePoint = &ReparsePointInfo{
+				TagName:         reparse.TagName(),
+				TagValue:        reparse.ReparseType,
+				MicrosoftOwned:  reparse.IsMicrosoft(),
+				Relative:        reparse.IsRelative(),
+				TargetAvailable: targetAvailable,
+			}
+		}
+	}
 	if options.IncludeStreams && !mftEntry.IsDirectory() {
 		for _, stream := range file.Streams() {
 			readability := "readable"
@@ -538,7 +572,7 @@ func (reader *Reader) buildEntry(
 					blocking = stream.Support.BlockingError.Error()
 				}
 			}
-			entry.Streams = append(entry.Streams, Stream{
+			streamReport := Stream{
 				Name:           stream.Name,
 				SizeBytes:      stream.Size,
 				AllocatedBytes: stream.AllocatedSize,
@@ -549,7 +583,36 @@ func (reader *Reader) buildEntry(
 				Encrypted:      stream.Support.Encrypted,
 				WOFCompressed:  stream.Support.WOFCompressed,
 				BlockingError:  blocking,
-			})
+			}
+			streamFile, streamErr := file.OpenStream(stream.Name)
+			if streamErr == nil {
+				fragments, fragmentErr := streamFile.Fragments()
+				if fragmentErr == nil {
+					streamReport.FragmentationAvailable = true
+					streamReport.Fragmented = streamFile.IsFragmented()
+					for _, fragment := range fragments {
+						switch {
+						case fragment.Sparse:
+							streamReport.SparseExtentCount++
+						case fragment.Resident:
+							streamReport.ResidentExtentCount++
+						default:
+							streamReport.AllocatedExtentCount++
+						}
+					}
+				} else {
+					entry.Warnings = append(entry.Warnings, Finding{
+						Code:    "ntfs_stream_fragmentation_unavailable",
+						Message: "No se pudo consultar el mapa de fragmentos de uno de los streams; se conserva el inventario de nombres y tamaños.",
+					})
+				}
+			} else {
+				entry.Warnings = append(entry.Warnings, Finding{
+					Code:    "ntfs_stream_open_for_fragmentation_failed",
+					Message: "No se pudo abrir un stream para inspeccionar su fragmentación; su lectura no fue modificada.",
+				})
+			}
+			entry.Streams = append(entry.Streams, streamReport)
 		}
 	}
 	return entry, true, nil
