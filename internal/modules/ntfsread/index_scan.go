@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	DefaultMaxIndexEntries                  = uint64(250_000)
-	HardMaxIndexEntries                     = uint64(2_000_000)
+	DefaultMaxIndexEntries                 = uint64(250_000)
+	HardMaxIndexEntries                    = uint64(2_000_000)
 	DefaultMaxResidualIndexAllocationBytes = uint64(16 << 20)
 	HardMaxResidualIndexAllocationBytes    = uint64(32 << 20)
 )
@@ -57,46 +57,46 @@ type DirectoryIndexEvidence struct {
 }
 
 type IndexScanReport struct {
-	SchemaVersion                  string    `json:"schema_version"`
-	GeneratedAt                    time.Time `json:"generated_at"`
-	Status                         string    `json:"status"`
-	Filesystem                     string    `json:"filesystem"`
-	VolumeBytes                    uint64    `json:"volume_bytes"`
-	MFTRecordsAdvertised           uint64    `json:"mft_records_advertised"`
-	MFTRecordsAddressable          uint64    `json:"mft_records_addressable"`
-	MFTRecordsVisited              uint64    `json:"mft_records_visited"`
-	MFTRecordsUnparsed             uint64    `json:"mft_records_unparsed"`
-	MFTRecordsUnreported           uint64    `json:"mft_records_unreported"`
-	DirectoriesDiscovered          uint64    `json:"directories_discovered"`
-	DirectoriesVisited             uint64    `json:"directories_visited"`
-	DirectoriesUnavailable         uint64    `json:"directories_unavailable"`
-	DirectoriesPartial             uint64    `json:"directories_partial"`
-	IndexEntriesVisited            uint64    `json:"index_entries_visited"`
-	IndexEntriesEmitted            uint64    `json:"index_entries_emitted"`
-	IndexEntriesFromRoot           uint64    `json:"index_entries_from_root"`
-	IndexEntriesFromBlocks         uint64    `json:"index_entries_from_blocks"`
-	IndexEntriesFromResidual       uint64    `json:"index_entries_from_residual"`
-	IndexEntriesWithoutName        uint64    `json:"index_entries_without_name"`
-	ResidualDirectoriesVisited    uint64    `json:"residual_directories_visited"`
-	ResidualDirectoriesSkipped    uint64    `json:"residual_directories_skipped"`
-	ResidualEntriesVisited         uint64    `json:"residual_entries_visited"`
-	ResidualEntriesEmitted         uint64    `json:"residual_entries_emitted"`
-	ResidualAllocationBytesVisited uint64    `json:"residual_allocation_bytes_visited"`
-	ResidualEnabled                bool      `json:"residual_enabled"`
-	MFTReferencesActive            uint64    `json:"mft_references_active"`
-	MFTReferencesInactive          uint64    `json:"mft_references_inactive"`
-	MFTReferencesSequenceMismatch  uint64    `json:"mft_references_sequence_mismatch"`
-	MFTReferencesUnavailable       uint64    `json:"mft_references_unavailable"`
-	MFTReferencesOutsideLogicalMFT uint64    `json:"mft_references_outside_logical_mft"`
-	ParentReferencesMismatch       uint64    `json:"parent_references_mismatch"`
-	MaxMFTEntries                  uint64    `json:"max_mft_entries"`
-	MaxIndexEntries                uint64    `json:"max_index_entries"`
-	MaxResidualIndexAllocationBytes uint64   `json:"max_residual_index_allocation_bytes"`
-	LibraryReadOnly                bool      `json:"library_read_only"`
-	DiskWritesEnabled              bool      `json:"disk_writes_enabled"`
-	PhysicalReadOnlyProven         bool      `json:"physical_read_only_proven"`
-	Warnings                       []Finding `json:"warnings"`
-	ScopeNote                      string    `json:"scope_note"`
+	SchemaVersion                   string    `json:"schema_version"`
+	GeneratedAt                     time.Time `json:"generated_at"`
+	Status                          string    `json:"status"`
+	Filesystem                      string    `json:"filesystem"`
+	VolumeBytes                     uint64    `json:"volume_bytes"`
+	MFTRecordsAdvertised            uint64    `json:"mft_records_advertised"`
+	MFTRecordsAddressable           uint64    `json:"mft_records_addressable"`
+	MFTRecordsVisited               uint64    `json:"mft_records_visited"`
+	MFTRecordsUnparsed              uint64    `json:"mft_records_unparsed"`
+	MFTRecordsUnreported            uint64    `json:"mft_records_unreported"`
+	DirectoriesDiscovered           uint64    `json:"directories_discovered"`
+	DirectoriesVisited              uint64    `json:"directories_visited"`
+	DirectoriesUnavailable          uint64    `json:"directories_unavailable"`
+	DirectoriesPartial              uint64    `json:"directories_partial"`
+	IndexEntriesVisited             uint64    `json:"index_entries_visited"`
+	IndexEntriesEmitted             uint64    `json:"index_entries_emitted"`
+	IndexEntriesFromRoot            uint64    `json:"index_entries_from_root"`
+	IndexEntriesFromBlocks          uint64    `json:"index_entries_from_blocks"`
+	IndexEntriesFromResidual        uint64    `json:"index_entries_from_residual"`
+	IndexEntriesWithoutName         uint64    `json:"index_entries_without_name"`
+	ResidualDirectoriesVisited      uint64    `json:"residual_directories_visited"`
+	ResidualDirectoriesSkipped      uint64    `json:"residual_directories_skipped"`
+	ResidualEntriesVisited          uint64    `json:"residual_entries_visited"`
+	ResidualEntriesEmitted          uint64    `json:"residual_entries_emitted"`
+	ResidualAllocationBytesVisited  uint64    `json:"residual_allocation_bytes_visited"`
+	ResidualEnabled                 bool      `json:"residual_enabled"`
+	MFTReferencesActive             uint64    `json:"mft_references_active"`
+	MFTReferencesInactive           uint64    `json:"mft_references_inactive"`
+	MFTReferencesSequenceMismatch   uint64    `json:"mft_references_sequence_mismatch"`
+	MFTReferencesUnavailable        uint64    `json:"mft_references_unavailable"`
+	MFTReferencesOutsideLogicalMFT  uint64    `json:"mft_references_outside_logical_mft"`
+	ParentReferencesMismatch        uint64    `json:"parent_references_mismatch"`
+	MaxMFTEntries                   uint64    `json:"max_mft_entries"`
+	MaxIndexEntries                 uint64    `json:"max_index_entries"`
+	MaxResidualIndexAllocationBytes uint64    `json:"max_residual_index_allocation_bytes"`
+	LibraryReadOnly                 bool      `json:"library_read_only"`
+	DiskWritesEnabled               bool      `json:"disk_writes_enabled"`
+	PhysicalReadOnlyProven          bool      `json:"physical_read_only_proven"`
+	Warnings                        []Finding `json:"warnings"`
+	ScopeNote                       string    `json:"scope_note"`
 }
 
 // ScanDirectoryIndexes walks active $I30 B-trees using libntfs.WalkIndex and
@@ -405,6 +405,7 @@ func (reader *Reader) ScanDirectoryIndexes(
 					}
 					report.IndexEntriesVisited++
 					report.ResidualEntriesVisited++
+					report.IndexEntriesFromResidual++
 					if residualEntry.Name == "" {
 						report.IndexEntriesWithoutName++
 						continue
