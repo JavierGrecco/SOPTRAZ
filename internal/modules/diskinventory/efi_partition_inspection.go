@@ -255,7 +255,7 @@ func downgradeEFIInspection(report *EFIFileSystemInspection, code, message strin
 		}
 	}
 	report.FilesystemReport.Status = efifs.StatusPartial
-	const filesystemFindingCode := "efi_partition_post_read_revalidation_failed"
+	const filesystemFindingCode = "efi_partition_post_read_revalidation_failed"
 	hasFilesystemFinding := false
 	for _, finding := range report.FilesystemReport.Findings {
 		if finding.Code == filesystemFindingCode {
