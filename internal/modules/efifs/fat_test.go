@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -274,4 +275,35 @@ func makeLFNRecord(name string, shortName []byte) []byte {
 		}
 	}
 	return record
+}
+
+
+func TestInspectEFIPathsDistinguishesDiskReadFailureFromFilesystemCorruption(t *testing.T) {
+	image := makeFAT16WindowsEFIImage()
+	reader := failAtReaderAt{
+		source: bytes.NewReader(image),
+		failAt: fixtureFAT16DataStart,
+	}
+	report := InspectEFIPaths(context.Background(), reader, uint64(len(image)), []string{`\EFI\Microsoft\Boot\bootmgfw.efi`})
+	if report.Status != StatusPartial || len(report.Artifacts) != 1 ||
+		report.Artifacts[0].Status != ArtifactNotFoundIncomplete {
+		t.Fatalf("read failure was not preserved as incomplete evidence: %+v", report)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "efi_filesystem_invalid" {
+			t.Fatal("an I/O failure must not be reported as filesystem corruption")
+		}
+	}
+}
+
+type failAtReaderAt struct {
+	source *bytes.Reader
+	failAt int64
+}
+
+func (reader failAtReaderAt) ReadAt(buffer []byte, offset int64) (int, error) {
+	if offset >= reader.failAt {
+		return 0, errors.New("synthetic media read failure")
+	}
+	return reader.source.ReadAt(buffer, offset)
 }

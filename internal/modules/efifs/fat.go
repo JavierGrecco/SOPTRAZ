@@ -44,6 +44,7 @@ var (
 	ErrInvalidVolume     = errors.New("invalid FAT volume")
 	ErrUnsupportedVolume = errors.New("unsupported FAT volume")
 	ErrVolumeUnavailable = errors.New("FAT volume reader is unavailable")
+	ErrVolumeReadFailed  = errors.New("FAT volume read failed")
 )
 
 type Finding struct {
@@ -148,6 +149,9 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 		case errors.Is(err, ErrInvalidVolume):
 			report.Status = StatusCorrupt
 			report.addFinding("efi_filesystem_invalid", "El BPB o la geometría FAT no superó las comprobaciones estructurales.")
+		case errors.Is(err, ErrVolumeReadFailed):
+			report.Status = StatusUnavailable
+			report.addFinding("efi_filesystem_read_failed", "La lectura del volumen falló; SOPTRAZ no clasifica el sistema de archivos como corrupto.")
 		default:
 			report.Status = StatusUnavailable
 			report.addFinding("efi_filesystem_unavailable", "No se pudo leer el sector de arranque del volumen EFI.")
@@ -209,7 +213,10 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error) {
 	bootPrefix := make([]byte, 512)
 	if err := readExactAt(reader, bootPrefix, 0, partitionBytes); err != nil {
-		return nil, fmt.Errorf("%w: boot sector read failed: %v", ErrInvalidVolume, err)
+		if errors.Is(err, ErrVolumeReadFailed) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: boot sector is outside the declared partition", ErrInvalidVolume)
 	}
 	bytesPerSector := binary.LittleEndian.Uint16(bootPrefix[11:13])
 	if bytesPerSector != 512 && bytesPerSector != 1024 && bytesPerSector != 2048 && bytesPerSector != 4096 {
@@ -219,7 +226,10 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 	if bytesPerSector > 512 {
 		bootSector = make([]byte, int(bytesPerSector))
 		if err := readExactAt(reader, bootSector, 0, partitionBytes); err != nil {
-			return nil, fmt.Errorf("%w: full boot sector could not be read", ErrInvalidVolume)
+			if errors.Is(err, ErrVolumeReadFailed) {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w: full boot sector is outside the declared partition", ErrInvalidVolume)
 		}
 	}
 	if bootSector[int(bytesPerSector)-2] != 0x55 || bootSector[int(bytesPerSector)-1] != 0xAA {
@@ -355,6 +365,10 @@ func (volume *fatVolume) inspectPath(ctx context.Context, path string) (Artifact
 				artifact.Status = ArtifactNotFoundIncomplete
 				return artifact, false, &Finding{Code: "efi_directory_read_interrupted", Message: "La lectura de un directorio FAT se canceló antes de completar la cadena."}
 			}
+			if errors.Is(err, ErrVolumeReadFailed) {
+				artifact.Status = ArtifactNotFoundIncomplete
+				return artifact, false, &Finding{Code: "efi_directory_read_failed", Message: "La lectura de un directorio FAT falló; la ausencia de la ruta queda sin determinar."}
+			}
 			artifact.Status = ArtifactCorrupt
 			return artifact, false, &Finding{Code: "efi_directory_chain_invalid", Message: "La cadena de clusters de un directorio FAT está dañada o fuera de rango."}
 		}
@@ -401,6 +415,14 @@ func (volume *fatVolume) inspectPath(ctx context.Context, path string) (Artifact
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				artifact.Status = ArtifactNotFoundIncomplete
 				return artifact, false, &Finding{Code: "efi_artifact_chain_interrupted", Message: "La validación de la cadena FAT del archivo se canceló antes de completarse."}
+			}
+			if errors.Is(err, ErrVolumeReadFailed) {
+				artifact.Status = ArtifactNotFoundIncomplete
+				return artifact, false, &Finding{Code: "efi_artifact_read_failed", Message: "La lectura de metadatos de asignación del archivo falló; su integridad queda desconocida."}
+			}
+			if errors.Is(err, ErrUnsupportedVolume) {
+				artifact.Status = ArtifactUnsupported
+				return artifact, false, &Finding{Code: "efi_artifact_chain_limit", Message: "La cadena del archivo supera los límites de inspección; no se declara válida ni corrupta."}
 			}
 			artifact.Status = ArtifactCorrupt
 			return artifact, false, &Finding{Code: "efi_artifact_chain_invalid", Message: "La cadena FAT del archivo no cubre su tamaño declarado o contiene clusters inválidos."}
@@ -838,17 +860,17 @@ func (report *Report) addFinding(code, message string) {
 
 func readExactAt(reader io.ReaderAt, buffer []byte, offset, limit uint64) error {
 	if offset > limit || uint64(len(buffer)) > limit-offset || offset > math.MaxInt64 {
-		return io.ErrUnexpectedEOF
+		return fmt.Errorf("%w: read range exceeds the declared FAT volume", ErrInvalidVolume)
 	}
 	if len(buffer) == 0 {
 		return nil
 	}
 	n, err := reader.ReadAt(buffer, int64(offset))
 	if err != nil && !(errors.Is(err, io.EOF) && n == len(buffer)) {
-		return err
+		return fmt.Errorf("%w: %v", ErrVolumeReadFailed, err)
 	}
 	if n != len(buffer) {
-		return io.ErrUnexpectedEOF
+		return fmt.Errorf("%w: short read returned %d of %d bytes", ErrVolumeReadFailed, n, len(buffer))
 	}
 	return nil
 }
