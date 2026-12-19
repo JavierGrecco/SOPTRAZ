@@ -153,7 +153,7 @@ También se conserva `--number N` para diagnóstico explícito y casos de labora
 
 Esta primera integración de enumeración/particiones está disponible en Windows dentro del PR #142, todavía no integrada en `main`. En Linux/macOS responde como no soportada, en vez de fingir cobertura equivalente. Los handles son compartidos y de solo lectura: no demuestran exclusividad, no identifican por sí solos sistemas operativos ni dependencias de arranque y no permiten crear, borrar o formatear particiones.
 
-El PR #142 agrega un parser read-only FAT16/FAT32 para comprobar rutas EFI, cadenas de clusters y el archivo BCD compañero cuando se identifica Windows Boot Manager. Es una capa interna basada en `io.ReaderAt`; todavía no abre ni monta particiones físicas por su cuenta. [Alcance del parser EFI/FAT](docs/product/field-efi-filesystem-inspection.md).
+El PR #142 agrega inspección read-only FAT16/FAT32 y un lector Windows que abre la partición EFI seleccionada por huella física y firma/rango exacto de UEFI, revalida el disco antes y después de leerla y no monta ni escribe el volumen. La lectura puede ser incompleta si hay errores de E/S o cambios externos; no demuestra exclusividad ni la capacidad real de iniciar. [Alcance de la inspección EFI/FAT](docs/product/field-efi-filesystem-inspection.md).
 
 
 SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.

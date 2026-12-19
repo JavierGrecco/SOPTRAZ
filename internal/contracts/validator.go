@@ -34,6 +34,7 @@ var schemaFiles = map[string]string{
 	"disk-inventory-report":         "schemas/disk-inventory-report.schema.json",
 	"disk-partitions-inventory":     "schemas/disk-partitions-inventory.schema.json",
 	"disk-enumeration":              "schemas/disk-enumeration.schema.json",
+	"efi-filesystem-inspection":     "schemas/efi-filesystem-inspection.schema.json",
 	"organization-security-profile": "schemas/organization-security-profile.schema.json",
 }
 

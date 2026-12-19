@@ -1,0 +1,166 @@
+package diskinventory
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+const efiSelectionTestGUID = "04030201-0605-0807-090a-0b0c0d0e0f10"
+
+func TestValidEFIFileSystemSelectionRequiresStableDiskAndNonzeroSignature(t *testing.T) {
+	signature := gptUniquePartitionGUIDSHA256(efiSelectionTestGUID)
+	selection := EFIFileSystemSelection{
+		DiskFingerprint: "sha256:" + strings.Repeat("a", 64),
+		PartitionScheme: PartitionSchemeGPT,
+		PartitionNumber: 1,
+		PartitionFirstLBA: 2048,
+		PartitionLastLBA: 4095,
+		PartitionSignatureSHA256: signature,
+	}
+	if !validEFIFileSystemSelection(selection) {
+		t.Fatal("valid GPT partition selection was rejected")
+	}
+	selection.DiskFingerprint = "PhysicalDrive0"
+	if validEFIFileSystemSelection(selection) {
+		t.Fatal("transient disk number was accepted as a stable physical identity")
+	}
+	selection.DiskFingerprint = "sha256:" + strings.Repeat("a", 64)
+	zero := make([]byte, 16)
+	zeroDigest := sha256.Sum256(zero)
+	selection.PartitionSignatureSHA256 = hex.EncodeToString(zeroDigest[:])
+	if validEFIFileSystemSelection(selection) {
+		t.Fatal("zero GPT partition GUID digest must not be resolvable")
+	}
+}
+
+func TestMatchEFIFileSystemPartitionRequiresExactGPTSignatureAndRange(t *testing.T) {
+	table := PartitionTable{
+		Scheme: PartitionSchemeGPT,
+		Status: PartitionTableValid,
+		DiskSizeBytes: 10000 * 512,
+		TotalSectors: 10000,
+		Partitions: []PartitionTableEntry{{
+			Number: 1,
+			UniqueGUID: efiSelectionTestGUID,
+			FirstLBA: 2048,
+			LastLBA: 4095,
+		}},
+	}
+	selection := EFIFileSystemSelection{
+		DiskFingerprint: "sha256:" + strings.Repeat("b", 64),
+		PartitionScheme: PartitionSchemeGPT,
+		PartitionNumber: 1,
+		PartitionFirstLBA: 2048,
+		PartitionLastLBA: 4095,
+		PartitionSignatureSHA256: gptUniquePartitionGUIDSHA256(efiSelectionTestGUID),
+	}
+	entry, offset, size, err := matchEFIFileSystemPartition(table, 512, selection)
+	if err != nil {
+		t.Fatalf("matching GPT partition rejected: %v", err)
+	}
+	if entry.Number != 1 || offset != 2048*512 || size != 2048*512 {
+		t.Fatalf("unexpected matched GPT partition range: entry=%+v offset=%d size=%d", entry, offset, size)
+	}
+
+	selection.PartitionFirstLBA++
+	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrEFIFileSystemPartitionMismatch) {
+		t.Fatalf("LBA mismatch error = %v, want partition mismatch", err)
+	}
+	selection.PartitionFirstLBA = 2048
+	selection.PartitionSignatureSHA256 = strings.Repeat("0", 64)
+	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrInvalidEFIFileSystemSelection) {
+		t.Fatalf("invalid signature error = %v, want invalid selection", err)
+	}
+}
+
+func TestMatchEFIFileSystemPartitionUsesMBRDiskSignatureFingerprint(t *testing.T) {
+	const diskBytes = 100 * 512
+	image := make([]byte, diskBytes)
+	copy(image[440:444], []byte{0x12, 0x34, 0x56, 0x78})
+	entry := image[446:462]
+	entry[4] = 0x07
+	binary.LittleEndian.PutUint32(entry[8:12], 1)
+	binary.LittleEndian.PutUint32(entry[12:16], 20)
+	image[510], image[511] = 0x55, 0xAA
+	table, err := ParsePartitionTable(bytes.NewReader(image), 512, diskBytes)
+	if err != nil {
+		t.Fatalf("ParsePartitionTable() error = %v", err)
+	}
+	selection := EFIFileSystemSelection{
+		DiskFingerprint: "sha256:" + strings.Repeat("c", 64),
+		PartitionScheme: PartitionSchemeMBR,
+		PartitionNumber: 1,
+		PartitionFirstLBA: 1,
+		PartitionLastLBA: 20,
+		PartitionSignatureSHA256: table.MBRDiskSignatureSHA256(),
+	}
+	partition, offset, size, err := matchEFIFileSystemPartition(table, 512, selection)
+	if err != nil {
+		t.Fatalf("matching MBR partition rejected: %v", err)
+	}
+	if partition.MBRType != 0x07 || offset != 512 || size != 20*512 {
+		t.Fatalf("unexpected MBR partition match: %+v offset=%d size=%d", partition, offset, size)
+	}
+}
+
+func TestMatchEFIFileSystemPartitionRejectsPartialTablesAndWrongSchemes(t *testing.T) {
+	table := PartitionTable{
+		Scheme: PartitionSchemeGPT,
+		Status: PartitionTablePartial,
+		DiskSizeBytes: 10000 * 512,
+		TotalSectors: 10000,
+		Partitions: []PartitionTableEntry{{
+			Number: 1, UniqueGUID: efiSelectionTestGUID, FirstLBA: 2048, LastLBA: 4095,
+		}},
+	}
+	selection := EFIFileSystemSelection{
+		DiskFingerprint: "sha256:" + strings.Repeat("d", 64),
+		PartitionScheme: PartitionSchemeGPT,
+		PartitionNumber: 1,
+		PartitionFirstLBA: 2048,
+		PartitionLastLBA: 4095,
+		PartitionSignatureSHA256: gptUniquePartitionGUIDSHA256(efiSelectionTestGUID),
+	}
+	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrInvalidEFIFileSystemSelection) {
+		t.Fatalf("partial table error = %v, want invalid selection evidence", err)
+	}
+	table.Status = PartitionTableValid
+	selection.PartitionScheme = PartitionSchemeMBR
+	if _, _, _, err := matchEFIFileSystemPartition(table, 512, selection); !errors.Is(err, ErrEFIFileSystemPartitionMismatch) {
+		t.Fatalf("wrong partition scheme error = %v, want mismatch", err)
+	}
+}
+
+func TestBoundedPartitionReaderAtCannotEscapeSelectedRange(t *testing.T) {
+	source := bytes.NewReader([]byte("0123456789"))
+	reader := boundedPartitionReaderAt{source: source, start: 2, length: 5}
+	buffer := make([]byte, 3)
+	n, err := reader.ReadAt(buffer, 1)
+	if err != nil || n != 3 || string(buffer) != "345" {
+		t.Fatalf("bounded read = %q, n=%d, err=%v", buffer, n, err)
+	}
+	if _, err := reader.ReadAt(make([]byte, 2), 4); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("partition overrun error = %v, want unexpected EOF", err)
+	}
+	if _, err := (boundedPartitionReaderAt{source: source, start: ^uint64(0), length: 2}).ReadAt([]byte{1}, 1); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("absolute offset overflow error = %v, want unexpected EOF", err)
+	}
+}
+
+func TestGPTUniquePartitionGUIDSHA256UsesEFIByteOrder(t *testing.T) {
+	got := gptUniquePartitionGUIDSHA256(efiSelectionTestGUID)
+	raw, err := hex.DecodeString("0102030405060708090a0b0c0d0e0f10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(raw)
+	if got != hex.EncodeToString(digest[:]) {
+		t.Fatalf("GUID digest = %s, want %x", got, digest)
+	}
+}

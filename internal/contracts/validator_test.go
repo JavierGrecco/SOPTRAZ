@@ -35,6 +35,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"rescue-media", "rescue-media-manifest.example.json"},
 		{"rescue-media-target-binding", "rescue-media-target-binding.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
+		{"efi-filesystem-inspection", "efi-filesystem-inspection.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {
@@ -388,5 +389,29 @@ func TestOrganizationSecurityProfileRejectsUnknownFieldsAndOversizedInput(t *tes
 	if err := ValidateDocument("organization-security-profile", make([]byte, securityposture.MaxOrganizationProfileBytes+1)); err == nil ||
 		!strings.Contains(err.Error(), "límite") {
 		t.Fatalf("oversized organization profile error = %v", err)
+	}
+}
+
+func TestEFIFileSystemInspectionContractRejectsForbiddenEffects(t *testing.T) {
+	raw := string(readExample(t, "efi-filesystem-inspection.example.json"))
+	for _, test := range []struct {
+		name string
+		from string
+		to   string
+	}{
+		{name: "filesystem mounted", from: `"volume_mounted": false`, to: `"volume_mounted": true`},
+		{name: "EFI executed", from: `"files_executed": false`, to: `"files_executed": true`},
+		{name: "filesystem mutated", from: `"mutations_applied": false`, to: `"mutations_applied": true`},
+		{name: "exclusive access claimed", from: `"exclusive_access_proven": false`, to: `"exclusive_access_proven": true`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := strings.Replace(raw, test.from, test.to, 1)
+			if candidate == raw {
+				t.Fatal("test fixture did not replace the target field")
+			}
+			if err := ValidateDocument("efi-filesystem-inspection", []byte(candidate)); err == nil {
+				t.Fatal("contract accepted a forbidden effect or false exclusivity claim")
+			}
+		})
 	}
 }

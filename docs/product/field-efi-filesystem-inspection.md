@@ -4,7 +4,7 @@
 
 ## Alcance implementado
 
-El paquete `internal/modules/efifs` expone `InspectEFIPaths(ctx, reader, partitionBytes, paths)`. Consume un `io.ReaderAt` que el llamador debe delimitar exactamente al comienzo y al tamaño de una partición/volumen EFI ya identificado.
+El paquete `internal/modules/efifs` expone `InspectEFIPaths(ctx, reader, partitionBytes, paths)`. Consume un `io.ReaderAt` que el llamador debe delimitar exactamente al comienzo y al tamaño de una partición/volumen EFI ya identificado. `diskinventory.InspectPhysicalPartitionEFIPaths` proporciona la selección nativa Windows: vuelve a enumerar, abre el `PhysicalDrive` en `GENERIC_READ`, revalida huella/capacidad/bus/tabla y delimita el rango exacto de la partición antes de invocar el parser.
 
 - Valida el BPB y la geometría del volumen.
 - Reconoce FAT16 y FAT32; FAT12, exFAT, NTFS y otros formatos quedan explícitamente como no compatibles.
@@ -22,7 +22,7 @@ El módulo consulta metadatos FAT y cadenas de asignación; **no lee ni valida e
 
 No compara todavía las copias espejo FAT, no comprueba el sector de arranque de respaldo FAT32, no aplica recuperación FSInfo, no soporta directorios por encima del límite de lectura, y no examina automáticamente cargadores no referenciados por las rutas UEFI recibidas. La inspección de BCD es por ahora detección de presencia y asignación FAT, no validación del almacén REGF.
 
-`InspectEFIPaths` no monta volúmenes, no ejecuta archivos, no cambia permisos, no altera FAT ni escribe discos. El paquete no abre dispositivos físicos: no debe llamarse con una ruta o handle arbitrario. El siguiente paso es crear en `diskinventory` una API de callback que abra el disco por huella estable, revalide identidad y tabla GPT/MBR, delimite exactamente el rango de la partición correlacionada y solo entonces invoque este parser sobre el rango de lectura. Esa integración deberá conservar el estado parcial si no puede demostrar la identidad del volumen.
+`InspectEFIPaths` no monta volúmenes, no ejecuta archivos, no cambia permisos, no altera FAT ni escribe discos. La API física inicial solo está implementada en Windows. No monta volúmenes y no demuestra exclusividad: el handle comparte lectura/escritura con el sistema y otros procesos pueden modificar el medio. Revalida la misma tabla después del análisis y degrada las conclusiones si detecta cambios; aun así, no ofrece una instantánea atómica ni impide escrituras externas.
 
 ## Estados que no deben confundirse
 
