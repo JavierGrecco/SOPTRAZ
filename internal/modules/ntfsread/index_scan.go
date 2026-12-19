@@ -47,21 +47,21 @@ type DirectoryIndexEvidence struct {
 }
 
 type IndexScanReport struct {
-	SchemaVersion                 string    `json:"schema_version"`
-	GeneratedAt                   time.Time `json:"generated_at"`
-	Status                        string    `json:"status"`
-	Filesystem                    string    `json:"filesystem"`
-	VolumeBytes                   uint64    `json:"volume_bytes"`
-	MFTRecordsAdvertised          uint64    `json:"mft_records_advertised"`
-	MFTRecordsAddressable         uint64    `json:"mft_records_addressable"`
-	MFTRecordsVisited             uint64    `json:"mft_records_visited"`
-	MFTRecordsUnparsed            uint64    `json:"mft_records_unparsed"`
-	MFTRecordsUnreported          uint64    `json:"mft_records_unreported"`
-	DirectoriesDiscovered         uint64    `json:"directories_discovered"`
-	DirectoriesVisited            uint64    `json:"directories_visited"`
-	DirectoriesUnavailable       uint64    `json:"directories_unavailable"`
-	DirectoriesPartial            uint64    `json:"directories_partial"`
-	IndexEntriesVisited           uint64    `json:"index_entries_visited"`
+	SchemaVersion                  string    `json:"schema_version"`
+	GeneratedAt                    time.Time `json:"generated_at"`
+	Status                         string    `json:"status"`
+	Filesystem                     string    `json:"filesystem"`
+	VolumeBytes                    uint64    `json:"volume_bytes"`
+	MFTRecordsAdvertised           uint64    `json:"mft_records_advertised"`
+	MFTRecordsAddressable          uint64    `json:"mft_records_addressable"`
+	MFTRecordsVisited              uint64    `json:"mft_records_visited"`
+	MFTRecordsUnparsed             uint64    `json:"mft_records_unparsed"`
+	MFTRecordsUnreported           uint64    `json:"mft_records_unreported"`
+	DirectoriesDiscovered          uint64    `json:"directories_discovered"`
+	DirectoriesVisited             uint64    `json:"directories_visited"`
+	DirectoriesUnavailable         uint64    `json:"directories_unavailable"`
+	DirectoriesPartial             uint64    `json:"directories_partial"`
+	IndexEntriesVisited            uint64    `json:"index_entries_visited"`
 	IndexEntriesEmitted            uint64    `json:"index_entries_emitted"`
 	IndexEntriesFromRoot           uint64    `json:"index_entries_from_root"`
 	IndexEntriesFromBlocks         uint64    `json:"index_entries_from_blocks"`
@@ -373,7 +373,6 @@ func (reader *Reader) indexDirectoryPath(recordNumber uint64, entry *libntfs.MFT
 	path, _, _ := reader.resolveEntryPath(recordNumber, fileName)
 	return path
 }
-
 
 // addFinding retains a bounded set of unique findings for the directory-index
 // scan without allowing damaged volumes to grow the report without limit.
