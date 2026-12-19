@@ -107,6 +107,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDiskList(args, stdout, stderr)
 	case "disk-partitions":
 		return runDiskPartitions(args, stdout, stderr)
+	case "uefi-boot-report":
+		return runUEFIBootReport(args, stdout, stderr)
 	case "dns-test":
 		return runDNSTest(args, stdout, stderr)
 	case "network-test":
@@ -330,6 +332,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
 	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
 	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
+	fmt.Fprintln(w, "  soptraz uefi-boot-report [--json]  (Windows/WinPE UEFI, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
