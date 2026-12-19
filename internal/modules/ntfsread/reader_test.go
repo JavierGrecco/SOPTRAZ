@@ -150,6 +150,52 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 	}
 }
 
+func TestScanStopsBeforeReadingMFTWhenDataRunsAreInvalid(t *testing.T) {
+	image := makeNTFSFixture(t)
+	mftStart := testNTFSMFTCluster * testNTFSClusterBytes
+	firstAttribute := int(binary.LittleEndian.Uint16(image[mftStart+20 : mftStart+22]))
+	runHeader := mftStart + firstAttribute + 64
+	if image[runHeader] != 0x11 {
+		t.Fatalf("unexpected MFT data run header: 0x%02x", image[runHeader])
+	}
+	// The first run now points beyond the last cluster in this volume.
+	image[runHeader+2] = byte(testNTFSClusters + 8)
+
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() should preserve a tolerant volume with a bad MFT run list: %v", err)
+	}
+	defer reader.Close()
+	if reader.volume.MFTDataRunsError() == nil {
+		t.Fatal("fixture should have an out-of-volume $MFT data run")
+	}
+
+	emitted := 0
+	report, err := reader.Scan(context.Background(), ScanOptions{}, func(Entry) error {
+		emitted++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("invalid MFT runs should produce a partial report, not continue or fail unexpectedly: %v", err)
+	}
+	if report.Status != StatusPartial || report.MFTDataRunsValid ||
+		report.EntriesVisited != 0 || emitted != 0 {
+		t.Fatalf("scan did not fail closed on invalid MFT runs: %+v, emitted=%d", report, emitted)
+	}
+	if !hasScanFinding(report, "ntfs_mft_data_runs_invalid") {
+		t.Fatalf("missing invalid MFT run-list finding: %+v", report.Warnings)
+	}
+}
+
+func hasScanFinding(report ScanReport, code string) bool {
+	for _, finding := range report.Warnings {
+		if finding.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
 func TestScanHonorsEntryLimitAndCancellation(t *testing.T) {
 	image := makeNTFSFixture(t)
 	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
