@@ -523,6 +523,9 @@ func scanUSNJournalStream(
 		report.SparseBytesSkipped > 0 || report.RecordsMalformed > 0 || report.IncompleteTailBytes > 0 {
 		report.Status = StatusPartial
 	}
+	if report.RecordLimitReached {
+		return report, errUSNRecordLimit
+	}
 	return report, nil
 }
 
