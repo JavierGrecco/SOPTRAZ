@@ -3,6 +3,7 @@ package fieldinventory
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,30 @@ func TestCollectTelemetryReturnsValidatedStablePrivacyMinimizedSnapshot(t *testi
 		if strings.Contains(string(encoded), forbidden) {
 			t.Errorf("telemetry export unexpectedly contains %q: %s", forbidden, encoded)
 		}
+	}
+}
+
+func TestTelemetryPercentAvailableRequiresNonZeroCapacity(t *testing.T) {
+	tests := []struct {
+		name        string
+		totalBytes  uint64
+		percent     float64
+		want        bool
+	}{
+		{name: "zero capacity has no defined percentage", totalBytes: 0, percent: 0, want: false},
+		{name: "zero use with capacity", totalBytes: 1024, percent: 0, want: true},
+		{name: "full use with capacity", totalBytes: 1024, percent: 100, want: true},
+		{name: "percentage above range", totalBytes: 1024, percent: 100.1, want: false},
+		{name: "negative percentage", totalBytes: 1024, percent: -0.1, want: false},
+		{name: "not a number", totalBytes: 1024, percent: math.NaN(), want: false},
+		{name: "infinite", totalBytes: 1024, percent: math.Inf(1), want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := telemetryPercentAvailable(test.totalBytes, test.percent); got != test.want {
+				t.Fatalf("telemetryPercentAvailable(%d, %v) = %t, want %t", test.totalBytes, test.percent, got, test.want)
+			}
+		})
 	}
 }
 
