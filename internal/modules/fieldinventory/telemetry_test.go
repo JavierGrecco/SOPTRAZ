@@ -60,13 +60,8 @@ func TestTelemetrySnapshotValidateRejectsMutationAndIncorrectAvailability(t *tes
 
 	mismatch := snapshot
 	mismatch.Metrics = append([]TelemetryMetric(nil), snapshot.Metrics...)
-	for index := range mismatch.Metrics {
-		if mismatch.Metrics[index].Availability == TelemetryMetricUnavailable ||
-			mismatch.Metrics[index].Availability == TelemetryMetricUnsupported {
-			mismatch.Metrics[index].Value = json.RawMessage("0")
-			break
-		}
-	}
+	mismatch.Metrics[0].Availability = TelemetryMetricUnavailable
+	mismatch.Metrics[0].Value = json.RawMessage("0")
 	if err := mismatch.Validate(); err == nil {
 		t.Fatal("Validate() accepted a non-null value for unavailable/unsupported metric")
 	}
