@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	libntfs "github.com/aoiflux/libntfs"
@@ -212,6 +213,18 @@ func (reader *Reader) ScanLogFile(
 		addLogFileFinding(&report, "ntfs_logfile_restart_area_unavailable", "No se pudo validar un área de reinicio RSTR de $LogFile; no se recorrió con geometría por defecto.")
 		return report, restartErr
 	}
+	ntfsClientFound := false
+	for _, client := range restart.Clients {
+		if strings.EqualFold(strings.TrimSpace(client.Name), "NTFS") {
+			ntfsClientFound = true
+			break
+		}
+	}
+	if !ntfsClientFound {
+		report.Status = StatusUnsupported
+		addLogFileFinding(&report, "ntfs_logfile_ntfs_client_missing", "El área RSTR no contiene un cliente NTFS identificable; se rechazó el recorrido.")
+		return report, nil
+	}
 	if !supportedLogPageSize(restart.LogPageSize) {
 		report.Status = StatusUnsupported
 		addLogFileFinding(&report, "ntfs_logfile_page_geometry_unsupported", "El tamaño de página declarado por RSTR no está dentro del rango validado (4 KiB–64 KiB, potencia de dos).")
@@ -235,9 +248,10 @@ func (reader *Reader) ScanLogFile(
 	records, collection, walkErr := collectBoundedLogRecords(ctx, options.MaxRecords, reader.volume.EachLogRecordContext)
 	report.RecordsParsed = collection.parsed
 	report.RecordLimitReached = collection.limitReached
+	cancelledDuringRead := errors.Is(walkErr, context.Canceled) || errors.Is(walkErr, context.DeadlineExceeded)
 	if walkErr != nil {
 		report.Status = StatusPartial
-		if errors.Is(walkErr, context.Canceled) {
+		if cancelledDuringRead {
 			addLogFileFinding(&report, "ntfs_logfile_cancelled", "La inspección se canceló; los registros ya leídos se conservan como evidencia parcial.")
 		} else {
 			addLogFileFinding(&report, "ntfs_logfile_read_failed", "El recorrido de páginas de $LogFile se interrumpió.")
@@ -251,6 +265,10 @@ func (reader *Reader) ScanLogFile(
 		return report, walkErr
 	}
 	if len(records) == 0 {
+		if !report.RecordLimitReached && walkErr == nil {
+			report.BytesScanned = uint64(size)
+			report.BytesScannedMeasured = true
+		}
 		if report.Status == StatusAvailable {
 			addLogFileFinding(&report, "ntfs_logfile_no_records", "No se encontraron registros de log interpretables dentro de la ventana retenida.")
 		}
@@ -285,10 +303,12 @@ func (reader *Reader) ScanLogFile(
 
 	mftCache := make(map[FileIdentity]logMFTMatch)
 	for _, record := range records {
-		if err := ctx.Err(); err != nil {
-			report.Status = StatusPartial
-			addLogFileFinding(&report, "ntfs_logfile_cancelled", "La emisión de eventos se canceló; el resumen contiene la cobertura obtenida.")
-			return report, err
+		if !cancelledDuringRead {
+			if err := ctx.Err(); err != nil {
+				report.Status = StatusPartial
+				addLogFileFinding(&report, "ntfs_logfile_cancelled", "La emisión de eventos se canceló; el resumen contiene la cobertura obtenida.")
+				return report, err
+			}
 		}
 		if !record.IsClientRecord() {
 			report.RestartRecords++

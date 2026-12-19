@@ -19,11 +19,13 @@ El comando inicial es:
 soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
 soptraz ntfs-copy --source <imagen-o-dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]
 soptraz ntfs-usn-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]
+soptraz ntfs-log-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-bytes N] [--max-records N] [--ndjson]
 soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
 soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]
 ```
 
 - `ntfs-scan` enumera el volumen y produce el resumen de cobertura.
+- `ntfs-log-scan` valida RSTR, geometría de páginas y cliente NTFS antes de leer `$LogFile` con presupuesto por tamaño y registros; agrupa transacciones, resuelve la tabla de atributos cuando está disponible y correlaciona identidad MFT número+secuencia. Omite los payloads redo/undo y no reproduce operaciones. Los LSN no son timestamps; el log es circular y puede haber sobrescrito registros antiguos.
 - `ntfs-usn-scan` lee `$UsnJrnl:$J` en bloques, con límites por bytes/registros y cancelación. Por defecto lee como máximo 16 MiB y emite hasta 25.000 eventos; los topes absolutos son 128 MiB y 250.000 eventos. `--since` acepta RFC3339 y filtra registros V2/V3 con timestamp. Los registros V4 no contienen timestamp ni nombre y se conservan marcados como tiempo no disponible.
 - `ntfs-copy` y `ntfs-copy-partition` exportan un stream MFT por número de registro y secuencia, sin cargarlo entero en RAM. La opción `--stream` elige un ADS; si se omite, copia el stream predeterminado `$DATA`. Requieren límite de bytes y crean un destino nuevo sin sobrescribir archivos existentes. Si falla o se cancela, eliminan el archivo parcial. En la ruta física, identidad, geometría y tabla se vuelven a comprobar sobre el mismo handle después de la lectura. **El operador debe elegir un destino en un dispositivo físico independiente**; el comando no puede demostrar esa independencia.
 
@@ -36,6 +38,10 @@ soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gp
 - `--ndjson`: emite una entrada JSON por línea y un resumen final, sin acumular toda la salida en memoria.
 
 La interfaz de módulo examina índices MFT en orden, con cancelación y un máximo aplicado a los índices lógicos crudos antes de intentar interpretar cada entrada. El tamaño lógico se obtiene del `$DATA.RealSize` del registro 0 y se divide por el tamaño asignado de cada registro MFT. Se limita adicionalmente a la capacidad que los data runs permiten direccionar: el informe distingue registros lógicos anunciados, capacidad direccionable, registros visitados, interpretados, no interpretables y registros que quedaron sin revisar. Emite los registros válidos a un callback y no genera un gran slice con todos los archivos; también informa si los data runs de `$MFT` pasaron la validación del parser. El inventario incluye rutas reconstruidas a partir de referencias parentales, identidad MFT (número + secuencia), enlaces/nombres, directorios, archivos, tamaños, marcas de tiempo, atributos y streams `$DATA` alternativos (ADS). La copia de un stream usa bloques de 1 MiB y calcula SHA-256 mientras se transmite; antes de copiar revalida el número de secuencia MFT para evitar leer un registro que haya sido reutilizado.
+
+## `$LogFile` — diario transaccional NTFS
+
+`ntfs-log-scan` inspecciona la ventana circular de `$LogFile` usando `libntfs v0.3.6`: valida el área RSTR y el cliente `NTFS`, requiere tamaño de página de 4–64 KiB y limita el stream a 64 MiB por defecto (128 MiB máximo), con 25.000 registros por defecto (100.000 máximo). Agrupa transacciones por LSN, expone operaciones redo/undo como nombres, longitudes de payload y referencias de atributo; cuando el volcado de la tabla está retenido, identifica el registro MFT y su secuencia, contrastándolos con el estado actual. No expone bytes redo/undo, no reconstruye el contenido previo/posterior, no ejecuta replay y no convierte LSN en una fecha de calendario. Los reportes incompletos por cancelación, sparse o límite quedan marcados como parciales.
 
 ## Comparación con herramientas forenses maduras
 
