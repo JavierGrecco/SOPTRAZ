@@ -644,7 +644,6 @@ func TestServiceReportRejectsInvalidArguments(t *testing.T) {
 	}
 }
 
-
 func TestNTFSScanRequiresExplicitSourceAndPartitionSize(t *testing.T) {
 	for _, args := range [][]string{
 		{"ntfs-scan"},
