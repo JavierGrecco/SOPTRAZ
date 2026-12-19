@@ -187,6 +187,29 @@ test("rejects revoked, disabled or invalid imported primary keys", async () => {
   });
 });
 
+test("ignores a revoked unrelated subkey but rejects a revoked signing subkey", async () => {
+  await withFixture(async ({ inputDirectory, gpgExecutable, lock }) => {
+    const unrelatedFingerprint = "C".repeat(40);
+    const unrelatedRevoked = publicKeyListing() + [
+      "sub:r:255:22:CCCCCCCCCCCCCCCC:1700000000:::::e:::::ed25519::",
+      "fpr:::::::::" + unrelatedFingerprint + ":"
+    ].join("\n") + "\n";
+    const unrelatedMock = mockGpg({ keyListing: unrelatedRevoked });
+    const accepted = await verifySmartmontoolsSource({
+      lock, inputDirectory, gpgExecutable, runCommand: unrelatedMock.runner
+    });
+    assert.equal(accepted.verification, "openpgp-signature-verified");
+
+    const revokedSigner = mockGpg({
+      keyListing: publicKeyListing(expectedPrimary, "-", "", "r", "")
+    });
+    await assert.rejects(
+      verifySmartmontoolsSource({ lock, inputDirectory, gpgExecutable, runCommand: revokedSigner.runner }),
+      /clave primaria o la clave firmante está revocada/
+    );
+  });
+});
+
 test("accepts an expired primary key when the detached signature predates its expiry", async () => {
   await withFixture(async ({ inputDirectory, gpgExecutable, lock }) => {
     const expiresAt = "1796500000";
