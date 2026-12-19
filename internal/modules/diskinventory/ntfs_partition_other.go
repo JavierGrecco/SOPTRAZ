@@ -5,6 +5,7 @@ package diskinventory
 import (
 	"context"
 	"errors"
+	"io"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
 )
@@ -23,4 +24,18 @@ func inspectPhysicalPartitionNTFSNative(
 		"ntfs_physical_partition_unsupported",
 		"El proveedor físico NTFS no está disponible en esta plataforma.")
 	return report, errors.New("physical NTFS partition inspection is currently supported on Windows only")
+}
+
+func copyPhysicalPartitionNTFSStreamNative(
+	_ context.Context,
+	selection NTFSPartitionSelection,
+	identity ntfsread.FileIdentity,
+	streamName string,
+	_ io.Writer,
+	_ uint64,
+) (NTFSStreamCopyReport, error) {
+	report := newNTFSStreamCopyReport(selection, identity, streamName)
+	report.Status = NTFSInspectionUnsupported
+	report.addFinding("ntfs_physical_copy_unsupported", "La copia desde particiones físicas NTFS está implementada inicialmente para Windows/WinPE.")
+	return report, errors.New("physical NTFS stream copy is currently supported on Windows only")
 }
