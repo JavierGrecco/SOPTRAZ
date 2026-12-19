@@ -109,6 +109,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDiskPartitions(args, stdout, stderr)
 	case "ntfs-scan":
 		return runNTFSScan(args, stdout, stderr)
+	case "ntfs-copy":
+		return runNTFSCopy(args, stdout, stderr)
 	case "uefi-boot-report":
 		return runUEFIBootReport(args, stdout, stderr)
 	case "dns-test":
@@ -335,6 +337,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
 	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
 	fmt.Fprintln(w, "  soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]")
+	fmt.Fprintln(w, "  soptraz ntfs-copy --source <imagen|dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]")
 	fmt.Fprintln(w, "  soptraz uefi-boot-report [--json]  (Windows/WinPE UEFI, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
@@ -348,5 +351,6 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "windows-offline-evtx-probe comprueba EvtQueryFilePath con un EVTX benigno explícito; no analiza el Windows averiado ni exporta XML.")
 	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")
 	fmt.Fprintln(w, "ntfs-scan requiere un rango de partición explícito; abre la fuente en lectura, acota el lector a ese rango, recorre la MFT e informa archivos, ADS y metadatos eliminados. No repara ni recupera contenido EFS/WOF.")
+	fmt.Fprintln(w, "ntfs-copy exporta un stream identificado por registro+secuencia MFT, lo copia por bloques con SHA-256 y se niega a sobrescribir destinos existentes; no comprueba que el destino sea otro medio físico.")
 	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }
