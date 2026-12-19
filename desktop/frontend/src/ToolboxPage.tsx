@@ -3,6 +3,7 @@ import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsO
 import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
+import LogFilePanel from "./LogFilePanel";
 
 type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
@@ -768,6 +769,7 @@ export default function ToolboxPage({
       </section>
 
       <USNJournalPanel />
+      <LogFilePanel />
 
       <section className="tb-windows-offline-panel">
         <div className="tb-cleanup-heading">

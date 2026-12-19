@@ -1374,3 +1374,100 @@ export interface USNJournalResponse {
   report: USNJournalReport;
   events: USNJournalEvent[];
 }
+
+
+export interface LogFileRequest {
+  source_path: string;
+  offset: number;
+  size: number;
+  max_bytes?: number;
+  max_records?: number;
+}
+export interface LogFileIdentity {
+  record_number: number;
+  sequence_number: number;
+}
+export interface LogFileTarget {
+  identity: LogFileIdentity;
+  attribute_type: string;
+  attribute_name?: string;
+  attribute_slot_in_use: boolean;
+  open_lsn?: string;
+}
+export interface LogFileEvent {
+  lsn: string;
+  client_previous_lsn: string;
+  client_undo_next_lsn: string;
+  record_type: string;
+  transaction_id: number;
+  redo_operation: string;
+  undo_operation: string;
+  target_attribute: number;
+  target_vcn: string;
+  mft_cluster_index: number;
+  record_offset: number;
+  attribute_offset: number;
+  redo_data_bytes: number;
+  undo_data_bytes: number;
+  touched_cluster_count: number;
+  target?: LogFileTarget;
+  target_mft_state: string;
+  current_path?: string;
+}
+export interface LogFileTransaction {
+  id: number;
+  first_lsn: string;
+  last_lsn: string;
+  record_count: number;
+  operations: string[];
+  committed: boolean;
+  forgotten: boolean;
+  window_state: string;
+}
+export interface LogFileFinding {
+  code: string;
+  message: string;
+}
+export interface LogFileReport {
+  schema_version: string;
+  generated_at: string;
+  status: string;
+  volume_bytes: number;
+  log_file_bytes: number;
+  max_bytes: number;
+  max_records: number;
+  log_page_size: number;
+  current_lsn?: string;
+  chkdsk_lsn?: string;
+  restart_open_count: number;
+  restart_area_available: boolean;
+  bytes_scanned: number;
+  bytes_scanned_measured: boolean;
+  records_parsed: number;
+  records_emitted: number;
+  client_records: number;
+  restart_records: number;
+  transactions_grouped: number;
+  transactions_open_at_window: number;
+  transactions_committed: number;
+  transactions_forgotten: number;
+  attributes_resolved: number;
+  attributes_unresolved: number;
+  mft_current_matches: number;
+  mft_sequence_mismatches: number;
+  mft_inactive_matches: number;
+  mft_unavailable: number;
+  sparse_bytes: number;
+  sparse_regions: number;
+  record_limit_reached: boolean;
+  library_read_only: boolean;
+  disk_writes_enabled: boolean;
+  physical_read_only_proven: boolean;
+  warnings: LogFileFinding[];
+  scope_note: string;
+}
+export interface LogFileResponse {
+  report: LogFileReport;
+  records: LogFileEvent[];
+  transactions: LogFileTransaction[];
+}

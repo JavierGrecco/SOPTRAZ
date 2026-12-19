@@ -1,5 +1,5 @@
-import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse } from "./types";
+import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, LogFileBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -183,4 +183,15 @@ const usnJournalBinding = USNJournalBinding as unknown as USNJournalAPI;
 export const usnJournalAPI: USNJournalAPI = {
   ScanUSNJournal: (request) => usnJournalBinding.ScanUSNJournal(request),
   CancelUSNJournalScan: () => usnJournalBinding.CancelUSNJournalScan(),
+};
+
+
+interface LogFileAPI {
+  ScanLogFile(request: LogFileRequest): Promise<LogFileResponse>;
+  CancelLogFileScan(): Promise<void>;
+}
+const logFileBinding = LogFileBinding as unknown as LogFileAPI;
+export const logFileAPI: LogFileAPI = {
+  ScanLogFile: (request) => logFileBinding.ScanLogFile(request),
+  CancelLogFileScan: () => logFileBinding.CancelLogFileScan(),
 };
