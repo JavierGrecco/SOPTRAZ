@@ -107,12 +107,12 @@ func TestMakeLogFileEventDoesNotExposeRedoOrUndoPayload(t *testing.T) {
 	}
 	entry := libntfs.LogOpenAttributeEntry{
 		Offset:         0x70,
-		InUse:           true,
-		AttributeType:   0x80,
-		RecordNumber:    55,
-		SequenceNumber:  9,
-		OpenLSN:         0x100,
-		Name:            "named-stream",
+		InUse:          true,
+		AttributeType:  0x80,
+		RecordNumber:   55,
+		SequenceNumber: 9,
+		OpenLSN:        0x100,
+		Name:           "named-stream",
 	}
 	event := makeLogFileEvent(record, map[uint32]libntfs.LogOpenAttributeEntry{0x70: entry})
 	if event.LSN != "18364758544493064720" {
@@ -141,9 +141,9 @@ func TestMakeLogFileEventDoesNotExposeRedoOrUndoPayload(t *testing.T) {
 
 func TestLogTransactionWindowState(t *testing.T) {
 	cases := []struct {
-		name string
+		name        string
 		transaction libntfs.LogTransaction
-		want string
+		want        string
 	}{
 		{name: "forgotten", transaction: libntfs.LogTransaction{Forgotten: true}, want: "closed_in_window"},
 		{name: "committed", transaction: libntfs.LogTransaction{Committed: true}, want: "closed_in_window"},
