@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bcdinspection"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/efifs"
 )
 
@@ -43,7 +44,8 @@ type EFIFileSystemInspection struct {
 	PartitionNumber       uint32       `json:"partition_number,omitempty"`
 	PartitionFirstLBA     uint64       `json:"partition_first_lba,omitempty"`
 	PartitionLastLBA      uint64       `json:"partition_last_lba,omitempty"`
-	FilesystemReport      efifs.Report `json:"filesystem_report"`
+	FilesystemReport      efifs.Report          `json:"filesystem_report"`
+	BCDStoreReport        *bcdinspection.Report `json:"bcd_store_report,omitempty"`
 	ReadOnlyHandle        bool         `json:"read_only_handle"`
 	ExclusiveAccessProven bool         `json:"exclusive_access_proven"`
 	MutationsApplied      bool         `json:"mutations_applied"`
@@ -280,6 +282,9 @@ func ValidateEFIFileSystemInspectionReport(report EFIFileSystemInspection) error
 	switch report.Status {
 	case EFIInspectionAvailable, EFIInspectionPartial, EFIInspectionUnsupported, EFIInspectionCorrupt, EFIInspectionUnavailable:
 	default:
+		return ErrInvalidEFIFileSystemReport
+	}
+	if report.BCDStoreReport != nil && bcdinspection.ValidateReport(*report.BCDStoreReport) != nil {
 		return ErrInvalidEFIFileSystemReport
 	}
 	if report.ExclusiveAccessProven || report.MutationsApplied ||
