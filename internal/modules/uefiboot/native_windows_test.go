@@ -3,19 +3,36 @@
 package uefiboot
 
 import (
- "context"
- "testing"
- "time"
+	"context"
+	"testing"
+	"time"
 )
 
-func TestNativeUEFIBootSmokeRemainsReadOnly(t *testing.T){
- ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
- r:=Collect(ctx,NewNativeSource())
- switch r.Status{case StatusAvailable,StatusPartial,StatusUnavailable,StatusUnsupported:default:t.Fatalf("unexpected status %q",r.Status)}
- if r.MutationsApplied||r.FirmwareWritesEnabled{t.Fatal("firmware writes must remain disabled")}
- if len(r.BootOrder)>MaxBootOptions||len(r.Options)>MaxBootOptions{t.Fatal("inventory exceeded bounds")}
+func TestWindowsNativeUEFIBootReportSmokeReadOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	report := Collect(ctx, NewNativeSource())
+	if report.Status != StatusAvailable && report.Status != StatusPartial &&
+		report.Status != StatusUnavailable && report.Status != StatusUnsupported {
+		t.Fatalf("unexpected native UEFI report status: %q", report.Status)
+	}
+	if report.MutationsApplied || report.FirmwareWritesEnabled {
+		t.Fatal("native UEFI inventory must remain read-only")
+	}
+	if len(report.BootOrder) > MaxBootOptions || len(report.Options) > MaxBootOptions {
+		t.Fatal("native UEFI inventory exceeded the bounded option count")
+	}
 }
-func TestFirmwareVariableNameAllowlist(t *testing.T){
- for _,n:=range []string{"BootOrder","BootCurrent","BootNext","Boot0000","Boot00AF","BootFFFF"}{if !validVariableName(n){t.Fatalf("rejected %s",n)}}
- for _,n:=range []string{"Boot000g","Boot000","Boot12345","BootOrderExtra","SecureBoot","PK"}{if validVariableName(n){t.Fatalf("accepted %s",n)}}
+
+func TestValidVariableNameUsesClosedAllowlist(t *testing.T) {
+	for _, name := range []string{"BootOrder", "BootCurrent", "BootNext", "Boot0000", "Boot00AF", "BootFFFF"} {
+		if !validVariableName(name) {
+			t.Fatalf("valid UEFI variable name rejected: %s", name)
+		}
+	}
+	for _, name := range []string{"Boot000g", "Boot000", "Boot12345", "BootOrderExtra", "SecureBoot", "PK"} {
+		if validVariableName(name) {
+			t.Fatalf("unexpected UEFI variable name accepted: %s", name)
+		}
+	}
 }
