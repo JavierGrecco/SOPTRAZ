@@ -235,6 +235,17 @@ func (reader *Reader) Scan(
 		return report, ErrReaderClosed
 	}
 
+	// A malformed $MFT run list invalidates the location map for every
+	// record after #0. Keep the volume readable for other metadata, but do not
+	// walk records through offsets derived from an untrusted map.
+	if mftErr := reader.volume.MFTDataRunsError(); mftErr != nil {
+		report.MFTDataRunsValid = false
+		report.Status = StatusPartial
+		report.addFinding("ntfs_mft_data_runs_invalid", "La lista de clusters de $MFT está fuera de los límites del volumen o es aritméticamente inválida; se detuvo el recorrido antes de seguir offsets no confiables.")
+		return report, nil
+	}
+	report.MFTDataRunsValid = true
+
 	// MFTEntryCount reports the capacity addressable through the allocated
 	// $MFT data runs. It can exceed the logical $MFT stream length. Use the
 	// actual unnamed $DATA RealSize from record 0 for the number of records
@@ -257,12 +268,11 @@ func (reader *Reader) Scan(
 		}
 		return report, err
 	}
-	recordSize := uint64(mftEntry.AllocatedSize)
-	sectorSize := uint64(reader.volume.BytesPerSector())
-	if recordSize < 512 || recordSize > 64*1024 || sectorSize == 0 ||
-		recordSize%sectorSize != 0 {
+	recordSize := uint64(reader.volume.MFTRecordSize())
+	if recordSize < 512 || recordSize > 64*1024 ||
+		uint64(mftEntry.AllocatedSize) != recordSize {
 		report.Status = StatusPartial
-		report.addFinding("ntfs_mft_record_size_invalid", "El tamaño del registro MFT no es válido o no está alineado con el sector lógico.")
+		report.addFinding("ntfs_mft_record_size_invalid", "El tamaño del registro MFT del sector de arranque no coincide con el tamaño asignado declarado por el registro 0.")
 		return report, nil
 	}
 	mftData := mftEntry.FindPrimaryNonResidentDataAttribute()
@@ -291,13 +301,6 @@ func (reader *Reader) Scan(
 	}
 	if maxToVisit > maxEntries {
 		maxToVisit = maxEntries
-	}
-
-	if mftErr := reader.volume.MFTDataRunsError(); mftErr != nil {
-		report.MFTDataRunsValid = false
-		report.addFinding("ntfs_mft_data_runs_invalid", "La lista de clusters de $MFT no pasó la validación de límites. Se conserva la lectura posible, pero la cobertura no se puede declarar completa.")
-	} else {
-		report.MFTDataRunsValid = true
 	}
 
 	for entryNumber := uint64(0); entryNumber < maxToVisit; entryNumber++ {
