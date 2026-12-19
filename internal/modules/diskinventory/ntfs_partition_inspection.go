@@ -165,7 +165,7 @@ func ValidateNTFSStreamCopyReport(report NTFSStreamCopyReport) error {
 		report.PartitionFirstLBA != 0 || report.PartitionLastLBA != 0 {
 		return ErrInvalidNTFSInspectionReport
 	}
-	if report.Status == NTFSInspectionAvailable && (!report.ReadOnlyHandle || report.BytesCopied == 0 || len(report.SHA256) != 64) {
+	if report.Status == NTFSInspectionAvailable && (!report.ReadOnlyHandle || len(report.SHA256) != 64) {
 		return ErrInvalidNTFSInspectionReport
 	}
 	for _, finding := range report.Findings {
