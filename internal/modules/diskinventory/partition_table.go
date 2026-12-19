@@ -46,34 +46,34 @@ var (
 // structure. A partial result is diagnostic evidence only; it cannot authorize
 // a mutation.
 type PartitionTable struct {
-	Scheme string `json:"scheme"`
-	Status string `json:"status"`
-	Integrity string `json:"integrity"`
-	LogicalSectorSizeBytes uint32 `json:"logical_sector_size_bytes"`
-	DiskSizeBytes uint64 `json:"disk_size_bytes"`
-	TotalSectors uint64 `json:"total_sectors"`
-	DiskGUID string `json:"disk_guid,omitempty"`
-	PrimaryHeaderStatus string `json:"primary_header_status,omitempty"`
-	BackupHeaderStatus string `json:"backup_header_status,omitempty"`
-	BackupEntriesChecked bool `json:"backup_entries_checked,omitempty"`
-	BackupEntriesMatch bool `json:"backup_entries_match,omitempty"`
-	Partitions []PartitionTableEntry `json:"partitions"`
-	Findings []Finding `json:"findings"`
+	Scheme                 string                `json:"scheme"`
+	Status                 string                `json:"status"`
+	Integrity              string                `json:"integrity"`
+	LogicalSectorSizeBytes uint32                `json:"logical_sector_size_bytes"`
+	DiskSizeBytes          uint64                `json:"disk_size_bytes"`
+	TotalSectors           uint64                `json:"total_sectors"`
+	DiskGUID               string                `json:"disk_guid,omitempty"`
+	PrimaryHeaderStatus    string                `json:"primary_header_status,omitempty"`
+	BackupHeaderStatus     string                `json:"backup_header_status,omitempty"`
+	BackupEntriesChecked   bool                  `json:"backup_entries_checked,omitempty"`
+	BackupEntriesMatch     bool                  `json:"backup_entries_match,omitempty"`
+	Partitions             []PartitionTableEntry `json:"partitions"`
+	Findings               []Finding             `json:"findings"`
 }
 
 // PartitionTableEntry describes an inclusive LBA range. Number is a GPT
 // entry slot or a 1-based primary MBR slot, not a stable device identity.
 type PartitionTableEntry struct {
-	Number uint32 `json:"number"`
-	TypeGUID string `json:"type_guid,omitempty"`
+	Number     uint32 `json:"number"`
+	TypeGUID   string `json:"type_guid,omitempty"`
 	UniqueGUID string `json:"unique_guid,omitempty"`
-	MBRType uint8 `json:"mbr_type,omitempty"`
-	FirstLBA uint64 `json:"first_lba"`
-	LastLBA uint64 `json:"last_lba"`
-	SizeBytes uint64 `json:"size_bytes"`
+	MBRType    uint8  `json:"mbr_type,omitempty"`
+	FirstLBA   uint64 `json:"first_lba"`
+	LastLBA    uint64 `json:"last_lba"`
+	SizeBytes  uint64 `json:"size_bytes"`
 	Attributes uint64 `json:"attributes,omitempty"`
-	Name string `json:"name,omitempty"`
-	IsExtended bool `json:"is_extended,omitempty"`
+	Name       string `json:"name,omitempty"`
+	IsExtended bool   `json:"is_extended,omitempty"`
 }
 
 type gptHeader struct {
