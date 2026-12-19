@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bcdinspection"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/efifs"
 )
 
@@ -240,5 +241,27 @@ func TestValidateEFIFileSystemInspectionReportEnforcesReadOnlyAndOutputBounds(t 
 	tooManyArtifacts.FilesystemReport.Artifacts = make([]efifs.Artifact, 257)
 	if err := ValidateEFIFileSystemInspectionReport(tooManyArtifacts); err != ErrInvalidEFIFileSystemReport {
 		t.Fatalf("artifact overflow error = %v, want invalid report", err)
+	}
+}
+
+func TestValidateEFIFileSystemInspectionReportEnforcesBCDReadOnlyContract(t *testing.T) {
+	report := newEFIFileSystemInspection(EFIFileSystemSelection{})
+	report.BCDStoreReport = &bcdinspection.Report{
+		SchemaVersion: bcdinspection.SchemaVersion,
+		Status: bcdinspection.StatusPartial,
+		Path: bcdinspection.WindowsBCDPath,
+		RegistryHiveStatus: "partial",
+		Findings: []bcdinspection.Finding{},
+		MutationsApplied: false,
+		DiskWritesEnabled: false,
+		ToolsInvoked: false,
+		ScopeNote: "Estructura REGF parcial; no se interpreta el contenido BCD.",
+	}
+	if err := ValidateEFIFileSystemInspectionReport(report); err != nil {
+		t.Fatalf("valid partial BCD report rejected: %v", err)
+	}
+	report.BCDStoreReport.DiskWritesEnabled = true
+	if err := ValidateEFIFileSystemInspectionReport(report); err != ErrInvalidEFIFileSystemReport {
+		t.Fatalf("BCD write-enabled report error = %v, want invalid report", err)
 	}
 }
