@@ -8,6 +8,7 @@ require (
 )
 
 require (
+	github.com/aoiflux/libntfs v0.3.6 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
