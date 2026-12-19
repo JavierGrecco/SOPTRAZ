@@ -674,7 +674,6 @@ func TestNTFSScanHelpIsAvailableWithoutOpeningAnOrigin(t *testing.T) {
 	}
 }
 
-
 func TestNTFSCopyRequiresIdentityBoundsAndNewDestination(t *testing.T) {
 	for _, args := range [][]string{
 		{"ntfs-copy"},
