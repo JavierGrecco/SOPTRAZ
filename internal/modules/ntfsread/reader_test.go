@@ -153,10 +153,27 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 func TestScanStopsBeforeReadingMFTWhenDataRunsAreInvalid(t *testing.T) {
 	image := makeNTFSFixture(t)
 	mftStart := testNTFSMFTCluster * testNTFSClusterBytes
-	firstAttribute := int(binary.LittleEndian.Uint16(image[mftStart+20 : mftStart+22]))
-	runHeader := mftStart + firstAttribute + 64
-	if image[runHeader] != 0x11 {
-		t.Fatalf("unexpected MFT data run header: 0x%02x", image[runHeader])
+	mftRecord := image[mftStart : mftStart+testNTFSMFTRecordBytes]
+	attributeOffset := int(binary.LittleEndian.Uint16(mftRecord[20:22]))
+	runHeader := -1
+	for attributeOffset+8 <= len(mftRecord) {
+		attributeType := binary.LittleEndian.Uint32(mftRecord[attributeOffset : attributeOffset+4])
+		if attributeType == libntfs.AttrTypeEnd {
+			break
+		}
+		attributeLength := int(binary.LittleEndian.Uint32(mftRecord[attributeOffset+4 : attributeOffset+8]))
+		if attributeLength < 8 || attributeOffset+attributeLength > len(mftRecord) {
+			t.Fatalf("invalid fixture attribute at offset %d with length %d", attributeOffset, attributeLength)
+		}
+		if attributeType == libntfs.AttrTypeData && mftRecord[attributeOffset+8] == 1 {
+			dataRunOffset := int(binary.LittleEndian.Uint16(mftRecord[attributeOffset+32 : attributeOffset+34]))
+			runHeader = mftStart + attributeOffset + dataRunOffset
+			break
+		}
+		attributeOffset += attributeLength
+	}
+	if runHeader < 0 || image[runHeader] != 0x11 {
+		t.Fatalf("non-resident $MFT data run was not found at the expected offset: %d", runHeader)
 	}
 	// The first run now points beyond the last cluster in this volume.
 	image[runHeader+2] = byte(testNTFSClusters + 8)
