@@ -156,9 +156,9 @@ func runDiskPartitionsWithProviders(
 		report.IdentityVerified = false
 		report.PhysicalBusSupported = false
 		report.Findings = append(report.Findings, diskinventory.Finding{
-			Code: "windows_disk_selection_revalidation_failed",
+			Code:     "windows_disk_selection_revalidation_failed",
 			Severity: "blocker",
-			Message: "La identidad, capacidad, bus o referencia temporal cambió entre la enumeración y la lectura de la tabla; se conserva la captura como evidencia parcial.",
+			Message:  "La identidad, capacidad, bus o referencia temporal cambió entre la enumeración y la lectura de la tabla; se conserva la captura como evidencia parcial.",
 		})
 	}
 
