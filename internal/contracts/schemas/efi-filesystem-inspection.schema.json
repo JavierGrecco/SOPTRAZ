@@ -300,7 +300,7 @@
         },
         "path": {
           "type": "string",
-          "const": "\\\\EFI\\\\Microsoft\\\\Boot\\\\BCD"
+          "const": "\\EFI\\Microsoft\\Boot\\BCD"
         },
         "file_size_bytes": {
           "type": "integer",
