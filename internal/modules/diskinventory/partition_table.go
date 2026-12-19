@@ -338,7 +338,7 @@ func parseGPTEntries(raw []byte, h gptHeader, sectorSize uint32) ([]PartitionTab
 	seenGUIDs := make(map[string]struct{}, h.entryCount)
 	for i := uint32(0); i < h.entryCount; i++ {
 		offset := uint64(i) * uint64(h.entrySize)
-		entry := raw[int(offset) : int(offset+uint64(h.entrySize))]
+		entry := raw[int(offset):int(offset+uint64(h.entrySize))]
 		typeGUID := formatGPTGUID(entry[:16])
 		if typeGUID == "00000000-0000-0000-0000-000000000000" {
 			continue
