@@ -35,7 +35,6 @@ const (
 	SeverityUnknown  = "unknown"
 )
 
-
 type AssessmentPolicy struct {
 	MemoryCriticalPercent  float64
 	MemoryWarningPercent   float64

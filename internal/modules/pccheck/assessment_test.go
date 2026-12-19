@@ -1279,7 +1279,6 @@ func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 	}
 }
 
-
 func TestAssessWithOptionsUsesInjectedClockAndConfigurableThresholds(t *testing.T) {
 	system, processes, services := baselineReports()
 	system.Memory.UsedPercent = 91
