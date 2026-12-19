@@ -180,9 +180,14 @@ func writeNTFSPhysicalScanSummary(w io.Writer, inspection diskinventory.NTFSPart
 		inspection.PartitionFirstLBA, inspection.PartitionLastLBA)
 	fmt.Fprintf(w, "Volumen: %d bytes · sector: %d · cluster: %d\n",
 		report.VolumeBytes, report.BytesPerSector, report.BytesPerCluster)
-	fmt.Fprintf(w, "Registros visitados: %d · archivos: %d · directorios: %d · borrados: %d · huérfanos: %d\n",
-		report.EntriesVisited, report.FilesObserved, report.DirectoriesObserved,
+	fmt.Fprintf(w, "Índices MFT revisados: %d/%d · interpretados: %d · no interpretables: %d · sin revisar: %d\n",
+		report.EntriesVisited, report.MFTRecordsAdvertised, report.EntriesParsed,
+		report.MFTRecordsUnparsed, report.MFTRecordsUnreported)
+	fmt.Fprintf(w, "Lista de clusters $MFT válida: %t · archivos activos: %d · directorios activos: %d · candidatos eliminados: %d · huérfanos: %d\n",
+		report.MFTDataRunsValid, report.FilesObserved, report.DirectoriesObserved,
 		report.DeletedEntriesObserved, report.OrphanedEntriesObserved)
+	fmt.Fprintf(w, "Registros MFT inactivos: %d (no todos representan archivos eliminados)\n",
+		report.InactiveMFTRecordsObserved)
 	fmt.Fprintf(w, "ADS: %d · streams no legibles: %d · errores: %d\n",
 		report.AlternateStreamsObserved, report.UnreadableStreamsObserved, report.ErrorsObserved)
 	fmt.Fprintf(w, "Handle de solo lectura: %t · acceso exclusivo probado: %t · escritura del parser: %t\n",
