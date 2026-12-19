@@ -35,6 +35,81 @@ const (
 	SeverityUnknown  = "unknown"
 )
 
+
+type AssessmentPolicy struct {
+	MemoryCriticalPercent  float64
+	MemoryWarningPercent   float64
+	MemoryElevatedPercent  float64
+	StorageWarningPercent  float64
+	StorageElevatedPercent float64
+}
+
+type AssessmentOptions struct {
+	Now    func() time.Time
+	Policy AssessmentPolicy
+}
+
+// DefaultAssessmentOptions returns the conservative thresholds used by the
+// standard local assessment. Callers may copy it and override the thresholds
+// or clock without changing the compatibility behavior of Assess.
+func DefaultAssessmentOptions() AssessmentOptions {
+	return AssessmentOptions{
+		Now: time.Now,
+		Policy: AssessmentPolicy{
+			MemoryCriticalPercent:  98,
+			MemoryWarningPercent:   95,
+			MemoryElevatedPercent:  85,
+			StorageWarningPercent:  95,
+			StorageElevatedPercent: 85,
+		},
+	}
+}
+
+func normalizeAssessmentOptions(options AssessmentOptions) (AssessmentOptions, bool) {
+	defaults := DefaultAssessmentOptions()
+	if options.Now == nil {
+		options.Now = defaults.Now
+	}
+	if options.Policy.MemoryCriticalPercent == 0 {
+		options.Policy.MemoryCriticalPercent = defaults.Policy.MemoryCriticalPercent
+	}
+	if options.Policy.MemoryWarningPercent == 0 {
+		options.Policy.MemoryWarningPercent = defaults.Policy.MemoryWarningPercent
+	}
+	if options.Policy.MemoryElevatedPercent == 0 {
+		options.Policy.MemoryElevatedPercent = defaults.Policy.MemoryElevatedPercent
+	}
+	if options.Policy.StorageWarningPercent == 0 {
+		options.Policy.StorageWarningPercent = defaults.Policy.StorageWarningPercent
+	}
+	if options.Policy.StorageElevatedPercent == 0 {
+		options.Policy.StorageElevatedPercent = defaults.Policy.StorageElevatedPercent
+	}
+	if !validAssessmentPolicy(options.Policy) {
+		defaults.Now = options.Now
+		return defaults, false
+	}
+	return options, true
+}
+
+func validAssessmentPolicy(policy AssessmentPolicy) bool {
+	values := []float64{
+		policy.MemoryCriticalPercent,
+		policy.MemoryWarningPercent,
+		policy.MemoryElevatedPercent,
+		policy.StorageWarningPercent,
+		policy.StorageElevatedPercent,
+	}
+	for _, value := range values {
+		if math.IsNaN(value) || math.IsInf(value, 0) || value <= 0 || value > 100 {
+			return false
+		}
+	}
+	return policy.MemoryElevatedPercent < policy.MemoryWarningPercent &&
+		policy.MemoryWarningPercent < policy.MemoryCriticalPercent &&
+		policy.StorageElevatedPercent < policy.StorageWarningPercent
+}
+
 type CollectionSummary struct {
 	System       string `json:"system"`
 	Processes    string `json:"processes"`
@@ -140,12 +215,24 @@ type Report struct {
 // independent read-only snapshots. A missing signal is never treated as
 // evidence that a component is healthy.
 func Assess(system fieldinventory.Report, processes processinventory.Report, services servicereport.Report, batteryReports ...batteryreport.Report) Report {
+	return AssessWithOptions(system, processes, services, DefaultAssessmentOptions(), batteryReports...)
+}
+
+// AssessWithOptions applies the same read-only assessment with an injectable
+// clock and configurable resource-pressure thresholds.
+func AssessWithOptions(
+	system fieldinventory.Report,
+	processes processinventory.Report,
+	services servicereport.Report,
+	options AssessmentOptions,
+	batteryReports ...batteryreport.Report,
+) Report {
 	var battery *batteryreport.Report
 	if len(batteryReports) > 0 {
 		value := batteryReports[0]
 		battery = &value
 	}
-	return assess(system, processes, services, battery, nil, nil)
+	return assess(system, processes, services, battery, nil, nil, options)
 }
 
 // AssessWithTelemetry keeps the public assessment compatible while allowing
@@ -163,7 +250,7 @@ func AssessWithTelemetry(
 		value := deviceErrorReports[0]
 		deviceErrorReport = &value
 	}
-	return assess(system, processes, services, &battery, &thermal, deviceErrorReport)
+	return assess(system, processes, services, &battery, &thermal, deviceErrorReport, DefaultAssessmentOptions())
 }
 
 // AssessWithEventLogs combines the existing local assessment with a bounded
@@ -207,7 +294,7 @@ func AssessWithEventLogs(
 	report.Collections.EventLogs = eventLogs.CollectionStatus
 	if eventLogs.CollectionStatus != eventlogreport.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
-			Code: "event_log_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Code:           "event_log_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
 			Title:          "Diagnóstico de eventos parcial o no soportado",
 			Evidence:       "Estado de captura: " + nonEmpty(eventLogs.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura del adaptador de registros de este sistema operativo. La ausencia de eventos no demuestra que el sistema esté sano.",
@@ -297,7 +384,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 			evidence = "La captura contiene un hallazgo SMART sin descripción."
 		}
 		report.Findings = append(report.Findings, Finding{
-			Code: "storage_" + code, Severity: severity, Category: "storage",
+			Code:  "storage_" + code, Severity: severity, Category: "storage",
 			Title: title, Evidence: evidence, Recommendation: storageFindingRecommendation(severity),
 		})
 	}
@@ -306,7 +393,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 	case smartreport.StatusCritical:
 		if !hasCritical {
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_status_critical", Severity: SeverityCritical, Category: "storage",
+				Code:           "storage_status_critical", Severity: SeverityCritical, Category: "storage",
 				Title:          "El almacenamiento comunica una condición SMART crítica",
 				Evidence:       "El informe especializado clasifica el estado como crítico, aunque no ofrece un hallazgo crítico individual para mostrar.",
 				Recommendation: storageFindingRecommendation(SeverityCritical),
@@ -315,7 +402,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 	case smartreport.StatusAttention:
 		if !hasCritical && !hasWarning {
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_status_attention", Severity: SeverityWarning, Category: "storage",
+				Code:           "storage_status_attention", Severity: SeverityWarning, Category: "storage",
 				Title:          "El almacenamiento requiere revisión SMART",
 				Evidence:       "El informe especializado clasifica la captura como atención, pero no ofrece un hallazgo individual.",
 				Recommendation: storageFindingRecommendation(SeverityWarning),
@@ -324,7 +411,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 	case smartreport.StatusHealthy:
 		if len(storage.Findings) == 0 {
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
+				Code:           "storage_smart_no_reported_alerts", Severity: SeverityInfo, Category: "storage",
 				Title:          "Sin alertas SMART en los campos disponibles",
 				Evidence:       "La captura no comunica alertas en los campos SMART interpretados. Esto no garantiza que el dispositivo no vaya a fallar ni reemplaza un backup verificado.",
 				Recommendation: "Conservar la captura como línea base y mantener backups periódicos verificados en otro dispositivo físico. La ausencia de alertas en los campos disponibles no certifica la salud física del dispositivo; investigar por separado cualquier síntoma de lectura, temperatura o desconexión.",
@@ -333,7 +420,7 @@ func WithStorageReport(report Report, storage smartreport.Report) Report {
 	default:
 		if len(storage.Findings) == 0 {
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_smart_not_conclusive", Severity: SeverityUnknown, Category: "storage",
+				Code:           "storage_smart_not_conclusive", Severity: SeverityUnknown, Category: "storage",
 				Title:          "No se puede concluir el estado SMART del almacenamiento",
 				Evidence:       "La fuente no aporta datos suficientes, no está disponible o el protocolo queda fuera del alcance del analizador.",
 				Recommendation: storageFindingRecommendation(SeverityUnknown),
@@ -736,10 +823,12 @@ func assess(
 	battery *batteryreport.Report,
 	thermal *thermalreport.Report,
 	deviceErrorReport *deviceerrors.Report,
+	options AssessmentOptions,
 ) Report {
+	options, policyValid := normalizeAssessmentOptions(options)
 	report := Report{
 		SchemaVersion: SchemaVersion,
-		GeneratedAt:   time.Now().UTC(),
+		GeneratedAt:   options.Now().UTC().Round(0),
 		Status:        StatusNoMajorFindings,
 		Host: HostSummary{
 			OS:              system.Host.OS,
@@ -752,12 +841,12 @@ func assess(
 		Memory:  system.Memory,
 		Volumes: append([]fieldinventory.VolumeInfo{}, system.Volumes...),
 		Processes: ProcessSummary{
-			Total: processes.TotalProcesses, Inspected: processes.InspectedCount,
+			Total:    processes.TotalProcesses, Inspected: processes.InspectedCount,
 			Returned: processes.ReturnedCount, Limit: processes.Limit, Truncated: processes.Truncated,
 		},
 		Services: ServiceSummary{
 			Inspected: services.InspectedCount, Returned: services.ReturnedCount,
-			Limit: services.Limit, Truncated: services.Truncated,
+			Limit:     services.Limit, Truncated: services.Truncated,
 		},
 		Collections: CollectionSummary{
 			System:    system.CollectionStatus,
@@ -769,6 +858,16 @@ func assess(
 		ActiveNetworkTests: false,
 		ScopeNote:          "Primera evaluación local y de solo lectura. No requiere Internet, no ejecuta comandos externos, no realiza pruebas DNS/TCP ni modifica archivos, procesos, servicios, discos o configuración. No inicia reparaciones.",
 		InterpretationNote: "Los umbrales son señales orientativas de una única captura, no un diagnóstico definitivo. Una carga de batería de 15% o menos solo genera una alerta si el sistema está usando batería; 5% o menos se marca crítica. El estado térmico serious/critical de macOS genera una señal operativa, no una temperatura en grados. Los sensores Linux se muestran sin umbrales universales. Esto no mide salud de batería ni autonomía; un resultado sin alertas no certifica que el equipo esté sano.",
+	}
+	if !policyValid {
+		report.Findings = append(report.Findings, Finding{
+			Code:           "assessment_policy_invalid",
+			Severity:       SeverityUnknown,
+			Category:       "configuration",
+			Title:          "Política de evaluación inválida",
+			Evidence:       "Uno o más umbrales no forman una secuencia válida entre 0 y 100.",
+			Recommendation: "Se usaron los umbrales conservadores predeterminados. Corregir la configuración antes de comparar resultados entre equipos.",
+		})
 	}
 	if len(system.CPU.ModelNames) > 0 {
 		report.Host.CPUModel = system.CPU.ModelNames[0]
@@ -792,7 +891,7 @@ func assess(
 
 	if system.CollectionStatus != fieldinventory.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
-			Code: "system_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Code:           "system_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
 			Title:          "Inventario del equipo incompleto",
 			Evidence:       "Estado de captura: " + nonEmpty(system.CollectionStatus, "desconocido"),
 			Recommendation: "Revisar las advertencias del informe técnico específico. No asumir que los campos no disponibles están en buen estado.",
@@ -800,7 +899,7 @@ func assess(
 	}
 	if processes.CollectionStatus != processinventory.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
-			Code: "process_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Code:           "process_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
 			Title:          "Inventario de procesos incompleto",
 			Evidence:       "Estado de captura: " + nonEmpty(processes.CollectionStatus, "desconocido"),
 			Recommendation: "Repetir la captura y revisar permisos o límites informados. No finalizar procesos solo por ausencia de datos.",
@@ -808,7 +907,7 @@ func assess(
 	}
 	if services.CollectionStatus != servicereport.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
-			Code: "service_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
+			Code:           "service_inventory_incomplete", Severity: SeverityUnknown, Category: "coverage",
 			Title:          "Inventario de servicios parcial o no soportado",
 			Evidence:       "Estado de captura: " + nonEmpty(services.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura específica de este sistema operativo. Un servicio que no aparece no se considera inexistente ni detenido.",
@@ -817,23 +916,23 @@ func assess(
 
 	if system.Memory.Available && system.Memory.TotalBytes > 0 && validPercent(system.Memory.UsedPercent) {
 		switch {
-		case system.Memory.AvailableBytes == 0 || system.Memory.UsedPercent >= 98:
+		case system.Memory.AvailableBytes == 0 || system.Memory.UsedPercent >= options.Policy.MemoryCriticalPercent:
 			report.Findings = append(report.Findings, Finding{
-				Code: "memory_availability_critical", Severity: SeverityCritical, Category: "memory",
+				Code:           "memory_availability_critical", Severity: SeverityCritical, Category: "memory",
 				Title:          "Disponibilidad de RAM extremadamente baja",
 				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles de %s", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes), formatBytes(system.Memory.TotalBytes)),
 				Recommendation: "Revisar primero los procesos de mayor memoria y la carga de trabajo. Guardar el trabajo antes de cerrar aplicaciones; SOPTRAZ no finaliza procesos automáticamente.",
 			})
-		case system.Memory.UsedPercent >= 95:
+		case system.Memory.UsedPercent >= options.Policy.MemoryWarningPercent:
 			report.Findings = append(report.Findings, Finding{
-				Code: "memory_availability_low", Severity: SeverityWarning, Category: "memory",
+				Code:           "memory_availability_low", Severity: SeverityWarning, Category: "memory",
 				Title:          "Poca RAM disponible en esta captura",
 				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada; %s disponibles", system.Memory.UsedPercent, formatBytes(system.Memory.AvailableBytes)),
 				Recommendation: "Inspeccionar los procesos de mayor RSS y comprobar si la carga es sostenida. No usar limpiadores de RAM ni terminar procesos a ciegas.",
 			})
-		case system.Memory.UsedPercent >= 85:
+		case system.Memory.UsedPercent >= options.Policy.MemoryElevatedPercent:
 			report.Findings = append(report.Findings, Finding{
-				Code: "memory_usage_elevated", Severity: SeverityInfo, Category: "memory",
+				Code:           "memory_usage_elevated", Severity: SeverityInfo, Category: "memory",
 				Title:          "Uso de RAM elevado",
 				Evidence:       fmt.Sprintf("%.1f%% de RAM ocupada", system.Memory.UsedPercent),
 				Recommendation: "Comparar con una segunda captura durante la carga habitual y revisar los procesos principales si se percibe lentitud.",
@@ -848,21 +947,21 @@ func assess(
 		switch {
 		case volume.FreeBytes == 0:
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_volume_full", Severity: SeverityCritical, Category: "storage",
+				Code:           "storage_volume_full", Severity: SeverityCritical, Category: "storage",
 				Title:          "Volumen sin espacio libre",
 				Evidence:       fmt.Sprintf("%s: 100%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar")),
 				Recommendation: "Identificar qué ocupa el espacio y verificar respaldos antes de liberar archivos. No borrar datos ni limpiar carpetas automáticamente.",
 			})
-		case volume.UsedPercent >= 95:
+		case volume.UsedPercent >= options.Policy.StorageWarningPercent:
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_free_space_low", Severity: SeverityWarning, Category: "storage",
+				Code:           "storage_free_space_low", Severity: SeverityWarning, Category: "storage",
 				Title:          "Espacio libre reducido",
 				Evidence:       fmt.Sprintf("%s: %.1f%% ocupado; %s libres", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent, formatBytes(volume.FreeBytes)),
 				Recommendation: "Revisar archivos grandes, temporales y respaldos con el usuario. Confirmar el destino y la copia de seguridad antes de eliminar algo.",
 			})
-		case volume.UsedPercent >= 85:
+		case volume.UsedPercent >= options.Policy.StorageElevatedPercent:
 			report.Findings = append(report.Findings, Finding{
-				Code: "storage_usage_elevated", Severity: SeverityInfo, Category: "storage",
+				Code:           "storage_usage_elevated", Severity: SeverityInfo, Category: "storage",
 				Title:          "Volumen con espacio en descenso",
 				Evidence:       fmt.Sprintf("%s: %.1f%% ocupado", nonEmpty(volume.MountPoint, "volumen sin identificar"), volume.UsedPercent),
 				Recommendation: "Vigilar la evolución del espacio y planificar una limpieza revisada, sin borrado automático.",
@@ -886,7 +985,7 @@ func assess(
 			display = display[:8]
 		}
 		report.Findings = append(report.Findings, Finding{
-			Code: "service_reported_failed", Severity: SeverityWarning, Category: "services",
+			Code:           "service_reported_failed", Severity: SeverityWarning, Category: "services",
 			Title:          "Hay servicios informados en estado fallido",
 			Evidence:       fmt.Sprintf("%d servicio(s): %s", len(failedServices), strings.Join(display, ", ")),
 			Recommendation: "Verificar la función del servicio y sus eventos/logs antes de decidir una intervención. No iniciar, detener ni reconfigurar servicios automáticamente.",
@@ -905,7 +1004,7 @@ func assess(
 		}
 		if len(entries) > 0 {
 			report.Findings = append(report.Findings, Finding{
-				Code: "largest_processes_observed", Severity: SeverityInfo, Category: "processes",
+				Code:           "largest_processes_observed", Severity: SeverityInfo, Category: "processes",
 				Title:          "Principales consumidores de memoria observados",
 				Evidence:       strings.Join(entries, "; "),
 				Recommendation: "Confirmar si estas aplicaciones corresponden al trabajo esperado. El ranking por RAM no demuestra una falla y no justifica finalizar procesos.",
@@ -947,7 +1046,7 @@ func summarizeDeviceErrors(source deviceerrors.Report) DeviceErrorSummary {
 func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary DeviceErrorSummary) {
 	if source.CollectionStatus != deviceerrors.CollectionOK {
 		report.Findings = append(report.Findings, Finding{
-			Code: "device_error_inventory_incomplete", Severity: SeverityUnknown, Category: "devices",
+			Code:           "device_error_inventory_incomplete", Severity: SeverityUnknown, Category: "devices",
 			Title:          "Diagnóstico PnP parcial o no disponible",
 			Evidence:       "Estado de captura: " + nonEmpty(source.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar la cobertura de errores de dispositivos para este sistema operativo. La ausencia de resultados no demuestra que todos los controladores estén correctos.",
@@ -970,7 +1069,7 @@ func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary 
 		evidence += "; lista resumida"
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code: "device_problem_codes_reported", Severity: SeverityInfo, Category: "devices",
+		Code:           "device_problem_codes_reported", Severity: SeverityInfo, Category: "devices",
 		Title:          "Windows informa dispositivos con códigos de problema",
 		Evidence:       evidence,
 		Recommendation: "Abrir device-errors-report y revisar cada código junto con el modelo/controlador correspondiente. El código orienta la inspección, pero no identifica por sí solo la causa raíz ni autoriza instalar o modificar drivers.",
@@ -980,7 +1079,7 @@ func addDeviceErrorFindings(report *Report, source deviceerrors.Report, summary 
 func addThermalFindings(report *Report, thermal thermalreport.Report) {
 	if thermal.CollectionStatus != thermalreport.CollectionAvailable {
 		report.Findings = append(report.Findings, Finding{
-			Code: "thermal_collection_incomplete", Severity: SeverityUnknown, Category: "thermal",
+			Code:           "thermal_collection_incomplete", Severity: SeverityUnknown, Category: "thermal",
 			Title:          "Captura térmica incompleta o no soportada",
 			Evidence:       "Estado de captura: " + nonEmpty(thermal.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar el informe térmico especializado y la cobertura del adaptador. No asumir que temperaturas no disponibles son normales.",
@@ -989,21 +1088,21 @@ func addThermalFindings(report *Report, thermal thermalreport.Report) {
 	switch thermal.SystemThermalState {
 	case thermalreport.StateFair:
 		report.Findings = append(report.Findings, Finding{
-			Code: "system_thermal_state_fair", Severity: SeverityInfo, Category: "thermal",
+			Code:           "system_thermal_state_fair", Severity: SeverityInfo, Category: "thermal",
 			Title:          "El sistema informa presión térmica ligeramente elevada",
 			Evidence:       "ProcessInfo reportó estado térmico fair.",
 			Recommendation: "Revisar ventilación y carga de trabajo; repetir la captura después de estabilizar el equipo. No interpretar este estado como una temperatura en grados.",
 		})
 	case thermalreport.StateSerious:
 		report.Findings = append(report.Findings, Finding{
-			Code: "system_thermal_state_serious", Severity: SeverityWarning, Category: "thermal",
+			Code:           "system_thermal_state_serious", Severity: SeverityWarning, Category: "thermal",
 			Title:          "El sistema informa presión térmica elevada",
 			Evidence:       "ProcessInfo reportó estado térmico serious.",
 			Recommendation: "Reducir la carga intensiva, comprobar ventilación y permitir que el equipo se enfríe. No ejecutar pruebas de estrés hasta revisar la causa.",
 		})
 	case thermalreport.StateCritical:
 		report.Findings = append(report.Findings, Finding{
-			Code: "system_thermal_state_critical", Severity: SeverityCritical, Category: "thermal",
+			Code:           "system_thermal_state_critical", Severity: SeverityCritical, Category: "thermal",
 			Title:          "El sistema informa presión térmica crítica",
 			Evidence:       "ProcessInfo reportó estado térmico critical.",
 			Recommendation: "Detener cargas intensivas y permitir el enfriamiento del equipo. Revisar ventilación y alimentación antes de continuar; SOPTRAZ no fuerza apagados ni modifica ventiladores.",
@@ -1014,7 +1113,7 @@ func addThermalFindings(report *Report, thermal thermalreport.Report) {
 func addBatteryFindings(report *Report, battery batteryreport.Report) {
 	if battery.CollectionStatus != batteryreport.CollectionAvailable {
 		report.Findings = append(report.Findings, Finding{
-			Code: "battery_collection_incomplete", Severity: SeverityUnknown, Category: "battery",
+			Code:           "battery_collection_incomplete", Severity: SeverityUnknown, Category: "battery",
 			Title:          "Captura de batería incompleta o no soportada",
 			Evidence:       "Estado de captura: " + nonEmpty(battery.CollectionStatus, "desconocido"),
 			Recommendation: "Consultar las advertencias del informe de batería. No inferir salud, autonomía ni ciclos a partir de datos ausentes.",
@@ -1023,7 +1122,7 @@ func addBatteryFindings(report *Report, battery batteryreport.Report) {
 		(battery.BatteryPresent != nil && *battery.BatteryPresent && battery.BatteryCount == 0) ||
 		(battery.BatteryPresent != nil && !*battery.BatteryPresent && battery.BatteryCount > 0) {
 		report.Findings = append(report.Findings, Finding{
-			Code: "battery_presence_unknown", Severity: SeverityUnknown, Category: "battery",
+			Code:           "battery_presence_unknown", Severity: SeverityUnknown, Category: "battery",
 			Title:          "No se pudo confirmar la presencia de batería",
 			Evidence:       "La fuente nativa no entregó un inventario consistente de baterías.",
 			Recommendation: "Revisar el informe especializado y las capacidades expuestas por el firmware/controlador. No interpretar la ausencia como batería sana o inexistente.",
@@ -1058,7 +1157,7 @@ func addBatteryFindings(report *Report, battery batteryreport.Report) {
 		title = "Carga de batería crítica"
 	}
 	report.Findings = append(report.Findings, Finding{
-		Code: "battery_charge_low", Severity: severity, Category: "battery",
+		Code:           "battery_charge_low", Severity: severity, Category: "battery",
 		Title:          title,
 		Evidence:       "El sistema está utilizando batería: " + strings.Join(low, ", "),
 		Recommendation: "Conectar alimentación externa o guardar el trabajo cuanto antes. SOPTRAZ no estima autonomía ni modifica límites de carga.",

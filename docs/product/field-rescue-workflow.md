@@ -51,7 +51,7 @@ Field Rescue tendrá seis capas:
 
 ### 3.1. Componentes del USB
 
-El medio preparado debería contener o referenciar:
+El medio preparado debería contener o referenciar: La capacidad y distribución de particiones del perfil USB de 128–512 GB están documentadas en [Field Rescue — particiones, sistemas operativos y arranque multi-OS](../research/field-rescue-disk-partition-and-multiboot.md#11-arquitectura-del-medio-usb-de-128512-gb).
 
 - un menú de arranque o instrucciones claras para elegir el entorno correcto;
 - imágenes oficiales separadas por plataforma/arquitectura;

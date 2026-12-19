@@ -18,6 +18,49 @@ El USB booteable SOPTRAZ debe incluir un centro de almacenamiento y arranque que
 
 No debe tratar «formatear», «borrar partición», «borrar sistema operativo» y «sanear físicamente un disco» como sinónimos.
 
+
+## 1.1. Arquitectura del medio USB de 128–512 GB
+
+La capacidad de un pendrive de 128, 256 o 512 GB **sí se aprovecha**. No hay motivo para limitar SOPTRAZ a un USB de 8/16 GB: el volumen arrancable debe ser pequeño y el espacio restante funciona como almacén de contenido offline.
+
+### Perfil inicial recomendado
+
+| Capacidad nominal del USB | BOOT — FAT32 | DATA — NTFS |
+|---|---:|---:|
+| 128 GB | 2–4 GB | Todo el espacio restante |
+| 256 GB | 2–4 GB | Todo el espacio restante |
+| 512 GB | 2–4 GB | Todo el espacio restante |
+
+El valor de BOOT es un punto de partida, no un tamaño rígido: el preparador calculará el espacio real ocupado por WinPE, componentes opcionales, controladores de arranque y margen de actualización antes de crear el medio. El ejemplo de Microsoft para WinPE usa una partición FAT32 de 2 GB y una segunda partición NTFS para imágenes. Los números disponibles que muestre Windows serán ligeramente inferiores a la capacidad comercial nominal.
+
+**BOOT (FAT32):** contiene el cargador UEFI firmado y el conjunto mínimo de WinPE. UEFI debe poder leerlo directamente. FAT32 admite archivos de hasta 4 GB; el formato de medios WinPE documentado por Microsoft también impone una limitación de 32 GB a la partición que prepara su herramienta. Por tanto, no alojaremos aquí ISO/WIM grandes ni catálogos completos.
+
+**DATA (NTFS):** contiene los recursos grandes y se lee después de que WinPE inicia:
+- `SOPTRAZ/Runtime/<arch>/`: aplicaciones y módulos de SOPTRAZ compatibles con la arquitectura arrancada.
+- `Images/Windows/<release>/<arch>/`: ISO importadas, `install.wim`, `install.esd`, `boot.wim` y material de servicing.
+- `Drivers/OEM/<vendor>/<model>/<arch>/`: controladores OEM firmados para storage, VMD/RST, NVMe, Ethernet y hardware objetivo.
+- `Packages/Offline/<bundle-id>/`: paquetes verificados y sus metadatos de procedencia.
+- `Catalogs/Offline/`: inventarios de compatibilidad, manifiestos y documentación offline en español.
+- `Cases/<case-id>/`: informes y evidencia exportada, sin secretos.
+
+Al iniciar, SOPTRAZ descubrirá DATA por una marca de volumen y un manifiesto validado; **nunca asumirá que el volumen es D:, E: o una letra fija**. La identidad del USB y el manifiesto se comprobarán antes de usar sus archivos. Si DATA falta, está dañada o no valida, el entorno debe seguir en modo diagnóstico limitado y explicar qué contenido no está disponible.
+
+### Límites de arquitectura y red
+
+- El USB multi-partición requiere WinPE y PC técnico compatibles; Microsoft documenta soporte a partir de Windows 10, versión 1703, para el escenario multi-partición.
+- El medio UEFI debe incluir la arquitectura correcta: x64 para equipos UEFI x64 y ARM64 para equipos UEFI ARM64. No se asume arranque cruzado entre arquitecturas.
+- El ADK y su complemento WinPE se instalan por separado y los componentes opcionales deben coincidir en versión y arquitectura con la imagen. A fecha de esta revisión, Microsoft publica ADK 10.1.26100.9457 (septiembre de 2026) para Windows 11 26H2/25H2/24H2 y anteriores soportados, y ADK 10.1.28000.3481 (octubre de 2026) para Windows 11 26H1 x64/Arm64. La selección final seguirá la compatibilidad del equipo destino, no solo la versión más nueva.
+- Para la cadena UEFI 2023 CA, Microsoft documenta `MakeWinPEMedia /UFD ... /bootex` desde ADK 10.1.26100.2454 en adelante. El preparador deberá comprobar el estado de revocación/firmware y probar ambas cadenas firmadas antes de publicar perfiles.
+- WinPE ofrece Ethernet como ruta de red base, sujeto al controlador. **No ofrece conectividad inalámbrica general**. `WinPE-WiFi-Package` se usa en la imagen base de WinRE y no se distribuye como componente autónomo de WinPE. `WinPE-RNDIS` puede servir para tethering USB solo en dispositivos que implementen RNDIS; `WinPE-Dot3Svc` es 802.1X cableado, no Wi-Fi. No prometemos navegador/descargas inalámbricas desde el WinPE propio.
+- Wi-Fi de recuperación y navegación general son necesidades distintas. La conectividad Wi-Fi de WinRE es limitada a escenarios y perfiles compatibles; para navegación/descarga general se evaluará un entorno externo licenciado y probado, o tethering RNDIS/Ethernet, sin convertir esa excepción en requisito universal.
+- Para operaciones de lectura/escritura intensiva de imágenes, el técnico debe preferir un SSD externo USB 3.x probado frente a un pendrive económico. El USB de rescate no será la única copia de seguridad del usuario: un respaldo crítico requiere otro dispositivo físico o destino independiente.
+
+### Seguridad del preparador
+
+El preparador modifica el propio USB y por tanto también es una operación destructiva. Debe identificar el medio por una selección física revalidada, mostrar modelo/capacidad/interfaz/huella y el contenido que se perderá, exigir confirmación explícita, crear BOOT y DATA, escribir el bootloader de Microsoft/WinPE según perfil, verificar firmas y hashes y hacer una lectura de comprobación al finalizar. Si hay discos/USB ambiguos, la tarea se bloquea. Nunca ejecutará `clean` sobre el primer disco removible encontrado ni confundirá el medio de rescate con el disco interno averiado.
+
+**Estado:** arquitectura y límites documentados; el preparador no está implementado. No se ha escrito ni arrancado un USB SOPTRAZ real.
+
 ## 2. Por qué el mapa de particiones no alcanza
 
 Una instalación Windows UEFI/GPT típica puede contener ESP FAT32, MSR, Windows NTFS y una partición Windows RE. Linux puede instalar GRUB/shim o systemd-boot en la misma ESP. Además, el firmware mantiene entradas NVRAM Boot#### y un BootOrder separado de los archivos que están dentro de ESP. Por eso el técnico necesita un grafo completo de dependencias, no un botón «borrar Linux» basado en el tamaño de una partición.

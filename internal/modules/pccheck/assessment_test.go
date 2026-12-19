@@ -22,9 +22,9 @@ func baselineReports() (fieldinventory.Report, processinventory.Report, servicer
 		Host:             fieldinventory.HostInfo{OS: "darwin", Architecture: "arm64"},
 		CPU:              fieldinventory.CPUInfo{ModelNames: []string{"Apple M-series"}},
 		Memory: fieldinventory.MemoryInfo{
-			Available: true, TotalBytes: 16 * 1024 * 1024 * 1024,
+			Available:      true, TotalBytes: 16 * 1024 * 1024 * 1024,
 			AvailableBytes: 4 * 1024 * 1024 * 1024, UsedBytes: 12 * 1024 * 1024 * 1024,
-			UsedPercent: 75,
+			UsedPercent:    75,
 		},
 		Volumes: []fieldinventory.VolumeInfo{{MountPoint: "/", TotalBytes: 500, FreeBytes: 200, UsedPercent: 60}},
 	}
@@ -243,7 +243,7 @@ func TestAssessWarnsOnlyForLowChargeWhileDrawingFromBattery(t *testing.T) {
 		BatteryPresent:   &present,
 		BatteryCount:     1,
 		Batteries: []batteryreport.Battery{{
-			Name: "batería 1", State: batteryreport.StateDischarging,
+			Name:          "batería 1", State: batteryreport.StateDischarging,
 			ChargePercent: &percent, IsCharging: &charging,
 		}},
 	}
@@ -298,7 +298,7 @@ func TestAssessDoesNotWarnForLowChargeWhenConnectedToAC(t *testing.T) {
 		BatteryPresent:   &present,
 		BatteryCount:     1,
 		Batteries: []batteryreport.Battery{{
-			Name: "batería 1", State: batteryreport.StateCharging,
+			Name:          "batería 1", State: batteryreport.StateCharging,
 			ChargePercent: &percent, IsCharging: &charging,
 		}},
 	}
@@ -457,7 +457,7 @@ func TestAssessIncludesPnPDeviceErrorsAsInformationalContext(t *testing.T) {
 		}
 	}
 	pnp := deviceerrors.Report{
-		SchemaVersion: "1.0.0", CollectionStatus: deviceerrors.CollectionOK,
+		SchemaVersion:  "1.0.0", CollectionStatus: deviceerrors.CollectionOK,
 		InspectedCount: 240, ReturnedCount: len(issues), Limit: 50, Issues: issues,
 	}
 	report := AssessWithTelemetry(system, processes, services, battery, thermal, pnp)
@@ -776,9 +776,9 @@ func TestAssessWithEventLogsAddsConservativeCrossSourceDeviceDriverSignal(t *tes
 		WindowHours:      24,
 		Truncated:        true,
 		Events: []eventlogreport.Event{{
-			Channel: "System", Provider: "Microsoft-Windows-Kernel-PnP", EventID: 219,
+			Channel:  "System", Provider: "Microsoft-Windows-Kernel-PnP", EventID: 219,
 			Severity: "warning", Category: eventlogreport.CategoryDeviceDriver, TimeCreated: &eventAt,
-			Summary: "Windows registró un evento relacionado con un controlador o dispositivo.",
+			Summary:  "Windows registró un evento relacionado con un controlador o dispositivo.",
 		}},
 	}
 	report := AssessWithEventLogs(
@@ -969,18 +969,18 @@ func TestWithStorageReportAddsConservativeStorageEventCorrelation(t *testing.T) 
 		},
 		storageEventCandidates: []eventlogreport.Event{
 			{
-				Channel: "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
-				Severity: "error", Category: eventlogreport.CategoryStorageIO,
+				Channel:     "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
+				Severity:    "error", Category: eventlogreport.CategoryStorageIO,
 				TimeCreated: &eventAt,
 			},
 			{
-				Channel: "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
-				Severity: "error", Category: eventlogreport.CategoryStorageIO,
+				Channel:     "System", Provider: "Microsoft-Windows-Disk", EventID: 7,
+				Severity:    "error", Category: eventlogreport.CategoryStorageIO,
 				TimeCreated: nil,
 			},
 			{
-				Channel: "System", Provider: "Service Control Manager", EventID: 7031,
-				Severity: "error", Category: eventlogreport.CategoryServiceFailure,
+				Channel:     "System", Provider: "Service Control Manager", EventID: 7031,
+				Severity:    "error", Category: eventlogreport.CategoryServiceFailure,
 				TimeCreated: &eventAt,
 			},
 		},
@@ -1101,7 +1101,7 @@ func TestWithStorageReportAddsConservativeStorageEvidence(t *testing.T) {
 		Status: smartreport.StatusCritical,
 		Device: smartreport.Device{Type: "controller", Protocol: "NVMe"},
 		Findings: []smartreport.Finding{{
-			Code: "nvme_read_only", Severity: "critical",
+			Code:        "nvme_read_only", Severity: "critical",
 			Title:       "Medio NVMe en modo de solo lectura",
 			Description: "El controlador informa que el medio pasó a modo de solo lectura.",
 		}},
@@ -1246,10 +1246,10 @@ func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 		WindowHours:      24,
 		Events: []eventlogreport.Event{
 			{Channel: eventlogreport.ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41,
-				Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
+				Category:       eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
 				Recommendation: "Revisar señales próximas.", TimeCreated: &first},
 			{Channel: eventlogreport.ChannelSystem, Provider: "Microsoft-Windows-Kernel-Power", EventID: 41,
-				Category: eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
+				Category:       eventlogreport.CategoryUnexpectedShutdown, Summary: "Reinicio inesperado",
 				Recommendation: "Revisar señales próximas.", TimeCreated: &second},
 		},
 	}
@@ -1276,5 +1276,88 @@ func TestAssessWithEventLogsAddsRepeatedUnexpectedRestartFinding(t *testing.T) {
 	}
 	if !found || report.MutationsApplied {
 		t.Fatalf("repeated restart finding missing or mutations enabled: %#v", report)
+	}
+}
+
+
+func TestAssessWithOptionsUsesInjectedClockAndConfigurableThresholds(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 91
+	system.Memory.AvailableBytes = 1024
+	system.Volumes = []fieldinventory.VolumeInfo{{
+		MountPoint:  "/data",
+		TotalBytes:  1000,
+		FreeBytes:   240,
+		UsedPercent: 76,
+	}}
+
+	wantTime := time.Date(2026, 12, 19, 10, 30, 0, 0, time.FixedZone("UTC-3", -3*60*60))
+	options := DefaultAssessmentOptions()
+	options.Now = func() time.Time { return wantTime }
+	options.Policy = AssessmentPolicy{
+		MemoryCriticalPercent:  96,
+		MemoryWarningPercent:   90,
+		MemoryElevatedPercent:  80,
+		StorageWarningPercent:  75,
+		StorageElevatedPercent: 65,
+	}
+
+	report := AssessWithOptions(system, processes, services, options)
+	if !report.GeneratedAt.Equal(wantTime.UTC()) {
+		t.Fatalf("generated_at = %s, want %s", report.GeneratedAt, wantTime.UTC())
+	}
+	codes := make(map[string]Finding)
+	for _, finding := range report.Findings {
+		codes[finding.Code] = finding
+	}
+	if finding, ok := codes["memory_availability_low"]; !ok || finding.Severity != SeverityWarning {
+		t.Fatalf("custom memory warning threshold was not applied: %#v", report.Findings)
+	}
+	if finding, ok := codes["storage_free_space_low"]; !ok || finding.Severity != SeverityWarning {
+		t.Fatalf("custom storage warning threshold was not applied: %#v", report.Findings)
+	}
+	if _, ok := codes["assessment_policy_invalid"]; ok {
+		t.Fatalf("valid custom policy was rejected: %#v", report.Findings)
+	}
+}
+
+func TestAssessWithOptionsRejectsInvalidThresholdOrderAndFallsBack(t *testing.T) {
+	system, processes, services := baselineReports()
+	system.Memory.UsedPercent = 89
+	options := DefaultAssessmentOptions()
+	options.Policy.MemoryElevatedPercent = 92
+	options.Policy.MemoryWarningPercent = 85
+	options.Policy.MemoryCriticalPercent = 80
+
+	report := AssessWithOptions(system, processes, services, options)
+	codes := make(map[string]Finding)
+	for _, finding := range report.Findings {
+		codes[finding.Code] = finding
+	}
+	if finding, ok := codes["assessment_policy_invalid"]; !ok || finding.Severity != SeverityUnknown {
+		t.Fatalf("invalid policy was not exposed as unknown evidence: %#v", report.Findings)
+	}
+	if _, ok := codes["memory_usage_elevated"]; !ok {
+		t.Fatalf("fallback default memory threshold was not used: %#v", report.Findings)
+	}
+	if report.Status != StatusIncomplete {
+		t.Fatalf("status = %q, want incomplete when policy configuration is invalid", report.Status)
+	}
+}
+
+func TestDefaultAssessmentOptionsKeepCurrentConservativeThresholds(t *testing.T) {
+	options := DefaultAssessmentOptions()
+	if options.Now == nil {
+		t.Fatal("default assessment clock is nil")
+	}
+	want := AssessmentPolicy{
+		MemoryCriticalPercent:  98,
+		MemoryWarningPercent:   95,
+		MemoryElevatedPercent:  85,
+		StorageWarningPercent:  95,
+		StorageElevatedPercent: 85,
+	}
+	if options.Policy != want {
+		t.Fatalf("default policy = %+v, want %+v", options.Policy, want)
 	}
 }

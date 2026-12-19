@@ -102,3 +102,10 @@ No hay reparación automática habilitada por esta utilidad.
 La orquestación de las siete fuentes vive en `internal/usecases/pccheck`, no en la interfaz de consola. El comando `pc-check` se limita a validar argumentos y presentar el informe canónico. La misma API `UseCase.Collect(ctx)` queda disponible para un futuro cliente de escritorio, que podrá cancelar la captura al cerrar o abandonar la vista sin duplicar heurísticas ni adaptadores.
 
 Cada fuente conserva su timeout propio y recibe un contexto derivado del llamador. Los módulos de recolección y `internal/modules/pccheck` siguen siendo responsables de sus contratos y del análisis; el caso de uso solo coordina esas piezas. Esta extracción no habilita la interfaz de escritorio, no agrega reparaciones ni cambia el alcance de solo lectura.
+
+
+## Política de umbrales y pruebas deterministas
+
+El motor mantiene los valores predeterminados conservadores ya usados por `Assess`: RAM crítica desde 98 %, advertencia desde 95 %, señal informativa desde 85 %; volumen con espacio reducido desde 95 % y uso elevado desde 85 %. Un volumen sin bytes libres continúa siendo crítico. Estos valores son orientación, no límites universales de salud.
+
+Los llamadores Go pueden usar `AssessWithOptions` con `AssessmentOptions` para ajustar los cinco umbrales y proporcionar un reloj `Now` determinista. La configuración debe conservar el orden elevado < advertencia < crítico y permanecer entre 0 y 100; una política inválida se sustituye por los valores predeterminados y agrega un hallazgo de cobertura desconocida. La API pública `Assess` conserva sus valores y comportamiento predeterminados.
