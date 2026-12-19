@@ -105,6 +105,23 @@ func runTelemetryWatchLoop(
 		return fmt.Errorf("telemetry watch interval must be between %s and %s", MinTelemetryWatchInterval, MaxTelemetryWatchInterval)
 	}
 
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	return runTelemetryWatchLoopWithTicks(ctx, ticker.C, output, collect)
+}
+
+// runTelemetryWatchLoopWithTicks contains the production emitter while
+// allowing tests to supply deterministic ticks. The first record is emitted
+// exactly once by runTelemetryWatchWithTicks before waiting for the next tick.
+func runTelemetryWatchLoopWithTicks(
+	ctx context.Context,
+	ticks <-chan time.Time,
+	output io.Writer,
+	collect func(context.Context) fieldinventory.TelemetrySnapshot,
+) error {
+	if ctx == nil || ticks == nil || output == nil || collect == nil {
+		return errors.New("telemetry watch loop dependencies are required")
+	}
 	emit := func() error {
 		if ctx.Err() != nil {
 			return nil
@@ -123,11 +140,7 @@ func runTelemetryWatchLoop(
 		}
 		return nil
 	}
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	// runTelemetryWatchWithTicks owns the single immediate first emission.
-	return runTelemetryWatchWithTicks(ctx, ticker.C, emit)
+	return runTelemetryWatchWithTicks(ctx, ticks, emit)
 }
 
 func runTelemetryWatchWithTicks(
