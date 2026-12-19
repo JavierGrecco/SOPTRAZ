@@ -6,8 +6,7 @@ func testPhysicalDiskCandidate(number uint32, stableID string) PhysicalDiskCandi
 	return PhysicalDiskCandidate{
 		DiskNumber: number,
 		Device: PhysicalDevice{
-			Name: "PhysicalDrive" + string(rune('0'+number)),
-			DeviceInstanceID: "windows:physicaldrive:" + string(rune('0'+number)),
+			Name: "PhysicalDrive", DeviceInstanceID: "windows:physicaldrive",
 			StableID: stableID, IdentitySource: "vpd83", CapacityBytes: 1 << 40,
 		},
 		Vendor: "Vendor", Model: "Model", BusType: 17,
@@ -50,8 +49,12 @@ func TestMergePhysicalDiskCandidateBlocksDuplicateStableIdentityAcrossNumbers(t 
 
 func TestMergePhysicalDiskCandidateSortsOnlyAtFinalization(t *testing.T) {
 	report := newPhysicalDiskEnumeration()
-	for _, number := range []uint32{8, 2, 5} {
-		mergePhysicalDiskCandidate(&report, testPhysicalDiskCandidate(number, "sha256:"+string(make([]byte, 0))))
+	for _, candidate := range []PhysicalDiskCandidate{
+		testPhysicalDiskCandidate(8, "sha256:8888888888888888888888888888888888888888888888888888888888888888"),
+		testPhysicalDiskCandidate(2, "sha256:2222222222222222222222222222222222222222222222222222222222222222"),
+		testPhysicalDiskCandidate(5, "sha256:5555555555555555555555555555555555555555555555555555555555555555"),
+	} {
+		mergePhysicalDiskCandidate(&report, candidate)
 	}
 	sortPhysicalDiskCandidates(report.Disks)
 	if report.Disks[0].DiskNumber != 2 || report.Disks[1].DiskNumber != 5 || report.Disks[2].DiskNumber != 8 {
