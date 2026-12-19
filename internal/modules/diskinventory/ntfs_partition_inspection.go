@@ -154,7 +154,7 @@ func ValidateNTFSStreamCopyReport(report NTFSStreamCopyReport) error {
 		return ErrInvalidNTFSInspectionReport
 	}
 	if report.MutationsApplied || report.ExclusiveAccessProven ||
-		report.PhysicalReadOnlyProven || !report.ReadOnlyHandle ||
+		report.PhysicalReadOnlyProven ||
 		len(report.Findings) > 64 {
 		return ErrInvalidNTFSInspectionReport
 	}
@@ -169,7 +169,7 @@ func ValidateNTFSStreamCopyReport(report NTFSStreamCopyReport) error {
 		report.PartitionFirstLBA != 0 || report.PartitionLastLBA != 0 {
 		return ErrInvalidNTFSInspectionReport
 	}
-	if report.Status == NTFSInspectionAvailable && (report.BytesCopied == 0 || len(report.SHA256) != 64) {
+	if report.Status == NTFSInspectionAvailable && (!report.ReadOnlyHandle || report.BytesCopied == 0 || len(report.SHA256) != 64) {
 		return ErrInvalidNTFSInspectionReport
 	}
 	for _, finding := range report.Findings {
@@ -338,6 +338,9 @@ func ValidateNTFSPartitionInspectionReport(report NTFSPartitionInspection) error
 		if finding.Code == "" || finding.Message == "" || len(finding.Message) > 512 {
 			return ErrInvalidNTFSInspectionReport
 		}
+	}
+	if report.Status == NTFSInspectionAvailable && !report.ReadOnlyHandle {
+		return ErrInvalidNTFSInspectionReport
 	}
 	if report.ScanReport.Status != ntfsread.StatusAvailable &&
 		report.ScanReport.Status != ntfsread.StatusPartial &&
