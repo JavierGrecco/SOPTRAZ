@@ -13,119 +13,119 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
-	maxRequestedPaths = 128
-	StatusAvailable = "available"
-	StatusPartial = "partial"
-	StatusUnsupported = "unsupported"
-	StatusCorrupt = "corrupt"
-	StatusUnavailable = "unavailable"
-	ArtifactPresent = "present"
+	SchemaVersion                     = "1.0.0"
+	maxRequestedPaths                 = 128
+	StatusAvailable                   = "available"
+	StatusPartial                     = "partial"
+	StatusUnsupported                 = "unsupported"
+	StatusCorrupt                     = "corrupt"
+	StatusUnavailable                 = "unavailable"
+	ArtifactPresent                   = "present"
 	ArtifactPresentObservedIncomplete = "present_observed_incomplete"
-	ArtifactNotFound = "not_found"
-	ArtifactNotFoundIncomplete = "not_found_incomplete"
-	ArtifactAmbiguous = "ambiguous"
-	ArtifactUnresolvable = "unresolvable"
-	ArtifactCorrupt = "corrupt"
-	ArtifactUnsupported = "unsupported"
-	FAT16 = "fat16"
-	FAT32 = "fat32"
-	maxDirectoryBytes = uint64(4 << 20)
-	maxDirectoryEntries = 1 << 17
-	maxDirectoryChainLength = 1 << 16
-	maxFileChainClusters = uint64(1 << 18)
-	maxBootArtifactBytes = uint64(128 << 20)
-	maxPathBytes = 1024
-	maxPathComponents = 32
-	maxLFNEntries = 20
+	ArtifactNotFound                  = "not_found"
+	ArtifactNotFoundIncomplete        = "not_found_incomplete"
+	ArtifactAmbiguous                 = "ambiguous"
+	ArtifactUnresolvable              = "unresolvable"
+	ArtifactCorrupt                   = "corrupt"
+	ArtifactUnsupported               = "unsupported"
+	FAT16                             = "fat16"
+	FAT32                             = "fat32"
+	maxDirectoryBytes                 = uint64(4 << 20)
+	maxDirectoryEntries               = 1 << 17
+	maxDirectoryChainLength           = 1 << 16
+	maxFileChainClusters              = uint64(1 << 18)
+	maxBootArtifactBytes              = uint64(128 << 20)
+	maxPathBytes                      = 1024
+	maxPathComponents                 = 32
+	maxLFNEntries                     = 20
 )
 
 var (
-	ErrInvalidVolume = errors.New("invalid FAT volume")
+	ErrInvalidVolume     = errors.New("invalid FAT volume")
 	ErrUnsupportedVolume = errors.New("unsupported FAT volume")
 	ErrVolumeUnavailable = errors.New("FAT volume reader is unavailable")
 )
 
 type Finding struct {
-	Code string `json:"code"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
 type Artifact struct {
-	Path string `json:"path"`
-	Role string `json:"role"`
-	Status string `json:"status"`
-	SizeBytes uint32 `json:"size_bytes,omitempty"`
+	Path       string `json:"path"`
+	Role       string `json:"role"`
+	Status     string `json:"status"`
+	SizeBytes  uint32 `json:"size_bytes,omitempty"`
 	Attributes uint8 `json:"attributes,omitempty"`
-	Cluster uint32 `json:"cluster,omitempty"`
-	Directory bool `json:"directory,omitempty"`
+	Cluster    uint32 `json:"cluster,omitempty"`
+	Directory  bool `json:"directory,omitempty"`
 }
 
 type Report struct {
-	SchemaVersion string `json:"schema_version"`
-	Status string `json:"status"`
-	FATType string `json:"fat_type"`
-	BytesPerSector uint32 `json:"bytes_per_sector,omitempty"`
+	SchemaVersion     string `json:"schema_version"`
+	Status            string `json:"status"`
+	FATType           string `json:"fat_type"`
+	BytesPerSector    uint32 `json:"bytes_per_sector,omitempty"`
 	SectorsPerCluster uint32 `json:"sectors_per_cluster,omitempty"`
-	ClusterBytes uint64 `json:"cluster_bytes,omitempty"`
-	ClusterCount uint32 `json:"cluster_count,omitempty"`
-	PartitionBytes uint64 `json:"partition_bytes"`
-	VolumeBytes uint64 `json:"volume_bytes,omitempty"`
-	Artifacts []Artifact `json:"artifacts"`
-	Findings []Finding `json:"findings"`
-	VolumeMounted bool `json:"volume_mounted"`
-	FilesExecuted bool `json:"files_executed"`
-	MutationsApplied bool `json:"mutations_applied"`
-	ScopeNote string `json:"scope_note"`
+	ClusterBytes      uint64 `json:"cluster_bytes,omitempty"`
+	ClusterCount      uint32 `json:"cluster_count,omitempty"`
+	PartitionBytes    uint64 `json:"partition_bytes"`
+	VolumeBytes       uint64 `json:"volume_bytes,omitempty"`
+	Artifacts         []Artifact `json:"artifacts"`
+	Findings          []Finding `json:"findings"`
+	VolumeMounted     bool `json:"volume_mounted"`
+	FilesExecuted     bool `json:"files_executed"`
+	MutationsApplied  bool `json:"mutations_applied"`
+	ScopeNote         string `json:"scope_note"`
 }
 
 type fatVolume struct {
-	reader io.ReaderAt
-	partitionBytes uint64
-	volumeBytes uint64
-	bytesPerSector uint32
-	sectorsPerCluster uint32
-	clusterBytes uint64
-	reservedSectors uint32
-	fatCount uint32
-	fatSectors uint32
-	activeFAT uint32
-	rootEntryCount uint32
+	reader              io.ReaderAt
+	partitionBytes      uint64
+	volumeBytes         uint64
+	bytesPerSector      uint32
+	sectorsPerCluster   uint32
+	clusterBytes        uint64
+	reservedSectors     uint32
+	fatCount            uint32
+	fatSectors          uint32
+	activeFAT           uint32
+	rootEntryCount      uint32
 	rootDirectoryOffset uint64
-	rootDirectoryBytes uint64
-	rootCluster uint32
-	dataOffset uint64
-	clusterCount uint32
-	fatType string
-	entrySize uint32
+	rootDirectoryBytes  uint64
+	rootCluster         uint32
+	dataOffset          uint64
+	clusterCount        uint32
+	fatType             string
+	entrySize           uint32
 }
 
 type directoryEntry struct {
-	name string
-	shortName string
+	name       string
+	shortName  string
 	attributes uint8
-	cluster uint32
-	size uint32
+	cluster    uint32
+	size       uint32
 }
 
 type longNameState struct {
-	parts map[int][]uint16
-	total int
+	parts    map[int][]uint16
+	total    int
 	checksum byte
-	valid bool
+	valid    bool
 }
 
 func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uint64, paths []string) Report {
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		Status: StatusUnavailable,
-		PartitionBytes: partitionBytes,
-		Artifacts: []Artifact{},
-		Findings: []Finding{},
-		VolumeMounted: false,
-		FilesExecuted: false,
+		SchemaVersion   : SchemaVersion,
+		Status          : StatusUnavailable,
+		PartitionBytes  : partitionBytes,
+		Artifacts       : []Artifact{},
+		Findings        : []Finding{},
+		VolumeMounted   : false,
+		FilesExecuted   : false,
 		MutationsApplied: false,
-		ScopeNote: "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar. Un archivo presente puede estar dañado, manipulado o ser incompatible.",
+		ScopeNote       : "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar. Un archivo presente puede estar dañado, manipulado o ser incompatible.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -314,24 +314,24 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 		return nil, fmt.Errorf("%w: FAT is too small for the declared cluster count", ErrInvalidVolume)
 	}
 	volume := &fatVolume{
-		reader: reader,
-		partitionBytes: partitionBytes,
-		volumeBytes: volumeBytes,
-		bytesPerSector: uint32(bytesPerSector),
-		sectorsPerCluster: sectorsPerCluster,
-		clusterBytes: clusterBytes,
-		reservedSectors: reserved,
-		fatCount: fatCount,
-		fatSectors: fatSectors,
-		activeFAT: activeFAT,
-		rootEntryCount: rootEntries,
+		reader             : reader,
+		partitionBytes     : partitionBytes,
+		volumeBytes        : volumeBytes,
+		bytesPerSector     : uint32(bytesPerSector),
+		sectorsPerCluster  : sectorsPerCluster,
+		clusterBytes       : clusterBytes,
+		reservedSectors    : reserved,
+		fatCount           : fatCount,
+		fatSectors         : fatSectors,
+		activeFAT          : activeFAT,
+		rootEntryCount     : rootEntries,
 		rootDirectoryOffset: (uint64(reserved) + fatAreaSectors) * uint64(bytesPerSector),
-		rootDirectoryBytes: rootDirectoryBytes,
-		rootCluster: rootCluster,
-		dataOffset: firstDataSector * uint64(bytesPerSector),
-		clusterCount: uint32(clusterCount64),
-		fatType: fatType,
-		entrySize: entrySize,
+		rootDirectoryBytes : rootDirectoryBytes,
+		rootCluster        : rootCluster,
+		dataOffset         : firstDataSector * uint64(bytesPerSector),
+		clusterCount       : uint32(clusterCount64),
+		fatType            : fatType,
+		entrySize          : entrySize,
 	}
 	return volume, nil
 }
@@ -607,11 +607,11 @@ func parseDirectoryEntries(raw []byte) ([]directoryEntry, bool) {
 		clusterHigh := uint32(binary.LittleEndian.Uint16(record[20:22]))
 		clusterLow := uint32(binary.LittleEndian.Uint16(record[26:28]))
 		entries = append(entries, directoryEntry{
-			name: name,
-			shortName: shortName,
+			name      : name,
+			shortName : shortName,
 			attributes: attributes,
-			cluster: (clusterHigh << 16) | clusterLow,
-			size: binary.LittleEndian.Uint32(record[28:32]),
+			cluster   : (clusterHigh << 16) | clusterLow,
+			size      : binary.LittleEndian.Uint32(record[28:32]),
 		})
 	}
 	return entries, false
@@ -814,13 +814,13 @@ func classifyArtifact(path string) string {
 
 func artifactFromEntry(path string, entry directoryEntry, status string) Artifact {
 	return Artifact{
-		Path: path,
-		Role: classifyArtifact(path),
-		Status: status,
-		SizeBytes: entry.size,
+		Path      : path,
+		Role      : classifyArtifact(path),
+		Status    : status,
+		SizeBytes : entry.size,
 		Attributes: entry.attributes,
-		Cluster: entry.cluster,
-		Directory: entry.attributes&0x10 != 0,
+		Cluster   : entry.cluster,
+		Directory : entry.attributes&0x10 != 0,
 	}
 }
 
