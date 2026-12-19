@@ -248,6 +248,9 @@ func downgradeEFIInspection(report *EFIFileSystemInspection, code, message strin
 	report.Status = EFIInspectionPartial
 	report.MutationsApplied = false
 	report.addEFIInspectionFinding(code, message)
+	if report.BCDStoreReport != nil && report.BCDStoreReport.Status == bcdinspection.StatusAvailable {
+		bcdinspection.Downgrade(report.BCDStoreReport, "bcd_store_source_revalidation_failed", "La fuente física no pudo revalidarse después de leer el BCD; el estado estructural queda parcial.")
+	}
 	for index := range report.FilesystemReport.Artifacts {
 		switch report.FilesystemReport.Artifacts[index].Status {
 		case efifs.ArtifactPresent:
