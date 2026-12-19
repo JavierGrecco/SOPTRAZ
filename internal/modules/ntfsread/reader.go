@@ -368,15 +368,14 @@ func (reader *Reader) buildEntry(
 		entry.Name = filename.Name
 		entry.ParentReference = filename.ParentDirectory
 		entry.ParentSequence = filename.ParentSeqNum
-		entry.Path, _ = reader.volume.PathFor(entryNumber)
-	}
-	if entry.Path == "" {
+		entry.Path, entry.PathStatus, _ = reader.resolveEntryPath(entryNumber, filename)
+	} else {
 		entry.Path = fmt.Sprintf("/$ORPHAN/%d", entryNumber)
 		entry.PathStatus = "orphaned"
-	} else if strings.HasPrefix(entry.Path, "/$ORPHAN/") {
-		entry.PathStatus = "orphaned"
-	} else {
-		entry.PathStatus = "reconstructed"
+		entry.Warnings = append(entry.Warnings, Finding{
+			Code:    "ntfs_path_reconstruction_failed",
+			Message: "No se pudo leer un atributo $FILE_NAME válido; la entrada se conserva con identidad MFT y sin ruta inventada.",
+		})
 	}
 
 	names, namesErr := mftEntry.FileNames()
@@ -451,6 +450,77 @@ func (reader *Reader) buildEntry(
 		}
 	}
 	return entry, true, nil
+}
+
+// resolveEntryPath rebuilds a path while validating each parent directory's
+// MFT sequence number. libntfs.PathFor follows record numbers but does not
+// validate the separate ParentSeqNum field from $FILE_NAME; a reused directory
+// record must therefore degrade to an orphan path instead of a false path.
+func (reader *Reader) resolveEntryPath(
+	entryNumber uint64,
+	filename *libntfs.FileName,
+) (string, string, *Finding) {
+	orphan := fmt.Sprintf("/$ORPHAN/%d", entryNumber)
+	if filename == nil || filename.Name == "" {
+		return orphan, "orphaned", &Finding{
+			Code:    "ntfs_path_reconstruction_failed",
+			Message: "La entrada no contiene un nombre de archivo utilizable.",
+		}
+	}
+
+	parts := make([]string, 0, 8)
+	parts = append(parts, filename.Name)
+	parentNumber := filename.ParentDirectory
+	parentSequence := filename.ParentSeqNum
+	seen := map[uint64]struct{}{entryNumber: {}}
+
+	for depth := 0; depth < maxNTFSPathDepth; depth++ {
+		if _, exists := seen[parentNumber]; exists {
+			return orphan, "orphaned", &Finding{
+				Code:    "ntfs_parent_cycle_detected",
+				Message: "La cadena de directorios contiene un ciclo; no se construyó una ruta potencialmente falsa.",
+			}
+		}
+		seen[parentNumber] = struct{}{}
+
+		parent, err := reader.volume.GetMFTEntry(parentNumber)
+		if err != nil || parent == nil || !parent.IsInUse() ||
+			parent.SequenceNum != parentSequence || !parent.IsDirectory() {
+			return orphan, "orphaned", &Finding{
+				Code:    "ntfs_parent_reference_stale",
+				Message: "El directorio padre no existe, no está activo, no es un directorio o su secuencia MFT no coincide; la ruta no se considera confiable.",
+			}
+		}
+		if parentNumber == libntfs.MFTEntryRoot {
+			return "/" + strings.Join(reverseStrings(parts), "/"), "reconstructed", nil
+		}
+
+		parentName, err := parent.GetFileName()
+		if err != nil || parentName == nil || parentName.Name == "" {
+			return orphan, "orphaned", &Finding{
+				Code:    "ntfs_parent_name_unavailable",
+				Message: "No se pudo reconstruir el nombre de un directorio padre; la entrada se conserva sin ruta inventada.",
+			}
+		}
+		parts = append(parts, parentName.Name)
+		parentNumber = parentName.ParentDirectory
+		parentSequence = parentName.ParentSeqNum
+	}
+
+	return orphan, "orphaned", &Finding{
+		Code:    "ntfs_path_depth_limit_reached",
+		Message: "La cadena de directorios superó el límite de profundidad; se conserva la identidad MFT sin construir una ruta parcial engañosa.",
+	}
+}
+
+const maxNTFSPathDepth = 256
+
+func reverseStrings(values []string) []string {
+	reversed := make([]string, len(values))
+	for index := range values {
+		reversed[len(values)-1-index] = values[index]
+	}
+	return reversed
 }
 
 func deletedStreamMetadata(entry *libntfs.MFTEntry) []Stream {
