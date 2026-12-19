@@ -124,11 +124,9 @@ func runTelemetryWatchLoop(
 		return nil
 	}
 
-	if err := emit(); err != nil {
-		return err
-	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	// runTelemetryWatchWithTicks owns the single immediate first emission.
 	return runTelemetryWatchWithTicks(ctx, ticker.C, emit)
 }
 
