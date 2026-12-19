@@ -349,13 +349,13 @@ func (reader *Reader) ScanLogFile(
 
 	for _, transaction := range transactions {
 		if err := emitTransaction(LogFileTransaction{
-			ID: transaction.ID,
-			FirstLSN: fmt.Sprintf("%d", transaction.FirstLSN),
-			LastLSN: fmt.Sprintf("%d", transaction.LastLSN),
+			ID:          transaction.ID,
+			FirstLSN:    fmt.Sprintf("%d", transaction.FirstLSN),
+			LastLSN:     fmt.Sprintf("%d", transaction.LastLSN),
 			RecordCount: uint64(len(transaction.Records)),
-			Operations: transaction.Operations(),
-			Committed: transaction.Committed,
-			Forgotten: transaction.Forgotten,
+			Operations:  transaction.Operations(),
+			Committed:   transaction.Committed,
+			Forgotten:   transaction.Forgotten,
 			WindowState: logTransactionWindowState(transaction),
 		}); err != nil {
 			report.Status = StatusPartial
@@ -422,7 +422,7 @@ func collectLogAttributeTables(records []*libntfs.LogRecord) (
 			entries, err := record.OpenAttributeTable()
 			if err != nil {
 				warnings = append(warnings, Finding{
-					Code: "ntfs_logfile_attribute_table_partial",
+					Code:    "ntfs_logfile_attribute_table_partial",
 					Message: "Un volcado de tabla de atributos estaba dañado o truncado; se resolvieron solo las referencias disponibles.",
 				})
 			}
@@ -434,7 +434,7 @@ func collectLogAttributeTables(records []*libntfs.LogRecord) (
 			dumped, err := record.AttributeNames()
 			if err != nil && len(dumped) == 0 {
 				warnings = append(warnings, Finding{
-					Code: "ntfs_logfile_attribute_names_partial",
+					Code:    "ntfs_logfile_attribute_names_partial",
 					Message: "Un volcado de nombres de atributos no pudo interpretarse; algunas referencias pueden quedar sin nombre.",
 				})
 			}
@@ -452,33 +452,33 @@ func makeLogFileEvent(record *libntfs.LogRecord, attributes map[uint32]libntfs.L
 		recordType = "client"
 	}
 	event := LogFileEvent{
-		LSN: fmt.Sprintf("%d", record.LSN),
-		ClientPreviousLSN: fmt.Sprintf("%d", record.ClientPreviousLSN),
-		ClientUndoNextLSN: fmt.Sprintf("%d", record.ClientUndoNextLSN),
-		RecordType: recordType,
-		TransactionID: record.TransactionID,
-		RedoOperation: record.RedoOperationName(),
-		UndoOperation: record.UndoOperationName(),
-		TargetAttribute: record.TargetAttribute,
-		TargetVCN: fmt.Sprintf("%d", record.TargetVCN),
-		MFTClusterIndex: record.MFTClusterIndex,
-		RecordOffset: record.RecordOffset,
-		AttributeOffset: record.AttributeOffset,
-		RedoDataBytes: uint32(len(record.RedoData)),
-		UndoDataBytes: uint32(len(record.UndoData)),
+		LSN:                 fmt.Sprintf("%d", record.LSN),
+		ClientPreviousLSN:   fmt.Sprintf("%d", record.ClientPreviousLSN),
+		ClientUndoNextLSN:   fmt.Sprintf("%d", record.ClientUndoNextLSN),
+		RecordType:          recordType,
+		TransactionID:       record.TransactionID,
+		RedoOperation:       record.RedoOperationName(),
+		UndoOperation:       record.UndoOperationName(),
+		TargetAttribute:     record.TargetAttribute,
+		TargetVCN:           fmt.Sprintf("%d", record.TargetVCN),
+		MFTClusterIndex:     record.MFTClusterIndex,
+		RecordOffset:        record.RecordOffset,
+		AttributeOffset:     record.AttributeOffset,
+		RedoDataBytes:       uint32(len(record.RedoData)),
+		UndoDataBytes:       uint32(len(record.UndoData)),
 		TouchedClusterCount: uint32(len(record.LCNs)),
-		TargetMFTState: "not_applicable",
+		TargetMFTState:      "not_applicable",
 	}
 	if !record.IsClientRecord() {
 		return event
 	}
 	if target, ok := attributes[uint32(record.TargetAttribute)]; ok {
 		event.Target = &LogFileTarget{
-			Identity: LogFileIdentity{RecordNumber: target.RecordNumber, SequenceNumber: target.SequenceNumber},
-			AttributeType: target.AttributeTypeName(),
-			AttributeName: target.Name,
+			Identity:           LogFileIdentity{RecordNumber: target.RecordNumber, SequenceNumber: target.SequenceNumber},
+			AttributeType:      target.AttributeTypeName(),
+			AttributeName:      target.Name,
 			AttributeSlotInUse: target.InUse,
-			OpenLSN: fmt.Sprintf("%d", target.OpenLSN),
+			OpenLSN:            fmt.Sprintf("%d", target.OpenLSN),
 		}
 	}
 	return event
@@ -512,14 +512,14 @@ func (reader *Reader) resolveLogMFTIdentity(identity FileIdentity, cache map[Fil
 
 func newLogFileScanReport(reader *Reader) LogFileScanReport {
 	report := LogFileScanReport{
-		SchemaVersion: LogFileSchemaVersion,
-		GeneratedAt: time.Now().UTC(),
-		Status: StatusAvailable,
-		LibraryReadOnly: false,
-		DiskWritesEnabled: false,
+		SchemaVersion:          LogFileSchemaVersion,
+		GeneratedAt:            time.Now().UTC(),
+		Status:                 StatusAvailable,
+		LibraryReadOnly:        false,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		Warnings: []Finding{},
-		ScopeNote: "La evidencia procede exclusivamente de la ventana circular actualmente retenida en $LogFile. Se informan LSN y orden de operaciones, nunca fechas de calendario: LSN no es un timestamp. Los payloads redo/undo no se exponen y no se reproducen. La tabla de atributos puede estar incompleta si sus volcados quedaron fuera de la ventana. La correlación MFT muestra el estado y la ruta actuales solo cuando coinciden número y secuencia; no reconstruye rutas históricas. La biblioteca está en solo lectura, pero el adaptador no demuestra exclusividad ni protección física del dispositivo.",
+		Warnings:               []Finding{},
+		ScopeNote:              "La evidencia procede exclusivamente de la ventana circular actualmente retenida en $LogFile. Se informan LSN y orden de operaciones, nunca fechas de calendario: LSN no es un timestamp. Los payloads redo/undo no se exponen y no se reproducen. La tabla de atributos puede estar incompleta si sus volcados quedaron fuera de la ventana. La correlación MFT muestra el estado y la ruta actuales solo cuando coinciden número y secuencia; no reconstruye rutas históricas. La biblioteca está en solo lectura, pero el adaptador no demuestra exclusividad ni protección física del dispositivo.",
 	}
 	if reader != nil {
 		report.VolumeBytes = reader.volumeBytes

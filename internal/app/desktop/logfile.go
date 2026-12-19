@@ -33,8 +33,8 @@ type LogFileRequest struct {
 }
 
 type LogFileResponse struct {
-	Report       ntfsread.LogFileScanReport     `json:"report"`
-	Records      []ntfsread.LogFileEvent        `json:"records"`
+	Report       ntfsread.LogFileScanReport    `json:"report"`
+	Records      []ntfsread.LogFileEvent       `json:"records"`
 	Transactions []ntfsread.LogFileTransaction `json:"transactions"`
 }
 

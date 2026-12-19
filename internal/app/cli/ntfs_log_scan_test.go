@@ -41,7 +41,6 @@ func TestRunNTFSLogScanRejectsDuplicateBudget(t *testing.T) {
 	}
 }
 
-
 func TestRunNTFSLogScanAcceptsSourcePath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "partition.img")
 	if err := os.WriteFile(path, make([]byte, 512), 0o600); err != nil {
