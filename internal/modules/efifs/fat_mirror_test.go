@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"strings"
 	"testing"
-	"errors"
 )
 
 func TestInspectFATMirrorsAcceptsIdenticalFAT16Copies(t *testing.T) {

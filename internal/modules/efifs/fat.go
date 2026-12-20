@@ -81,25 +81,25 @@ type Report struct {
 }
 
 type fatVolume struct {
-	reader              io.ReaderAt
-	partitionBytes      uint64
-	volumeBytes         uint64
-	bytesPerSector      uint32
-	sectorsPerCluster   uint32
-	clusterBytes        uint64
-	reservedSectors     uint32
-	fatCount            uint32
-	fatSectors          uint32
-	activeFAT           uint32
+	reader               io.ReaderAt
+	partitionBytes       uint64
+	volumeBytes          uint64
+	bytesPerSector       uint32
+	sectorsPerCluster    uint32
+	clusterBytes         uint64
+	reservedSectors      uint32
+	fatCount             uint32
+	fatSectors           uint32
+	activeFAT            uint32
 	fatMirroringDisabled bool
-	rootEntryCount      uint32
-	rootDirectoryOffset uint64
-	rootDirectoryBytes  uint64
-	rootCluster         uint32
-	dataOffset          uint64
-	clusterCount        uint32
-	fatType             string
-	entrySize           uint32
+	rootEntryCount       uint32
+	rootDirectoryOffset  uint64
+	rootDirectoryBytes   uint64
+	rootCluster          uint32
+	dataOffset           uint64
+	clusterCount         uint32
+	fatType              string
+	entrySize            uint32
 }
 
 type directoryEntry struct {
@@ -335,25 +335,25 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 		return nil, fmt.Errorf("%w: FAT is too small for the declared cluster count", ErrInvalidVolume)
 	}
 	volume := &fatVolume{
-		reader:              reader,
-		partitionBytes:      partitionBytes,
-		volumeBytes:         volumeBytes,
-		bytesPerSector:      uint32(bytesPerSector),
-		sectorsPerCluster:   sectorsPerCluster,
-		clusterBytes:        clusterBytes,
-		reservedSectors:     reserved,
-		fatCount:            fatCount,
-		fatSectors:          fatSectors,
-		activeFAT:           activeFAT,
+		reader:               reader,
+		partitionBytes:       partitionBytes,
+		volumeBytes:          volumeBytes,
+		bytesPerSector:       uint32(bytesPerSector),
+		sectorsPerCluster:    sectorsPerCluster,
+		clusterBytes:         clusterBytes,
+		reservedSectors:      reserved,
+		fatCount:             fatCount,
+		fatSectors:           fatSectors,
+		activeFAT:            activeFAT,
 		fatMirroringDisabled: fatMirroringDisabled,
-		rootEntryCount:      rootEntries,
-		rootDirectoryOffset: (uint64(reserved) + fatAreaSectors) * uint64(bytesPerSector),
-		rootDirectoryBytes:  rootDirectoryBytes,
-		rootCluster:         rootCluster,
-		dataOffset:          firstDataSector * uint64(bytesPerSector),
-		clusterCount:        uint32(clusterCount64),
-		fatType:             fatType,
-		entrySize:           entrySize,
+		rootEntryCount:       rootEntries,
+		rootDirectoryOffset:  (uint64(reserved) + fatAreaSectors) * uint64(bytesPerSector),
+		rootDirectoryBytes:   rootDirectoryBytes,
+		rootCluster:          rootCluster,
+		dataOffset:           firstDataSector * uint64(bytesPerSector),
+		clusterCount:         uint32(clusterCount64),
+		fatType:              fatType,
+		entrySize:            entrySize,
 	}
 	return volume, nil
 }
