@@ -77,11 +77,11 @@ func TestInspectFATMirrorsRespectsFAT32DisabledMirroringAndActiveCopy(t *testing
 
 func TestInspectFATMirrorsHonorsBudgetAndCancellation(t *testing.T) {
 	oversized := &fatVolume{
-		reader:         bytes.NewReader(nil),
-		volumeBytes:    1 << 40,
-		bytesPerSector: 512,
-		fatCount:       2,
-		fatSectors:     uint32(maxFATMirrorAuditBytes/512 + 1),
+		reader:          bytes.NewReader(nil),
+		volumeBytes:     1 << 40,
+		bytesPerSector:  512,
+		fatCount:        2,
+		fatSectors:      uint32(maxFATMirrorAuditBytes/512 + 1),
 		reservedSectors: 1,
 	}
 	findings, complete := inspectFATMirrors(context.Background(), oversized)
