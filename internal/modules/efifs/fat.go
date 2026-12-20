@@ -127,7 +127,7 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 		VolumeMounted:    false,
 		FilesExecuted:    false,
 		MutationsApplied: false,
-		ScopeNote:        "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. Compara las copias FAT cuando el espejado está habilitado, con un límite de 32 MiB; una divergencia queda como evidencia parcial y no se elige ni repara ninguna copia. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no demuestra por sí sola la capacidad real de iniciar.",
+		ScopeNote:        "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. Compara las copias FAT cuando el espejado está habilitado, con un límite de 32 MiB; una divergencia queda como evidencia parcial y no se elige ni repara ninguna copia. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar.",
 	}
 	if ctx == nil {
 		ctx = context.Background()

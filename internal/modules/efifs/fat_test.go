@@ -238,8 +238,10 @@ func makeFAT32EmptyVolume() []byte {
 }
 
 func setFAT16Entry(image []byte, cluster, value uint16) {
-	fatOffset := fixtureFAT16Reserved * fixtureBytesPerSector
-	setFAT16EntryAt(image, fatOffset, cluster, value)
+	firstFATOffset := fixtureFAT16Reserved * fixtureBytesPerSector
+	secondFATOffset := (fixtureFAT16Reserved + fixtureFAT16Size) * fixtureBytesPerSector
+	setFAT16EntryAt(image, firstFATOffset, cluster, value)
+	setFAT16EntryAt(image, secondFATOffset, cluster, value)
 }
 
 func setFAT16EntryAt(image []byte, fatOffset int, cluster, value uint16) {
