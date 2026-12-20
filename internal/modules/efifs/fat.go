@@ -91,6 +91,7 @@ type fatVolume struct {
 	fatCount            uint32
 	fatSectors          uint32
 	activeFAT           uint32
+	fatMirroringDisabled bool
 	rootEntryCount      uint32
 	rootDirectoryOffset uint64
 	rootDirectoryBytes  uint64
@@ -126,7 +127,7 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 		VolumeMounted:    false,
 		FilesExecuted:    false,
 		MutationsApplied: false,
-		ScopeNote:        "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no valida por sí sola la capacidad real de iniciar. Un archivo presente puede estar dañado, manipulado o ser incompatible.",
+		ScopeNote:        "Inspección estructural de FAT16/FAT32 sobre un io.ReaderAt delimitado al volumen. Compara las copias FAT cuando el espejado está habilitado, con un límite de 32 MiB; una divergencia queda como evidencia parcial y no se elige ni repara ninguna copia. No monta el volumen, no modifica el sistema de archivos, no ejecuta archivos EFI y no demuestra por sí sola la capacidad real de iniciar.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -164,6 +165,14 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 	report.ClusterBytes = volume.clusterBytes
 	report.ClusterCount = volume.clusterCount
 	report.VolumeBytes = volume.volumeBytes
+
+	mirrorFindings, mirrorsComplete := inspectFATMirrors(ctx, volume)
+	for _, finding := range mirrorFindings {
+		report.addFinding(finding.Code, finding.Message)
+	}
+	if !mirrorsComplete {
+		report.Status = StatusPartial
+	}
 
 	for index, path := range paths {
 		if index >= maxRequestedPaths {
@@ -303,11 +312,13 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 	}
 	entrySize := uint32(2)
 	activeFAT := uint32(0)
+	fatMirroringDisabled := false
 	rootCluster := uint32(0)
 	if fatType == FAT32 {
 		entrySize = 4
 		extFlags := binary.LittleEndian.Uint16(bootSector[40:42])
 		if extFlags&0x80 != 0 {
+			fatMirroringDisabled = true
 			activeFAT = uint32(extFlags & 0x0F)
 			if activeFAT >= fatCount {
 				return nil, fmt.Errorf("%w: active FAT index exceeds the number of FATs", ErrInvalidVolume)
@@ -334,6 +345,7 @@ func openFATVolume(reader io.ReaderAt, partitionBytes uint64) (*fatVolume, error
 		fatCount:            fatCount,
 		fatSectors:          fatSectors,
 		activeFAT:           activeFAT,
+		fatMirroringDisabled: fatMirroringDisabled,
 		rootEntryCount:      rootEntries,
 		rootDirectoryOffset: (uint64(reserved) + fatAreaSectors) * uint64(bytesPerSector),
 		rootDirectoryBytes:  rootDirectoryBytes,

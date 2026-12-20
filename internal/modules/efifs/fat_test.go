@@ -231,6 +231,9 @@ func makeFAT32EmptyVolume() []byte {
 	binary.LittleEndian.PutUint32(image[fatOffset:fatOffset+4], 0x0FFFFFF8)
 	binary.LittleEndian.PutUint32(image[fatOffset+4:fatOffset+8], 0xFFFFFFFF)
 	binary.LittleEndian.PutUint32(image[fatOffset+8:fatOffset+12], 0x0FFFFFFF)
+	fatBytes := fixtureFAT32Size * fixtureBytesPerSector
+	secondFATOffset := fatOffset + fatBytes
+	copy(image[secondFATOffset:secondFATOffset+fatBytes], image[fatOffset:fatOffset+fatBytes])
 	return image
 }
 
