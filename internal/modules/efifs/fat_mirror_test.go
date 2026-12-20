@@ -42,8 +42,17 @@ func TestInspectFATMirrorsReportsDifferencesWithoutChoosingACopy(t *testing.T) {
 	if !found {
 		t.Fatalf("FAT mirror mismatch was not reported: %+v", report.Findings)
 	}
-	if len(report.Artifacts) != 2 || report.Artifacts[0].Status != ArtifactPresent {
-		t.Fatalf("mirror mismatch should preserve independent file evidence: %+v", report.Artifacts)
+	if len(report.Artifacts) != 0 {
+		t.Fatalf("mirror mismatch must stop before selecting either FAT for file-chain traversal: %+v", report.Artifacts)
+	}
+	deferred := false
+	for _, finding := range report.Findings {
+		if finding.Code == "efi_path_inspection_deferred_fat_mirror_unresolved" {
+			deferred = true
+		}
+	}
+	if !deferred {
+		t.Fatal("file-chain inspection was not explicitly deferred after a mirror mismatch")
 	}
 }
 

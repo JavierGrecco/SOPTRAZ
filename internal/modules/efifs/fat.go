@@ -172,6 +172,8 @@ func InspectEFIPaths(ctx context.Context, reader io.ReaderAt, partitionBytes uin
 	}
 	if !mirrorsComplete {
 		report.Status = StatusPartial
+		report.addFinding("efi_path_inspection_deferred_fat_mirror_unresolved", "No se recorrieron directorios ni cadenas de clusters porque las copias FAT no pudieron validarse por completo; SOPTRAZ no elige una copia implícitamente.")
+		return report
 	}
 
 	for index, path := range paths {
