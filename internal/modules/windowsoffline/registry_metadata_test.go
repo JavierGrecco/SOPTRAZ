@@ -68,8 +68,8 @@ func (builder *metadataHiveBuilder) addKey(name string, children []uint32, value
 	copy(payload[:2], "nk")
 	binary.LittleEndian.PutUint16(payload[2:4], 0x20)
 	binary.LittleEndian.PutUint32(payload[0x14:0x18], uint32(len(children)))
-	binary.LittleEndian.PutUint32(payload[0x18:0x1c], subkeyList)
-	binary.LittleEndian.PutUint32(payload[0x1c:0x20], 0)
+	binary.LittleEndian.PutUint32(payload[0x18:0x1c], 0)
+	binary.LittleEndian.PutUint32(payload[0x1c:0x20], subkeyList)
 	binary.LittleEndian.PutUint32(payload[0x24:0x28], uint32(len(values)))
 	binary.LittleEndian.PutUint32(payload[0x28:0x2c], valueList)
 	binary.LittleEndian.PutUint16(payload[0x48:0x4a], uint16(len(nameBytes)))
@@ -209,6 +209,36 @@ func TestRegistryHiveViewRejectsInteriorCellOffset(t *testing.T) {
 	}
 }
 
+func TestRegistryKeyNodeUsesStableSubkeyFieldsFromREGFLayout(t *testing.T) {
+	data := buildSystemMetadataFixture()
+	rootOffset := binary.LittleEndian.Uint32(data[0x24:0x28])
+	rootAbsolute := registryHiveBaseBlockSize + int(rootOffset) + 4
+	rootPayload := data[rootAbsolute:]
+
+	if count := binary.LittleEndian.Uint32(rootPayload[0x14:0x18]); count != 1 {
+		t.Fatalf("NK stable subkey count at 0x14 = %d, want 1", count)
+	}
+	if count := binary.LittleEndian.Uint32(rootPayload[0x18:0x1c]); count != 0 {
+		t.Fatalf("NK volatile subkey count at 0x18 = %d, want 0", count)
+	}
+	listOffset := binary.LittleEndian.Uint32(rootPayload[0x1c:0x20])
+	if listOffset == 0xffffffff || listOffset == 0 {
+		t.Fatalf("NK stable subkey list offset at 0x1c = %#x, want an allocated cell offset", listOffset)
+	}
+
+	view, err := newRegistryHiveView(data)
+	if err != nil {
+		t.Fatalf("newRegistryHiveView: %v", err)
+	}
+	node, err := view.readKey(rootOffset)
+	if err != nil {
+		t.Fatalf("readKey: %v", err)
+	}
+	if node.stableCount != 1 || node.volatileCount != 0 || node.stableList != listOffset {
+		t.Fatalf("decoded NK fields = %+v, want stable count 1, volatile count 0, list %#x", node, listOffset)
+	}
+}
+
 func TestReadRegistryMetadataSnapshotSoftwareAllowlist(t *testing.T) {
 	report := ReadRegistryMetadataSnapshot(snapshotFixture(t, buildSoftwareMetadataFixture()), "SOFTWARE")
 	if report.Status != RegistryMetadataAvailable || report.StructuralStatus != RegistryHiveClean {
@@ -337,7 +367,7 @@ func TestReadRegistryMetadataSnapshotRejectsMalformedSubkeyIndex(t *testing.T) {
 	data := builder.finish(root)
 	rootCell := registryHiveBaseBlockSize + int(root)
 	nkPayload := data[rootCell+4:]
-	listOffset := binary.LittleEndian.Uint32(nkPayload[0x18:0x1c])
+	listOffset := binary.LittleEndian.Uint32(nkPayload[0x1c:0x20])
 	listAbsolute := registryHiveBaseBlockSize + int(listOffset)
 	data[listAbsolute+4] = 'x'
 	binary.LittleEndian.PutUint32(data[0x1fc:0x200], registryHiveBaseBlockChecksum(data[:registryHiveBaseBlockSize]))

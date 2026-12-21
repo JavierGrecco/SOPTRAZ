@@ -400,8 +400,8 @@ func (view registryHiveView) readKey(offset uint32) (registryKeyNode, error) {
 	return registryKeyNode{
 		name:          name,
 		stableCount:   binary.LittleEndian.Uint32(payload[0x14:0x18]),
-		stableList:    binary.LittleEndian.Uint32(payload[0x18:0x1c]),
-		volatileCount: binary.LittleEndian.Uint32(payload[0x1c:0x20]),
+		volatileCount: binary.LittleEndian.Uint32(payload[0x18:0x1c]),
+		stableList:    binary.LittleEndian.Uint32(payload[0x1c:0x20]),
 		valueCount:    binary.LittleEndian.Uint32(payload[0x24:0x28]),
 		valueList:     binary.LittleEndian.Uint32(payload[0x28:0x2c]),
 	}, nil
