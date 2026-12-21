@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -9,6 +9,7 @@ type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
 const physicalNTFSExportMaxBytes = 1024 * 1024 * 1024;
 type Destination = "maintenance" | "diagnosis";
+type PhysicalNTFSDirectoryLocation = { identity: { record_number: number; sequence_number: number }; name: string; path: string };
 
 function efiFileSystemInspectionKey(
   reference: UEFIBootPartitionReference,
@@ -274,6 +275,12 @@ export default function ToolboxPage({
   const [physicalNTFSSearch, setPhysicalNTFSSearch] = useState("");
   const [physicalNTFSTypeFilter, setPhysicalNTFSTypeFilter] = useState<"all" | "files" | "directories">("all");
   const [physicalNTFSStateFilter, setPhysicalNTFSStateFilter] = useState<"all" | "active" | "deleted">("all");
+  const [physicalNTFSDirectoryStack, setPhysicalNTFSDirectoryStack] = useState<PhysicalNTFSDirectoryLocation[]>([]);
+  const [physicalNTFSDirectoryPage, setPhysicalNTFSDirectoryPage] = useState<PhysicalNTFSDirectoryResponse | null>(null);
+  const [physicalNTFSDirectoryOffsets, setPhysicalNTFSDirectoryOffsets] = useState<number[]>([0]);
+  const [physicalNTFSDirectoryBusy, setPhysicalNTFSDirectoryBusy] = useState(false);
+  const [physicalNTFSDirectoryError, setPhysicalNTFSDirectoryError] = useState<string | null>(null);
+  const [physicalNTFSDirectorySearch, setPhysicalNTFSDirectorySearch] = useState("");
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -298,6 +305,12 @@ export default function ToolboxPage({
       return matchesSearch && matchesType && matchesState;
     });
   }, [physicalNTFSPreview, physicalNTFSSearch, physicalNTFSTypeFilter, physicalNTFSStateFilter]);
+  const physicalNTFSDirectoryFilteredEntries = useMemo(() => {
+    const query = physicalNTFSDirectorySearch.trim().toLowerCase();
+    return (physicalNTFSDirectoryPage?.entries ?? []).filter((entry) =>
+      !query || entry.path.toLowerCase().includes(query) || String(entry.identity.record_number).includes(query)
+    );
+  }, [physicalNTFSDirectoryPage, physicalNTFSDirectorySearch]);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -336,6 +349,107 @@ export default function ToolboxPage({
       last_lba: partition.last_lba,
     };
   }, [physicalDiskPartitionReport, physicalNTFSPreview]);
+
+
+  async function loadPhysicalNTFSDirectory(
+    location: PhysicalNTFSDirectoryLocation,
+    stack: PhysicalNTFSDirectoryLocation[],
+    offset: number,
+    offsets: number[],
+  ) {
+    const selection = physicalNTFSJournalSelection;
+    if (!selection) {
+      setPhysicalNTFSDirectoryError("El disco o la partición dejaron de estar verificados. Volvé a inspeccionar el volumen.");
+      return;
+    }
+    setPhysicalNTFSDirectoryBusy(true);
+    setPhysicalNTFSDirectoryError(null);
+    try {
+      const page = await diskInventoryAPI.ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
+        selection.stable_id,
+        selection.partition_number,
+        selection.first_lba,
+        selection.last_lba,
+        location.identity.record_number,
+        location.identity.sequence_number,
+        offset,
+        100,
+      );
+      setPhysicalNTFSDirectoryStack(stack);
+      setPhysicalNTFSDirectoryPage(page);
+      setPhysicalNTFSDirectoryOffsets(offsets);
+      setPhysicalNTFSDirectorySearch("");
+    } catch (cause) {
+      setPhysicalNTFSDirectoryError(cause instanceof Error ? cause.message : "No se pudo consultar la carpeta NTFS seleccionada.");
+    } finally {
+      setPhysicalNTFSDirectoryBusy(false);
+    }
+  }
+
+  async function openPhysicalNTFSExplorer() {
+    const root = physicalNTFSPreview?.entries.find((entry) =>
+      !entry.deleted && entry.type === "directory" && entry.path === "/"
+    );
+    if (!root) {
+      setPhysicalNTFSDirectoryError("No se encontró una identidad MFT activa y verificable para la carpeta raíz dentro de la muestra inicial.");
+      return;
+    }
+    const location: PhysicalNTFSDirectoryLocation = {
+      identity: root.identity, name: "Raíz", path: "/",
+    };
+    await loadPhysicalNTFSDirectory(location, [location], 0, [0]);
+  }
+
+  async function openPhysicalNTFSChildDirectory(entry: PhysicalNTFSScanEntry) {
+    if (entry.deleted || entry.type !== "directory") return;
+    const parent = physicalNTFSDirectoryStack[physicalNTFSDirectoryStack.length - 1];
+    if (!parent) return;
+    const name = entry.path.split("/").filter(Boolean).pop() ?? "Carpeta";
+    const location: PhysicalNTFSDirectoryLocation = {
+      identity: entry.identity, name, path: entry.path,
+    };
+    await loadPhysicalNTFSDirectory(location, [...physicalNTFSDirectoryStack, location], 0, [0]);
+  }
+
+  async function navigatePhysicalNTFSBreadcrumb(index: number) {
+    const stack = physicalNTFSDirectoryStack.slice(0, index + 1);
+    const location = stack[stack.length - 1];
+    if (!location) return;
+    await loadPhysicalNTFSDirectory(location, stack, 0, [0]);
+  }
+
+  async function nextPhysicalNTFSDirectoryPage() {
+    const location = physicalNTFSDirectoryStack[physicalNTFSDirectoryStack.length - 1];
+    const nextOffset = physicalNTFSDirectoryPage?.report.next_offset;
+    if (!location || nextOffset === undefined || !physicalNTFSDirectoryPage?.report.has_more) return;
+    await loadPhysicalNTFSDirectory(
+      location, physicalNTFSDirectoryStack, nextOffset,
+      [...physicalNTFSDirectoryOffsets, nextOffset],
+    );
+  }
+
+  async function previousPhysicalNTFSDirectoryPage() {
+    const location = physicalNTFSDirectoryStack[physicalNTFSDirectoryStack.length - 1];
+    if (!location || physicalNTFSDirectoryOffsets.length < 2) return;
+    const offsets = physicalNTFSDirectoryOffsets.slice(0, -1);
+    await loadPhysicalNTFSDirectory(location, physicalNTFSDirectoryStack, offsets[offsets.length - 1], offsets);
+  }
+
+  async function cancelPhysicalNTFSDirectoryQuery() {
+    try {
+      await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSDirectoryScan();
+    } catch (cause) {
+      setPhysicalNTFSDirectoryError(cause instanceof Error ? cause.message : "No se pudo cancelar la consulta del directorio.");
+    }
+  }
+
+  function closePhysicalNTFSExplorer() {
+    setPhysicalNTFSDirectoryStack([]);
+    setPhysicalNTFSDirectoryPage(null);
+    setPhysicalNTFSDirectoryOffsets([0]);
+    setPhysicalNTFSDirectorySearch("");
+    setPhysicalNTFSDirectoryError(null);
+  }
 
   async function inspectTemporaryFiles() {
     setCleanupBusy(true);
@@ -404,6 +518,10 @@ export default function ToolboxPage({
     setPhysicalDiskPartitionReport(null);
     setPhysicalNTFSPreview(null);
     setPhysicalNTFSError(null);
+    setPhysicalNTFSDirectoryStack([]);
+    setPhysicalNTFSDirectoryPage(null);
+    setPhysicalNTFSDirectoryOffsets([0]);
+    setPhysicalNTFSDirectoryError(null);
     setPhysicalNTFSExportResult(null);
     setPhysicalNTFSExportError(null);
     setPhysicalNTFSExportBusy(null);
@@ -427,6 +545,10 @@ export default function ToolboxPage({
     setPhysicalNTFSBusy(key);
     setPhysicalNTFSError(null);
     setPhysicalNTFSPreview(null);
+    setPhysicalNTFSDirectoryStack([]);
+    setPhysicalNTFSDirectoryPage(null);
+    setPhysicalNTFSDirectoryOffsets([0]);
+    setPhysicalNTFSDirectoryError(null);
     setPhysicalNTFSExportResult(null);
     setPhysicalNTFSExportError(null);
     try {
@@ -995,6 +1117,80 @@ export default function ToolboxPage({
                 {physicalNTFSFilteredEntries.length === 0 && <p className="tb-cleanup-note">No hay coincidencias dentro de la muestra cargada. Ampliar la búsqueda no consulta entradas adicionales del volumen.</p>}
                 {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros MFT. Los contadores completos están en el informe de inspección.</p>}
               </div>}
+
+              <div className="tb-offline-list">
+                <div className="tb-cleanup-list-head">
+                  <strong>Explorador NTFS · navegación física por carpeta</strong>
+                  <span>$I30 activo · lectura de solo lectura</span>
+                </div>
+                <p className="tb-cleanup-note">Abre cada carpeta consultando su índice real $I30. Cada página revalida el disco, la partición y la identidad MFT del directorio y sus hijos. No sigue enlaces simbólicos ni lee contenido hasta solicitar una exportación individual.</p>
+                {physicalNTFSDirectoryError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSDirectoryError}</div>}
+                {physicalNTFSDirectoryStack.length === 0 ? <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={openPhysicalNTFSExplorer}
+                  disabled={physicalNTFSDirectoryBusy || !physicalNTFSJournalSelection}
+                >
+                  {physicalNTFSDirectoryBusy ? "Abriendo raíz NTFS…" : "Abrir explorador desde la raíz"}
+                </button> : <>
+                  <div className="tb-offline-evidence" aria-label="Ruta actual del explorador">
+                    {physicalNTFSDirectoryStack.map((location, index) => <button
+                      type="button"
+                      className="tb-offline-select-button"
+                      key={location.identity.record_number + ":" + location.identity.sequence_number + ":" + index}
+                      onClick={() => navigatePhysicalNTFSBreadcrumb(index)}
+                      disabled={physicalNTFSDirectoryBusy || index === physicalNTFSDirectoryStack.length - 1}
+                    >
+                      {location.name}
+                    </button>)}
+                    <button type="button" className="tb-cleanup-button" onClick={closePhysicalNTFSExplorer} disabled={physicalNTFSDirectoryBusy}>Cerrar explorador</button>
+                  </div>
+                  {physicalNTFSDirectoryPage && <div className="tb-offline-evidence">
+                    <span>Carpeta: {physicalNTFSDirectoryPage.report.directory_path}</span>
+                    <span>Elementos visibles: {physicalNTFSDirectoryPage.report.entries_emitted}</span>
+                    <span>Índice recorrido: {physicalNTFSDirectoryPage.report.index_entries_visited.toLocaleString()}</span>
+                    <span>Coincidencias de padre inválidas omitidas: {physicalNTFSDirectoryPage.report.parent_mismatches}</span>
+                    <span>Secuencias MFT no coincidentes: {physicalNTFSDirectoryPage.report.sequence_mismatches}</span>
+                    <span>Estado: {physicalNTFSDirectoryPage.report.status}</span>
+                  </div>}
+                  <div className="tb-filterbar">
+                    <label>
+                      <span>Buscar en esta página</span>
+                      <input type="search" value={physicalNTFSDirectorySearch} onChange={(event) => setPhysicalNTFSDirectorySearch(event.target.value)} placeholder="Nombre, ruta o MFT…" />
+                    </label>
+                    <button type="button" className="tb-cleanup-button" onClick={() => setPhysicalNTFSDirectorySearch("")}>Limpiar</button>
+                    {physicalNTFSDirectoryBusy
+                      ? <button type="button" className="tb-cleanup-button" onClick={cancelPhysicalNTFSDirectoryQuery}>Cancelar consulta</button>
+                      : <button type="button" className="tb-cleanup-button" onClick={() => {
+                        const current = physicalNTFSDirectoryStack[physicalNTFSDirectoryStack.length - 1];
+                        if (current) void loadPhysicalNTFSDirectory(current, physicalNTFSDirectoryStack, 0, [0]);
+                      }}>Actualizar carpeta</button>}
+                  </div>
+                  {physicalNTFSDirectoryBusy && <p className="tb-cleanup-note">Leyendo el índice de la carpeta y revalidando el disco…</p>}
+                  {physicalNTFSDirectoryPage && <div className="tb-offline-list">
+                    {physicalNTFSDirectoryFilteredEntries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
+                      <div className="tb-offline-volume-head">
+                        <strong>{entry.name || entry.path.split("/").filter(Boolean).pop() || entry.path}</strong>
+                        <span>{entry.type === "directory" ? "Carpeta" : "Archivo"}</span>
+                      </div>
+                      <div className="tb-offline-volume-meta">{entry.path} · {bytesLabel(entry.size_bytes ?? 0)} · MFT {entry.identity.record_number}/{entry.identity.sequence_number}</div>
+                      <div className="tb-offline-evidence">
+                        {entry.type === "directory" && <button type="button" className="tb-offline-select-button" onClick={() => openPhysicalNTFSChildDirectory(entry)} disabled={physicalNTFSDirectoryBusy}>Abrir carpeta</button>}
+                        {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes <= physicalNTFSExportMaxBytes && <button type="button" className="tb-offline-select-button" onClick={() => exportPhysicalNTFSFile(entry)} disabled={physicalNTFSExportBusy !== null || physicalNTFSDirectoryBusy}>Exportar $DATA</button>}
+                      </div>
+                    </article>)}
+                    {physicalNTFSDirectoryFilteredEntries.length === 0 && <p className="tb-cleanup-note">No hay coincidencias en esta página.</p>}
+                    <div className="tb-cleanup-heading">
+                      <button type="button" className="tb-cleanup-button" onClick={previousPhysicalNTFSDirectoryPage} disabled={physicalNTFSDirectoryBusy || physicalNTFSDirectoryOffsets.length < 2}>Página anterior</button>
+                      <span className="tb-cleanup-note">Desde elemento {physicalNTFSDirectoryPage.report.offset.toLocaleString()} · siguiente {physicalNTFSDirectoryPage.report.next_offset.toLocaleString()}</span>
+                      <button type="button" className="tb-cleanup-button" onClick={nextPhysicalNTFSDirectoryPage} disabled={physicalNTFSDirectoryBusy || !physicalNTFSDirectoryPage.report.has_more || physicalNTFSDirectoryPage.report.visit_limit_reached}>Página siguiente</button>
+                    </div>
+                    {physicalNTFSDirectoryPage.report.visit_limit_reached && <p className="tb-cleanup-note">Se alcanzó el presupuesto de recorrido del índice; esta página puede estar incompleta y no se ofrece avanzar automáticamente.</p>}
+                    {physicalNTFSDirectoryPage.report.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.code}: {warning.message}</p>)}
+                    <p className="tb-cleanup-privacy">{physicalNTFSDirectoryPage.report.scope_note}</p>
+                  </div>}
+                </>}
+              </div>
               {physicalNTFSPreview.index_entries.length > 0 && <div className="tb-offline-list">
                 <div className="tb-cleanup-list-head"><strong>Evidencia de directorios $I30</strong><span>{physicalNTFSPreview.index_entries.length}{physicalNTFSPreview.index_entries_truncated ? "+" : ""}</span></div>
                 {physicalNTFSPreview.index_entries.map((entry, index) => <article className="tb-offline-volume" key={entry.directory.record_number + ":" + entry.target.record_number + ":" + index}>
