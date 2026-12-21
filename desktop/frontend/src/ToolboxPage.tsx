@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, PhysicalNTFSIndexEvidence, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
+import NTFSCorrelatedTimelinePanel from "./NTFSCorrelatedTimelinePanel";
 
 type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
@@ -291,6 +292,8 @@ export default function ToolboxPage({
   const [physicalNTFSBatchExportBusy, setPhysicalNTFSBatchExportBusy] = useState(false);
   const [physicalNTFSBatchExportResult, setPhysicalNTFSBatchExportResult] = useState<PhysicalNTFSBatchExportResponse | null>(null);
   const [physicalNTFSBatchExportError, setPhysicalNTFSBatchExportError] = useState<string | null>(null);
+  const [physicalNTFSUSNTimeline, setPhysicalNTFSUSNTimeline] = useState<USNJournalResponse | null>(null);
+  const [physicalNTFSLogTimeline, setPhysicalNTFSLogTimeline] = useState<LogFileResponse | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -1356,8 +1359,22 @@ export default function ToolboxPage({
         </>}
       </section>
 
-      <USNJournalPanel physicalSelection={physicalNTFSJournalSelection} />
-      <LogFilePanel physicalSelection={physicalNTFSJournalSelection} />
+      <USNJournalPanel
+        physicalSelection={physicalNTFSJournalSelection}
+        onTimelineData={setPhysicalNTFSUSNTimeline}
+      />
+      <LogFilePanel
+        physicalSelection={physicalNTFSJournalSelection}
+        onTimelineData={setPhysicalNTFSLogTimeline}
+      />
+      <NTFSCorrelatedTimelinePanel
+        physicalSelection={physicalNTFSJournalSelection}
+        usnData={physicalNTFSUSNTimeline}
+        logData={physicalNTFSLogTimeline}
+        mftEntries={physicalNTFSPreview?.entries ?? []}
+        indexEntries={physicalNTFSPreview?.index_entries ?? []}
+        mftStatus={physicalNTFSPreview?.inspection.scan_report.status ?? "sin inspección"}
+      />
 
       <section className="tb-windows-offline-panel">
         <div className="tb-cleanup-heading">

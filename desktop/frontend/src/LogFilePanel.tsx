@@ -27,8 +27,10 @@ function formatBytes(value: number): string {
 
 export default function LogFilePanel({
   physicalSelection = null,
+  onTimelineData,
 }: {
   physicalSelection?: PhysicalNTFSJournalSelection | null;
+  onTimelineData?: (data: LogFileResponse | null) => void;
 }) {
   const [sourcePath, setSourcePath] = useState("");
   const [offset, setOffset] = useState("0");
@@ -39,6 +41,10 @@ export default function LogFilePanel({
   const [activePhysicalSelection, setActivePhysicalSelection] = useState<PhysicalNTFSJournalSelection | null>(null);
   const latestPhysicalSelection = useRef<PhysicalNTFSJournalSelection | null>(physicalSelection);
   latestPhysicalSelection.current = physicalSelection;
+
+  useEffect(() => {
+    onTimelineData?.(result);
+  }, [result, onTimelineData]);
 
   function parseBytes(value: string): number | null {
     const parsed = Number(value);

@@ -34,8 +34,10 @@ function formatBytes(value: number): string {
 
 export default function USNJournalPanel({
   physicalSelection = null,
+  onTimelineData,
 }: {
   physicalSelection?: PhysicalNTFSJournalSelection | null;
+  onTimelineData?: (data: USNJournalResponse | null) => void;
 }) {
   const [sourcePath, setSourcePath] = useState("");
   const [offset, setOffset] = useState("0");
@@ -47,6 +49,10 @@ export default function USNJournalPanel({
   const [activePhysicalSelection, setActivePhysicalSelection] = useState<PhysicalNTFSJournalSelection | null>(null);
   const latestPhysicalSelection = useRef<PhysicalNTFSJournalSelection | null>(physicalSelection);
   latestPhysicalSelection.current = physicalSelection;
+
+  useEffect(() => {
+    onTimelineData?.(result);
+  }, [result, onTimelineData]);
 
   function parseRange(value: string): number | null {
     const parsed = Number(value);

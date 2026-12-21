@@ -433,3 +433,143 @@
   height:14px;
   accent-color:#2879bd;
 }
+
+
+/* Correlated NTFS evidence timeline */
+.tb-ntfs-timeline {
+  display:grid;
+  gap:12px;
+  margin-top:16px;
+  padding:16px;
+  border:1px solid #dce6ed;
+  border-radius:9px;
+  background:#fbfdfe;
+}
+.tb-ntfs-timeline-heading {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:14px;
+}
+.tb-ntfs-timeline-heading h3 {
+  margin:5px 0;
+  color:#29465f;
+  font-size:14px;
+}
+.tb-ntfs-timeline-heading p {
+  margin:0;
+  color:#71869a;
+  font-size:9px;
+  line-height:1.5;
+}
+.tb-ntfs-timeline-origin {
+  flex:0 0 auto;
+  color:#557087;
+  font-size:9px;
+}
+.tb-ntfs-timeline-metrics {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px 14px;
+  color:#60778d;
+  font-size:9px;
+}
+.tb-ntfs-timeline-controls {
+  display:grid;
+  grid-template-columns:minmax(130px,0.6fr) minmax(200px,1.4fr) auto;
+  align-items:end;
+  gap:9px;
+}
+.tb-ntfs-timeline-controls label {
+  display:grid;
+  gap:5px;
+  color:#70869a;
+  font-size:8px;
+  font-weight:700;
+}
+.tb-ntfs-timeline-controls input,
+.tb-ntfs-timeline-controls select {
+  min-width:0;
+  min-height:32px;
+  padding:0 8px;
+  border:1px solid #dce5ec;
+  border-radius:6px;
+  color:#38516a;
+  background:#fff;
+  font:inherit;
+  font-size:9px;
+}
+.tb-ntfs-timeline-group {
+  display:grid;
+  gap:8px;
+}
+.tb-ntfs-timeline-group-head {
+  display:flex;
+  justify-content:space-between;
+  padding-bottom:6px;
+  border-bottom:1px solid #e4ebf0;
+  color:#3d5b74;
+  font-size:10px;
+}
+.tb-ntfs-timeline-row {
+  display:grid;
+  gap:5px;
+  padding:10px;
+  border:1px solid #e6edf2;
+  border-radius:7px;
+  background:#fff;
+}
+.tb-ntfs-timeline-row-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:10px;
+}
+.tb-ntfs-timeline-row-head strong {
+  color:#29465f;
+  font-size:10px;
+  overflow-wrap:anywhere;
+}
+.tb-ntfs-timeline-row p {
+  margin:0;
+  color:#697f93;
+  font-size:9px;
+  line-height:1.5;
+}
+.tb-ntfs-timeline-row code {
+  color:#42617b;
+  font-size:9px;
+  overflow-wrap:anywhere;
+}
+.tb-ntfs-timeline-row small {
+  color:#8697a6;
+  font-size:8px;
+  overflow-wrap:anywhere;
+}
+.tb-ntfs-timeline-time {
+  color:#6c8498;
+  font-size:8px;
+}
+.tb-ntfs-source {
+  flex:0 0 auto;
+  padding:3px 6px;
+  border-radius:4px;
+  background:#edf3f7;
+  color:#557087;
+  font-size:8px;
+  font-weight:800;
+}
+.tb-ntfs-source-usn { background:#eaf3fb; color:#2b6596; }
+.tb-ntfs-source-logfile { background:#f2edf9; color:#765b9d; }
+.tb-ntfs-source-i30 { background:#eef5ed; color:#527b4c; }
+.tb-ntfs-source-mft { background:#f5f1e9; color:#80683d; }
+.tb-ntfs-timeline-caveat {
+  margin:0;
+  color:#8997a4;
+  font-size:8px;
+  line-height:1.55;
+}
+@media (max-width:760px) {
+  .tb-ntfs-timeline-heading { flex-direction:column; }
+  .tb-ntfs-timeline-controls { grid-template-columns:1fr; }
+}
