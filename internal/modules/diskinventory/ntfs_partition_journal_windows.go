@@ -65,7 +65,7 @@ func withVerifiedPhysicalNTFSReader(
 		PhysicalSectorSizeBytes: physicalSector, DiskSizeBytes: capacity, PartitionTable: table,
 		CollectionStatus: CollectionOK, IdentityVerified: identityOK,
 		PhysicalBusSupported: windowsPhysicalBusSupported(descriptor.BusType, identitySource),
-		ReadOnlyHandle: true, ExclusiveAccessProven: false, MutationsApplied: false,
+		ReadOnlyHandle:       true, ExclusiveAccessProven: false, MutationsApplied: false,
 		Findings: []Finding{},
 	}
 	if !identityOK || !inventory.PhysicalBusSupported ||
@@ -79,11 +79,11 @@ func withVerifiedPhysicalNTFSReader(
 	}
 
 	efiSelection := EFIFileSystemSelection{
-		DiskFingerprint: selection.DiskFingerprint,
-		PartitionScheme: selection.PartitionScheme,
-		PartitionNumber: selection.PartitionNumber,
-		PartitionFirstLBA: selection.PartitionFirstLBA,
-		PartitionLastLBA: selection.PartitionLastLBA,
+		DiskFingerprint:          selection.DiskFingerprint,
+		PartitionScheme:          selection.PartitionScheme,
+		PartitionNumber:          selection.PartitionNumber,
+		PartitionFirstLBA:        selection.PartitionFirstLBA,
+		PartitionLastLBA:         selection.PartitionLastLBA,
 		PartitionSignatureSHA256: selection.PartitionSignatureSHA256,
 	}
 	_, partitionOffset, partitionBytes, err := matchEFIFileSystemPartition(table, logicalSector, efiSelection)
