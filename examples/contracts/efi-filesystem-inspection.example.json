@@ -50,13 +50,21 @@
     "tools_invoked": false,
     "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar.",
     "configuration": {
-      "schema_version": "1.0.0",
+      "schema_version": "1.1.0",
       "status": "available",
       "boot_manager": {
         "id": "{9dea862c-5cdd-4e70-acc1-f32b344d4795}",
         "state": "available",
-        "object_type": 16908290,
-        "application_path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"
+        "object_type": 269484034,
+        "application_path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+        "device": {
+          "element_id": "11000001",
+          "state": "missing"
+        },
+        "os_device": {
+          "element_id": "21000001",
+          "state": "missing"
+        }
       },
       "default_object_guid": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
       "display_order": [
@@ -67,23 +75,63 @@
         {
           "id": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
           "state": "available",
-          "object_type": 16908291,
+          "object_type": 270532611,
           "description": "Windows 11 Pro",
-          "application_path": "\\Windows\\System32\\winload.efi"
+          "application_path": "\\Windows\\System32\\winload.efi",
+          "device": {
+            "element_id": "11000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_style_code": 0,
+            "partition_scheme": "gpt",
+            "disk_guid": "{0b2394a9-095e-487d-8d48-719ecd4d78ca}",
+            "partition_guid": "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}"
+          },
+          "os_device": {
+            "element_id": "21000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_style_code": 0,
+            "partition_scheme": "gpt",
+            "disk_guid": "{12131415-1617-1819-1a1b-1c1d1e1f2021}",
+            "partition_guid": "{02030405-0607-0809-0a0b-0c0d0e0f1011}"
+          }
         },
         {
           "id": "{2a3b4c5d-6e7f-489a-9bcd-2345678901bc}",
           "state": "available",
-          "object_type": 16908291,
+          "object_type": 270532611,
           "description": "Windows Recovery",
-          "application_path": "\\Windows\\System32\\winload.efi"
+          "application_path": "\\Windows\\System32\\winload.efi",
+          "device": {
+            "element_id": "11000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_style_code": 0,
+            "partition_scheme": "gpt",
+            "disk_guid": "{0b2394a9-095e-487d-8d48-719ecd4d78ca}",
+            "partition_guid": "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}"
+          },
+          "os_device": {
+            "element_id": "21000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_style_code": 0,
+            "partition_scheme": "gpt",
+            "disk_guid": "{12131415-1617-1819-1a1b-1c1d1e1f2021}",
+            "partition_guid": "{02030405-0607-0809-0a0b-0c0d0e0f1011}"
+          }
         }
       ],
       "warnings": [],
       "mutations_applied": false,
       "disk_writes_enabled": false,
       "tools_invoked": false,
-      "scope_note": "Solo interpreta el objeto Windows Boot Manager, DisplayOrder, DefaultObject, descripciones y rutas allowlist. No decodifica dispositivos, particiones ni BitLocker y no demuestra que Windows pueda iniciar."
+      "scope_note": "Interpreta Device/OSDevice solo si coinciden con el formato QualifiedPartition GPT. Los demás tipos quedan sin interpretar; todavía no correlaciona los GUID con el inventario físico ni demuestra que Windows pueda iniciar."
     }
   }
 }

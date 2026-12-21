@@ -1270,12 +1270,26 @@ export interface EFIFileSystemInspectionFinding {
   message: string;
 }
 
+export interface BCDBootDeviceReference {
+  element_id: "11000001" | "21000001";
+  state: "available" | "missing" | "partial" | "unsupported";
+  device_type?: number;
+  data_size_bytes?: number;
+  additional_options_guid?: string;
+  partition_style_code?: number;
+  partition_scheme?: "gpt";
+  disk_guid?: string;
+  partition_guid?: string;
+}
+
 export interface BCDBootObject {
   id: string;
   state: "available" | "missing" | "partial";
   object_type?: number;
   description?: string;
   application_path?: string;
+  device?: BCDBootDeviceReference;
+  os_device?: BCDBootDeviceReference;
 }
 export interface BCDBootConfigurationWarning {
   code: string;

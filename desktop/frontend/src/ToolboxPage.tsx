@@ -859,6 +859,8 @@ export default function ToolboxPage({
                             <code>{entry.id}</code>
                             {entry.application_path && <code>{entry.application_path}</code>}
                             {entry.object_type != null && <span>Tipo de objeto BCD: 0x{entry.object_type.toString(16).padStart(8, "0")}</span>}
+                            {entry.device && <span>Device · partición del cargador: {entry.device.state}{entry.device.partition_scheme === "gpt" && ` · disco ${entry.device.disk_guid} · partición ${entry.device.partition_guid}`}</span>}
+                            {entry.os_device && <span>OSDevice · raíz de Windows: {entry.os_device.state}{entry.os_device.partition_scheme === "gpt" && ` · disco ${entry.os_device.disk_guid} · partición ${entry.os_device.partition_guid}`}</span>}
                           </div>)}
                           {inspection.bcd_store_report.configuration.warnings.map((warning, warningIndex) =>
                             <span key={warning.code + warningIndex}>{warning.code}: {warning.message}</span>

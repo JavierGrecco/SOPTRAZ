@@ -379,7 +379,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "1.0.0"
+              "const": "1.1.0"
             },
             "status": {
               "type": "string",
@@ -422,6 +422,12 @@
                 "application_path": {
                   "type": "string",
                   "maxLength": 256
+                },
+                "device": {
+                  "$ref": "#/$defs/bcd_device_reference"
+                },
+                "os_device": {
+                  "$ref": "#/$defs/bcd_os_device_reference"
                 }
               }
             },
@@ -472,6 +478,12 @@
                   "application_path": {
                     "type": "string",
                     "maxLength": 256
+                  },
+                  "device": {
+                    "$ref": "#/$defs/bcd_device_reference"
+                  },
+                  "os_device": {
+                    "$ref": "#/$defs/bcd_os_device_reference"
                   }
                 }
               }
@@ -517,6 +529,116 @@
               "maxLength": 2048
             }
           }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "bcd_device_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element_id",
+        "state"
+      ],
+      "properties": {
+        "element_id": {
+          "type": "string",
+          "const": "11000001"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "missing",
+            "partial",
+            "unsupported"
+          ]
+        },
+        "device_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "data_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "additional_options_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_style_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "partition_scheme": {
+          "type": "string",
+          "const": "gpt"
+        },
+        "disk_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        }
+      }
+    },
+    "bcd_os_device_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element_id",
+        "state"
+      ],
+      "properties": {
+        "element_id": {
+          "type": "string",
+          "const": "21000001"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "missing",
+            "partial",
+            "unsupported"
+          ]
+        },
+        "device_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "data_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "additional_options_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_style_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "partition_scheme": {
+          "type": "string",
+          "const": "gpt"
+        },
+        "disk_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
         }
       }
     }
