@@ -36,6 +36,7 @@ func TestDecodeBCDBootDeviceReferenceQualifiedGPT(t *testing.T) {
 	optionsGUID := [16]byte{0x22, 0x22, 0x11, 0x11, 0x33, 0x33, 0x44, 0x44, 0x55, 0x55, 0x66, 0x66, 0x77, 0x77, 0x88, 0x88}
 	ref := decodeBCDBootDeviceReference(bcdElementDevice, bcdRegistryTypeBinary, testBCDGPTDevice(partitionGUID, diskGUID, optionsGUID))
 	if ref.State != BCDBootConfigurationAvailable || ref.PartitionScheme != "gpt" ||
+		ref.RawPartitionStyleCode == nil || *ref.RawPartitionStyleCode != bcdQualifiedPartitionGPTStyleCode ||
 		ref.PartitionGUID != "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}" ||
 		ref.DiskGUID != "{0b2394a9-095e-487d-8d48-719ecd4d78ca}" ||
 		ref.AdditionalOptionsGUID != "{11112222-3333-4444-5555-666677778888}" {
