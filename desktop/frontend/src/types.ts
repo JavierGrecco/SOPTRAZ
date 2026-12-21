@@ -1205,6 +1205,10 @@ export interface PhysicalNTFSScanPreview {
       warnings: PhysicalNTFSScanFinding[];
       scope_note: string;
     };
+    read_only_handle: boolean;
+    exclusive_access_proven: boolean;
+    mutations_applied: boolean;
+    physical_read_only_proven: boolean;
     findings: DiskInventoryFinding[];
   };
   entries: PhysicalNTFSScanEntry[];
