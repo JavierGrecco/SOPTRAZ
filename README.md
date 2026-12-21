@@ -347,6 +347,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Descubrimiento de instalaciones Windows offline](docs/product/windows-offline-discovery.md)
 - [Evaluación de parsers de Registro offline Windows](docs/research/windows-offline-registry-parsers.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
+- [Inspección NTFS read-only, exportación y cronología física](docs/product/field-ntfs-read-only-inspection.md)
 - [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)
