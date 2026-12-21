@@ -76,7 +76,7 @@ func ReadBCDBootConfigurationSnapshot(snapshot *RegistryHiveSnapshot) BCDBootCon
 		MutationsApplied:  false,
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
-		ScopeNote: "Lectura allowlist de BCD: objeto Windows Boot Manager, DisplayOrder, DefaultObject, descripción y rutas de las entradas referenciadas. No decodifica estructuras binarias Device/OSDevice, particiones, BitLocker, herencia ni opciones arbitrarias. Solo consulta hives REGF clean; no reproduce LOG/LOG1/LOG2, no monta, ejecuta, repara ni escribe. La presencia de una ruta no prueba que exista el archivo ni que Windows pueda iniciar.",
+		ScopeNote:         "Lectura allowlist de BCD: objeto Windows Boot Manager, DisplayOrder, DefaultObject, descripción y rutas de las entradas referenciadas. No decodifica estructuras binarias Device/OSDevice, particiones, BitLocker, herencia ni opciones arbitrarias. Solo consulta hives REGF clean; no reproduce LOG/LOG1/LOG2, no monta, ejecuta, repara ni escribe. La presencia de una ruta no prueba que exista el archivo ni que Windows pueda iniciar.",
 	}
 	if snapshot == nil || snapshot.Size() < registryHiveBaseBlockSize {
 		report.addBCDBootWarning("bcd_semantic_snapshot_unavailable", "No hay una captura BCD válida para la inspección semántica.")
@@ -133,6 +133,17 @@ func ReadBCDBootConfigurationSnapshot(snapshot *RegistryHiveSnapshot) BCDBootCon
 		report.addBCDBootWarning("bcd_default_object_missing", "Windows Boot Manager no contiene un DefaultObject legible.")
 	default:
 		report.DefaultObjectGUID = defaultGUID
+	}
+	if report.DefaultObjectGUID != "" {
+		_, found, lookupErr := view.findKey([]string{"Objects", report.DefaultObjectGUID})
+		switch {
+		case lookupErr != nil:
+			report.Status = BCDBootConfigurationPartial
+			report.addBCDBootWarning("bcd_default_object_unreadable", "La referencia DefaultObject no pudo resolverse de forma inequívoca en el índice Objects.")
+		case !found:
+			report.Status = BCDBootConfigurationPartial
+			report.addBCDBootWarning("bcd_default_object_reference_missing", "DefaultObject referencia un GUID que no existe en el índice Objects de la captura.")
+		}
 	}
 
 	seen := make(map[string]struct{}, min(len(report.DisplayOrder), maxBCDBootEntries))

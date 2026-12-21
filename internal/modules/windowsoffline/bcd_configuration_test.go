@@ -205,3 +205,84 @@ func TestReadBCDBootConfigurationSnapshotRejectsWrongDisplayOrderRegistryType(t 
 		t.Fatalf("wrong registry type must not be decoded as DisplayOrder: %+v", report)
 	}
 }
+
+func buildBCDBootDefaultReferenceFixture(defaultGUID string, includeDefaultObject bool) []byte {
+	builder := newMetadataHiveBuilder()
+
+	bootDescription := builder.addKey("Description", nil, []uint32{
+		builder.addDWordValue("Type", 0x01020002),
+	})
+	bootAppPath := builder.addKey("12000002", nil, []uint32{
+		builder.addStringValue("Element", "bootmgfw.efi"),
+	})
+	bootDisplayOrder := builder.addKey("24000001", nil, []uint32{
+		builder.addMultiStringValue("Element", []string{testBCDLoaderOneGUID}),
+	})
+	bootDefault := builder.addKey("23000003", nil, []uint32{
+		builder.addStringValue("Element", defaultGUID),
+	})
+	bootElements := builder.addKey("Elements", []uint32{bootAppPath, bootDisplayOrder, bootDefault}, nil)
+	bootManager := builder.addKey(testBCDBootManagerGUID, []uint32{bootDescription, bootElements}, nil)
+
+	addLoader := func(guid, description string) uint32 {
+		loaderDescription := builder.addKey("Description", nil, []uint32{
+			builder.addDWordValue("Type", 0x01020003),
+		})
+		loaderLabel := builder.addKey("12000004", nil, []uint32{
+			builder.addStringValue("Element", description),
+		})
+		loaderPath := builder.addKey("12000002", nil, []uint32{
+			builder.addStringValue("Element", "winload.efi"),
+		})
+		loaderElements := builder.addKey("Elements", []uint32{loaderLabel, loaderPath}, nil)
+		return builder.addKey(guid, []uint32{loaderDescription, loaderElements}, nil)
+	}
+
+	loaderOne := addLoader(testBCDLoaderOneGUID, "Windows 11 Pro")
+	objectKeys := []uint32{bootManager, loaderOne}
+	if includeDefaultObject {
+		objectKeys = append(objectKeys, addLoader(testBCDLoaderTwoGUID, "Windows Recovery"))
+	}
+	objects := builder.addKey("Objects", objectKeys, nil)
+	root := builder.addKey("ROOT", []uint32{objects}, nil)
+	return builder.finish(root)
+}
+
+func TestReadBCDBootConfigurationSnapshotValidatesDefaultObjectReferenceIndependently(t *testing.T) {
+	t.Run("missing default object", func(t *testing.T) {
+		snapshot := snapshotFixture(t, buildBCDBootDefaultReferenceFixture(testBCDLoaderTwoGUID, false))
+		defer snapshot.Close()
+
+		report := ReadBCDBootConfigurationSnapshot(snapshot)
+		if report.Status != BCDBootConfigurationPartial || report.DefaultObjectGUID != testBCDLoaderTwoGUID {
+			t.Fatalf("missing DefaultObject target was not preserved as partial evidence: %+v", report)
+		}
+		found := false
+		for _, warning := range report.Warnings {
+			if warning.Code == "bcd_default_object_reference_missing" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing DefaultObject warning not found: %+v", report.Warnings)
+		}
+	})
+
+	t.Run("valid default object outside display order", func(t *testing.T) {
+		snapshot := snapshotFixture(t, buildBCDBootDefaultReferenceFixture(testBCDLoaderTwoGUID, true))
+		defer snapshot.Close()
+
+		report := ReadBCDBootConfigurationSnapshot(snapshot)
+		if report.Status != BCDBootConfigurationAvailable {
+			t.Fatalf("a valid DefaultObject outside DisplayOrder must remain available: %+v", report)
+		}
+		if len(report.DisplayOrder) != 1 || len(report.Entries) != 1 || report.DefaultObjectGUID != testBCDLoaderTwoGUID {
+			t.Fatalf("unexpected independent DefaultObject evidence: %+v", report)
+		}
+		for _, warning := range report.Warnings {
+			if warning.Code == "bcd_default_object_reference_missing" || warning.Code == "bcd_default_object_unreadable" {
+				t.Fatalf("valid DefaultObject generated a reference warning: %+v", report.Warnings)
+			}
+		}
+	})
+}
