@@ -416,3 +416,20 @@
     gap:4px;
   }
 }
+
+
+/* NTFS batch export selection */
+.tb-ntfs-batch-select {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  color:#557087;
+  font-size:9px;
+  line-height:1.4;
+  cursor:pointer;
+}
+.tb-ntfs-batch-select input {
+  width:14px;
+  height:14px;
+  accent-color:#2879bd;
+}

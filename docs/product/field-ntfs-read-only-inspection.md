@@ -200,3 +200,14 @@ Límites iniciales de Desktop:
 La interpretación sigue siendo conservadora. Los registros USN V4 pueden carecer de timestamp; CurrentPath es una resolución MFT del estado actual, no la ruta histórica del evento. Los LSN de $LogFile son tokens de orden, no marcas de tiempo. Una transacción agrupada no prueba por sí sola una acción de usuario ni que un archivo se haya copiado fuera del equipo.
 
 **Cobertura:** los nuevos adaptadores de partición física están implementados inicialmente para Windows/WinPE. macOS/Linux reciben estado no compatible en esta ruta hasta contar con lectores físicos nativos equivalentes. Las consultas manuales de imágenes siguen siendo una vía separada y no heredan la revalidación de identidad de un disco físico.
+
+
+## Exportación NTFS por lotes — 2026-12-21
+
+Field Desktop permite seleccionar archivos activos desde la página actual del explorador físico y exportarlos en una sola carpeta elegida mediante el selector nativo de directorios. Los límites del binding son 50 archivos, 1 GiB por archivo y 5 GiB acumulados por tanda. Solo se exporta el stream predeterminado `$DATA`; los registros borrados, directorios, streams alternativos y tamaños desconocidos quedan excluidos.
+
+Cada identidad MFT se valida contra el origen físico reenumerado y su partición derivada de la tabla actual. Cada destino se crea con `O_EXCL` y permisos restrictivos, por lo que nunca se sobrescribe un archivo previo. Se verifica que la carpeta destino pertenezca a un medio local escribible distinto del origen antes de la tanda y antes/después de cada archivo. Cada archivo finalizado se sincroniza, se relee y se compara su tamaño y SHA-256; un fallo elimina solo el archivo incompleto.
+
+La tanda se detiene en el primer error y devuelve un resultado `partial` con la identidad del archivo fallido, conservando los archivos anteriores que ya pasaron todas las verificaciones. El técnico puede quitar esos archivos de la selección y reintentar los pendientes; un conflicto `O_EXCL` evita duplicar o reemplazar contenido. La cancelación elimina el archivo que todavía no terminó de validarse. La acción se limita a una página cargada, no recorre carpetas recursivamente y no declara una copia atómica del conjunto.
+
+La ruta física sigue disponible inicialmente solo en Windows/WinPE. Antes de producción faltan ensayos con soportes externos, volúmenes multi-extent y discos de laboratorio; el informe mantiene `exclusive_access_proven=false` y `physical_read_only_proven=false`.

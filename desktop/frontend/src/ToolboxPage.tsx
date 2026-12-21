@@ -523,6 +523,9 @@ export default function ToolboxPage({
     setPhysicalNTFSPreview(null);
     setPhysicalNTFSError(null);
     setPhysicalNTFSBusy(null);
+    setPhysicalNTFSDirectorySelectedKeys([]);
+    setPhysicalNTFSBatchExportResult(null);
+    setPhysicalNTFSBatchExportError(null);
     setPhysicalNTFSExportResult(null);
     setPhysicalNTFSExportError(null);
     setPhysicalNTFSExportBusy(null);
@@ -546,6 +549,9 @@ export default function ToolboxPage({
     setPhysicalNTFSDirectoryPage(null);
     setPhysicalNTFSDirectoryOffsets([0]);
     setPhysicalNTFSDirectoryError(null);
+    setPhysicalNTFSDirectorySelectedKeys([]);
+    setPhysicalNTFSBatchExportResult(null);
+    setPhysicalNTFSBatchExportError(null);
     setPhysicalNTFSExportResult(null);
     setPhysicalNTFSExportError(null);
     setPhysicalNTFSExportBusy(null);
@@ -573,6 +579,9 @@ export default function ToolboxPage({
     setPhysicalNTFSDirectoryPage(null);
     setPhysicalNTFSDirectoryOffsets([0]);
     setPhysicalNTFSDirectoryError(null);
+    setPhysicalNTFSDirectorySelectedKeys([]);
+    setPhysicalNTFSBatchExportResult(null);
+    setPhysicalNTFSBatchExportError(null);
     setPhysicalNTFSExportResult(null);
     setPhysicalNTFSExportError(null);
     try {
@@ -1204,7 +1213,7 @@ export default function ToolboxPage({
                   {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes >= 0 && entry.size_bytes <= physicalNTFSExportMaxBytes && <button
                     type="button"
                     className="tb-offline-select-button"
-                    disabled={physicalNTFSExportBusy !== null}
+                    disabled={physicalNTFSExportBusy !== null || physicalNTFSBatchExportBusy}
                     onClick={() => exportPhysicalNTFSFile(entry)}
                   >
                     {physicalNTFSExportBusy === (String(physicalNTFSPreview.inspection.partition_number) + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number) ? "Exportando…" : "Exportar $DATA"}

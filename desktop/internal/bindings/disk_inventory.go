@@ -872,7 +872,7 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSBatchByIdent
 		)
 		if exportErr != nil {
 			response.Status = "partial"
-			if len(response.Files) == 0 && errors.Is(exportErr, context.Canceled) {
+			if len(response.Files) == 0 && (errors.Is(exportErr, context.Canceled) || errors.Is(exportErr, context.DeadlineExceeded)) {
 				response.Status = "cancelled"
 			}
 			response.FailedIdentity = &identity

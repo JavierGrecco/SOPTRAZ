@@ -969,3 +969,33 @@ func TestDiskInventoryBindingRejectsUnsafeNTFSBatchBeforeFolderPicker(t *testing
 		t.Fatalf("oversized item count reached folder picker: calls=%d error=%v", folderPickerCalls, err)
 	}
 }
+
+func TestDiskInventoryBindingRejectsNTFSBatchOverFiveGiBBeforeFolderPicker(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	folderPickerCalls := 0
+	binding.chooseNTFSExportDirectory = func() (string, error) {
+		folderPickerCalls++
+		return t.TempDir(), nil
+	}
+	requests := make([]PhysicalNTFSBatchExportRequest, 6)
+	for i := range requests {
+		requests[i] = PhysicalNTFSBatchExportRequest{
+			RecordNumber: uint64(100 + i), SequenceNumber: 1,
+			ExpectedSize: physicalNTFSExportMaxBytes,
+		}
+	}
+	_, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, requests,
+	)
+	if err == nil || !strings.Contains(err.Error(), "límite total") || folderPickerCalls != 0 {
+		t.Fatalf("aggregate size over 5 GiB reached folder picker: calls=%d error=%v", folderPickerCalls, err)
+	}
+}
