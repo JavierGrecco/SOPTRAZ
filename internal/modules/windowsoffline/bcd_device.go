@@ -15,7 +15,7 @@ const (
 	bcdDeviceTypeQualifiedPartition   = uint32(6)
 	bcdQualifiedPartitionDataOffset   = uint32(72)
 	bcdQualifiedPartitionElementBytes = 88
-	bcdQualifiedPartitionGPTStyleCode = uint32(1)
+	bcdQualifiedPartitionGPTStyleCode = uint32(0)
 	maxBCDDeviceElementBytes          = 256
 )
 
@@ -26,7 +26,7 @@ type BCDBootDeviceReference struct {
 	DeviceType            *uint32 `json:"device_type,omitempty"`
 	DataSizeBytes         uint32  `json:"data_size_bytes,omitempty"`
 	AdditionalOptionsGUID string  `json:"additional_options_guid,omitempty"`
-	PartitionStyleCode    *uint32 `json:"partition_style_code,omitempty"`
+	RawPartitionStyleCode *uint32 `json:"raw_partition_style_code,omitempty"`
 	PartitionScheme       string  `json:"partition_scheme,omitempty"`
 	DiskGUID              string  `json:"disk_guid,omitempty"`
 	PartitionGUID         string  `json:"partition_guid,omitempty"`
@@ -84,7 +84,7 @@ func decodeBCDBootDeviceReference(elementID string, valueType uint32, data []byt
 		return ref
 	}
 	style := binary.LittleEndian.Uint32(data[52:56])
-	ref.PartitionStyleCode = &style
+	ref.RawPartitionStyleCode = &style
 	if style != bcdQualifiedPartitionGPTStyleCode {
 		ref.State = BCDBootConfigurationUnsupported
 		return ref
@@ -118,7 +118,7 @@ func validateBCDBootDeviceReference(ref *BCDBootDeviceReference, expectedElement
 	}
 	if ref.State == BCDBootConfigurationAvailable {
 		if ref.DeviceType == nil || *ref.DeviceType != bcdDeviceTypeQualifiedPartition ||
-			ref.PartitionStyleCode == nil || *ref.PartitionStyleCode != bcdQualifiedPartitionGPTStyleCode ||
+			ref.RawPartitionStyleCode == nil || *ref.RawPartitionStyleCode != bcdQualifiedPartitionGPTStyleCode ||
 			ref.PartitionScheme != "gpt" {
 			return errors.New("available BCD device reference is not a qualified GPT partition")
 		}

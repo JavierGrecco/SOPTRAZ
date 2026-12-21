@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	BCDBootConfigurationSchemaVersion = "1.1.0"
+	BCDBootConfigurationSchemaVersion = "1.2.0"
 	BCDBootConfigurationAvailable     = "available"
 	BCDBootConfigurationPartial       = "partial"
 	BCDBootConfigurationUnsupported   = "unsupported"

@@ -51,9 +51,9 @@ func TestDecodeBCDBootDeviceReferenceLeavesOtherEncodingsUnparsed(t *testing.T) 
 	diskGUID := [16]byte{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
 	valid := testBCDGPTDevice(partitionGUID, diskGUID, [16]byte{})
 	mbrStyle := append([]byte(nil), valid...)
-	binary.LittleEndian.PutUint32(mbrStyle[52:56], 0)
+	binary.LittleEndian.PutUint32(mbrStyle[52:56], 1)
 	if ref := decodeBCDBootDeviceReference(bcdElementDevice, bcdRegistryTypeBinary, mbrStyle); ref.State != BCDBootConfigurationUnsupported || ref.PartitionScheme != "" || ref.DiskGUID != "" || ref.PartitionGUID != "" {
-		t.Fatalf("MBR PartitionStyle=0 was interpreted as GPT: %+v", ref)
+		t.Fatalf("raw BCD tabletype=1 (MBR) was interpreted as GPT: %+v", ref)
 	}
 	other := append([]byte(nil), valid...)
 	binary.LittleEndian.PutUint32(other[16:20], 5)

@@ -18,10 +18,10 @@ const (
 
 func bcdDeviceRef(elementID, diskGUID, partitionGUID string) *windowsoffline.BCDBootDeviceReference {
 	deviceType := uint32(6)
-	style := uint32(1)
+	style := uint32(0)
 	return &windowsoffline.BCDBootDeviceReference{
 		ElementID: elementID, State: windowsoffline.BCDBootConfigurationAvailable,
-		DeviceType: &deviceType, DataSizeBytes: 88, PartitionStyleCode: &style,
+		DeviceType: &deviceType, DataSizeBytes: 88, RawPartitionStyleCode: &style,
 		PartitionScheme: "gpt", DiskGUID: diskGUID, PartitionGUID: partitionGUID,
 	}
 }

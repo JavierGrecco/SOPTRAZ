@@ -1276,7 +1276,7 @@ export interface BCDBootDeviceReference {
   device_type?: number;
   data_size_bytes?: number;
   additional_options_guid?: string;
-  partition_style_code?: number;
+  raw_partition_style_code?: number;
   partition_scheme?: "gpt";
   disk_guid?: string;
   partition_guid?: string;
