@@ -31,22 +31,22 @@ func bcdConfiguration(device, osDevice *windowsoffline.BCDBootDeviceReference) w
 	loaderType := windowsoffline.BCDBootWindowsOSLoaderObjectType
 	return windowsoffline.BCDBootConfigurationReport{
 		SchemaVersion: windowsoffline.BCDBootConfigurationSchemaVersion,
-		Status: windowsoffline.BCDBootConfigurationAvailable,
+		Status:        windowsoffline.BCDBootConfigurationAvailable,
 		BootManager: windowsoffline.BCDBootObject{
-			ID: "{9dea862c-5cdd-4e70-acc1-f32b344d4795}",
+			ID:    "{9dea862c-5cdd-4e70-acc1-f32b344d4795}",
 			State: windowsoffline.BCDObjectAvailable, ObjectType: &bootManagerType,
 		},
 		DefaultObjectGUID: testBCDObjectGUID,
-		DisplayOrder: []string{testBCDObjectGUID},
+		DisplayOrder:      []string{testBCDObjectGUID},
 		Entries: []windowsoffline.BCDBootObject{{
 			ID: testBCDObjectGUID, State: windowsoffline.BCDObjectAvailable,
 			ObjectType: &loaderType, Description: "Windows 11 Pro",
 			ApplicationPath: "\\Windows\\System32\\winload.efi",
-			Device: device, OSDevice: osDevice,
+			Device:          device, OSDevice: osDevice,
 		}},
-		Warnings: []windowsoffline.BCDBootConfigurationWarning{},
+		Warnings:         []windowsoffline.BCDBootConfigurationWarning{},
 		MutationsApplied: false, DiskWritesEnabled: false, ToolsInvoked: false,
-		ScopeNote: "Synthetic BCD configuration; read-only.",
+		ScopeNote:        "Synthetic BCD configuration; read-only.",
 	}
 }
 
@@ -69,7 +69,7 @@ func correlateBCDBootWith(
 	enumerate := func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
 		return diskinventory.PhysicalDiskEnumeration{
 			CollectionStatus: diskinventory.CollectionOK,
-			Disks: candidates, Findings: []diskinventory.Finding{},
+			Disks:            candidates, Findings: []diskinventory.Finding{},
 		}, nil
 	}
 	inspect := func(_ context.Context, number uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {

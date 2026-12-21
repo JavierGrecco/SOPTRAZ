@@ -15,8 +15,8 @@ const (
 	BCDBootPartitionRoleDevice       = "boot_application_partition"
 	BCDBootPartitionRoleOSDevice     = "windows_root_partition"
 
-	maxBCDBootMapReferences      = 256
-	maxBCDBootMapFindings        = 32
+	maxBCDBootMapReferences = 256
+	maxBCDBootMapFindings   = 32
 )
 
 // BCDBootPartitionReference maps one BCD Device or OSDevice reference to the
@@ -301,16 +301,16 @@ func correlateBCDBootPartitionReference(
 				continue
 			}
 			reference.Matches = append(reference.Matches, PartitionMatch{
-				DiskNumber: observation.candidate.DiskNumber,
-				DiskFingerprint: observation.candidate.Device.StableID,
-				DiskModel: observation.candidate.Model,
-				PartitionScheme: table.Scheme,
-				PartitionNumber: partition.Number,
-				PartitionFirstLBA: partition.FirstLBA,
-				PartitionLastLBA: partition.LastLBA,
-				PartitionName: partition.Name,
+				DiskNumber:         observation.candidate.DiskNumber,
+				DiskFingerprint:    observation.candidate.Device.StableID,
+				DiskModel:          observation.candidate.Model,
+				PartitionScheme:    table.Scheme,
+				PartitionNumber:    partition.Number,
+				PartitionFirstLBA:  partition.FirstLBA,
+				PartitionLastLBA:   partition.LastLBA,
+				PartitionName:      partition.Name,
 				PartitionTypeLabel: partition.TypeLabel,
-				PartitionRoleHint: partition.RoleHint,
+				PartitionRoleHint:  partition.RoleHint,
 			})
 		}
 	}
