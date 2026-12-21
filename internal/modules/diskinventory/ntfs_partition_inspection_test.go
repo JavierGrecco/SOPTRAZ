@@ -1,6 +1,7 @@
 package diskinventory
 
 import (
+	"context"
 	"strings"
 	"testing"
 

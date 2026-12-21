@@ -683,3 +683,11 @@ Se refuerza el lector read-only de `$UsnJrnl:$J` con validación del orden lógi
 - El proveedor físico Windows/WinPE propaga el mismo modo strict al lector y conserva revalidación posterior del handle.
 - Tests sintéticos cubren capacidades, estado de journal, strict sin writer y normalización de metadata WSL.
 - La nueva cabeza necesita CI verde; no se declara aprobada antes de observar esos resultados.
+
+
+## Field Rescue — segunda pasada $I30 en discos físicos (2026-12-21)
+
+- La ruta `ntfs-scan-partition` puede solicitar índices activos y nombres residuales con `--include-indexes`; los resultados se emiten separados de los registros MFT.
+- La recuperación residual se hace solo después de comprobar el tamaño completo de `$INDEX_ALLOCATION` contra el presupuesto por directorio (16 MiB por defecto, 32 MiB máximo).
+- `index_scan_report` queda incluido en el contrato físico y el estado global baja a parcial si los índices no se completan.
+- Desktop todavía necesita integrar selección/preview de NTFS y exportación física; la ruta física nativa sigue limitada a Windows/WinPE.

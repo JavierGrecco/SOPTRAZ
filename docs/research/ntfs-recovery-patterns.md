@@ -125,7 +125,7 @@ Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquite
 1. **Implementado en esta rama:** recorrido activo de árboles `$I30` mediante `WalkIndex`, bloque por bloque, con evidencia separada de MFT.
 2. **Implementado en esta rama:** lectura residual por `ReadDir` de `$INDEX_ROOT` slack y bloques de asignación no enlazados, con presupuesto de 16 MiB por directorio (32 MiB máximo). La lectura grande se omite y deja el reporte parcial.
 3. **CLI común en integración:** `ntfs-scan --include-indexes` ejecuta la segunda pasada sobre imagen/rango, con salida NDJSON diferenciada y contadores independientes.
-4. **Pendiente:** integrar índices en `ntfs-scan-partition` de Windows/WinPE y en Desktop; implementar proveedores físicos con identidad/revalidación para Linux (sysfs) y macOS (IOKit).
+4. **Implementado en rama:** integrar los índices activos/residuales en `ntfs-scan-partition` de Windows/WinPE, reutilizando el mismo handle físico y revalidando identidad/tabla al finalizar. **Pendiente:** exponer el explorador/index scan y copia física desde Desktop; implementar proveedores físicos con identidad/revalidación para Linux (sysfs) y macOS (IOKit).
 5. Ampliar corpus de pruebas: INDX fragmentados, bitmap faltante/dañado, directorios mayores al presupuesto, duplicados, hard links, namespaces, secuencias reutilizadas y slack corrupto.
 6. Crear oráculos independientes con TSK/TestDisk sobre imágenes de laboratorio autorizadas.
 7. Añadir USN Journal (ventana de bytes acotada), fragmentación, reparse points, WOF y ACL/SID. Analizar `$LogFile` sin aplicar operaciones redo/undo.
@@ -143,3 +143,8 @@ Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquite
 - **Aún no habilitado:** `LXXATTR` y EAs arbitrarios; el layout LXXATTR es empírico/no documentado por Microsoft y los valores pueden ser sensibles.
 - **Aún no habilitado:** view indexes `$R/$SII/$SDH/$O/$Q`; requieren límites por tiempo/entradas y corpus de validación.
 - **Aún no habilitado:** APIs de escritura/replay y recuperación de contenido eliminado; permanecen detrás del supervisor, backup, rollback y revisión de seguridad.
+
+
+## Avance: índices físicos NTFS (2026-12-21)
+
+`InspectPhysicalPartitionNTFS` admite una segunda salida tipada para evidencia de directorio. Con `IncludeIndexes` recorre `$I30` activo y evidencia residual con `IndexScanOptions`, presupuesto máximo de 32 MiB por directorio y 2.000.000 de evidencias. La salida permanece separada de las entradas MFT y el estado global degrada a `partial` si la segunda pasada no alcanza cobertura completa. El CLI físico expone `--include-indexes`, `--active-indexes-only`, `--max-index-entries` y `--max-residual-index-bytes`.

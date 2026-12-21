@@ -1,6 +1,6 @@
 # Inspección NTFS offline — SOPTRAZ Field Rescue
 
-**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en los módulos raíz y Desktop. El informe NTFS evoluciona al contrato `1.1.0` para exponer cobertura MFT sin confundir slots libres con archivos. El total lógico se toma de `$MFT::$DATA.RealSize`; la capacidad direccionable derivada de los data runs queda en una métrica independiente.
+**Estado:** primera implementación read-only en la rama de Field Rescue; experimental, no integrada en `main`, no habilitada para intervención sobre discos de clientes. La versión fijada es `github.com/aoiflux/libntfs v0.3.6` (MIT), con checksum de Go Module registrado en los módulos raíz y Desktop. El informe NTFS evoluciona al contrato `1.2.0` para exponer cobertura MFT sin confundir slots libres con archivos. El total lógico se toma de `$MFT::$DATA.RealSize`; la capacidad direccionable derivada de los data runs queda en una métrica independiente.
 
 ## Qué aporta
 
@@ -20,7 +20,7 @@ soptraz ntfs-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] 
 soptraz ntfs-copy --source <imagen-o-dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]
 soptraz ntfs-usn-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]
 soptraz ntfs-log-scan --source <imagen-o-dispositivo> --size BYTES [--offset BYTES] [--max-bytes N] [--max-records N] [--ndjson]
-soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]
+soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--include-linux-metadata] [--strict] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]
 soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]
 ```
 
@@ -45,7 +45,7 @@ La interfaz de módulo examina índices MFT en orden, con cancelación y un máx
 
 ## Comparación con herramientas forenses maduras
 
-The Sleuth Kit combina el recorrido de los índices de directorio con el barrido de MFT de entradas inactivas que todavía apuntan al padre. Esto permite recuperar nombres residuales que sobreviven en los bloques de índice y, a la vez, encontrar registros que ya desaparecieron del árbol. SOPTRAZ todavía implementa solo la segunda parte. `libntfs` v0.3.6 ya ofrece `ReadDir`/`WalkIndex` y devuelve listados parciales con errores explícitos, por lo que será la siguiente fuente de evidencia. La comparación completa y las diferencias de diseño están en `docs/research/ntfs-recovery-patterns.md`.
+The Sleuth Kit combina el recorrido de índices de directorio con el barrido MFT de registros inactivos. SOPTRAZ ya usa `WalkIndex` para árboles activos y `ReadDir` para evidencia residual, tanto en imágenes/rangos como en la selección física Windows/WinPE. En la ruta física el análisis se activa con `--include-indexes`, y aplica un presupuesto por directorio antes de solicitar nombres residuales. La implementación no equivale a toda la recuperación de TSK: no recupera por sí sola el contenido sobreescrito ni reconstruye todos los estados de transacciones.  La comparación completa y las diferencias de diseño están en `docs/research/ntfs-recovery-patterns.md`.
 
 ## Qué significa «todos los archivos»
 
@@ -160,3 +160,8 @@ El contrato NTFS se amplía a `1.2.0`: ahora presenta `Volume.Capabilities()` y 
 Los comandos `ntfs-scan` y `ntfs-scan-partition` admiten `--include-linux-metadata` para exponer metadata POSIX WSL1/WSL2 normalizada (modo, permisos, tipo, UID/GID, device ID y tiempos). Los bytes EA y valores internos `LXXATTR` no se exportan. Ambos comandos aceptan `--strict`, que activa validación estructural estricta upstream conservando `ReadOnly: true`; el modo tolerante sigue siendo el predeterminado para recuperar evidencia parcial en volúmenes dañados.
 
 ACL/SID completos y `$Secure:$SDS` no se enumeran automáticamente: el upstream indexa esa tabla global en memoria y antes de exponer ACL necesitamos un presupuesto de memoria y redacción de SID/ACE. Tampoco se habilitan valores EA arbitrarios, view indexes sin límites, escrituras, replay, fixup o reparación.
+
+
+## Índices NTFS en la partición física — 2026-12-21
+
+`ntfs-scan-partition --include-indexes` ejecuta una segunda pasada sobre la misma partición revalidada y el mismo handle físico de solo lectura. Recorre el árbol activo `$I30` con `WalkIndex` y, salvo `--active-indexes-only`, solicita a `ReadDir` nombres residuales únicamente cuando la asignación completa del directorio queda dentro del presupuesto. La salida NDJSON separa `directory_index_evidence` de los registros MFT y emite un `index_summary` independiente. El contrato físico transporta el resumen como `index_scan_report`; si esa pasada queda parcial, el estado global no puede declararse `available`.
