@@ -415,6 +415,270 @@
           }
         }
       }
+    },
+    "index_scan_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "status",
+        "filesystem",
+        "volume_bytes",
+        "mft_records_advertised",
+        "mft_records_addressable",
+        "mft_records_visited",
+        "mft_records_unparsed",
+        "mft_records_unreported",
+        "directories_discovered",
+        "directories_visited",
+        "directories_unavailable",
+        "directories_partial",
+        "index_entries_visited",
+        "index_entries_emitted",
+        "index_entries_from_root",
+        "index_entries_from_blocks",
+        "index_entries_from_residual",
+        "index_entries_without_name",
+        "residual_directories_visited",
+        "residual_directories_skipped",
+        "residual_entries_visited",
+        "residual_entries_emitted",
+        "residual_allocation_bytes_visited",
+        "residual_enabled",
+        "mft_references_active",
+        "mft_references_inactive",
+        "mft_references_sequence_mismatch",
+        "mft_references_unavailable",
+        "mft_references_outside_logical_mft",
+        "parent_references_mismatch",
+        "max_mft_entries",
+        "max_index_entries",
+        "max_residual_index_allocation_bytes",
+        "library_read_only",
+        "disk_writes_enabled",
+        "physical_read_only_proven",
+        "warnings",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "unsupported",
+            "corrupt",
+            "unavailable"
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "const": "NTFS"
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "residual_enabled": {
+          "type": "boolean"
+        },
+        "library_read_only": {
+          "type": "boolean",
+          "const": true
+        },
+        "disk_writes_enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "physical_read_only_proven": {
+          "type": "boolean",
+          "const": false
+        },
+        "volume_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_advertised": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_addressable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_unparsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_unreported": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_discovered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_partial": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_emitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_root": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_blocks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_residual": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_without_name": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_directories_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_directories_skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_entries_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_entries_emitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_allocation_bytes_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_active": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_inactive": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_sequence_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_outside_logical_mft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "parent_references_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_mft_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_index_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_residual_index_allocation_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
     }
   }
 }
