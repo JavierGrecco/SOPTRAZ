@@ -178,7 +178,11 @@ interface DiskInventoryAPI {
   BuildNTFSEvidenceReport(inputJSON: string): Promise<NTFSEvidenceReport>;
 }
 
-const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;
+type DiskInventoryBindingAPI = Omit<DiskInventoryAPI, "BuildNTFSEvidenceReport"> & {
+  BuildNTFSEvidenceReport(inputJSON: string): Promise<string>;
+};
+
+const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryBindingAPI;
 
 export const diskInventoryAPI: DiskInventoryAPI = {
   GetPhysicalDiskEnumeration: () => diskInventoryBinding.GetPhysicalDiskEnumeration(),
