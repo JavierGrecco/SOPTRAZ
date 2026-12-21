@@ -12,10 +12,10 @@ func TestBuildEvidenceReportCorrelatesNTFSSourcesWithoutInventingTime(t *testing
 
 	input := EvidenceReportInput{
 		MFTEntries: []Entry{{
-			Identity: FileIdentity{RecordNumber: 42, SequenceNumber: 7},
-			Path:     "/docs/report.txt",
-			Name:     "report.txt",
-			Type:     "file",
+			Identity:  FileIdentity{RecordNumber: 42, SequenceNumber: 7},
+			Path:      "/docs/report.txt",
+			Name:      "report.txt",
+			Type:      "file",
 			SizeBytes: 128,
 			CreatedAt: &standardTime,
 			Names: []NameLink{{
@@ -30,33 +30,33 @@ func TestBuildEvidenceReportCorrelatesNTFSSourcesWithoutInventingTime(t *testing
 			Status: StatusAvailable, EntriesVisited: 10, LibraryReadOnly: true,
 		},
 		IndexEntries: []DirectoryIndexEvidence{{
-			Source: "ntfs_i30_active_tree",
-			Directory: FileIdentity{RecordNumber: 5, SequenceNumber: 2},
+			Source:        "ntfs_i30_active_tree",
+			Directory:     FileIdentity{RecordNumber: 5, SequenceNumber: 2},
 			DirectoryPath: "/docs",
-			Target: FileIdentity{RecordNumber: 42, SequenceNumber: 7},
-			Name: "report.txt", Namespace: "win32", ParentReference: 5,
+			Target:        FileIdentity{RecordNumber: 42, SequenceNumber: 7},
+			Name:          "report.txt", Namespace: "win32", ParentReference: 5,
 			ParentSequence: 2, ParentMatchesDirectory: true,
 			MFTState: "active_match", TargetType: "file",
 		}},
 		IndexReport: &IndexScanReport{Status: StatusAvailable, IndexEntriesVisited: 1, IndexEntriesEmitted: 1, LibraryReadOnly: true},
 		USNEvents: []USNEvent{{
 			USN: 900, Timestamp: &usnTime, TimestampAvailable: true,
-			File: USNIdentity{RecordNumber: 42, SequenceNumber: 7},
+			File:   USNIdentity{RecordNumber: 42, SequenceNumber: 7},
 			Parent: USNIdentity{RecordNumber: 5, SequenceNumber: 2},
-			Name: "report.txt", Reasons: []string{"DATA_EXTEND"},
+			Name:   "report.txt", Reasons: []string{"DATA_EXTEND"},
 			CurrentMFTState: "current_match", CurrentPath: "/docs/report.txt",
 			ParentMFTState: "current_match",
 		}, {
 			USN: 901, MajorVersion: 4, TimestampAvailable: false,
-			File: USNIdentity{RecordNumber: 42, SequenceNumber: 7},
-			Parent: USNIdentity{RecordNumber: 5, SequenceNumber: 2},
+			File:            USNIdentity{RecordNumber: 42, SequenceNumber: 7},
+			Parent:          USNIdentity{RecordNumber: 5, SequenceNumber: 2},
 			CurrentMFTState: "current_match", ParentMFTState: "current_match",
 		}},
 		USNReport: &USNScanReport{Status: StatusAvailable, RecordsParsed: 2, RecordsEmitted: 2, LibraryReadOnly: true},
 		LogRecords: []LogFileEvent{{
 			LSN: "18446744073709551614", TransactionID: 8,
 			RedoOperation: "UpdateResidentValue", UndoOperation: "UndoUpdateResidentValue",
-			Target: &LogFileTarget{Identity: LogFileIdentity{RecordNumber: 42, SequenceNumber: 7}},
+			Target:         &LogFileTarget{Identity: LogFileIdentity{RecordNumber: 42, SequenceNumber: 7}},
 			TargetMFTState: "current_match", CurrentPath: "/docs/report.txt",
 			RedoDataBytes: 16, UndoDataBytes: 8,
 		}},
@@ -176,7 +176,7 @@ func TestBuildEvidenceReportMarksMissingAndTruncatedSourcesPartial(t *testing.T)
 	}
 	parsedButMalformed := BuildEvidenceReport(EvidenceReportInput{
 		MFTEntries: []Entry{{Identity: FileIdentity{RecordNumber: 1, SequenceNumber: 1}}},
-		MFTReport: &ScanReport{Status: StatusAvailable, EntriesVisited: 10, MFTRecordsUnparsed: 2, LibraryReadOnly: true},
+		MFTReport:  &ScanReport{Status: StatusAvailable, EntriesVisited: 10, MFTRecordsUnparsed: 2, LibraryReadOnly: true},
 	})
 	if parsedButMalformed.Sources["MFT"].Truncated {
 		t.Fatal("unparsed MFT slots are not necessarily output truncation")

@@ -21,24 +21,24 @@ import (
 )
 
 const (
-	physicalDiskInventoryTimeout    = 20 * time.Second
-	physicalNTFSInspectionTimeout   = 2 * time.Minute
-	physicalNTFSCopyTimeout         = 5 * time.Minute
-	physicalNTFSPreviewEntries      = 200
-	physicalNTFSPreviewIndexes      = 200
-	physicalNTFSExportMaxBytes      = uint64(1 << 30)
-	physicalNTFSJournalTimeout      = 90 * time.Second
-	physicalNTFSDirectoryTimeout    = 90 * time.Second
-	physicalNTFSDirectoryPage       = uint32(100)
-	physicalNTFSDirectoryVisits     = uint64(100_000)
-	physicalNTFSBatchExportMaxFiles = 50
-	physicalNTFSBatchExportMaxBytes = uint64(5 << 30)
-	physicalNTFSBatchExportTimeout  = 15 * time.Minute
+	physicalDiskInventoryTimeout      = 20 * time.Second
+	physicalNTFSInspectionTimeout     = 2 * time.Minute
+	physicalNTFSCopyTimeout           = 5 * time.Minute
+	physicalNTFSPreviewEntries        = 200
+	physicalNTFSPreviewIndexes        = 200
+	physicalNTFSExportMaxBytes        = uint64(1 << 30)
+	physicalNTFSJournalTimeout        = 90 * time.Second
+	physicalNTFSDirectoryTimeout      = 90 * time.Second
+	physicalNTFSDirectoryPage         = uint32(100)
+	physicalNTFSDirectoryVisits       = uint64(100_000)
+	physicalNTFSBatchExportMaxFiles   = 50
+	physicalNTFSBatchExportMaxBytes   = uint64(5 << 30)
+	physicalNTFSBatchExportTimeout    = 15 * time.Minute
 	physicalNTFSEvidenceInputMaxBytes = 16 << 20
-	physicalNTFSUSNMaxBytes         = uint64(16 << 20)
-	physicalNTFSUSNMaxRecords       = uint64(1000)
-	physicalNTFSLogMaxBytes         = uint64(64 << 20)
-	physicalNTFSLogMaxRecords       = uint64(2500)
+	physicalNTFSUSNMaxBytes           = uint64(16 << 20)
+	physicalNTFSUSNMaxRecords         = uint64(1000)
+	physicalNTFSLogMaxBytes           = uint64(64 << 20)
+	physicalNTFSLogMaxRecords         = uint64(2500)
 )
 
 var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")

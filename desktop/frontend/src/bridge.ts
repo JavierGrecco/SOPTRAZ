@@ -175,7 +175,7 @@ interface DiskInventoryAPI {
     partitionLastLBA: number,
   ): Promise<LogFileResponse>;
   CancelPhysicalDiskPartitionNTFSLogFileScan(): Promise<void>;
-  BuildNTFSEvidenceReport(inputJSON: string): Promise<string>;
+  BuildNTFSEvidenceReport(inputJSON: string): Promise<NTFSEvidenceReport>;
 }
 
 const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;

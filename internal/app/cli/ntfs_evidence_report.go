@@ -14,14 +14,14 @@ import (
 )
 
 const (
-	defaultEvidenceMFTEntries    = uint64(5000)
+	defaultEvidenceMFTEntries   = uint64(5000)
 	defaultEvidenceIndexEntries = uint64(5000)
-	defaultEvidenceUSNRecords    = uint64(5000)
-	defaultEvidenceLogRecords    = uint64(2500)
-	hardEvidenceMFTEntries       = uint64(100_000)
+	defaultEvidenceUSNRecords   = uint64(5000)
+	defaultEvidenceLogRecords   = uint64(2500)
+	hardEvidenceMFTEntries      = uint64(100_000)
 	hardEvidenceIndexEntries    = uint64(100_000)
-	hardEvidenceUSNRecords       = uint64(25_000)
-	hardEvidenceLogRecords       = uint64(25_000)
+	hardEvidenceUSNRecords      = uint64(25_000)
+	hardEvidenceLogRecords      = uint64(25_000)
 )
 
 func runNTFSEvidenceReport(args []string, stdout, stderr io.Writer) int {

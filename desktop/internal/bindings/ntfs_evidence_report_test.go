@@ -12,14 +12,14 @@ func TestBuildNTFSEvidenceReportUsesStrictBoundedJSON(t *testing.T) {
 	input := ntfsread.EvidenceReportInput{
 		MFTEntries: []ntfsread.Entry{},
 		MFTReport: &ntfsread.ScanReport{
-			Status: ntfsread.StatusAvailable,
-			LibraryReadOnly: true,
+			Status:            ntfsread.StatusAvailable,
+			LibraryReadOnly:   true,
 			DiskWritesEnabled: false,
-			Warnings: []ntfsread.Finding{},
+			Warnings:          []ntfsread.Finding{},
 		},
-		IndexEntries: []ntfsread.DirectoryIndexEvidence{},
-		USNEvents: []ntfsread.USNEvent{},
-		LogRecords: []ntfsread.LogFileEvent{},
+		IndexEntries:    []ntfsread.DirectoryIndexEvidence{},
+		USNEvents:       []ntfsread.USNEvent{},
+		LogRecords:      []ntfsread.LogFileEvent{},
 		LogTransactions: []ntfsread.LogFileTransaction{},
 	}
 	raw, err := json.Marshal(input)

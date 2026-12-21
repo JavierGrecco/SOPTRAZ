@@ -12,17 +12,17 @@ const (
 )
 
 type EvidenceReportInput struct {
-	MFTEntries    []Entry                 `json:"mft_entries"`
-	MFTReport     *ScanReport             `json:"mft_report,omitempty"`
-	MFTTruncated  bool                    `json:"mft_truncated"`
-	IndexEntries  []DirectoryIndexEvidence `json:"index_entries"`
-	IndexReport   *IndexScanReport        `json:"index_report,omitempty"`
-	IndexTruncated bool                   `json:"index_truncated"`
-	USNEvents     []USNEvent              `json:"usn_events"`
-	USNReport     *USNScanReport          `json:"usn_report,omitempty"`
-	LogRecords      []LogFileEvent       `json:"log_records"`
-	LogTransactions []LogFileTransaction `json:"log_transactions"`
-	LogReport       *LogFileScanReport   `json:"log_report,omitempty"`
+	MFTEntries      []Entry                  `json:"mft_entries"`
+	MFTReport       *ScanReport              `json:"mft_report,omitempty"`
+	MFTTruncated    bool                     `json:"mft_truncated"`
+	IndexEntries    []DirectoryIndexEvidence `json:"index_entries"`
+	IndexReport     *IndexScanReport         `json:"index_report,omitempty"`
+	IndexTruncated  bool                     `json:"index_truncated"`
+	USNEvents       []USNEvent               `json:"usn_events"`
+	USNReport       *USNScanReport           `json:"usn_report,omitempty"`
+	LogRecords      []LogFileEvent           `json:"log_records"`
+	LogTransactions []LogFileTransaction     `json:"log_transactions"`
+	LogReport       *LogFileScanReport       `json:"log_report,omitempty"`
 }
 
 type EvidenceSourceCoverage struct {
@@ -39,22 +39,22 @@ type EvidenceIdentity struct {
 }
 
 type EvidenceTimelineRow struct {
-	Key                    string            `json:"key"`
-	Source                 string            `json:"source"`
-	Title                  string            `json:"title"`
-	Timestamp              *time.Time        `json:"timestamp,omitempty"`
-	TimestampSource        string            `json:"timestamp_source,omitempty"`
-	TemporalKind           string            `json:"temporal_kind"`
-	OrderLabel             string            `json:"order_label,omitempty"`
-	OrderValue             string            `json:"order_value,omitempty"`
-	Identity               *EvidenceIdentity `json:"identity,omitempty"`
-	ParentIdentity         *EvidenceIdentity `json:"parent_identity,omitempty"`
-	Name                   string            `json:"name,omitempty"`
-	Path                   string            `json:"path,omitempty"`
-	PathSemantics          string            `json:"path_semantics,omitempty"`
-	Detail                 string            `json:"detail"`
-	RelatedSources         []string          `json:"related_sources,omitempty"`
-	ParentRelatedSources   []string          `json:"parent_related_sources,omitempty"`
+	Key                  string            `json:"key"`
+	Source               string            `json:"source"`
+	Title                string            `json:"title"`
+	Timestamp            *time.Time        `json:"timestamp,omitempty"`
+	TimestampSource      string            `json:"timestamp_source,omitempty"`
+	TemporalKind         string            `json:"temporal_kind"`
+	OrderLabel           string            `json:"order_label,omitempty"`
+	OrderValue           string            `json:"order_value,omitempty"`
+	Identity             *EvidenceIdentity `json:"identity,omitempty"`
+	ParentIdentity       *EvidenceIdentity `json:"parent_identity,omitempty"`
+	Name                 string            `json:"name,omitempty"`
+	Path                 string            `json:"path,omitempty"`
+	PathSemantics        string            `json:"path_semantics,omitempty"`
+	Detail               string            `json:"detail"`
+	RelatedSources       []string          `json:"related_sources,omitempty"`
+	ParentRelatedSources []string          `json:"parent_related_sources,omitempty"`
 }
 
 type EvidenceReport struct {
@@ -63,7 +63,7 @@ type EvidenceReport struct {
 	Status                 string                            `json:"status"`
 	Sources                map[string]EvidenceSourceCoverage `json:"sources"`
 	Rows                   []EvidenceTimelineRow             `json:"rows"`
-	LogTransactions        []LogFileTransaction               `json:"log_transactions"`
+	LogTransactions        []LogFileTransaction              `json:"log_transactions"`
 	RowsOmitted            uint64                            `json:"rows_omitted"`
 	LibraryReadOnly        bool                              `json:"library_read_only"`
 	DiskWritesEnabled      bool                              `json:"disk_writes_enabled"`
@@ -82,14 +82,14 @@ type evidenceRelations map[evidenceIdentityKey]map[string]struct{}
 
 func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 	report := EvidenceReport{
-		SchemaVersion: EvidenceReportSchemaVersion,
-		GeneratedAt:   time.Now().UTC().Round(0),
-		Status:        StatusAvailable,
-		Sources:       make(map[string]EvidenceSourceCoverage, 4),
+		SchemaVersion:   EvidenceReportSchemaVersion,
+		GeneratedAt:     time.Now().UTC().Round(0),
+		Status:          StatusAvailable,
+		Sources:         make(map[string]EvidenceSourceCoverage, 4),
 		Rows:            make([]EvidenceTimelineRow, 0),
 		LogTransactions: cloneEvidenceLogTransactions(input.LogTransactions),
 		Warnings:        make([]Finding, 0),
-		ScopeNote: "Informe correlacionado generado a partir de muestras ya recolectadas. La identidad correlacionable es el par MFT número+secuencia; una coincidencia une referencias técnicas, no prueba una acción humana. Los timestamps solo se ordenan cuando la fuente los proporciona. USN sin hora, LSN y observaciones $I30/MFT permanecen en un grupo sin timestamp comparable. CurrentPath describe una resolución actual, no una ruta histórica. El lector/parser puede estar en modo solo lectura sin demostrar exclusividad ni protección física del dispositivo.",
+		ScopeNote:       "Informe correlacionado generado a partir de muestras ya recolectadas. La identidad correlacionable es el par MFT número+secuencia; una coincidencia une referencias técnicas, no prueba una acción humana. Los timestamps solo se ordenan cuando la fuente los proporciona. USN sin hora, LSN y observaciones $I30/MFT permanecen en un grupo sin timestamp comparable. CurrentPath describe una resolución actual, no una ruta histórica. El lector/parser puede estar en modo solo lectura sin demostrar exclusividad ni protección física del dispositivo.",
 	}
 	report.DiskWritesEnabled = false
 	report.PhysicalReadOnlyProven = false
@@ -137,14 +137,14 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 	} else if !report.LibraryReadOnly {
 		report.Status = StatusPartial
 		report.Warnings = appendEvidenceWarnings(report.Warnings, []Finding{{
-			Code: "ntfs_evidence_read_only_not_confirmed",
+			Code:    "ntfs_evidence_read_only_not_confirmed",
 			Message: "No todas las fuentes consultadas confirmaron que el parser estuviera en modo de solo lectura.",
 		}})
 	}
 	if report.DiskWritesEnabled {
 		report.Status = StatusPartial
 		report.Warnings = appendEvidenceWarnings(report.Warnings, []Finding{{
-			Code: "ntfs_evidence_source_writes_enabled",
+			Code:    "ntfs_evidence_source_writes_enabled",
 			Message: "Al menos una fuente declara que las escrituras desde el parser están habilitadas; el informe combinado no puede considerarse solo lectura.",
 		}})
 	}
@@ -233,7 +233,7 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 			Name:            event.Name,
 			Path:            event.CurrentPath,
 			PathSemantics:   "current_mft_lookup_not_historical",
-			Detail:           detail,
+			Detail:          detail,
 		})
 	}
 
@@ -257,16 +257,16 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 			record.TransactionID,
 		)
 		addRow(EvidenceTimelineRow{
-			Key:            "log:" + record.LSN + ":" + fmt.Sprint(index),
-			Source:         "$LogFile",
-			Title:          title,
-			TemporalKind:   "lsn_order",
-			OrderLabel:     "LSN " + record.LSN + " · TX " + fmt.Sprint(record.TransactionID),
-			OrderValue:     record.LSN,
-			Identity:       identity,
-			Path:           record.CurrentPath,
-			PathSemantics:  "current_mft_lookup_not_historical",
-			Detail:         detail,
+			Key:           "log:" + record.LSN + ":" + fmt.Sprint(index),
+			Source:        "$LogFile",
+			Title:         title,
+			TemporalKind:  "lsn_order",
+			OrderLabel:    "LSN " + record.LSN + " · TX " + fmt.Sprint(record.TransactionID),
+			OrderValue:    record.LSN,
+			Identity:      identity,
+			Path:          record.CurrentPath,
+			PathSemantics: "current_mft_lookup_not_historical",
+			Detail:        detail,
 		})
 	}
 
@@ -376,7 +376,7 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 					ParentIdentity:  parent,
 					Name:            name.Name,
 					PathSemantics:   "filename_link_without_reconstructed_historical_path",
-					Detail:          state + " · Namespace " + name.Namespace + " · Padre MFT " +
+					Detail: state + " · Namespace " + name.Namespace + " · Padre MFT " +
 						fmt.Sprintf("%d/%d", name.ParentReference, name.ParentSequence) +
 						". Puede diferir de $STANDARD_INFORMATION; la diferencia no prueba manipulación ni actividad humana.",
 				})
@@ -384,15 +384,15 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 		}
 		if !hasTimestamp {
 			addRow(EvidenceTimelineRow{
-				Key:            fmt.Sprintf("mft:%d:%d:snapshot:%d", entry.Identity.RecordNumber, entry.Identity.SequenceNumber, entryIndex),
-				Source:         "MFT",
-				Title:          title,
-				TemporalKind:   "snapshot",
-				OrderLabel:     "Estado MFT observado · sin fecha",
-				Identity:       identity,
-				Path:           entry.Path,
-				PathSemantics:  "current_mft_path",
-				Detail:         state,
+				Key:           fmt.Sprintf("mft:%d:%d:snapshot:%d", entry.Identity.RecordNumber, entry.Identity.SequenceNumber, entryIndex),
+				Source:        "MFT",
+				Title:         title,
+				TemporalKind:  "snapshot",
+				OrderLabel:    "Estado MFT observado · sin fecha",
+				Identity:      identity,
+				Path:          entry.Path,
+				PathSemantics: "current_mft_path",
+				Detail:        state,
 			})
 		}
 	}
@@ -415,7 +415,7 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 
 	if report.RowsOmitted > 0 {
 		report.Warnings = appendEvidenceWarnings(report.Warnings, []Finding{{
-			Code: "ntfs_evidence_rows_limited",
+			Code:    "ntfs_evidence_rows_limited",
 			Message: fmt.Sprintf("Se omitieron %d filas al alcanzar el límite de %d observaciones; las fuentes conservan sus contadores originales.", report.RowsOmitted, MaxEvidenceReportRows),
 		}})
 	}
