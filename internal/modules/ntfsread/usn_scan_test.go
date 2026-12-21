@@ -84,7 +84,6 @@ func TestScanUSNJournalStreamCarriesRecordAcrossReadChunks(t *testing.T) {
 	}
 }
 
-
 func TestScanUSNJournalStreamChecksUSNOrderWithoutReordering(t *testing.T) {
 	cases := []struct {
 		name        string

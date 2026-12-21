@@ -113,7 +113,6 @@ func TestCorrelateBCDBootConfigurationMapsDeviceAndOSDeviceIndependently(t *test
 	}
 }
 
-
 func TestCorrelateBCDBootConfigurationMapsDeviceAndOSDeviceToDifferentDisks(t *testing.T) {
 	loaderDisk := testCandidate(0, "a")
 	windowsDisk := testCandidate(1, "b")

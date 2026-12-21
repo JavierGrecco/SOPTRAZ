@@ -79,8 +79,8 @@ type USNScanReport struct {
 	IncompleteTailBytes         uint64     `json:"incomplete_tail_bytes"`
 	FirstUSN                    *int64     `json:"first_usn,omitempty"`
 	LastUSN                     *int64     `json:"last_usn,omitempty"`
-	USNOrderRegressions          uint64     `json:"usn_order_regressions"`
-	USNDuplicateValues           uint64     `json:"usn_duplicate_values"`
+	USNOrderRegressions         uint64     `json:"usn_order_regressions"`
+	USNDuplicateValues          uint64     `json:"usn_duplicate_values"`
 	EarliestObservedAt          *time.Time `json:"earliest_observed_at,omitempty"`
 	LatestObservedAt            *time.Time `json:"latest_observed_at,omitempty"`
 	MFTCurrentMatches           uint64     `json:"mft_current_matches"`
