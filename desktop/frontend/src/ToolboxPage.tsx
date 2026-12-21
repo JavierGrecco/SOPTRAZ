@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
 
 type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
+const physicalNTFSExportMaxBytes = 1024 * 1024 * 1024;
 type Destination = "maintenance" | "diagnosis";
 
 function efiFileSystemInspectionKey(
@@ -267,6 +268,9 @@ export default function ToolboxPage({
   const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
   const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
   const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
+  const [physicalNTFSExportBusy, setPhysicalNTFSExportBusy] = useState<string | null>(null);
+  const [physicalNTFSExportResult, setPhysicalNTFSExportResult] = useState<PhysicalNTFSExportResult | null>(null);
+  const [physicalNTFSExportError, setPhysicalNTFSExportError] = useState<string | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -341,6 +345,9 @@ export default function ToolboxPage({
     setPhysicalNTFSPreview(null);
     setPhysicalNTFSError(null);
     setPhysicalNTFSBusy(null);
+    setPhysicalNTFSExportResult(null);
+    setPhysicalNTFSExportError(null);
+    setPhysicalNTFSExportBusy(null);
     try {
       const report = await diskInventoryAPI.GetPhysicalDiskEnumeration();
       setPhysicalDiskEnumeration(report);
@@ -357,6 +364,9 @@ export default function ToolboxPage({
     setPhysicalDiskPartitionReport(null);
     setPhysicalNTFSPreview(null);
     setPhysicalNTFSError(null);
+    setPhysicalNTFSExportResult(null);
+    setPhysicalNTFSExportError(null);
+    setPhysicalNTFSExportBusy(null);
     try {
       const report = await diskInventoryAPI.InspectPhysicalDiskPartitionsByIdentity(stableID);
       setPhysicalDiskPartitionReport(report);
@@ -377,6 +387,8 @@ export default function ToolboxPage({
     setPhysicalNTFSBusy(key);
     setPhysicalNTFSError(null);
     setPhysicalNTFSPreview(null);
+    setPhysicalNTFSExportResult(null);
+    setPhysicalNTFSExportError(null);
     try {
       const preview = await diskInventoryAPI.InspectPhysicalDiskPartitionNTFSByIdentity(
         stableID,
@@ -389,6 +401,38 @@ export default function ToolboxPage({
       setPhysicalNTFSError(cause instanceof Error ? cause.message : "No se pudo inspeccionar la partición NTFS física.");
     } finally {
       setPhysicalNTFSBusy(null);
+    }
+  }
+
+  async function exportPhysicalNTFSFile(entry: PhysicalNTFSScanEntry) {
+    const stableID = physicalDiskPartitionReport?.device.stable_id;
+    const partitionNumber = physicalNTFSPreview?.inspection.partition_number;
+    const partition = physicalDiskPartitionReport?.partition_table.partitions.find((candidate) =>
+      candidate.number === partitionNumber
+    );
+    if (!stableID || !partition || entry.deleted || entry.type !== "file" ||
+      (entry.size_bytes ?? 0) > physicalNTFSExportMaxBytes) {
+      setPhysicalNTFSExportError("Solo se pueden exportar archivos activos de hasta 1 GiB desde una partición y un disco verificados.");
+      return;
+    }
+    const key = partition.number + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number;
+    setPhysicalNTFSExportBusy(key);
+    setPhysicalNTFSExportError(null);
+    setPhysicalNTFSExportResult(null);
+    try {
+      const result = await diskInventoryAPI.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+        stableID,
+        partition.number,
+        partition.first_lba,
+        partition.last_lba,
+        entry.identity.record_number,
+        entry.identity.sequence_number,
+      );
+      if (result.destination_path) setPhysicalNTFSExportResult(result);
+    } catch (cause) {
+      setPhysicalNTFSExportError(cause instanceof Error ? cause.message : "No se pudo exportar el archivo NTFS.");
+    } finally {
+      setPhysicalNTFSExportBusy(null);
     }
   }
 
@@ -851,6 +895,13 @@ export default function ToolboxPage({
                 <span>Directorios residuales omitidos por tamaño: {physicalNTFSPreview.inspection.index_scan_report.residual_directories_skipped.toLocaleString()}</span>
               </div>}
               {physicalNTFSPreview.scan_warning && <p className="tb-cleanup-note">{physicalNTFSPreview.scan_warning}</p>}
+              <p className="tb-cleanup-note">La exportación permite archivos activos de hasta 1 GiB, selecciona un destino en otro disco físico y nunca sobrescribe archivos existentes. No ofrece contenido de registros eliminados.</p>
+              {physicalNTFSExportError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSExportError}</div>}
+              {physicalNTFSExportResult && <div className="tb-cleanup-locked">
+                Exportación verificada · {bytesLabel(physicalNTFSExportResult.copy_report.bytes_copied)} · SHA-256 {physicalNTFSExportResult.copy_report.sha256}
+                <div>{physicalNTFSExportResult.destination_path}</div>
+                <div>El origen se abrió en solo lectura; no se demostró exclusividad del handle.</div>
+              </div>}
               {physicalNTFSPreview.entries.length > 0 && <div className="tb-offline-list">
                 <div className="tb-cleanup-list-head"><strong>Primeros registros MFT</strong><span>{physicalNTFSPreview.entries.length}{physicalNTFSPreview.entries_truncated ? "+" : ""}</span></div>
                 {physicalNTFSPreview.entries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
@@ -860,6 +911,15 @@ export default function ToolboxPage({
                   </div>
                   <div className="tb-offline-volume-meta">{bytesLabel(entry.size_bytes ?? 0)} · MFT {entry.identity.record_number}/{entry.identity.sequence_number}</div>
                   {entry.wsl_linux_metadata && <div className="tb-offline-volume-meta">WSL {entry.wsl_linux_metadata.mode_string} · UID {entry.wsl_linux_metadata.uid} · GID {entry.wsl_linux_metadata.gid}</div>}
+                  {!entry.deleted && entry.type === "file" && (entry.size_bytes ?? 0) <= physicalNTFSExportMaxBytes && <button
+                    type="button"
+                    className="tb-offline-select-button"
+                    disabled={physicalNTFSExportBusy !== null}
+                    onClick={() => exportPhysicalNTFSFile(entry)}
+                  >
+                    {physicalNTFSExportBusy === (String(physicalNTFSPreview.inspection.partition_number) + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number) ? "Exportando…" : "Exportar $DATA"}
+                  </button>}
+                  {!entry.deleted && entry.type === "file" && (entry.size_bytes ?? 0) > physicalNTFSExportMaxBytes && <p className="tb-cleanup-note">Supera el límite inicial de exportación de 1 GiB.</p>}
                 </article>)}
                 {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros. Los contadores completos están en el informe de inspección.</p>}
               </div>}

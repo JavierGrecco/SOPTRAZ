@@ -701,3 +701,12 @@ Se refuerza el lector read-only de `$UsnJrnl:$J` con validación del orden lógi
 - La vista retorna como máximo 200 entradas y 200 evidencias; el análisis aplica límites de 50.000 MFT, 25.000 índices y 16 MiB de asignación residual por directorio.
 - Pendiente: explorador de carpetas con navegación paginada, selección de archivos y copia verificada hacia un dispositivo distinto; después, planificador de reparación/particionado con aprobación, backup y rollback.
 - La cabeza pertenece al PR #142 Draft; no hay CI verde ni integración en main acreditada.
+
+
+## Field Desktop — exportación NTFS con destino independiente (2026-12-21)
+
+- Acción Exportar $DATA en entradas MFT activas de tipo archivo, con tope de 1 GiB.
+- Se reutiliza el proveedor nativo Windows para verificar volumen GUID y extents físicos del destino; el mismo disco del origen se rechaza antes de crear el archivo.
+- Archivo nuevo con O_EXCL, sin sobrescritura; destino sincronizado y releído para comprobar tamaño y SHA-256.
+- Si la copia, revalidación de origen/destino o hash falla, el archivo parcial se descarta.
+- Sigue pendiente probar el flujo con medios físicos de laboratorio y WinPE real; CI aún debe validar la nueva interfaz.

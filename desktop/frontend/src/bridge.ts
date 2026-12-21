@@ -1,5 +1,5 @@
 import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, LogFileBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSExportResult, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -132,6 +132,14 @@ interface DiskInventoryAPI {
     partitionFirstLBA: number,
     partitionLastLBA: number,
   ): Promise<PhysicalNTFSScanPreview>;
+  ExportPhysicalDiskPartitionNTFSFileByIdentity(
+    stableID: string,
+    partitionNumber: number,
+    partitionFirstLBA: number,
+    partitionLastLBA: number,
+    recordNumber: number,
+    sequenceNumber: number,
+  ): Promise<PhysicalNTFSExportResult>;
 }
 
 const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;
@@ -141,6 +149,8 @@ export const diskInventoryAPI: DiskInventoryAPI = {
   InspectPhysicalDiskPartitionsByIdentity: (stableID) => diskInventoryBinding.InspectPhysicalDiskPartitionsByIdentity(stableID),
   InspectPhysicalDiskPartitionNTFSByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA) =>
     diskInventoryBinding.InspectPhysicalDiskPartitionNTFSByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA),
+  ExportPhysicalDiskPartitionNTFSFileByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, recordNumber, sequenceNumber) =>
+    diskInventoryBinding.ExportPhysicalDiskPartitionNTFSFileByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, recordNumber, sequenceNumber),
 };
 
 

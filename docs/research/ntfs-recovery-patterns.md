@@ -157,3 +157,12 @@ Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquite
 - Límites: respuesta Desktop limitada a 200 entradas MFT y 200 evidencias $I30; 50.000 registros MFT y 25.000 referencias de índice como presupuesto de trabajo por análisis. Los contadores completos y los estados partial/unsupported permanecen en el informe.
 - Pruebas añadidas: el binding verifica que una partición se deriva desde el inventario actual y que una referencia desconocida no llega al proveedor NTFS. La nueva cabeza aún no tiene una ejecución CI confirmada.
 - Pendiente: explorar carpetas y seleccionar/exportar archivos desde Desktop; el backend de copia por MFT/stream existe en CLI, pero aún no está enlazado a la UI.
+
+
+## Exportación verificada NTFS desde Desktop — 2026-12-21
+
+- Toolbox añade exportación del stream predeterminado de archivos activos seleccionados por identidad MFT; entradas eliminadas siguen siendo metadatos y no muestran acción de recuperación.
+- La ruta de destino la elige el diálogo nativo de Wails.
+- Antes de crear el archivo, Windows compara el origen con los medios físicos reales del volumen destino a partir de volume GUIDs y disk extents. El destino debe ser local, escribible y físicamente distinto; no se acepta una topología incompleta.
+- Límite inicial: 1 GiB; archivo creado sin sobrescritura; copia física SHA-256; relectura posterior y comparación de tamaño/digest; borrado de parciales ante error.
+- No equivale a un snapshot atómico: el handle compartido del origen no acredita exclusividad ni impide escrituras externas.

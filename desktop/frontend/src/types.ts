@@ -1173,6 +1173,27 @@ export interface PhysicalNTFSIndexEvidence {
   parent_matches_directory: boolean;
 }
 
+export interface PhysicalNTFSExportResult {
+  copy_report: {
+    status: string;
+    disk_fingerprint: string;
+    partition_scheme: string;
+    partition_number: number;
+    partition_first_lba: number;
+    partition_last_lba: number;
+    identity: { record_number: number; sequence_number: number };
+    stream_name: string;
+    bytes_copied: number;
+    sha256: string;
+    read_only_handle: boolean;
+    exclusive_access_proven: boolean;
+    mutations_applied: boolean;
+    physical_read_only_proven: boolean;
+    findings: DiskInventoryFinding[];
+  };
+  destination_path: string;
+}
+
 export interface PhysicalNTFSScanPreview {
   inspection: {
     status: string;

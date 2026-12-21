@@ -174,3 +174,12 @@ La vinculación Desktop reutiliza el proveedor físico NTFS Windows/WinPE de la 
 La vista previa Desktop devuelve como máximo 200 entradas MFT y 200 evidencias de índice por respuesta, con indicadores de truncamiento y el resumen completo de cobertura. El recorrido se limita a 50.000 registros MFT y 25.000 evidencias $I30, con presupuesto residual de 16 MiB por directorio. El técnico puede ver rutas, tipo, tamaño, identidad MFT, candidatos eliminados etiquetados como solo metadatos, ADS, journal USN y nombres activos/residuales de índices. La vista no lee ni exporta automáticamente contenidos; para copiar un archivo debe usarse la función separada de exportación física con identidad MFT, límite de bytes, destino nuevo y SHA-256.
 
 La vista funciona en la rama de trabajo, no en main. La fuente física nativa sigue siendo Windows/WinPE; macOS/Linux aún requieren proveedores equivalentes. No es todavía un explorador de archivos completo ni una función de reparación.
+
+
+## Exportación desde Field Desktop — 2026-12-21
+
+La Toolbox permite exportar el stream predeterminado `$DATA` de una entrada MFT activa. Solo ofrece entradas no eliminadas de tipo archivo, con un límite inicial de 1 GiB. El nombre sugerido no reutiliza el nombre original del volumen; se abre el diálogo nativo Save File de Wails.
+
+Antes de crear el destino, el binding vuelve a resolver la identidad física del origen y reutiliza el proveedor nativo de inventario de topología de Windows: enumera los volúmenes GUID, consulta sus extents físicos y verifica que todos los medios del volumen destino tengan identidad estable distinta de la del origen. Se aceptan volúmenes locales fijos o removibles con NTFS, ReFS, exFAT o FAT/FAT32 y estado escribible conocido. Destinos de red, virtuales, RAID/Spaces no verificados, con extents incompletos o en el mismo disco se rechazan.
+
+El archivo se crea con exclusión (`O_EXCL`) y permisos restrictivos; nunca se sobrescribe. El motor físico vuelve a validar identidad/tabla del origen y el binding vuelve a comprobar el destino después de copiar. Después de sincronizar, se relee el archivo exportado y se compara su tamaño y SHA-256 con el digest calculado durante la copia. Ante cualquier error o estado parcial se elimina el archivo incompleto. El handle de origen es compartido y read-only; no se afirma snapshot atómico ni ausencia de escritores concurrentes.
