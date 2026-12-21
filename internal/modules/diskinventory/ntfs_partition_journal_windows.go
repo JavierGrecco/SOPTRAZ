@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -111,8 +112,17 @@ func withVerifiedPhysicalNTFSReader(
 		scanErr = ctxErr
 	}
 
+	// A cancelled scan still gets one bounded identity check after the reader
+	// has retired its I/O. This preserves the partial report without trusting
+	// a device that changed while the scan was being cancelled.
+	validationCtx := ctx
+	var validationCancel context.CancelFunc
+	if ctx.Err() != nil {
+		validationCtx, validationCancel = context.WithTimeout(context.Background(), 10*time.Second)
+		defer validationCancel()
+	}
 	capacityAfter, descriptorAfter, stableIDAfter, identitySourceAfter, identityOKAfter, logicalAfter, physicalAfter, tableAfter, afterErr :=
-		readWindowsEFIPhysicalSnapshot(ctx, handle, candidate.DiskNumber)
+		readWindowsEFIPhysicalSnapshot(validationCtx, handle, candidate.DiskNumber)
 	if afterErr != nil || !identityOKAfter ||
 		stableIDAfter != stableID ||
 		identitySourceAfter != identitySource ||
