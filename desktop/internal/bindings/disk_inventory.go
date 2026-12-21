@@ -25,10 +25,28 @@ const (
 	physicalNTFSPreviewEntries    = 200
 	physicalNTFSPreviewIndexes    = 200
 	physicalNTFSExportMaxBytes    = uint64(1 << 30)
+	physicalNTFSJournalTimeout   = 90 * time.Second
+	physicalNTFSUSNMaxBytes      = uint64(16 << 20)
+	physicalNTFSUSNMaxRecords    = uint64(1000)
+	physicalNTFSLogMaxBytes      = uint64(64 << 20)
+	physicalNTFSLogMaxRecords    = uint64(2500)
 )
 
 var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")
 var ErrNTFSExportDestinationUnverified = errors.New("no se pudo verificar que el destino esté en otro disco físico local y escribible")
+var ErrPhysicalNTFSUSNScanAlreadyRunning = errors.New("ya hay una cronología USN física en ejecución")
+var ErrPhysicalNTFSLogScanAlreadyRunning = errors.New("ya hay una inspección física de $LogFile en ejecución")
+
+type PhysicalNTFSUSNJournalResponse struct {
+	Report ntfsread.USNScanReport `json:"report"`
+	Events []ntfsread.USNEvent `json:"events"`
+}
+
+type PhysicalNTFSLogFileResponse struct {
+	Report ntfsread.LogFileScanReport `json:"report"`
+	Records []ntfsread.LogFileEvent `json:"records"`
+	Transactions []ntfsread.LogFileTransaction `json:"transactions"`
+}
 
 type PhysicalNTFSExportResult struct {
 	CopyReport      diskinventory.NTFSStreamCopyReport `json:"copy_report"`
@@ -46,6 +64,10 @@ type DiskInventoryBinding struct {
 	verifyExportDestination func(context.Context, string, string) error
 	copyNTFSStream          func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
 	chooseNTFSExportPath    func(string) (string, error)
+	scanPhysicalUSN         func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
+	scanPhysicalLogFile     func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.LogFileScanOptions, func(ntfsread.LogFileEvent) error, func(ntfsread.LogFileTransaction) error) (ntfsread.LogFileScanReport, error)
+	usnCancel               context.CancelFunc
+	logFileCancel           context.CancelFunc
 }
 
 func NewDiskInventoryBinding() *DiskInventoryBinding {
@@ -70,6 +92,8 @@ func NewDiskInventoryBindingWithProviders(
 		verifyExportDestination: verifyNTFSExportDestinationNative,
 		copyNTFSStream:          diskinventory.CopyPhysicalPartitionNTFSStream,
 		chooseNTFSExportPath:    choosePhysicalNTFSExportPath,
+		scanPhysicalUSN:         diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
+		scanPhysicalLogFile:    diskinventory.ScanPhysicalPartitionNTFSLogFile,
 	}
 }
 
@@ -98,8 +122,16 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 		return nil
 	}
 	binding.mu.Lock()
+	cancelUSN, cancelLogFile := binding.usnCancel, binding.logFileCancel
+	binding.usnCancel, binding.logFileCancel = nil, nil
 	binding.ctx = nil
 	binding.mu.Unlock()
+	if cancelUSN != nil {
+		cancelUSN()
+	}
+	if cancelLogFile != nil {
+		cancelLogFile()
+	}
 	return nil
 }
 
@@ -467,4 +499,176 @@ func choosePhysicalNTFSExportPath(filename string) (string, error) {
 		SetFilename(filename).
 		AddFilter("Archivo exportado", "*.*").
 		PromptForSingleSelection()
+}
+
+
+// ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity scans the retained USN
+// journal from one freshly resolved physical partition. The native provider
+// independently revalidates the same disk identity and partition table.
+func (binding *DiskInventoryBinding) ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+	since string,
+) (PhysicalNTFSUSNJournalResponse, error) {
+	response := PhysicalNTFSUSNJournalResponse{Events: []ntfsread.USNEvent{}}
+	if binding == nil {
+		return response, ErrBindingNotStarted
+	}
+	binding.mu.Lock()
+	ctx, enumerate, inspect, scan := binding.ctx, binding.enumerate, binding.inspect, binding.scanPhysicalUSN
+	if ctx == nil {
+		binding.mu.Unlock()
+		return response, ErrBindingNotStarted
+	}
+	if binding.usnCancel != nil {
+		binding.mu.Unlock()
+		return response, ErrPhysicalNTFSUSNScanAlreadyRunning
+	}
+	if enumerate == nil || inspect == nil || scan == nil {
+		binding.mu.Unlock()
+		return response, diskinventory.ErrSourceUnsupported
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, physicalNTFSJournalTimeout)
+	binding.usnCancel = cancel
+	binding.mu.Unlock()
+	defer func() {
+		cancel()
+		binding.mu.Lock()
+		binding.usnCancel = nil
+		binding.mu.Unlock()
+	}()
+
+	var sinceTime time.Time
+	if strings.TrimSpace(since) != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(since))
+		if err != nil {
+			return response, errors.New("la fecha inicial de la cronología USN no es válida")
+		}
+		sinceTime = parsed
+	}
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		scanCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
+	if err != nil {
+		return response, err
+	}
+	options := ntfsread.USNScanOptions{
+		Since: sinceTime, MaxBytes: physicalNTFSUSNMaxBytes, MaxRecords: physicalNTFSUSNMaxRecords,
+	}
+	report, err := scan(scanCtx, selection, options, func(event ntfsread.USNEvent) error {
+		if uint64(len(response.Events)) >= options.MaxRecords {
+			return errors.New("la cronología alcanzó el límite de eventos de Desktop")
+		}
+		response.Events = append(response.Events, event)
+		return nil
+	})
+	if err != nil {
+		return response, err
+	}
+	response.Report = report
+	return response, nil
+}
+
+// CancelPhysicalDiskPartitionNTFSUSNJournalScan requests cancellation of the
+// current physical USN scan.
+func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSUSNJournalScan() error {
+	if binding == nil {
+		return ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	cancel := binding.usnCancel
+	binding.mu.RUnlock()
+	if cancel == nil {
+		return errors.New("no hay una cronología USN física en ejecución")
+	}
+	cancel()
+	return nil
+}
+
+// ScanPhysicalDiskPartitionNTFSLogFileByIdentity reads bounded transaction
+// metadata from the selected physical NTFS partition. LSN values are order
+// tokens and are not interpreted as wall-clock timestamps.
+func (binding *DiskInventoryBinding) ScanPhysicalDiskPartitionNTFSLogFileByIdentity(
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+) (PhysicalNTFSLogFileResponse, error) {
+	response := PhysicalNTFSLogFileResponse{
+		Records: []ntfsread.LogFileEvent{}, Transactions: []ntfsread.LogFileTransaction{},
+	}
+	if binding == nil {
+		return response, ErrBindingNotStarted
+	}
+	binding.mu.Lock()
+	ctx, enumerate, inspect, scan := binding.ctx, binding.enumerate, binding.inspect, binding.scanPhysicalLogFile
+	if ctx == nil {
+		binding.mu.Unlock()
+		return response, ErrBindingNotStarted
+	}
+	if binding.logFileCancel != nil {
+		binding.mu.Unlock()
+		return response, ErrPhysicalNTFSLogScanAlreadyRunning
+	}
+	if enumerate == nil || inspect == nil || scan == nil {
+		binding.mu.Unlock()
+		return response, diskinventory.ErrSourceUnsupported
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, physicalNTFSJournalTimeout)
+	binding.logFileCancel = cancel
+	binding.mu.Unlock()
+	defer func() {
+		cancel()
+		binding.mu.Lock()
+		binding.logFileCancel = nil
+		binding.mu.Unlock()
+	}()
+
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		scanCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
+	if err != nil {
+		return response, err
+	}
+	options := ntfsread.LogFileScanOptions{
+		MaxBytes: physicalNTFSLogMaxBytes, MaxRecords: physicalNTFSLogMaxRecords,
+	}
+	report, err := scan(
+		scanCtx, selection, options,
+		func(event ntfsread.LogFileEvent) error {
+			if uint64(len(response.Records)) >= options.MaxRecords {
+				return errors.New("el registro $LogFile alcanzó el límite de eventos de Desktop")
+			}
+			response.Records = append(response.Records, event)
+			return nil
+		},
+		func(transaction ntfsread.LogFileTransaction) error {
+			if len(response.Transactions) >= 2500 {
+				return errors.New("el registro $LogFile alcanzó el límite de transacciones de Desktop")
+			}
+			response.Transactions = append(response.Transactions, transaction)
+			return nil
+		},
+	)
+	if err != nil {
+		return response, err
+	}
+	response.Report = report
+	return response, nil
+}
+
+// CancelPhysicalDiskPartitionNTFSLogFileScan requests cancellation of the
+// current physical NTFS transaction-log scan.
+func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSLogFileScan() error {
+	if binding == nil {
+		return ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	cancel := binding.logFileCancel
+	binding.mu.RUnlock()
+	if cancel == nil {
+		return errors.New("no hay una inspección física de $LogFile en ejecución")
+	}
+	cancel()
+	return nil
 }
