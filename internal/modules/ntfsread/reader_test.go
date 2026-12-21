@@ -612,11 +612,12 @@ func TestReaderCloseIsReported(t *testing.T) {
 var _ io.ReaderAt = (*readWriteMemory)(nil)
 var _ io.WriterAt = (*readWriteMemory)(nil)
 
-
 func TestNTFSReportExposesCapabilitiesAndChangeJournalState(t *testing.T) {
 	image := makeNTFSFixture(t)
 	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
-	if err != nil { t.Fatalf("OpenReadOnly() error = %v", err) }
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
 	defer reader.Close()
 	report := reader.newScanReport(ScanOptions{})
 	if !report.Capabilities.UnicodeNames || !report.Capabilities.HardLinks ||
@@ -626,7 +627,8 @@ func TestNTFSReportExposesCapabilitiesAndChangeJournalState(t *testing.T) {
 	}
 	switch report.ChangeJournalStatus {
 	case "present", "absent", "empty_or_sparse", "unknown":
-	default: t.Fatalf("unexpected journal state %q", report.ChangeJournalStatus)
+	default:
+		t.Fatalf("unexpected journal state %q", report.ChangeJournalStatus)
 	}
 	if report.StrictValidation || report.IncludeLinuxMetadata || report.DiskWritesEnabled || report.PhysicalReadOnlyProven {
 		t.Fatalf("unexpected report flags: %+v", report)
@@ -637,13 +639,17 @@ func TestOpenReadOnlyWithOptionsStrictRemainsReadOnly(t *testing.T) {
 	image := makeNTFSFixture(t)
 	source := &readWriteMemory{data: image}
 	reader, err := OpenReadOnlyWithOptions(source, uint64(len(image)), OpenOptions{Strict: true})
-	if err != nil { t.Fatalf("OpenReadOnlyWithOptions(strict) error = %v", err) }
+	if err != nil {
+		t.Fatalf("OpenReadOnlyWithOptions(strict) error = %v", err)
+	}
 	defer reader.Close()
 	if !reader.strictValidation || !reader.volume.IsReadOnly() || reader.volume.IsWritable() || source.writes != 0 {
 		t.Fatalf("strict reader is not read-only: strict=%t readonly=%t writable=%t writes=%d",
 			reader.strictValidation, reader.volume.IsReadOnly(), reader.volume.IsWritable(), source.writes)
 	}
-	if !reader.newScanReport(ScanOptions{}).StrictValidation { t.Fatal("strict mode not reported") }
+	if !reader.newScanReport(ScanOptions{}).StrictValidation {
+		t.Fatal("strict mode not reported")
+	}
 }
 
 func TestSummarizeWSLLinuxMetadataNormalizesFieldsAndSource(t *testing.T) {
@@ -661,5 +667,7 @@ func TestSummarizeWSLLinuxMetadataNormalizesFieldsAndSource(t *testing.T) {
 		t.Fatalf("unexpected WSL metadata: %+v", got)
 	}
 	legacy := summarizeWSLLinuxMetadata(&libntfs.LinuxAttributes{Mode: 0o100644, FromLegacyAttributes: true})
-	if legacy == nil || legacy.Source != "wsl1_legacy_attributes" { t.Fatalf("legacy metadata source lost: %+v", legacy) }
+	if legacy == nil || legacy.Source != "wsl1_legacy_attributes" {
+		t.Fatalf("legacy metadata source lost: %+v", legacy)
+	}
 }

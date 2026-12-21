@@ -134,9 +134,9 @@ func inspectPhysicalPartitionNTFSNative(
 		report.ScanReport, err = volume.Scan(ctx, options, emit)
 		if options.IncludeIndexes && ctx.Err() == nil {
 			indexReport, indexErr := volume.ScanDirectoryIndexes(ctx, ntfsread.IndexScanOptions{
-				MaxMFTEntries: options.MaxEntries,
-				MaxIndexEntries: options.MaxIndexEntries,
-				SkipResidual: options.ActiveIndexesOnly,
+				MaxMFTEntries:                   options.MaxEntries,
+				MaxIndexEntries:                 options.MaxIndexEntries,
+				SkipResidual:                    options.ActiveIndexesOnly,
 				MaxResidualIndexAllocationBytes: options.MaxResidualIndexAllocationBytes,
 			}, indexEmit)
 			report.IndexScanReport = &indexReport
@@ -146,7 +146,9 @@ func inspectPhysicalPartitionNTFSNative(
 		}
 		closeErr := volume.Close()
 		if closeErr != nil {
-			if err == nil { err = closeErr }
+			if err == nil {
+				err = closeErr
+			}
 			report.ScanReport.Status = ntfsread.StatusPartial
 			report.ScanReport.Warnings = appendBoundedNTFSWarning(report.ScanReport.Warnings,
 				"ntfs_volume_close_failed",

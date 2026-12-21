@@ -155,7 +155,6 @@ func TestNTFSStreamCopyReportRequiresHashAndReadOnlyHandleOnlyWhenAvailable(t *t
 	}
 }
 
-
 func TestInspectPhysicalPartitionNTFSRequiresSeparateIndexEmitter(t *testing.T) {
 	_, err := InspectPhysicalPartitionNTFS(
 		context.Background(),
