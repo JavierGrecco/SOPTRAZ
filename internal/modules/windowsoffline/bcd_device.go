@@ -9,7 +9,8 @@ import (
 const (
 	bcdElementDevice                  = "11000001"
 	bcdElementOSDevice                = "21000001"
-	bcdWindowsOSLoaderObjectType      = uint32(0x10200003)
+	BCDBootWindowsOSLoaderObjectType = uint32(0x10200003)
+	bcdWindowsOSLoaderObjectType      = BCDBootWindowsOSLoaderObjectType
 	bcdRegistryTypeBinary             = uint32(3)
 	bcdDeviceTypeQualifiedPartition   = uint32(6)
 	bcdQualifiedPartitionDataOffset   = uint32(72)
