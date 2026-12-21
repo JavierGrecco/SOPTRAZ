@@ -25,11 +25,11 @@ const (
 	physicalNTFSPreviewEntries    = 200
 	physicalNTFSPreviewIndexes    = 200
 	physicalNTFSExportMaxBytes    = uint64(1 << 30)
-	physicalNTFSJournalTimeout   = 90 * time.Second
-	physicalNTFSUSNMaxBytes      = uint64(16 << 20)
-	physicalNTFSUSNMaxRecords    = uint64(1000)
-	physicalNTFSLogMaxBytes      = uint64(64 << 20)
-	physicalNTFSLogMaxRecords    = uint64(2500)
+	physicalNTFSJournalTimeout    = 90 * time.Second
+	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
+	physicalNTFSUSNMaxRecords     = uint64(1000)
+	physicalNTFSLogMaxBytes       = uint64(64 << 20)
+	physicalNTFSLogMaxRecords     = uint64(2500)
 )
 
 var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")
@@ -39,12 +39,12 @@ var ErrPhysicalNTFSLogScanAlreadyRunning = errors.New("ya hay una inspección f�
 
 type PhysicalNTFSUSNJournalResponse struct {
 	Report ntfsread.USNScanReport `json:"report"`
-	Events []ntfsread.USNEvent `json:"events"`
+	Events []ntfsread.USNEvent    `json:"events"`
 }
 
 type PhysicalNTFSLogFileResponse struct {
-	Report ntfsread.LogFileScanReport `json:"report"`
-	Records []ntfsread.LogFileEvent `json:"records"`
+	Report       ntfsread.LogFileScanReport    `json:"report"`
+	Records      []ntfsread.LogFileEvent       `json:"records"`
 	Transactions []ntfsread.LogFileTransaction `json:"transactions"`
 }
 
@@ -93,7 +93,7 @@ func NewDiskInventoryBindingWithProviders(
 		copyNTFSStream:          diskinventory.CopyPhysicalPartitionNTFSStream,
 		chooseNTFSExportPath:    choosePhysicalNTFSExportPath,
 		scanPhysicalUSN:         diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
-		scanPhysicalLogFile:    diskinventory.ScanPhysicalPartitionNTFSLogFile,
+		scanPhysicalLogFile:     diskinventory.ScanPhysicalPartitionNTFSLogFile,
 	}
 }
 
@@ -500,7 +500,6 @@ func choosePhysicalNTFSExportPath(filename string) (string, error) {
 		AddFilter("Archivo exportado", "*.*").
 		PromptForSingleSelection()
 }
-
 
 // ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity scans the retained USN
 // journal from one freshly resolved physical partition. The native provider
