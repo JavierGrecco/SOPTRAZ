@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -296,6 +296,24 @@ export default function ToolboxPage({
       return matchesCategory && (!normalized || searchText.includes(normalized));
     });
   }, [category, query]);
+
+  const physicalNTFSJournalSelection = useMemo<PhysicalNTFSJournalSelection | null>(() => {
+    const report = physicalDiskPartitionReport;
+    const preview = physicalNTFSPreview;
+    const partitionNumber = preview?.inspection.partition_number;
+    if (!report?.identity_verified || !report.physical_bus_supported ||
+      !report.device.stable_id || !partitionNumber) {
+      return null;
+    }
+    const partition = report.partition_table.partitions.find((item) => item.number === partitionNumber);
+    if (!partition || partition.last_lba < partition.first_lba) return null;
+    return {
+      stable_id: report.device.stable_id,
+      partition_number: partition.number,
+      first_lba: partition.first_lba,
+      last_lba: partition.last_lba,
+    };
+  }, [physicalDiskPartitionReport, physicalNTFSPreview]);
 
   async function inspectTemporaryFiles() {
     setCleanupBusy(true);
@@ -950,8 +968,8 @@ export default function ToolboxPage({
         </>}
       </section>
 
-      <USNJournalPanel />
-      <LogFilePanel />
+      <USNJournalPanel physicalSelection={physicalNTFSJournalSelection} />
+      <LogFilePanel physicalSelection={physicalNTFSJournalSelection} />
 
       <section className="tb-windows-offline-panel">
         <div className="tb-cleanup-heading">
