@@ -183,3 +183,20 @@ La Toolbox permite exportar el stream predeterminado `$DATA` de una entrada MFT 
 Antes de crear el destino, el binding vuelve a resolver la identidad física del origen y reutiliza el proveedor nativo de inventario de topología de Windows: enumera los volúmenes GUID, consulta sus extents físicos y verifica que todos los medios del volumen destino tengan identidad estable distinta de la del origen. Se aceptan volúmenes locales fijos o removibles con NTFS, ReFS, exFAT o FAT/FAT32 y estado escribible conocido. Destinos de red, virtuales, RAID/Spaces no verificados, con extents incompletos o en el mismo disco se rechazan.
 
 El archivo se crea con exclusión (`O_EXCL`) y permisos restrictivos; nunca se sobrescribe. El motor físico vuelve a validar identidad/tabla del origen y el binding vuelve a comprobar el destino después de copiar. Después de sincronizar, se relee el archivo exportado y se compara su tamaño y SHA-256 con el digest calculado durante la copia. Ante cualquier error o estado parcial se elimina el archivo incompleto. El handle de origen es compartido y read-only; no se afirma snapshot atómico ni ausencia de escritores concurrentes.
+
+
+## Cronología física desde Toolbox — 2026-12-21
+
+Los paneles **Cronología del diario USN** y **Registro transaccional $LogFile** pueden usar directamente la partición NTFS que el técnico seleccionó en el inventario físico Windows/WinPE. Cuando existe una selección física verificada, la interfaz ya no exige que se introduzcan manualmente una ruta de dispositivo, un offset o un tamaño de partición. Los flujos manuales para imágenes o dispositivos accesibles se conservan cuando no hay una selección física.
+
+Cada consulta física vuelve a enumerar el disco por huella estable, deriva de una tabla fresca la firma de partición y selecciona el rango LBA exacto. El proveedor Windows abre el disco con acceso de lectura, limita el lector al rango de la partición NTFS y revalida sobre el mismo handle la identidad, capacidad, geometría, bus y tabla después de la lectura. La biblioteca NTFS se mantiene en modo read-only; el informe no afirma exclusividad del handle ni protección física frente a escritores externos.
+
+Límites iniciales de Desktop:
+
+- $UsnJrnl:$J: hasta 16 MiB y 1.000 registros por consulta; ventana de fecha opcional.
+- $LogFile: hasta 64 MiB y 2.500 registros por consulta; el lector exige un área RSTR válida y no expone payloads redo/undo.
+- Timeout de consulta: 90 segundos, con acción de cancelación en ambos paneles.
+
+La interpretación sigue siendo conservadora. Los registros USN V4 pueden carecer de timestamp; CurrentPath es una resolución MFT del estado actual, no la ruta histórica del evento. Los LSN de $LogFile son tokens de orden, no marcas de tiempo. Una transacción agrupada no prueba por sí sola una acción de usuario ni que un archivo se haya copiado fuera del equipo.
+
+**Cobertura:** los nuevos adaptadores de partición física están implementados inicialmente para Windows/WinPE. macOS/Linux reciben estado no compatible en esta ruta hasta contar con lectores físicos nativos equivalentes. Las consultas manuales de imágenes siguen siendo una vía separada y no heredan la revalidación de identidad de un disco físico.
