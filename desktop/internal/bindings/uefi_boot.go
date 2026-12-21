@@ -151,7 +151,7 @@ func (binding *UEFIBootBinding) InspectEFIFileSystem(
 	return report, nil
 }
 
- 
+
 // CorrelateBCDBootPartitions compares the validated BCD Device and OSDevice
 // references with a fresh read-only inspection of all visible physical disks.
 func (binding *UEFIBootBinding) CorrelateBCDBootPartitions(

@@ -48,3 +48,11 @@ El binding Desktop comprueba un conjunto de invariantes tipados (estados admitid
 - Microsoft documenta las entradas del gestor y del cargador en sistemas UEFI: [BCD System Store Settings for UEFI](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/bcd-system-store-settings-for-uefi?view=windows-11).
 
 La implementación es una lectura allowlist independiente de Windows; no invoca BCDEdit ni WMI y no escribe el almacén. El decodificador Device/OSDevice se limita al formato QualifiedPartition GPT observado en muestras de referencia; todavía no relaciona los GUID con la tabla de particiones del disco ni declara un arranque saludable.
+
+## Correlación de referencias BCD con discos físicos
+
+Cuando Field termina una inspección de la partición EFI y obtiene una configuración BCD semánticamente válida, puede solicitar una correlación adicional de `Device` y `OSDevice` contra el inventario físico actual. El correlador vuelve a enumerar e inspeccionar los discos en solo lectura; no reutiliza el número de disco de la inspección EFI como identidad.
+
+Para una coincidencia única deben coincidir el GUID del disco GPT y el GUID de la partición en la misma tabla GPT. La enumeración debe estar completa y cada disco debe conservar identidad física verificada, transporte admitido y handle de solo lectura revalidado. Los GUID observados por separado, discos clonados, tablas parciales o proveedores incompletos no se convierten en una elección automática: se informan como ambiguos, discrepantes u observados sin cobertura concluyente.
+
+`Device` (partición desde la que se ejecuta el cargador) y `OSDevice` (partición raíz de Windows) se conservan como referencias diferentes, porque pueden señalar particiones distintas. La ausencia de coincidencia solo se afirma después de una cobertura completa. La correlación describe referencias BCD frente al inventario presente; no demuestra que Windows pueda iniciar, no valida el ejecutable, no desbloquea BitLocker, no monta volúmenes y no modifica discos.
