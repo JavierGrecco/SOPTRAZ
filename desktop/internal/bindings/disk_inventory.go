@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	physicalDiskInventoryTimeout = 20 * time.Second
+	physicalDiskInventoryTimeout  = 20 * time.Second
 	physicalNTFSInspectionTimeout = 2 * time.Minute
 	physicalNTFSPreviewEntries    = 200
 	physicalNTFSPreviewIndexes    = 200
@@ -43,7 +43,7 @@ func NewDiskInventoryBindingWithProviders(
 ) *DiskInventoryBinding {
 	return &DiskInventoryBinding{
 		enumerate: enumerate,
-		inspect: inspect,
+		inspect:   inspect,
 		inspectNTFS: func(ctx context.Context, selection diskinventory.NTFSPartitionSelection, options ntfsread.ScanOptions, emit diskinventory.NTFSInspectionEmitter, indexEmit diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error) {
 			return diskinventory.InspectPhysicalPartitionNTFS(ctx, selection, options, emit, indexEmit)
 		},
@@ -147,17 +147,16 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionsByIdentity(
 	return report, nil
 }
 
-
 // PhysicalNTFSScanPreview is a bounded Desktop view over the physical NTFS
 // inspection. The complete counters remain in Inspection; only the first
 // bounded entries are returned to keep the UI responsive.
 type PhysicalNTFSScanPreview struct {
-	Inspection             diskinventory.NTFSPartitionInspection `json:"inspection"`
-	Entries                []ntfsread.Entry                       `json:"entries"`
-	IndexEntries           []ntfsread.DirectoryIndexEvidence      `json:"index_entries"`
-	EntriesTruncated       bool                                   `json:"entries_truncated"`
-	IndexEntriesTruncated  bool                                   `json:"index_entries_truncated"`
-	ScanWarning            string                                 `json:"scan_warning,omitempty"`
+	Inspection            diskinventory.NTFSPartitionInspection `json:"inspection"`
+	Entries               []ntfsread.Entry                      `json:"entries"`
+	IndexEntries          []ntfsread.DirectoryIndexEvidence     `json:"index_entries"`
+	EntriesTruncated      bool                                  `json:"entries_truncated"`
+	IndexEntriesTruncated bool                                  `json:"index_entries_truncated"`
+	ScanWarning           string                                `json:"scan_warning,omitempty"`
 }
 
 // InspectPhysicalDiskPartitionNTFSByIdentity derives the partition signature
@@ -170,7 +169,7 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 	partitionLastLBA uint64,
 ) (PhysicalNTFSScanPreview, error) {
 	preview := PhysicalNTFSScanPreview{
-		Entries: []ntfsread.Entry{},
+		Entries:      []ntfsread.Entry{},
 		IndexEntries: []ntfsread.DirectoryIndexEvidence{},
 	}
 	if binding == nil {
@@ -230,20 +229,20 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 		return preview, err
 	}
 	selection := diskinventory.NTFSPartitionSelection{
-		DiskFingerprint: stableID,
-		PartitionScheme: inventory.PartitionTable.Scheme,
-		PartitionNumber: selected.Number,
-		PartitionFirstLBA: selected.FirstLBA,
-		PartitionLastLBA: selected.LastLBA,
+		DiskFingerprint:          stableID,
+		PartitionScheme:          inventory.PartitionTable.Scheme,
+		PartitionNumber:          selected.Number,
+		PartitionFirstLBA:        selected.FirstLBA,
+		PartitionLastLBA:         selected.LastLBA,
 		PartitionSignatureSHA256: partitionSignature,
 	}
 
 	options := ntfsread.ScanOptions{
-		MaxEntries: 50000,
-		IncludeDeleted: true,
-		IncludeStreams: true,
-		IncludeIndexes: true,
-		MaxIndexEntries: 25000,
+		MaxEntries:                      50000,
+		IncludeDeleted:                  true,
+		IncludeStreams:                  true,
+		IncludeIndexes:                  true,
+		MaxIndexEntries:                 25000,
 		MaxResidualIndexAllocationBytes: ntfsread.DefaultMaxResidualIndexAllocationBytes,
 	}
 	inspection, scanErr := inspectNTFS(

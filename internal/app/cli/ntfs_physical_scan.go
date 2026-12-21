@@ -95,19 +95,31 @@ func runNTFSPhysicalScan(args []string, stdout, stderr io.Writer) int {
 			seen["--include-deleted"] = true
 			options.IncludeDeleted = true
 		case "--include-indexes":
-			if seen["--include-indexes"] { fmt.Fprintln(stderr, "opción repetida: --include-indexes"); return 2 }
+			if seen["--include-indexes"] {
+				fmt.Fprintln(stderr, "opción repetida: --include-indexes")
+				return 2
+			}
 			seen["--include-indexes"] = true
 			options.IncludeIndexes = true
 		case "--active-indexes-only":
-			if seen["--active-indexes-only"] { fmt.Fprintln(stderr, "opción repetida: --active-indexes-only"); return 2 }
+			if seen["--active-indexes-only"] {
+				fmt.Fprintln(stderr, "opción repetida: --active-indexes-only")
+				return 2
+			}
 			seen["--active-indexes-only"] = true
 			options.ActiveIndexesOnly = true
 		case "--include-linux-metadata":
-			if seen["--include-linux-metadata"] { fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata"); return 2 }
+			if seen["--include-linux-metadata"] {
+				fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata")
+				return 2
+			}
 			seen["--include-linux-metadata"] = true
 			options.IncludeLinuxMetadata = true
 		case "--strict":
-			if seen["--strict"] { fmt.Fprintln(stderr, "opción repetida: --strict"); return 2 }
+			if seen["--strict"] {
+				fmt.Fprintln(stderr, "opción repetida: --strict")
+				return 2
+			}
 			seen["--strict"] = true
 			options.StrictValidation = true
 		case "--no-streams":

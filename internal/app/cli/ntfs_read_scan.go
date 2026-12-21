@@ -94,11 +94,17 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 			seen["--no-streams"] = true
 			includeStreams = false
 		case "--include-linux-metadata":
-			if seen["--include-linux-metadata"] { fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata"); return 2 }
+			if seen["--include-linux-metadata"] {
+				fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata")
+				return 2
+			}
 			seen["--include-linux-metadata"] = true
 			includeLinuxMetadata = true
 		case "--strict":
-			if seen["--strict"] { fmt.Fprintln(stderr, "opción repetida: --strict"); return 2 }
+			if seen["--strict"] {
+				fmt.Fprintln(stderr, "opción repetida: --strict")
+				return 2
+			}
 			seen["--strict"] = true
 			strictValidation = true
 		case "--include-indexes":
@@ -293,7 +299,9 @@ func writeNTFSScanEntryText(w io.Writer, entry ntfsread.Entry) error {
 	}
 	if metadata := entry.LinuxMetadata; metadata != nil {
 		if _, err := fmt.Fprintf(w, "  WSL POSIX: %s · %s · uid=%d gid=%d · modo=%#o · permisos=%#o\n",
-			metadata.Source, metadata.ModeString, metadata.UID, metadata.GID, metadata.Mode, metadata.Permissions); err != nil { return err }
+			metadata.Source, metadata.ModeString, metadata.UID, metadata.GID, metadata.Mode, metadata.Permissions); err != nil {
+			return err
+		}
 	}
 	for _, warning := range entry.Warnings {
 		if _, err := fmt.Fprintf(w, "  advertencia %s: %s\n", warning.Code, warning.Message); err != nil {

@@ -43,14 +43,14 @@ func physicalDiskTestInventory() diskinventory.PhysicalDiskPartitionInventory {
 			LogicalSectorSizeBytes: 512,
 			DiskSizeBytes:          candidate.Device.CapacityBytes,
 			Partitions: []diskinventory.PartitionTableEntry{{
-				Number: 1,
-				TypeGUID: "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+				Number:     1,
+				TypeGUID:   "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
 				UniqueGUID: "04030201-0605-0807-090a-0b0c0d0e0f10",
-				FirstLBA: 2048,
-				LastLBA: 4095,
-				SizeBytes: 1 << 20,
+				FirstLBA:   2048,
+				LastLBA:    4095,
+				SizeBytes:  1 << 20,
 			}},
-			Findings:               []diskinventory.Finding{},
+			Findings: []diskinventory.Finding{},
 		},
 		CollectionStatus:      diskinventory.CollectionOK,
 		IdentityVerified:      true,
@@ -149,7 +149,6 @@ func TestDiskInventoryBindingPreservesIdentityRevalidationFailureAsPartial(t *te
 	}
 }
 
-
 func TestDiskInventoryBindingNTFSPreviewUsesFreshPartitionIdentity(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
@@ -176,34 +175,40 @@ func TestDiskInventoryBindingNTFSPreviewUsesFreshPartitionIdentity(t *testing.T)
 			!options.IncludeIndexes || !options.IncludeDeleted {
 			t.Fatalf("unexpected physical NTFS selection/options: %+v %+v", selection, options)
 		}
-		if err := emit(ntfsread.Entry{Path: "/Windows", Type: "directory"}); err != nil { t.Fatal(err) }
-		if err := indexEmit(ntfsread.DirectoryIndexEvidence{DirectoryPath: "/", Name: "Windows"}); err != nil { t.Fatal(err) }
+		if err := emit(ntfsread.Entry{Path: "/Windows", Type: "directory"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := indexEmit(ntfsread.DirectoryIndexEvidence{DirectoryPath: "/", Name: "Windows"}); err != nil {
+			t.Fatal(err)
+		}
 		return diskinventory.NTFSPartitionInspection{
-			Status: diskinventory.NTFSInspectionUnavailable,
-			DiskFingerprint: selection.DiskFingerprint,
-			PartitionScheme: selection.PartitionScheme,
-			PartitionNumber: selection.PartitionNumber,
+			Status:            diskinventory.NTFSInspectionUnavailable,
+			DiskFingerprint:   selection.DiskFingerprint,
+			PartitionScheme:   selection.PartitionScheme,
+			PartitionNumber:   selection.PartitionNumber,
 			PartitionFirstLBA: selection.PartitionFirstLBA,
-			PartitionLastLBA: selection.PartitionLastLBA,
+			PartitionLastLBA:  selection.PartitionLastLBA,
 			ScanReport: ntfsread.ScanReport{
-				SchemaVersion: ntfsread.SchemaVersion,
-				Status: ntfsread.StatusUnavailable,
-				Filesystem: "NTFS",
+				SchemaVersion:       ntfsread.SchemaVersion,
+				Status:              ntfsread.StatusUnavailable,
+				Filesystem:          "NTFS",
 				ChangeJournalStatus: "unknown",
-				LibraryReadOnly: true,
-				Warnings: []ntfsread.Finding{},
+				LibraryReadOnly:     true,
+				Warnings:            []ntfsread.Finding{},
 			},
-			ReadOnlyHandle: false,
-			ExclusiveAccessProven: false,
-			MutationsApplied: false,
+			ReadOnlyHandle:         false,
+			ExclusiveAccessProven:  false,
+			MutationsApplied:       false,
 			PhysicalReadOnlyProven: false,
-			Findings: []diskinventory.Finding{},
+			Findings:               []diskinventory.Finding{},
 		}, nil
 	}
 	preview, err := binding.InspectPhysicalDiskPartitionNTFSByIdentity(
 		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095,
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !called || len(preview.Entries) != 1 || len(preview.IndexEntries) != 1 ||
 		preview.Entries[0].Path != "/Windows" || preview.IndexEntries[0].Name != "Windows" {
 		t.Fatalf("unexpected NTFS preview: called=%t preview=%+v", called, preview)
@@ -213,8 +218,12 @@ func TestDiskInventoryBindingNTFSPreviewUsesFreshPartitionIdentity(t *testing.T)
 func TestDiskInventoryBindingNTFSPreviewRejectsUnknownPartitionBeforeNTFSOpen(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	called := false
 	binding.inspectNTFS = func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error) {
@@ -224,5 +233,7 @@ func TestDiskInventoryBindingNTFSPreviewRejectsUnknownPartitionBeforeNTFSOpen(t 
 	if _, err := binding.InspectPhysicalDiskPartitionNTFSByIdentity("sha256:"+strings.Repeat("a", 64), 9, 9000, 9999); err == nil {
 		t.Fatal("unknown partition was accepted")
 	}
-	if called { t.Fatal("unknown partition reached NTFS provider") }
+	if called {
+		t.Fatal("unknown partition reached NTFS provider")
+	}
 }
