@@ -28,7 +28,7 @@ func bcdDeviceRef(elementID, diskGUID, partitionGUID string) *windowsoffline.BCD
 
 func bcdConfiguration(device, osDevice *windowsoffline.BCDBootDeviceReference) windowsoffline.BCDBootConfigurationReport {
 	bootManagerType := uint32(0x10100002)
-	loaderType := bcdWindowsOSLoaderObjectType
+	loaderType := windowsoffline.BCDBootWindowsOSLoaderObjectType
 	return windowsoffline.BCDBootConfigurationReport{
 		SchemaVersion: windowsoffline.BCDBootConfigurationSchemaVersion,
 		Status: windowsoffline.BCDBootConfigurationAvailable,

@@ -15,7 +15,6 @@ const (
 	BCDBootPartitionRoleDevice       = "boot_application_partition"
 	BCDBootPartitionRoleOSDevice     = "windows_root_partition"
 
-	bcdWindowsOSLoaderObjectType = uint32(0x10200003)
 	maxBCDBootMapReferences      = 256
 	maxBCDBootMapFindings        = 32
 )
@@ -100,17 +99,13 @@ func CorrelateBCDBootConfiguration(
 	}
 
 	for _, entry := range configuration.Entries {
-		if entry.ObjectType == nil || *entry.ObjectType != bcdWindowsOSLoaderObjectType {
+		if entry.ObjectType == nil || *entry.ObjectType != windowsoffline.BCDBootWindowsOSLoaderObjectType {
 			continue
 		}
 		report.References = append(report.References,
 			newBCDBootPartitionReference(entry, entry.Device, "11000001", BCDBootPartitionRoleDevice),
 			newBCDBootPartitionReference(entry, entry.OSDevice, "21000001", BCDBootPartitionRoleOSDevice),
 		)
-		if len(report.References) >= maxBCDBootMapReferences {
-			report.addBCDBootMapFinding("bcd_partition_map_reference_limit_reached", "Se alcanzó el límite de referencias BCD; el resultado no puede considerarse completo.")
-			break
-		}
 	}
 	if len(report.References) == 0 {
 		if configuration.Status == windowsoffline.BCDBootConfigurationAvailable {
@@ -122,8 +117,7 @@ func CorrelateBCDBootConfiguration(
 		return report
 	}
 
-	complete := configuration.Status == windowsoffline.BCDBootConfigurationAvailable &&
-		len(report.References) < maxBCDBootMapReferences
+	complete := configuration.Status == windowsoffline.BCDBootConfigurationAvailable
 	if err := ctx.Err(); err != nil {
 		report.addBCDBootMapFinding("bcd_partition_map_cancelled", "La consulta se canceló antes de enumerar los discos.")
 		markBCDBootReferencesUnresolved(report.References)
@@ -192,6 +186,11 @@ func CorrelateBCDBootConfiguration(
 		if inventory.PartitionTable.Status != diskinventory.PartitionTableValid {
 			complete = false
 			report.addBCDBootMapFinding("bcd_partition_map_partition_table_partial", "Una o más tablas de particiones no son completas; no se declara ausencia ni unicidad concluyente.")
+		}
+		if inventory.PartitionTable.Scheme != diskinventory.PartitionSchemeGPT &&
+			inventory.PartitionTable.Scheme != diskinventory.PartitionSchemeMBR {
+			complete = false
+			report.addBCDBootMapFinding("bcd_partition_map_partition_scheme_unsupported", "Una tabla física no tiene un esquema GPT/MBR reconocido; la cobertura queda incompleta.")
 		}
 		if inventory.PartitionTable.Scheme == diskinventory.PartitionSchemeGPT {
 			if _, ok := normalizePartitionGUID(inventory.PartitionTable.DiskGUID); !ok {
@@ -360,7 +359,12 @@ func normalizePartitionGUID(value string) (string, bool) {
 
 func markBCDBootReferencesUnresolved(references []BCDBootPartitionReference) {
 	for index := range references {
-		references[index].Status = ReferenceUnresolvedIncomplete
+		if references[index].BCDState == windowsoffline.BCDObjectMissing ||
+			references[index].BCDState == windowsoffline.BCDBootConfigurationUnsupported {
+			references[index].Status = ReferenceUnresolvable
+		} else {
+			references[index].Status = ReferenceUnresolvedIncomplete
+		}
 		references[index].Matches = []PartitionMatch{}
 	}
 }
