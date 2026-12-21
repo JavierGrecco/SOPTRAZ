@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
@@ -533,5 +534,113 @@ func TestDiskInventoryBindingNTFSExportNeverOverwritesExistingFile(t *testing.T)
 	actual, err := os.ReadFile(destinationPath)
 	if err != nil || string(actual) != string(original) {
 		t.Fatalf("existing file changed: content=%q error=%v", actual, err)
+	}
+}
+
+
+func TestDiskInventoryBindingScansPhysicalUSNFromVerifiedSelection(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	called := false
+	binding.scanPhysicalUSN = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		options ntfsread.USNScanOptions,
+		emit func(ntfsread.USNEvent) error,
+	) (ntfsread.USNScanReport, error) {
+		called = true
+		if selection.PartitionNumber != 1 || selection.PartitionFirstLBA != 2048 ||
+			selection.PartitionLastLBA != 4095 || options.MaxBytes != physicalNTFSUSNMaxBytes ||
+			options.MaxRecords != physicalNTFSUSNMaxRecords ||
+			!options.Since.Equal(time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC)) {
+			t.Fatalf("unexpected physical USN scan arguments: selection=%+v options=%+v", selection, options)
+		}
+		if err := emit(ntfsread.USNEvent{USN: 42, Name: "notes.txt"}); err != nil {
+			t.Fatal(err)
+		}
+		return ntfsread.USNScanReport{
+			SchemaVersion: ntfsread.USNSchemaVersion, Status: ntfsread.StatusAvailable,
+			RecordsEmitted: 1, LibraryReadOnly: true, DiskWritesEnabled: false,
+		}, nil
+	}
+	response, err := binding.ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, "2026-12-20T10:30:00Z",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || response.Report.RecordsEmitted != 1 || len(response.Events) != 1 || response.Events[0].USN != 42 {
+		t.Fatalf("unexpected physical USN response: called=%t response=%+v", called, response)
+	}
+}
+
+func TestDiskInventoryBindingScansPhysicalLogFileFromVerifiedSelection(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	called := false
+	binding.scanPhysicalLogFile = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		options ntfsread.LogFileScanOptions,
+		emitRecord func(ntfsread.LogFileEvent) error,
+		emitTransaction func(ntfsread.LogFileTransaction) error,
+	) (ntfsread.LogFileScanReport, error) {
+		called = true
+		if selection.PartitionNumber != 1 || selection.PartitionFirstLBA != 2048 ||
+			selection.PartitionLastLBA != 4095 || options.MaxBytes != physicalNTFSLogMaxBytes ||
+			options.MaxRecords != physicalNTFSLogMaxRecords {
+			t.Fatalf("unexpected physical $LogFile scan arguments: selection=%+v options=%+v", selection, options)
+		}
+		if err := emitRecord(ntfsread.LogFileEvent{LSN: "0x10", RedoOperation: "InitializeFileRecordSegment"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := emitTransaction(ntfsread.LogFileTransaction{ID: 7, FirstLSN: "0x10", LastLSN: "0x18"}); err != nil {
+			t.Fatal(err)
+		}
+		return ntfsread.LogFileScanReport{
+			SchemaVersion: ntfsread.LogFileSchemaVersion, Status: ntfsread.StatusAvailable,
+			RecordsEmitted: 1, TransactionsGrouped: 1, LibraryReadOnly: true,
+			DiskWritesEnabled: false,
+		}, nil
+	}
+	response, err := binding.ScanPhysicalDiskPartitionNTFSLogFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || response.Report.RecordsEmitted != 1 || len(response.Records) != 1 ||
+		len(response.Transactions) != 1 || response.Records[0].LSN != "0x10" {
+		t.Fatalf("unexpected physical $LogFile response: called=%t response=%+v", called, response)
+	}
+}
+
+func TestDiskInventoryBindingPhysicalJournalRejectsInvalidSelectionBeforeProvider(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	called := false
+	binding.scanPhysicalUSN = func(
+		context.Context,
+		diskinventory.NTFSPartitionSelection,
+		ntfsread.USNScanOptions,
+		func(ntfsread.USNEvent) error,
+	) (ntfsread.USNScanReport, error) {
+		called = true
+		return ntfsread.USNScanReport{}, nil
+	}
+	_, err := binding.ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
+		"not-a-fingerprint", 1, 2048, 4095, "",
+	)
+	if err == nil || called {
+		t.Fatalf("invalid selection reached provider: called=%t err=%v", called, err)
 	}
 }
