@@ -28,7 +28,10 @@ const (
 	physicalNTFSJournalTimeout    = 90 * time.Second
 	physicalNTFSDirectoryTimeout  = 90 * time.Second
 	physicalNTFSDirectoryPage     = uint32(100)
-	physicalNTFSDirectoryVisits   = uint64(100_000)
+	physicalNTFSDirectoryVisits     = uint64(100_000)
+	physicalNTFSBatchExportMaxFiles  = 50
+	physicalNTFSBatchExportMaxBytes  = uint64(5 << 30)
+	physicalNTFSBatchExportTimeout   = 15 * time.Minute
 	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords     = uint64(1000)
 	physicalNTFSLogMaxBytes       = uint64(64 << 20)
@@ -61,6 +64,30 @@ type PhysicalNTFSExportResult struct {
 	DestinationPath string                             `json:"destination_path"`
 }
 
+type PhysicalNTFSBatchExportRequest struct {
+	RecordNumber   uint64 `json:"record_number"`
+	SequenceNumber uint16 `json:"sequence_number"`
+	ExpectedSize   uint64 `json:"expected_size"`
+}
+
+type PhysicalNTFSBatchExportFile struct {
+	Identity        ntfsread.FileIdentity `json:"identity"`
+	BytesCopied     uint64                `json:"bytes_copied"`
+	SHA256          string                `json:"sha256"`
+	DestinationPath string                `json:"destination_path"`
+}
+
+type PhysicalNTFSBatchExportResponse struct {
+	Status               string                        `json:"status"`
+	DestinationDirectory string                        `json:"destination_directory,omitempty"`
+	FilesRequested       int                           `json:"files_requested"`
+	FilesExported        int                           `json:"files_exported"`
+	BytesExported        uint64                        `json:"bytes_exported"`
+	Files                []PhysicalNTFSBatchExportFile `json:"files"`
+	FailedIdentity       *ntfsread.FileIdentity        `json:"failed_identity,omitempty"`
+	Error                string                        `json:"error,omitempty"`
+}
+
 // DiskInventoryBinding exposes bounded physical-disk discovery, read-only
 // partition inspection, and verified NTFS file export to Field Desktop.
 type DiskInventoryBinding struct {
@@ -71,7 +98,10 @@ type DiskInventoryBinding struct {
 	inspectNTFS             func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
 	verifyExportDestination func(context.Context, string, string) error
 	copyNTFSStream          func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
-	chooseNTFSExportPath    func(string) (string, error)
+	chooseNTFSExportPath      func(string) (string, error)
+	chooseNTFSExportDirectory func() (string, error)
+	batchExportBusy           bool
+	batchExportCancel         context.CancelFunc
 	scanPhysicalUSN         func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
 	scanPhysicalLogFile     func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.LogFileScanOptions, func(ntfsread.LogFileEvent) error, func(ntfsread.LogFileTransaction) error) (ntfsread.LogFileScanReport, error)
 	scanPhysicalDirectory   func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, ntfsread.DirectoryScanOptions, func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error)
@@ -101,7 +131,8 @@ func NewDiskInventoryBindingWithProviders(
 		},
 		verifyExportDestination: verifyNTFSExportDestinationNative,
 		copyNTFSStream:          diskinventory.CopyPhysicalPartitionNTFSStream,
-		chooseNTFSExportPath:    choosePhysicalNTFSExportPath,
+		chooseNTFSExportPath:      choosePhysicalNTFSExportPath,
+		chooseNTFSExportDirectory: choosePhysicalNTFSExportDirectory,
 		scanPhysicalUSN:         diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
 		scanPhysicalLogFile:     diskinventory.ScanPhysicalPartitionNTFSLogFile,
 		scanPhysicalDirectory:   diskinventory.ScanPhysicalPartitionNTFSDirectory,
@@ -133,8 +164,10 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 		return nil
 	}
 	binding.mu.Lock()
-	cancelUSN, cancelLogFile, cancelDirectory := binding.usnCancel, binding.logFileCancel, binding.directoryCancel
+	cancelUSN, cancelLogFile, cancelDirectory, cancelBatchExport := binding.usnCancel, binding.logFileCancel, binding.directoryCancel, binding.batchExportCancel
 	binding.usnCancel, binding.logFileCancel, binding.directoryCancel = nil, nil, nil
+	binding.batchExportCancel = nil
+	binding.batchExportBusy = false
 	binding.ctx = nil
 	binding.mu.Unlock()
 	if cancelUSN != nil {
@@ -145,6 +178,9 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 	}
 	if cancelDirectory != nil {
 		cancelDirectory()
+	}
+	if cancelBatchExport != nil {
+		cancelBatchExport()
 	}
 	return nil
 }
@@ -419,16 +455,42 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	if err != nil || filepath.Base(destinationPath) == "." || filepath.Base(destinationPath) == string(filepath.Separator) {
 		return result, errors.New("la ruta elegida para exportar no es válida")
 	}
-	destinationDirectory := filepath.Dir(destinationPath)
+	identity := ntfsread.FileIdentity{RecordNumber: recordNumber, SequenceNumber: sequenceNumber}
+	return exportPhysicalNTFSStreamToPath(
+		copyCtx, stableID, selection, identity, expectedSize, destinationPath, verifyDestination, copyStream,
+	)
+}
+
+// exportPhysicalNTFSStreamToPath is shared by single and batch export. It
+// verifies the destination medium before and after each copy and hashes the
+// read-back file before considering it complete.
+func exportPhysicalNTFSStreamToPath(
+	ctx context.Context,
+	stableID string,
+	selection diskinventory.NTFSPartitionSelection,
+	identity ntfsread.FileIdentity,
+	expectedSize uint64,
+	destinationPath string,
+	verifyDestination func(context.Context, string, string) error,
+	copyStream func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error),
+) (PhysicalNTFSExportResult, error) {
+	result := PhysicalNTFSExportResult{}
+	if verifyDestination == nil || copyStream == nil || identity.RecordNumber == 0 || expectedSize > physicalNTFSExportMaxBytes {
+		return result, errors.New("la solicitud de exportación no cumple los límites admitidos")
+	}
+	absPath, err := filepath.Abs(destinationPath)
+	if err != nil || filepath.Base(absPath) == "." || filepath.Base(absPath) == string(filepath.Separator) {
+		return result, errors.New("la ruta elegida para exportar no es válida")
+	}
+	destinationDirectory := filepath.Dir(absPath)
 	directoryInfo, err := os.Lstat(destinationDirectory)
 	if err != nil || !directoryInfo.IsDir() || directoryInfo.Mode()&os.ModeSymlink != 0 {
 		return result, errors.New("la carpeta de destino no es un directorio local verificable")
 	}
-	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
+	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
 		return result, err
 	}
-
-	destination, err := os.OpenFile(destinationPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	destination, err := os.OpenFile(absPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return result, fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir: %w", err)
 	}
@@ -437,18 +499,16 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	defer func() {
 		_ = destination.Close()
 		if removePartial {
-			if currentInfo, currentErr := os.Stat(destinationPath); currentErr == nil &&
+			if currentInfo, currentErr := os.Stat(absPath); currentErr == nil &&
 				statErr == nil && os.SameFile(createdInfo, currentInfo) {
-				_ = os.Remove(destinationPath)
+				_ = os.Remove(absPath)
 			}
 		}
 	}()
 	if statErr != nil || !createdInfo.Mode().IsRegular() {
 		return result, errors.New("el destino creado no es un archivo regular verificable")
 	}
-
-	identity := ntfsread.FileIdentity{RecordNumber: recordNumber, SequenceNumber: sequenceNumber}
-	copyReport, copyErr := copyStream(copyCtx, selection, identity, "", destination, physicalNTFSExportMaxBytes)
+	copyReport, copyErr := copyStream(ctx, selection, identity, "", destination, physicalNTFSExportMaxBytes)
 	result.CopyReport = copyReport
 	if validationErr := diskinventory.ValidateNTFSStreamCopyReport(copyReport); validationErr != nil {
 		return result, fmt.Errorf("el informe de copia no cumple el contrato read-only: %w", validationErr)
@@ -472,15 +532,14 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	if copyReport.BytesCopied != expectedSize {
 		return result, errors.New("el tamaño copiado no coincide con el tamaño observado en la vista NTFS; el archivo se descarta")
 	}
-	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
+	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
 		return result, fmt.Errorf("la verificación posterior del destino falló; la copia se descarta: %w", err)
 	}
 	if err := destination.Sync(); err != nil {
 		return result, fmt.Errorf("no se pudo sincronizar el archivo exportado: %w", err)
 	}
 	fileInfo, err := destination.Stat()
-	if err != nil || !fileInfo.Mode().IsRegular() || fileInfo.Size() < 0 ||
-		uint64(fileInfo.Size()) != copyReport.BytesCopied {
+	if err != nil || !fileInfo.Mode().IsRegular() || fileInfo.Size() < 0 || uint64(fileInfo.Size()) != copyReport.BytesCopied {
 		return result, errors.New("el tamaño del archivo exportado no coincide con el informe de copia")
 	}
 	if _, err := destination.Seek(0, io.SeekStart); err != nil {
@@ -495,12 +554,12 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	if err := destination.Close(); err != nil {
 		return result, fmt.Errorf("no se pudo cerrar el archivo exportado: %w", err)
 	}
-	pathInfo, err := os.Stat(destinationPath)
+	pathInfo, err := os.Stat(absPath)
 	if err != nil || !os.SameFile(createdInfo, pathInfo) {
 		return result, errors.New("el archivo de destino cambió de identidad durante la exportación")
 	}
 	removePartial = false
-	result.DestinationPath = destinationPath
+	result.DestinationPath = absPath
 	return result, nil
 }
 
@@ -512,6 +571,18 @@ func choosePhysicalNTFSExportPath(filename string) (string, error) {
 	return app.Dialog.SaveFile().
 		SetFilename(filename).
 		AddFilter("Archivo exportado", "*.*").
+		PromptForSingleSelection()
+}
+
+func choosePhysicalNTFSExportDirectory() (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", errors.New("el selector nativo de carpetas no está disponible")
+	}
+	return app.Dialog.OpenFile().
+		SetTitle("Seleccionar carpeta de exportación SOPTRAZ").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
 		PromptForSingleSelection()
 }
 
@@ -681,6 +752,157 @@ func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSLogFileScan(
 	binding.mu.RUnlock()
 	if cancel == nil {
 		return errors.New("no hay una inspección física de $LogFile en ejecución")
+	}
+	cancel()
+	return nil
+}
+
+// ExportPhysicalDiskPartitionNTFSBatchByIdentity exports up to 50 verified
+// active NTFS streams into one user-selected local folder. Every file is
+// independently created with O_EXCL and verified by size and SHA-256.
+// A failed file is removed; earlier complete exports remain as partial results.
+func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+	requests []PhysicalNTFSBatchExportRequest,
+) (PhysicalNTFSBatchExportResponse, error) {
+	response := PhysicalNTFSBatchExportResponse{
+		Status: "rejected", Files: []PhysicalNTFSBatchExportFile{}, FilesRequested: len(requests),
+	}
+	if binding == nil {
+		return response, ErrBindingNotStarted
+	}
+	if len(requests) == 0 || len(requests) > physicalNTFSBatchExportMaxFiles {
+		return response, fmt.Errorf("la exportación por lotes admite entre 1 y %d archivos", physicalNTFSBatchExportMaxFiles)
+	}
+	var totalBytes uint64
+	seen := make(map[ntfsread.FileIdentity]struct{}, len(requests))
+	for _, request := range requests {
+		identity := ntfsread.FileIdentity{RecordNumber: request.RecordNumber, SequenceNumber: request.SequenceNumber}
+		if identity.RecordNumber == 0 || request.ExpectedSize > physicalNTFSExportMaxBytes {
+			return response, errors.New("la selección incluye un registro MFT o tamaño no exportable")
+		}
+		if _, exists := seen[identity]; exists {
+			return response, errors.New("la selección contiene identidades MFT duplicadas")
+		}
+		seen[identity] = struct{}{}
+		if request.ExpectedSize > physicalNTFSBatchExportMaxBytes-totalBytes {
+			return response, fmt.Errorf("la exportación por lotes supera el límite total de %d GiB", physicalNTFSBatchExportMaxBytes>>30)
+		}
+		totalBytes += request.ExpectedSize
+	}
+
+	binding.mu.Lock()
+	ctx, enumerate, inspect := binding.ctx, binding.enumerate, binding.inspect
+	verifyDestination, copyStream, chooseDirectory := binding.verifyExportDestination, binding.copyNTFSStream, binding.chooseNTFSExportDirectory
+	if ctx == nil {
+		binding.mu.Unlock()
+		return response, ErrBindingNotStarted
+	}
+	if binding.batchExportBusy {
+		binding.mu.Unlock()
+		return response, errors.New("ya hay una exportación NTFS por lotes en ejecución")
+	}
+	if enumerate == nil || inspect == nil || verifyDestination == nil || copyStream == nil || chooseDirectory == nil {
+		binding.mu.Unlock()
+		return response, diskinventory.ErrSourceUnsupported
+	}
+	binding.batchExportBusy = true
+	binding.mu.Unlock()
+	defer func() {
+		binding.mu.Lock()
+		if binding.batchExportCancel != nil {
+			binding.batchExportCancel()
+		}
+		binding.batchExportCancel = nil
+		binding.batchExportBusy = false
+		binding.mu.Unlock()
+	}()
+
+	destinationDirectory, err := chooseDirectory()
+	if err != nil {
+		return response, err
+	}
+	if strings.TrimSpace(destinationDirectory) == "" {
+		response.Status = "cancelled"
+		return response, nil
+	}
+	destinationDirectory, err = filepath.Abs(destinationDirectory)
+	if err != nil {
+		return response, errors.New("la carpeta de destino no tiene una ruta absoluta válida")
+	}
+	directoryInfo, err := os.Lstat(destinationDirectory)
+	if err != nil || !directoryInfo.IsDir() || directoryInfo.Mode()&os.ModeSymlink != 0 {
+		return response, errors.New("la carpeta de destino no es un directorio local verificable")
+	}
+	copyCtx, cancel := context.WithTimeout(ctx, physicalNTFSBatchExportTimeout)
+	binding.mu.Lock()
+	binding.batchExportCancel = cancel
+	binding.mu.Unlock()
+	defer cancel()
+
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		copyCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
+	if err != nil {
+		return response, err
+	}
+	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
+		return response, err
+	}
+	response.Status = "completed"
+	response.DestinationDirectory = destinationDirectory
+	for _, request := range requests {
+		identity := ntfsread.FileIdentity{RecordNumber: request.RecordNumber, SequenceNumber: request.SequenceNumber}
+		if err := copyCtx.Err(); err != nil {
+			response.Status = "partial"
+			if len(response.Files) == 0 {
+				response.Status = "cancelled"
+			}
+			response.FailedIdentity = &identity
+			response.Error = "La exportación se canceló antes de completar todos los archivos."
+			break
+		}
+		filename := fmt.Sprintf("SOPTRAZ-MFT-%d-%d.bin", identity.RecordNumber, identity.SequenceNumber)
+		destinationPath := filepath.Join(destinationDirectory, filename)
+		fileResult, exportErr := exportPhysicalNTFSStreamToPath(
+			copyCtx, stableID, selection, identity, request.ExpectedSize,
+			destinationPath, verifyDestination, copyStream,
+		)
+		if exportErr != nil {
+			response.Status = "partial"
+			if len(response.Files) == 0 && errors.Is(exportErr, context.Canceled) {
+				response.Status = "cancelled"
+			}
+			response.FailedIdentity = &identity
+			response.Error = exportErr.Error()
+			break
+		}
+		response.Files = append(response.Files, PhysicalNTFSBatchExportFile{
+			Identity: identity, BytesCopied: fileResult.CopyReport.BytesCopied,
+			SHA256: fileResult.CopyReport.SHA256, DestinationPath: fileResult.DestinationPath,
+		})
+		response.FilesExported++
+		response.BytesExported += fileResult.CopyReport.BytesCopied
+	}
+	return response, nil
+}
+
+// CancelPhysicalDiskPartitionNTFSBatchExport requests cancellation. The file
+// currently being copied is removed unless it has passed all verifications.
+func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSBatchExport() error {
+	if binding == nil {
+		return ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	cancel, busy := binding.batchExportCancel, binding.batchExportBusy
+	binding.mu.RUnlock()
+	if !busy {
+		return errors.New("no hay una exportación NTFS por lotes en ejecución")
+	}
+	if cancel == nil {
+		return errors.New("la selección de carpeta todavía está abierta; cerrala para cancelar")
 	}
 	cancel()
 	return nil
