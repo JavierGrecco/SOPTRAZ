@@ -46,7 +46,7 @@ func bcdConfiguration(device, osDevice *windowsoffline.BCDBootDeviceReference) w
 		}},
 		Warnings:         []windowsoffline.BCDBootConfigurationWarning{},
 		MutationsApplied: false, DiskWritesEnabled: false, ToolsInvoked: false,
-		ScopeNote:        "Synthetic BCD configuration; read-only.",
+		ScopeNote: "Synthetic BCD configuration; read-only.",
 	}
 }
 
