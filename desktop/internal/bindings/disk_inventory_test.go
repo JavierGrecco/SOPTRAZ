@@ -537,12 +537,15 @@ func TestDiskInventoryBindingNTFSExportNeverOverwritesExistingFile(t *testing.T)
 	}
 }
 
-
 func TestDiskInventoryBindingScansPhysicalUSNFromVerifiedSelection(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	called := false
 	binding.scanPhysicalUSN = func(
@@ -580,8 +583,12 @@ func TestDiskInventoryBindingScansPhysicalUSNFromVerifiedSelection(t *testing.T)
 func TestDiskInventoryBindingScansPhysicalLogFileFromVerifiedSelection(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	called := false
 	binding.scanPhysicalLogFile = func(
@@ -624,8 +631,12 @@ func TestDiskInventoryBindingScansPhysicalLogFileFromVerifiedSelection(t *testin
 func TestDiskInventoryBindingPhysicalJournalRejectsInvalidSelectionBeforeProvider(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	called := false
 	binding.scanPhysicalUSN = func(
