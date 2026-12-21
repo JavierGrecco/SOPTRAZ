@@ -78,6 +78,14 @@ func runNTFSPhysicalScan(args []string, stdout, stderr io.Writer) int {
 			}
 			seen["--include-deleted"] = true
 			options.IncludeDeleted = true
+		case "--include-linux-metadata":
+			if seen["--include-linux-metadata"] { fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata"); return 2 }
+			seen["--include-linux-metadata"] = true
+			options.IncludeLinuxMetadata = true
+		case "--strict":
+			if seen["--strict"] { fmt.Fprintln(stderr, "opción repetida: --strict"); return 2 }
+			seen["--strict"] = true
+			options.StrictValidation = true
 		case "--no-streams":
 			if seen["--no-streams"] {
 				fmt.Fprintln(stderr, "opción repetida: --no-streams")
@@ -166,7 +174,7 @@ func runNTFSPhysicalScan(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeNTFSPhysicalScanUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]")
+	fmt.Fprintln(w, "uso: soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--include-linux-metadata] [--strict] [--ndjson]")
 	fmt.Fprintln(w, "Revalida el disco físico y la partición exacta antes y después de recorrer la MFT. El proveedor nativo inicial es Windows/WinPE.")
 	fmt.Fprintln(w, "No monta, repara ni escribe. Las entradas borradas se informan como metadatos; EFS y WOF/CompactOS pueden bloquear la lectura.")
 }
@@ -190,6 +198,8 @@ func writeNTFSPhysicalScanSummary(w io.Writer, inspection diskinventory.NTFSPart
 		report.InactiveMFTRecordsObserved)
 	fmt.Fprintf(w, "ADS: %d · streams no legibles: %d · errores: %d\n",
 		report.AlternateStreamsObserved, report.UnreadableStreamsObserved, report.ErrorsObserved)
+	fmt.Fprintf(w, "$UsnJrnl: %s · strict: %t · entradas WSL: %d\n",
+		report.ChangeJournalStatus, report.StrictValidation, report.WSLLinuxMetadataEntriesObserved)
 	fmt.Fprintf(w, "Handle de solo lectura: %t · acceso exclusivo probado: %t · escritura del parser: %t\n",
 		inspection.ReadOnlyHandle, inspection.ExclusiveAccessProven, report.DiskWritesEnabled)
 	for _, finding := range inspection.Findings {

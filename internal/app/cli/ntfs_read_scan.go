@@ -23,6 +23,8 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	includeStreams := true
 	includeIndexes := false
 	activeIndexesOnly := false
+	includeLinuxMetadata := false
+	strictValidation := false
 	ndjson := false
 	seen := make(map[string]bool)
 
@@ -91,6 +93,14 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 			}
 			seen["--no-streams"] = true
 			includeStreams = false
+		case "--include-linux-metadata":
+			if seen["--include-linux-metadata"] { fmt.Fprintln(stderr, "opción repetida: --include-linux-metadata"); return 2 }
+			seen["--include-linux-metadata"] = true
+			includeLinuxMetadata = true
+		case "--strict":
+			if seen["--strict"] { fmt.Fprintln(stderr, "opción repetida: --strict"); return 2 }
+			seen["--strict"] = true
+			strictValidation = true
 		case "--include-indexes":
 			if seen["--include-indexes"] {
 				fmt.Fprintln(stderr, "opción repetida: --include-indexes")
@@ -165,7 +175,7 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	partitionReader := io.NewSectionReader(source, int64(offset), int64(size))
-	reader, err := ntfsread.OpenReadOnly(partitionReader, size)
+	reader, err := ntfsread.OpenReadOnlyWithOptions(partitionReader, size, ntfsread.OpenOptions{Strict: strictValidation})
 	if err != nil {
 		fmt.Fprintf(stderr, "no se pudo abrir el rango seleccionado como NTFS de solo lectura: %v\n", err)
 		return 1
@@ -181,9 +191,11 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report, scanErr := reader.Scan(ctx, ntfsread.ScanOptions{
-		MaxEntries:     maxEntries,
-		IncludeDeleted: includeDeleted,
-		IncludeStreams: includeStreams,
+		MaxEntries:           maxEntries,
+		IncludeDeleted:       includeDeleted,
+		IncludeStreams:       includeStreams,
+		IncludeLinuxMetadata: includeLinuxMetadata,
+		StrictValidation:     strictValidation,
 	}, func(entry ntfsread.Entry) error {
 		if ndjson {
 			return encoder.Encode(map[string]any{"kind": "entry", "entry": entry})
@@ -251,10 +263,12 @@ func runNTFSScan(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeNTFSScanUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
+	fmt.Fprintln(w, "uso: soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-linux-metadata] [--strict] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
 	fmt.Fprintln(w, "Lee un rango NTFS delimitado explícitamente. La fuente se abre en modo lectura y el parser no conserva capacidad de escritura.")
 	fmt.Fprintln(w, "--include-indexes agrega una segunda fuente de evidencia: árboles $I30 activos y nombres residuales. Por defecto examina slack residual con un límite de memoria por directorio de 16 MiB.")
 	fmt.Fprintln(w, "--active-indexes-only omite slack residual; los nombres residuales son pistas históricas y no prueban que el contenido pueda recuperarse.")
+	fmt.Fprintln(w, "--include-linux-metadata lee modo, permisos, UID/GID, tipo y tiempos WSL1/WSL2 normalizados; no exporta valores EA arbitrarios.")
+	fmt.Fprintln(w, "--strict aplica las validaciones estructurales estrictas del parser sin habilitar escrituras.")
 	fmt.Fprintln(w, "Las entradas MFT borradas se muestran como metadatos; no se promete recuperar su contenido. EFS y WOF/CompactOS tienen limitaciones declaradas.")
 }
 
@@ -276,6 +290,10 @@ func writeNTFSScanEntryText(w io.Writer, entry ntfsread.Entry) error {
 		if _, err := fmt.Fprintf(w, "  ADS :%s · %d bytes · %s\n", stream.Name, stream.SizeBytes, stream.Readability); err != nil {
 			return err
 		}
+	}
+	if metadata := entry.LinuxMetadata; metadata != nil {
+		if _, err := fmt.Fprintf(w, "  WSL POSIX: %s · %s · uid=%d gid=%d · modo=%#o · permisos=%#o\n",
+			metadata.Source, metadata.ModeString, metadata.UID, metadata.GID, metadata.Mode, metadata.Permissions); err != nil { return err }
 	}
 	for _, warning := range entry.Warnings {
 		if _, err := fmt.Fprintf(w, "  advertencia %s: %s\n", warning.Code, warning.Message); err != nil {
@@ -334,6 +352,11 @@ func writeNTFSScanSummaryText(w io.Writer, source string, offset, size uint64, r
 	fmt.Fprintf(w, "Rango: offset %d · tamaño %d bytes\n", offset, size)
 	fmt.Fprintf(w, "Estado: %s · volumen NTFS: %d bytes\n", report.Status, report.VolumeBytes)
 	fmt.Fprintf(w, "Geometría: sector %d bytes · cluster %d bytes\n", report.BytesPerSector, report.BytesPerCluster)
+	fmt.Fprintf(w, "Capacidades NTFS: ADS=%t · hard links=%t · reparse=%t · sparse=%t · compresión=%t · cifrado=%t · $LogFile=%t\n",
+		report.Capabilities.AlternateDataStreams, report.Capabilities.HardLinks, report.Capabilities.SymbolicLinks,
+		report.Capabilities.SparseFiles, report.Capabilities.Compression, report.Capabilities.Encryption, report.Capabilities.Journaled)
+	fmt.Fprintf(w, "$UsnJrnl: %s · strict: %t · entradas WSL: %d\n",
+		report.ChangeJournalStatus, report.StrictValidation, report.WSLLinuxMetadataEntriesObserved)
 	fmt.Fprintf(w, "Índices MFT revisados: %d/%d lógicos · capacidad direccionable: %d · interpretados: %d · no interpretables: %d · sin revisar: %d · límite: %d\n",
 		report.EntriesVisited, report.MFTRecordsAdvertised, report.MFTRecordsAddressable,
 		report.EntriesParsed, report.MFTRecordsUnparsed, report.MFTRecordsUnreported, report.MaxEntries)

@@ -230,6 +230,7 @@ func newNTFSPartitionInspection(selection NTFSPartitionSelection) NTFSPartitionI
 			SchemaVersion:          ntfsread.SchemaVersion,
 			Status:                 ntfsread.StatusUnavailable,
 			Filesystem:             "NTFS",
+			ChangeJournalStatus:  "unknown",
 			Warnings:               []ntfsread.Finding{},
 			LibraryReadOnly:        true,
 			DiskWritesEnabled:      false,

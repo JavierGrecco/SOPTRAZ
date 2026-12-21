@@ -81,12 +81,17 @@
         "disk_writes_enabled",
         "physical_read_only_proven",
         "warnings",
-        "scope_note"
+        "scope_note",
+        "capabilities",
+        "change_journal_status",
+        "strict_validation",
+        "include_linux_metadata",
+        "wsl_linux_metadata_entries_observed"
       ],
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1.1.0"
+          "const": "1.2.0"
         },
         "generated_at": {
           "type": "string",
@@ -243,6 +248,122 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unicode_names",
+            "case_sensitive",
+            "creation_times",
+            "modification_times",
+            "access_times",
+            "metadata_change_times",
+            "sub_second_timestamps",
+            "timezone_offsets",
+            "posix_permissions",
+            "security_descriptors",
+            "hard_links",
+            "symbolic_links",
+            "extended_attributes",
+            "alternate_data_streams",
+            "sparse_files",
+            "compression",
+            "encryption",
+            "stable_file_identity",
+            "identity_reuse_counter",
+            "deleted_entries_survive",
+            "journaled",
+            "change_journal"
+          ],
+          "properties": {
+            "unicode_names": {
+              "type": "boolean"
+            },
+            "case_sensitive": {
+              "type": "boolean"
+            },
+            "creation_times": {
+              "type": "boolean"
+            },
+            "modification_times": {
+              "type": "boolean"
+            },
+            "access_times": {
+              "type": "boolean"
+            },
+            "metadata_change_times": {
+              "type": "boolean"
+            },
+            "sub_second_timestamps": {
+              "type": "boolean"
+            },
+            "timezone_offsets": {
+              "type": "boolean"
+            },
+            "posix_permissions": {
+              "type": "boolean"
+            },
+            "security_descriptors": {
+              "type": "boolean"
+            },
+            "hard_links": {
+              "type": "boolean"
+            },
+            "symbolic_links": {
+              "type": "boolean"
+            },
+            "extended_attributes": {
+              "type": "boolean"
+            },
+            "alternate_data_streams": {
+              "type": "boolean"
+            },
+            "sparse_files": {
+              "type": "boolean"
+            },
+            "compression": {
+              "type": "boolean"
+            },
+            "encryption": {
+              "type": "boolean"
+            },
+            "stable_file_identity": {
+              "type": "boolean"
+            },
+            "identity_reuse_counter": {
+              "type": "boolean"
+            },
+            "deleted_entries_survive": {
+              "type": "boolean"
+            },
+            "journaled": {
+              "type": "boolean"
+            },
+            "change_journal": {
+              "type": "boolean"
+            }
+          }
+        },
+        "change_journal_status": {
+          "type": "string",
+          "enum": [
+            "present",
+            "absent",
+            "empty_or_sparse",
+            "unknown"
+          ]
+        },
+        "strict_validation": {
+          "type": "boolean"
+        },
+        "include_linux_metadata": {
+          "type": "boolean"
+        },
+        "wsl_linux_metadata_entries_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
         }
       }
     },

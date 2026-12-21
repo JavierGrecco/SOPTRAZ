@@ -611,3 +611,55 @@ func TestReaderCloseIsReported(t *testing.T) {
 
 var _ io.ReaderAt = (*readWriteMemory)(nil)
 var _ io.WriterAt = (*readWriteMemory)(nil)
+
+
+func TestNTFSReportExposesCapabilitiesAndChangeJournalState(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil { t.Fatalf("OpenReadOnly() error = %v", err) }
+	defer reader.Close()
+	report := reader.newScanReport(ScanOptions{})
+	if !report.Capabilities.UnicodeNames || !report.Capabilities.HardLinks ||
+		!report.Capabilities.AlternateDataStreams || !report.Capabilities.Journaled ||
+		!report.Capabilities.SecurityDescriptors {
+		t.Fatalf("capabilities not exposed: %+v", report.Capabilities)
+	}
+	switch report.ChangeJournalStatus {
+	case "present", "absent", "empty_or_sparse", "unknown":
+	default: t.Fatalf("unexpected journal state %q", report.ChangeJournalStatus)
+	}
+	if report.StrictValidation || report.IncludeLinuxMetadata || report.DiskWritesEnabled || report.PhysicalReadOnlyProven {
+		t.Fatalf("unexpected report flags: %+v", report)
+	}
+}
+
+func TestOpenReadOnlyWithOptionsStrictRemainsReadOnly(t *testing.T) {
+	image := makeNTFSFixture(t)
+	source := &readWriteMemory{data: image}
+	reader, err := OpenReadOnlyWithOptions(source, uint64(len(image)), OpenOptions{Strict: true})
+	if err != nil { t.Fatalf("OpenReadOnlyWithOptions(strict) error = %v", err) }
+	defer reader.Close()
+	if !reader.strictValidation || !reader.volume.IsReadOnly() || reader.volume.IsWritable() || source.writes != 0 {
+		t.Fatalf("strict reader is not read-only: strict=%t readonly=%t writable=%t writes=%d",
+			reader.strictValidation, reader.volume.IsReadOnly(), reader.volume.IsWritable(), source.writes)
+	}
+	if !reader.newScanReport(ScanOptions{}).StrictValidation { t.Fatal("strict mode not reported") }
+}
+
+func TestSummarizeWSLLinuxMetadataNormalizesFieldsAndSource(t *testing.T) {
+	accessed := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	modified, changed := accessed.Add(time.Minute), accessed.Add(2*time.Minute)
+	got := summarizeWSLLinuxMetadata(&libntfs.LinuxAttributes{
+		Version: 1, Mode: 0o100755, UID: 1001, GID: 1002, DeviceID: 42,
+		AccessTime: accessed, ModifyTime: modified, ChangeTime: changed,
+	})
+	if got == nil || got.Source != "wsl2_lxattrb" || got.ModeString != "-rwxr-xr-x" ||
+		got.FileType != "regular" || got.Permissions != 0o755 || got.UID != 1001 ||
+		got.GID != 1002 || got.DeviceID != 42 || got.AccessedAt == nil ||
+		!got.AccessedAt.Equal(accessed) || got.ModifiedAt == nil || !got.ModifiedAt.Equal(modified) ||
+		got.ChangedAt == nil || !got.ChangedAt.Equal(changed) {
+		t.Fatalf("unexpected WSL metadata: %+v", got)
+	}
+	legacy := summarizeWSLLinuxMetadata(&libntfs.LinuxAttributes{Mode: 0o100644, FromLegacyAttributes: true})
+	if legacy == nil || legacy.Source != "wsl1_legacy_attributes" { t.Fatalf("legacy metadata source lost: %+v", legacy) }
+}

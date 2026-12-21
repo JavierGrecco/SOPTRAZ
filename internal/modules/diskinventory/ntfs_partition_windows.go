@@ -119,7 +119,7 @@ func inspectPhysicalPartitionNTFSNative(
 		start:  partitionOffset,
 		length: partitionBytes,
 	}
-	volume, err := ntfsread.OpenReadOnly(partitionReader, partitionBytes)
+	volume, err := ntfsread.OpenReadOnlyWithOptions(partitionReader, partitionBytes, ntfsread.OpenOptions{Strict: options.StrictValidation})
 	if err != nil {
 		report.Status = NTFSInspectionUnsupported
 		report.ScanReport.Status = ntfsread.StatusUnsupported
