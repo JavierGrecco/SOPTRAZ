@@ -1201,6 +1201,33 @@ export interface PhysicalNTFSExportResult {
   destination_path: string;
 }
 
+export interface PhysicalNTFSDirectoryResponse {
+  report: {
+    schema_version: string;
+    generated_at: string;
+    status: string;
+    directory: { record_number: number; sequence_number: number };
+    directory_path: string;
+    offset: number;
+    next_offset: number;
+    limit: number;
+    index_entries_visited: number;
+    entries_skipped_unavailable: number;
+    entries_skipped_inactive: number;
+    sequence_mismatches: number;
+    parent_mismatches: number;
+    entries_emitted: number;
+    has_more: boolean;
+    visit_limit_reached: boolean;
+    library_read_only: boolean;
+    disk_writes_enabled: boolean;
+    physical_read_only_proven: boolean;
+    warnings: PhysicalNTFSScanFinding[];
+    scope_note: string;
+  };
+  entries: PhysicalNTFSScanEntry[];
+}
+
 export interface PhysicalNTFSScanPreview {
   inspection: {
     status: string;
