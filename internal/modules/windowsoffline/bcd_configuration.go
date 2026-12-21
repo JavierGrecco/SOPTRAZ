@@ -61,7 +61,6 @@ type BCDBootConfigurationReport struct {
 	ToolsInvoked      bool                          `json:"tools_invoked"`
 	ScopeNote         string                        `json:"scope_note"`
 }
-}
 
 // ReadBCDBootConfigurationSnapshot parses a narrow, read-only subset of a
 // structurally clean BCD registry hive. Dirty or unreplayed hives are not

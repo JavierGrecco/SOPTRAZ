@@ -50,7 +50,6 @@ type Report struct {
 	ToolsInvoked       bool                                       `json:"tools_invoked"`
 	ScopeNote          string                                     `json:"scope_note"`
 }
-}
 
 // InspectWindowsBCDStore reads only the fixed Windows BCD path from a
 // caller-delimited FAT volume, captures no more than 64 MiB, and validates the
