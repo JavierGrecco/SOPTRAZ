@@ -271,6 +271,9 @@ export default function ToolboxPage({
   const [physicalNTFSExportBusy, setPhysicalNTFSExportBusy] = useState<string | null>(null);
   const [physicalNTFSExportResult, setPhysicalNTFSExportResult] = useState<PhysicalNTFSExportResult | null>(null);
   const [physicalNTFSExportError, setPhysicalNTFSExportError] = useState<string | null>(null);
+  const [physicalNTFSSearch, setPhysicalNTFSSearch] = useState("");
+  const [physicalNTFSTypeFilter, setPhysicalNTFSTypeFilter] = useState<"all" | "files" | "directories">("all");
+  const [physicalNTFSStateFilter, setPhysicalNTFSStateFilter] = useState<"all" | "active" | "deleted">("all");
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -280,6 +283,21 @@ export default function ToolboxPage({
   const [bcdBootPartitionMapErrors, setBCDBootPartitionMapErrors] = useState<Record<string, string>>({});
   const [efiFileSystemBusyKey, setEFIFileSystemBusyKey] = useState<string | null>(null);
   const [efiFileSystemError, setEFIFileSystemError] = useState<string | null>(null);
+  const physicalNTFSFilteredEntries = useMemo(() => {
+    const query = physicalNTFSSearch.trim().toLowerCase();
+    return (physicalNTFSPreview?.entries ?? []).filter((entry) => {
+      const matchesSearch = !query || entry.path.toLowerCase().includes(query) ||
+        String(entry.identity.record_number).includes(query) ||
+        String(entry.identity.sequence_number).includes(query);
+      const matchesType = physicalNTFSTypeFilter === "all" ||
+        (physicalNTFSTypeFilter === "files" && entry.type === "file") ||
+        (physicalNTFSTypeFilter === "directories" && entry.type === "directory");
+      const matchesState = physicalNTFSStateFilter === "all" ||
+        (physicalNTFSStateFilter === "active" && !entry.deleted) ||
+        (physicalNTFSStateFilter === "deleted" && entry.deleted);
+      return matchesSearch && matchesType && matchesState;
+    });
+  }, [physicalNTFSPreview, physicalNTFSSearch, physicalNTFSTypeFilter, physicalNTFSStateFilter]);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -928,8 +946,35 @@ export default function ToolboxPage({
                 <div>El origen se abrió en solo lectura; no se demostró exclusividad del handle.</div>
               </div>}
               {physicalNTFSPreview.entries.length > 0 && <div className="tb-offline-list">
-                <div className="tb-cleanup-list-head"><strong>Primeros registros MFT</strong><span>{physicalNTFSPreview.entries.length}{physicalNTFSPreview.entries_truncated ? "+" : ""}</span></div>
-                {physicalNTFSPreview.entries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
+                <div className="tb-cleanup-list-head">
+                  <strong>Elementos MFT de la muestra inspeccionada</strong>
+                  <span>{physicalNTFSFilteredEntries.length} resultados / {physicalNTFSPreview.entries.length} cargados{physicalNTFSPreview.entries_truncated ? " · muestra truncada" : ""}</span>
+                </div>
+                <div className="tb-filterbar">
+                  <label>
+                    <span>Buscar ruta o número MFT</span>
+                    <input type="search" value={physicalNTFSSearch} onChange={(event) => setPhysicalNTFSSearch(event.target.value)} placeholder="Ej.: /Windows/System32 o 12345" />
+                  </label>
+                  <label>
+                    <span>Tipo de elemento</span>
+                    <select value={physicalNTFSTypeFilter} onChange={(event) => setPhysicalNTFSTypeFilter(event.target.value as "all" | "files" | "directories")}>
+                      <option value="all">Archivos y directorios</option>
+                      <option value="files">Solo archivos</option>
+                      <option value="directories">Solo directorios</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Estado MFT</span>
+                    <select value={physicalNTFSStateFilter} onChange={(event) => setPhysicalNTFSStateFilter(event.target.value as "all" | "active" | "deleted")}>
+                      <option value="all">Todos</option>
+                      <option value="active">Activos</option>
+                      <option value="deleted">Eliminados · metadatos</option>
+                    </select>
+                  </label>
+                  <button type="button" className="tb-cleanup-button" onClick={() => { setPhysicalNTFSSearch(""); setPhysicalNTFSTypeFilter("all"); setPhysicalNTFSStateFilter("all"); }}>Limpiar filtros</button>
+                </div>
+                <p className="tb-cleanup-note">La búsqueda se limita a los elementos cargados en esta muestra (máximo 200). No recorre todo el volumen ni navega a demanda; la cobertura real del MFT figura en el informe superior.</p>
+                {physicalNTFSFilteredEntries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
                   <div className="tb-offline-volume-head">
                     <strong>{entry.path}</strong>
                     <span>{entry.deleted ? "Eliminado · solo metadatos" : entry.type === "directory" ? "Directorio" : "Archivo"}</span>
@@ -947,7 +992,8 @@ export default function ToolboxPage({
                   {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && entry.size_bytes > physicalNTFSExportMaxBytes && <p className="tb-cleanup-note">Supera el límite inicial de exportación de 1 GiB.</p>}
                   {!entry.deleted && entry.type === "file" && entry.size_bytes === undefined && <p className="tb-cleanup-note">No se pudo determinar el tamaño; la exportación queda bloqueada.</p>}
                 </article>)}
-                {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros. Los contadores completos están en el informe de inspección.</p>}
+                {physicalNTFSFilteredEntries.length === 0 && <p className="tb-cleanup-note">No hay coincidencias dentro de la muestra cargada. Ampliar la búsqueda no consulta entradas adicionales del volumen.</p>}
+                {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros MFT. Los contadores completos están en el informe de inspección.</p>}
               </div>}
               {physicalNTFSPreview.index_entries.length > 0 && <div className="tb-offline-list">
                 <div className="tb-cleanup-list-head"><strong>Evidencia de directorios $I30</strong><span>{physicalNTFSPreview.index_entries.length}{physicalNTFSPreview.index_entries_truncated ? "+" : ""}</span></div>
