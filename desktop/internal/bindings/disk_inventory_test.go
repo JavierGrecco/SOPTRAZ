@@ -306,7 +306,7 @@ func TestDiskInventoryBindingNTFSExportVerifiesSeparateDestinationAndSHA256(t *t
 		}, nil
 	}
 	result, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, 20,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -318,6 +318,84 @@ func TestDiskInventoryBindingNTFSExportVerifiesSeparateDestinationAndSHA256(t *t
 	actual, err := os.ReadFile(destinationPath)
 	if err != nil || string(actual) != string(payload) {
 		t.Fatalf("exported file=%q error=%v", actual, err)
+	}
+}
+
+func TestDiskInventoryBindingNTFSExportDiscardsPreviewSizeMismatch(t *testing.T) {
+	payload := []byte("changed")
+	digest := sha256.Sum256(payload)
+	destinationPath := filepath.Join(t.TempDir(), "changed-size.bin")
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	binding.copyNTFSStream = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		identity ntfsread.FileIdentity,
+		_ string,
+		writer io.Writer,
+		_ uint64,
+	) (diskinventory.NTFSStreamCopyReport, error) {
+		if _, err := writer.Write(payload); err != nil {
+			return diskinventory.NTFSStreamCopyReport{}, err
+		}
+		return diskinventory.NTFSStreamCopyReport{
+			Status:                 diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint:        selection.DiskFingerprint,
+			PartitionScheme:        selection.PartitionScheme,
+			PartitionNumber:        selection.PartitionNumber,
+			PartitionFirstLBA:      selection.PartitionFirstLBA,
+			PartitionLastLBA:       selection.PartitionLastLBA,
+			Identity:               identity,
+			BytesCopied:            uint64(len(payload)),
+			SHA256:                 hex.EncodeToString(digest[:]),
+			ReadOnlyHandle:         true,
+			ExclusiveAccessProven:  false,
+			MutationsApplied:       false,
+			PhysicalReadOnlyProven: false,
+			Findings:               []diskinventory.Finding{},
+		}, nil
+	}
+	_, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, uint64(len(payload)+1),
+	)
+	if err == nil || !strings.Contains(err.Error(), "no coincide con el tamaño observado") {
+		t.Fatalf("mismatched export error = %v", err)
+	}
+	if _, err := os.Stat(destinationPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mismatched-size destination was not removed: %v", err)
+	}
+}
+
+func TestDiskInventoryBindingNTFSExportRejectsOversizedPreviewBeforeEnumeration(t *testing.T) {
+	enumerationCalled := false
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			enumerationCalled = true
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			t.Fatal("partition inspection ran for an oversized preview")
+			return diskinventory.PhysicalDiskPartitionInventory{}, nil
+		},
+	)
+	_, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, physicalNTFSExportMaxBytes+1,
+	)
+	if err == nil || !strings.Contains(err.Error(), "límite de exportación") {
+		t.Fatalf("oversized preview error = %v", err)
+	}
+	if enumerationCalled {
+		t.Fatal("physical inventory ran before rejecting an oversized preview")
 	}
 }
 
@@ -342,7 +420,7 @@ func TestDiskInventoryBindingNTFSExportBlocksSameDiskBeforeCreatingFile(t *testi
 		return diskinventory.NTFSStreamCopyReport{}, nil
 	}
 	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, 20,
 	); !errors.Is(err, ErrNTFSExportDestinationSamePhysicalDisk) {
 		t.Fatalf("export error=%v, want same physical disk rejection", err)
 	}
@@ -379,6 +457,7 @@ func TestDiskInventoryBindingNTFSExportDiscardsPartialFile(t *testing.T) {
 			PartitionFirstLBA:      selection.PartitionFirstLBA,
 			PartitionLastLBA:       selection.PartitionLastLBA,
 			Identity:               identity,
+			BytesCopied:            uint64(len("partial")),
 			ReadOnlyHandle:         true,
 			MutationsApplied:       false,
 			ExclusiveAccessProven:  false,
@@ -387,7 +466,7 @@ func TestDiskInventoryBindingNTFSExportDiscardsPartialFile(t *testing.T) {
 		}, errors.New("synthetic partial copy")
 	}
 	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, uint64(len("partial")),
 	); err == nil {
 		t.Fatal("partial export unexpectedly succeeded")
 	}
@@ -414,7 +493,7 @@ func TestDiskInventoryBindingNTFSExportCancelDoesNotVerifyOrCopy(t *testing.T) {
 		return diskinventory.NTFSStreamCopyReport{}, nil
 	}
 	result, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, 0,
 	)
 	if err != nil || result.DestinationPath != "" || verified || copied {
 		t.Fatalf("cancel should be a no-op: result=%+v error=%v verified=%t copied=%t", result, err, verified, copied)
@@ -444,7 +523,7 @@ func TestDiskInventoryBindingNTFSExportNeverOverwritesExistingFile(t *testing.T)
 		return diskinventory.NTFSStreamCopyReport{}, nil
 	}
 	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, 20,
 	); err == nil {
 		t.Fatal("export unexpectedly overwrote an existing destination")
 	}

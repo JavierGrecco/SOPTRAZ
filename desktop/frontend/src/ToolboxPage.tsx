@@ -410,9 +410,11 @@ export default function ToolboxPage({
     const partition = physicalDiskPartitionReport?.partition_table.partitions.find((candidate) =>
       candidate.number === partitionNumber
     );
+    const expectedSize = entry.size_bytes;
     if (!stableID || !partition || entry.deleted || entry.type !== "file" ||
-      (entry.size_bytes ?? 0) > physicalNTFSExportMaxBytes) {
-      setPhysicalNTFSExportError("Solo se pueden exportar archivos activos de hasta 1 GiB desde una partición y un disco verificados.");
+      expectedSize === undefined || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
+      expectedSize > physicalNTFSExportMaxBytes) {
+      setPhysicalNTFSExportError("Solo se exportan archivos activos con tamaño conocido y de hasta 1 GiB desde una partición y un disco verificados.");
       return;
     }
     const key = partition.number + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number;
@@ -427,6 +429,7 @@ export default function ToolboxPage({
         partition.last_lba,
         entry.identity.record_number,
         entry.identity.sequence_number,
+        expectedSize,
       );
       if (result.destination_path) setPhysicalNTFSExportResult(result);
     } catch (cause) {
@@ -895,7 +898,7 @@ export default function ToolboxPage({
                 <span>Directorios residuales omitidos por tamaño: {physicalNTFSPreview.inspection.index_scan_report.residual_directories_skipped.toLocaleString()}</span>
               </div>}
               {physicalNTFSPreview.scan_warning && <p className="tb-cleanup-note">{physicalNTFSPreview.scan_warning}</p>}
-              <p className="tb-cleanup-note">La exportación permite archivos activos de hasta 1 GiB, selecciona un destino en otro disco físico y nunca sobrescribe archivos existentes. No ofrece contenido de registros eliminados.</p>
+              <p className="tb-cleanup-note">La exportación admite archivos activos de hasta 1 GiB, usa otro disco físico y no sobrescribe archivos existentes. El tamaño copiado debe coincidir con el de la vista previa; esto no constituye un snapshot del origen ni permite exportar registros eliminados.</p>
               {physicalNTFSExportError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSExportError}</div>}
               {physicalNTFSExportResult && <div className="tb-cleanup-locked">
                 Exportación verificada · {bytesLabel(physicalNTFSExportResult.copy_report.bytes_copied)} · SHA-256 {physicalNTFSExportResult.copy_report.sha256}
@@ -911,7 +914,7 @@ export default function ToolboxPage({
                   </div>
                   <div className="tb-offline-volume-meta">{bytesLabel(entry.size_bytes ?? 0)} · MFT {entry.identity.record_number}/{entry.identity.sequence_number}</div>
                   {entry.wsl_linux_metadata && <div className="tb-offline-volume-meta">WSL {entry.wsl_linux_metadata.mode_string} · UID {entry.wsl_linux_metadata.uid} · GID {entry.wsl_linux_metadata.gid}</div>}
-                  {!entry.deleted && entry.type === "file" && (entry.size_bytes ?? 0) <= physicalNTFSExportMaxBytes && <button
+                  {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes >= 0 && entry.size_bytes <= physicalNTFSExportMaxBytes && <button
                     type="button"
                     className="tb-offline-select-button"
                     disabled={physicalNTFSExportBusy !== null}
@@ -919,7 +922,8 @@ export default function ToolboxPage({
                   >
                     {physicalNTFSExportBusy === (String(physicalNTFSPreview.inspection.partition_number) + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number) ? "Exportando…" : "Exportar $DATA"}
                   </button>}
-                  {!entry.deleted && entry.type === "file" && (entry.size_bytes ?? 0) > physicalNTFSExportMaxBytes && <p className="tb-cleanup-note">Supera el límite inicial de exportación de 1 GiB.</p>}
+                  {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && entry.size_bytes > physicalNTFSExportMaxBytes && <p className="tb-cleanup-note">Supera el límite inicial de exportación de 1 GiB.</p>}
+                  {!entry.deleted && entry.type === "file" && entry.size_bytes === undefined && <p className="tb-cleanup-note">No se pudo determinar el tamaño; la exportación queda bloqueada.</p>}
                 </article>)}
                 {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros. Los contadores completos están en el informe de inspección.</p>}
               </div>}

@@ -330,6 +330,7 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	partitionFirstLBA, partitionLastLBA uint64,
 	recordNumber uint64,
 	sequenceNumber uint16,
+	expectedSize uint64,
 ) (PhysicalNTFSExportResult, error) {
 	result := PhysicalNTFSExportResult{}
 	if binding == nil {
@@ -347,6 +348,9 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	}
 	if recordNumber == 0 {
 		return result, errors.New("no se puede exportar el registro MFT cero")
+	}
+	if expectedSize > physicalNTFSExportMaxBytes {
+		return result, errors.New("el tamaño observado supera el límite de exportación de 1 GiB")
 	}
 
 	copyCtx, cancel := context.WithTimeout(ctx, physicalNTFSCopyTimeout)
@@ -418,6 +422,9 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	}
 	if copyReport.Status != diskinventory.NTFSInspectionAvailable {
 		return result, errors.New("la copia NTFS no alcanzó estado completo; el archivo parcial se descarta")
+	}
+	if copyReport.BytesCopied != expectedSize {
+		return result, errors.New("el tamaño copiado no coincide con el tamaño observado en la vista NTFS; el archivo se descarta")
 	}
 	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
 		return result, fmt.Errorf("la verificación posterior del destino falló; la copia se descarta: %w", err)
