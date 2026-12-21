@@ -1139,6 +1139,13 @@ export interface PhysicalDiskPartitionInventory {
   findings: DiskInventoryFinding[];
 }
 
+export interface PhysicalNTFSJournalSelection {
+  stable_id: string;
+  partition_number: number;
+  first_lba: number;
+  last_lba: number;
+}
+
 export interface PhysicalNTFSScanFinding {
   code: string;
   message: string;
