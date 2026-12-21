@@ -179,6 +179,43 @@ func matchEFIFileSystemPartition(
 	return matches[0], startOffset, partitionBytes, nil
 }
 
+// PartitionSignatureSHA256 computes the same per-partition signature used by
+// EFI/NTFS physical inspection. It must be derived from the freshly read table;
+// callers must not trust a cached GUID or LBA tuple on its own.
+func PartitionSignatureSHA256(table PartitionTable, partition PartitionTableEntry) (string, error) {
+	if table.Status != PartitionTableValid || partition.Number == 0 ||
+		partition.LastLBA < partition.FirstLBA {
+		return "", ErrInvalidPartitionTable
+	}
+	found := false
+	for _, candidate := range table.Partitions {
+		if candidate.Number == partition.Number && candidate.FirstLBA == partition.FirstLBA &&
+			candidate.LastLBA == partition.LastLBA && candidate.UniqueGUID == partition.UniqueGUID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return "", ErrInvalidPartitionTable
+	}
+	switch table.Scheme {
+	case PartitionSchemeGPT:
+		signature := gptUniquePartitionGUIDSHA256(partition.UniqueGUID)
+		if signature == "" {
+			return "", ErrInvalidPartitionTable
+		}
+		return signature, nil
+	case PartitionSchemeMBR:
+		signature := table.MBRDiskSignatureSHA256()
+		if len(signature) != 64 {
+			return "", ErrInvalidPartitionTable
+		}
+		return signature, nil
+	default:
+		return "", ErrUnsupportedPartitionTable
+	}
+}
+
 func gptUniquePartitionGUIDSHA256(value string) string {
 	if len(value) != 36 || value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-' {
 		return ""
