@@ -1,7 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { diskInventoryAPI, logFileAPI } from "./bridge";
 import type { LogFileResponse, PhysicalNTFSJournalSelection } from "./types";
 import "./logfile-panel.css";
+
+function samePhysicalSelection(
+  left: PhysicalNTFSJournalSelection | null,
+  right: PhysicalNTFSJournalSelection | null,
+): boolean {
+  return left === right || (!!left && !!right &&
+    left.stable_id === right.stable_id &&
+    left.partition_number === right.partition_number &&
+    left.first_lba === right.first_lba &&
+    left.last_lba === right.last_lba);
+}
 
 function formatBytes(value: number): string {
   if (!Number.isFinite(value) || value < 0) return "—";
@@ -25,6 +36,9 @@ export default function LogFilePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LogFileResponse | null>(null);
+  const [activePhysicalSelection, setActivePhysicalSelection] = useState<PhysicalNTFSJournalSelection | null>(null);
+  const latestPhysicalSelection = useRef<PhysicalNTFSJournalSelection | null>(physicalSelection);
+  latestPhysicalSelection.current = physicalSelection;
 
   function parseBytes(value: string): number | null {
     const parsed = Number(value);
@@ -32,6 +46,9 @@ export default function LogFilePanel({
   }
 
   useEffect(() => {
+    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
+      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSLogFileScan().catch(() => undefined);
+    }
     setResult(null);
     setError(null);
   }, [
@@ -39,6 +56,7 @@ export default function LogFilePanel({
     physicalSelection?.partition_number,
     physicalSelection?.first_lba,
     physicalSelection?.last_lba,
+    activePhysicalSelection,
   ]);
 
   async function scan() {
@@ -49,33 +67,38 @@ export default function LogFilePanel({
       setError("Indicá una ruta accesible y un rango explícito válido en bytes.");
       return;
     }
+    const scanSelection = physicalSelection;
+    setActivePhysicalSelection(scanSelection);
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const next = physicalSelection
+      const next = scanSelection
         ? await diskInventoryAPI.ScanPhysicalDiskPartitionNTFSLogFileByIdentity(
-          physicalSelection.stable_id,
-          physicalSelection.partition_number,
-          physicalSelection.first_lba,
-          physicalSelection.last_lba,
+          scanSelection!.stable_id,
+          scanSelection!.partition_number,
+          scanSelection!.first_lba,
+          scanSelection!.last_lba,
         )
         : await logFileAPI.ScanLogFile({
           source_path: sourcePath.trim(),
           offset: parsedOffset!,
           size: parsedSize!,
         });
-      setResult(next);
+      if (samePhysicalSelection(scanSelection, latestPhysicalSelection.current)) {
+        setResult(next);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo inspeccionar $LogFile.");
     } finally {
       setBusy(false);
+      setActivePhysicalSelection(null);
     }
   }
 
   async function cancel() {
     try {
-      if (physicalSelection) {
+      if (activePhysicalSelection) {
         await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSLogFileScan();
       } else {
         await logFileAPI.CancelLogFileScan();
