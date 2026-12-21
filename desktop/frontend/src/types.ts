@@ -1183,6 +1183,30 @@ export interface PhysicalNTFSIndexEvidence {
   parent_matches_directory: boolean;
 }
 
+export interface PhysicalNTFSBatchExportRequest {
+  record_number: number;
+  sequence_number: number;
+  expected_size: number;
+}
+
+export interface PhysicalNTFSBatchExportFile {
+  identity: { record_number: number; sequence_number: number };
+  bytes_copied: number;
+  sha256: string;
+  destination_path: string;
+}
+
+export interface PhysicalNTFSBatchExportResponse {
+  status: "completed" | "partial" | "cancelled" | "rejected" | string;
+  destination_directory?: string;
+  files_requested: number;
+  files_exported: number;
+  bytes_exported: number;
+  files: PhysicalNTFSBatchExportFile[];
+  failed_identity?: { record_number: number; sequence_number: number };
+  error?: string;
+}
+
 export interface PhysicalNTFSExportResult {
   copy_report: {
     status: string;
