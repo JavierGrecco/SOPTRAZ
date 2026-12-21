@@ -655,3 +655,120 @@ func TestDiskInventoryBindingPhysicalJournalRejectsInvalidSelectionBeforeProvide
 		t.Fatalf("invalid selection reached provider: called=%t err=%v", called, err)
 	}
 }
+
+
+func TestDiskInventoryBindingListsPhysicalNTFSDirectoryByIdentity(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	called := false
+	binding.scanPhysicalDirectory = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		directory ntfsread.FileIdentity,
+		options ntfsread.DirectoryScanOptions,
+		emit func(ntfsread.Entry) error,
+	) (ntfsread.DirectoryScanReport, error) {
+		called = true
+		if selection.DiskFingerprint != "sha256:"+strings.Repeat("a", 64) ||
+			selection.PartitionNumber != 1 || selection.PartitionFirstLBA != 2048 ||
+			selection.PartitionLastLBA != 4095 ||
+			directory != (ntfsread.FileIdentity{RecordNumber: 5, SequenceNumber: 1}) ||
+			options.Offset != 100 || options.Limit != 2 ||
+			options.MaxVisited != physicalNTFSDirectoryVisits {
+			t.Fatalf("unexpected physical directory request: selection=%+v directory=%+v options=%+v", selection, directory, options)
+		}
+		if err := emit(ntfsread.Entry{
+			Identity: ntfsread.FileIdentity{RecordNumber: 6, SequenceNumber: 4},
+			Path: "/Windows/notes.txt", Type: "file",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ntfsread.DirectoryScanReport{
+			SchemaVersion: "1.0.0", Status: ntfsread.StatusAvailable,
+			Directory: directory, Offset: options.Offset, NextOffset: 101,
+			Limit: options.Limit, EntriesEmitted: 1, HasMore: true,
+			LibraryReadOnly: true, DiskWritesEnabled: false,
+		}, nil
+	}
+	response, err := binding.ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 5, 1, 100, 2,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || len(response.Entries) != 1 || response.Entries[0].Path != "/Windows/notes.txt" ||
+		response.Report.Status != ntfsread.StatusAvailable || !response.Report.HasMore ||
+		response.Report.NextOffset != 101 {
+		t.Fatalf("unexpected directory response: called=%t response=%+v", called, response)
+	}
+}
+
+func TestDiskInventoryBindingRejectsUnsafeDirectoryPageBeforeProvider(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	called := false
+	binding.scanPhysicalDirectory = func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, ntfsread.DirectoryScanOptions, func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error) {
+		called = true
+		return ntfsread.DirectoryScanReport{}, nil
+	}
+	_, err := binding.ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 5, 1, ntfsread.MaxDirectoryOffset+1, 20,
+	)
+	if !errors.Is(err, ntfsread.ErrDirectoryOptionsInvalid) || called {
+		t.Fatalf("unsafe offset reached physical provider: called=%t error=%v", called, err)
+	}
+}
+
+func TestDiskInventoryBindingDirectoryScanCanBeCancelled(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	started := make(chan struct{})
+	binding.scanPhysicalDirectory = func(ctx context.Context, _ diskinventory.NTFSPartitionSelection, directory ntfsread.FileIdentity, _ ntfsread.DirectoryScanOptions, _ func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error) {
+		close(started)
+		<-ctx.Done()
+		return ntfsread.DirectoryScanReport{
+			SchemaVersion: "1.0.0", Status: ntfsread.StatusPartial, Directory: directory,
+			LibraryReadOnly: true, DiskWritesEnabled: false,
+		}, ctx.Err()
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := binding.ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
+			"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 5, 1, 0, 100,
+		)
+		result <- err
+	}()
+	<-started
+	if err := binding.CancelPhysicalDiskPartitionNTFSDirectoryScan(); err != nil {
+		t.Fatalf("cancel directory scan: %v", err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled directory scan error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("directory scan did not observe cancellation")
+	}
+}
