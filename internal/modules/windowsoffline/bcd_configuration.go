@@ -49,17 +49,18 @@ type BCDBootConfigurationWarning struct {
 // its default reference, its display-order references and a bounded set of
 // referenced objects.
 type BCDBootConfigurationReport struct {
-	SchemaVersion     string                         `json:"schema_version"`
-	Status            string                         `json:"status"`
-	BootManager       BCDBootObject                  `json:"boot_manager"`
-	DefaultObjectGUID string                         `json:"default_object_guid,omitempty"`
-	DisplayOrder      []string                       `json:"display_order"`
-	Entries           []BCDBootObject                `json:"entries"`
+	SchemaVersion     string                        `json:"schema_version"`
+	Status            string                        `json:"status"`
+	BootManager       BCDBootObject                 `json:"boot_manager"`
+	DefaultObjectGUID string                        `json:"default_object_guid,omitempty"`
+	DisplayOrder      []string                      `json:"display_order"`
+	Entries           []BCDBootObject               `json:"entries"`
 	Warnings          []BCDBootConfigurationWarning `json:"warnings"`
-	MutationsApplied  bool                           `json:"mutations_applied"`
-	DiskWritesEnabled bool                           `json:"disk_writes_enabled"`
-	ToolsInvoked      bool                           `json:"tools_invoked"`
-	ScopeNote         string                         `json:"scope_note"`
+	MutationsApplied  bool                          `json:"mutations_applied"`
+	DiskWritesEnabled bool                          `json:"disk_writes_enabled"`
+	ToolsInvoked      bool                          `json:"tools_invoked"`
+	ScopeNote         string                        `json:"scope_note"`
+}
 }
 
 // ReadBCDBootConfigurationSnapshot parses a narrow, read-only subset of a

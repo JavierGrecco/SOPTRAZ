@@ -36,19 +36,20 @@ type Finding struct {
 // means the REGF structure passed the implemented checks; it does not mean
 // the BCD objects, device references or bootability were validated.
 type Report struct {
-	SchemaVersion      string    `json:"schema_version"`
-	GeneratedAt        time.Time `json:"generated_at"`
-	Status             string    `json:"status"`
-	Path               string    `json:"path"`
-	FileSizeBytes      uint32    `json:"file_size_bytes,omitempty"`
-	SnapshotSHA256     string    `json:"snapshot_sha256,omitempty"`
-	RegistryHiveStatus string                                   `json:"registry_hive_status"`
+	SchemaVersion      string                                     `json:"schema_version"`
+	GeneratedAt        time.Time                                  `json:"generated_at"`
+	Status             string                                     `json:"status"`
+	Path               string                                     `json:"path"`
+	FileSizeBytes      uint32                                     `json:"file_size_bytes,omitempty"`
+	SnapshotSHA256     string                                     `json:"snapshot_sha256,omitempty"`
+	RegistryHiveStatus string                                     `json:"registry_hive_status"`
 	Configuration      *windowsoffline.BCDBootConfigurationReport `json:"configuration,omitempty"`
-	Findings           []Finding                                `json:"findings"`
-	MutationsApplied   bool      `json:"mutations_applied"`
-	DiskWritesEnabled  bool      `json:"disk_writes_enabled"`
-	ToolsInvoked       bool      `json:"tools_invoked"`
-	ScopeNote          string    `json:"scope_note"`
+	Findings           []Finding                                  `json:"findings"`
+	MutationsApplied   bool                                       `json:"mutations_applied"`
+	DiskWritesEnabled  bool                                       `json:"disk_writes_enabled"`
+	ToolsInvoked       bool                                       `json:"tools_invoked"`
+	ScopeNote          string                                     `json:"scope_note"`
+}
 }
 
 // InspectWindowsBCDStore reads only the fixed Windows BCD path from a
