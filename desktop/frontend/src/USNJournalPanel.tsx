@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { usnJournalAPI } from "./bridge";
-import type { USNJournalResponse } from "./types";
+import { useEffect, useState } from "react";
+import { diskInventoryAPI, usnJournalAPI } from "./bridge";
+import type { PhysicalNTFSJournalSelection, USNJournalResponse } from "./types";
 import "./usn-journal.css";
 
 function formatDate(value?: string): string {
@@ -21,7 +21,11 @@ function formatBytes(value: number): string {
   return amount.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
 }
 
-export default function USNJournalPanel() {
+export default function USNJournalPanel({
+  physicalSelection = null,
+}: {
+  physicalSelection?: PhysicalNTFSJournalSelection | null;
+}) {
   const [sourcePath, setSourcePath] = useState("");
   const [offset, setOffset] = useState("0");
   const [size, setSize] = useState("");
@@ -35,11 +39,21 @@ export default function USNJournalPanel() {
     return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
   }
 
+  useEffect(() => {
+    setResult(null);
+    setError(null);
+  }, [
+    physicalSelection?.stable_id,
+    physicalSelection?.partition_number,
+    physicalSelection?.first_lba,
+    physicalSelection?.last_lba,
+  ]);
+
   async function scan() {
     const parsedOffset = parseRange(offset);
     const parsedSize = parseRange(size);
-    if (!sourcePath.trim() || parsedOffset === null || parsedSize === null || parsedSize === 0 ||
-      parsedOffset + parsedSize > Number.MAX_SAFE_INTEGER) {
+    if (!physicalSelection && (!sourcePath.trim() || parsedOffset === null || parsedSize === null || parsedSize === 0 ||
+      parsedOffset + parsedSize > Number.MAX_SAFE_INTEGER)) {
       setError("Indicá una ruta accesible y un rango explícito válido (offset y tamaño en bytes).");
       return;
     }
@@ -47,12 +61,20 @@ export default function USNJournalPanel() {
     setError(null);
     setResult(null);
     try {
-      const next = await usnJournalAPI.ScanUSNJournal({
-        source_path: sourcePath.trim(),
-        offset: parsedOffset,
-        size: parsedSize,
-        since: since ? new Date(since).toISOString() : undefined,
-      });
+      const next = physicalSelection
+        ? await diskInventoryAPI.ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
+          physicalSelection.stable_id,
+          physicalSelection.partition_number,
+          physicalSelection.first_lba,
+          physicalSelection.last_lba,
+          since ? new Date(since).toISOString() : "",
+        )
+        : await usnJournalAPI.ScanUSNJournal({
+          source_path: sourcePath.trim(),
+          offset: parsedOffset!,
+          size: parsedSize!,
+          since: since ? new Date(since).toISOString() : undefined,
+        });
       setResult(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo consultar el diario USN.");
@@ -63,7 +85,11 @@ export default function USNJournalPanel() {
 
   async function cancel() {
     try {
-      await usnJournalAPI.CancelUSNJournalScan();
+      if (physicalSelection) {
+        await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSUSNJournalScan();
+      } else {
+        await usnJournalAPI.CancelUSNJournalScan();
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo cancelar la consulta.");
     }
@@ -86,21 +112,28 @@ export default function USNJournalPanel() {
         {busy && <button type="button" className="tb-usn-cancel" onClick={cancel}>Cancelar</button>}
       </div>
     </div>
+    {physicalSelection && <div className="tb-usn-note">
+      Origen físico seleccionado · Partición {physicalSelection.partition_number} · LBA {physicalSelection.first_lba}–{physicalSelection.last_lba}.
+      SOPTRAZ revalida identidad, geometría y tabla antes y después de la lectura; no monta ni modifica el volumen.
+    </div>}
     <div className="tb-usn-form">
-      <label>Imagen o dispositivo accesible
-        <input value={sourcePath} onChange={(event) => setSourcePath(event.target.value)} placeholder="/ruta/a/particion.img o dispositivo" disabled={busy}/>
-      </label>
-      <label>Offset de partición (bytes)
-        <input inputMode="numeric" value={offset} onChange={(event) => setOffset(event.target.value)} disabled={busy}/>
-      </label>
-      <label>Tamaño de partición (bytes)
-        <input inputMode="numeric" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Tamaño exacto del volumen NTFS" disabled={busy}/>
-      </label>
+      {!physicalSelection && <>
+        <label>Imagen o dispositivo accesible
+          <input value={sourcePath} onChange={(event) => setSourcePath(event.target.value)} placeholder="/ruta/a/particion.img o dispositivo" disabled={busy}/>
+        </label>
+        <label>Offset de partición (bytes)
+          <input inputMode="numeric" value={offset} onChange={(event) => setOffset(event.target.value)} disabled={busy}/>
+        </label>
+        <label>Tamaño de partición (bytes)
+          <input inputMode="numeric" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Tamaño exacto del volumen NTFS" disabled={busy}/>
+        </label>
+      </>}
       <label>Desde (opcional)
         <input type="datetime-local" value={since} onChange={(event) => setSince(event.target.value)} disabled={busy}/>
       </label>
     </div>
-    <div className="tb-usn-note">Por defecto: 16 MiB y 1.000 registros; máximo Desktop: 32 MiB y 5.000 registros. La ruta debe ser legible por el usuario de la aplicación. El escaneo no monta ni modifica el volumen; la protección física del dispositivo no está demostrada.</div>
+    {!physicalSelection && <div className="tb-usn-note">Por defecto: 16 MiB y 1.000 registros. La ruta debe ser legible por el usuario de la aplicación. El escaneo no monta ni modifica el volumen; la protección física del dispositivo no está demostrada.</div>}
+    {physicalSelection && <div className="tb-usn-note">Límites de esta consulta física: 16 MiB y 1.000 registros. V4 puede carecer de timestamp. La ruta histórica no se reconstruye desde la ruta MFT actual.</div>}
     {error && <div className="tb-cleanup-warning" role="alert">{error}</div>}
     {report && <>
       <div className="tb-usn-metrics">
