@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	bcdElementDevice                   = "11000001"
-	bcdElementOSDevice                 = "21000001"
+	bcdElementDevice                  = "11000001"
+	bcdElementOSDevice                = "21000001"
 	bcdWindowsOSLoaderObjectType      = uint32(0x10200003)
 	bcdRegistryTypeBinary             = uint32(3)
 	bcdDeviceTypeQualifiedPartition   = uint32(6)
@@ -50,8 +50,8 @@ func readBCDBootDeviceReference(view registryHiveView, guid, elementID string) *
 // wire form. Unknown styles and device types remain unsupported, never guessed.
 func decodeBCDBootDeviceReference(elementID string, valueType uint32, data []byte) BCDBootDeviceReference {
 	ref := BCDBootDeviceReference{
-		ElementID: elementID,
-		State: BCDObjectPartial,
+		ElementID:     elementID,
+		State:         BCDObjectPartial,
 		DataSizeBytes: uint32(min(len(data), maxBCDDeviceElementBytes)),
 	}
 	if elementID != bcdElementDevice && elementID != bcdElementOSDevice {
