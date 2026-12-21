@@ -300,18 +300,22 @@ func correlateBCDBootPartitionReference(
 			if !observedDiskGUIDOK || observedDiskGUID != diskGUID {
 				continue
 			}
-			reference.Matches = append(reference.Matches, PartitionMatch{
-				DiskNumber:         observation.candidate.DiskNumber,
-				DiskFingerprint:    observation.candidate.Device.StableID,
-				DiskModel:          observation.candidate.Model,
-				PartitionScheme:    table.Scheme,
-				PartitionNumber:    partition.Number,
-				PartitionFirstLBA:  partition.FirstLBA,
-				PartitionLastLBA:   partition.LastLBA,
-				PartitionName:      partition.Name,
-				PartitionTypeLabel: partition.TypeLabel,
-				PartitionRoleHint:  partition.RoleHint,
-			})
+			// The native GPT parser rejects duplicate unique partition GUIDs. Keep
+			// this output cap as a second boundary for synthetic or alternate providers.
+			if len(reference.Matches) < MaxDisksInspected {
+				reference.Matches = append(reference.Matches, PartitionMatch{
+					DiskNumber:         observation.candidate.DiskNumber,
+					DiskFingerprint:    observation.candidate.Device.StableID,
+					DiskModel:          observation.candidate.Model,
+					PartitionScheme:    table.Scheme,
+					PartitionNumber:    partition.Number,
+					PartitionFirstLBA:  partition.FirstLBA,
+					PartitionLastLBA:   partition.LastLBA,
+					PartitionName:      partition.Name,
+					PartitionTypeLabel: partition.TypeLabel,
+					PartitionRoleHint:  partition.RoleHint,
+				})
+			}
 		}
 	}
 
@@ -398,9 +402,15 @@ func ValidateBCDBootPartitionMapReport(report BCDBootPartitionMapReport) error {
 		return ErrInvalidBCDBootPartitionMapReport
 	}
 	if report.SchemaVersion != BCDBootPartitionMapSchemaVersion ||
-		report.MutationsApplied || report.ScopeNote == "" ||
+		report.GeneratedAt.IsZero() ||
+		report.MutationsApplied || report.ScopeNote == "" || len(report.ScopeNote) > 2048 ||
 		report.DisksInspected < 0 || report.DisksInspected > MaxDisksInspected ||
 		len(report.References) > maxBCDBootMapReferences || len(report.Findings) > maxBCDBootMapFindings {
+		return ErrInvalidBCDBootPartitionMapReport
+	}
+	switch report.DiskEnumerationStatus {
+	case "ok", "partial", "unavailable", "unsupported", "timed_out":
+	default:
 		return ErrInvalidBCDBootPartitionMapReport
 	}
 	for _, reference := range report.References {
@@ -426,7 +436,7 @@ func validBCDBootPartitionReference(reference BCDBootPartitionReference) bool {
 			reference.BCDState != windowsoffline.BCDBootConfigurationUnsupported) ||
 		(reference.ObjectDescription != "" && len(reference.ObjectDescription) > 256) ||
 		(reference.ApplicationPath != "" && len(reference.ApplicationPath) > 256) ||
-		len(reference.Matches) > 256 {
+		len(reference.Matches) > MaxDisksInspected {
 		return false
 	}
 	if (reference.ElementID == "11000001" && reference.Role != BCDBootPartitionRoleDevice) ||
@@ -443,10 +453,21 @@ func validBCDBootPartitionReference(reference BCDBootPartitionReference) bool {
 			return false
 		}
 	}
+	if reference.BCDState == windowsoffline.BCDBootConfigurationAvailable {
+		if reference.DiskGUID == "" || reference.PartitionGUID == "" {
+			return false
+		}
+	} else if reference.DiskGUID != "" || reference.PartitionGUID != "" {
+		return false
+	}
 	for _, match := range reference.Matches {
 		if !validBCDBootMapFingerprint(match.DiskFingerprint) ||
+			match.DiskNumber > 4095 ||
 			match.PartitionScheme != diskinventory.PartitionSchemeGPT ||
-			match.PartitionNumber == 0 || match.PartitionLastLBA < match.PartitionFirstLBA {
+			match.PartitionNumber == 0 || match.PartitionNumber > 4096 ||
+			match.PartitionLastLBA < match.PartitionFirstLBA ||
+			len(match.DiskModel) > 256 || len(match.PartitionName) > 256 ||
+			len(match.PartitionTypeLabel) > 256 || len(match.PartitionRoleHint) > 128 {
 			return false
 		}
 	}
@@ -454,10 +475,14 @@ func validBCDBootPartitionReference(reference BCDBootPartitionReference) bool {
 	case ReferenceMatchedUnique:
 		return len(reference.Matches) == 1 && reference.BCDState == windowsoffline.BCDBootConfigurationAvailable
 	case ReferenceMatchedObservedIncomplete:
-		return len(reference.Matches) == 1
+		return len(reference.Matches) == 1 && reference.BCDState == windowsoffline.BCDBootConfigurationAvailable
 	case ReferenceAmbiguous:
-		return len(reference.Matches) >= 2
-	case ReferenceNotFound, ReferenceUnresolvable, ReferenceMetadataMismatch, ReferenceUnresolvedIncomplete:
+		return len(reference.Matches) >= 2 && reference.BCDState == windowsoffline.BCDBootConfigurationAvailable
+	case ReferenceNotFound, ReferenceMetadataMismatch:
+		return len(reference.Matches) == 0 && reference.BCDState == windowsoffline.BCDBootConfigurationAvailable
+	case ReferenceUnresolvable:
+		return len(reference.Matches) == 0 && reference.BCDState != windowsoffline.BCDBootConfigurationAvailable
+	case ReferenceUnresolvedIncomplete:
 		return len(reference.Matches) == 0
 	default:
 		return false

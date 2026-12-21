@@ -113,6 +113,80 @@ func TestCorrelateBCDBootConfigurationMapsDeviceAndOSDeviceIndependently(t *test
 	}
 }
 
+
+func TestCorrelateBCDBootConfigurationMapsDeviceAndOSDeviceToDifferentDisks(t *testing.T) {
+	loaderDisk := testCandidate(0, "a")
+	windowsDisk := testCandidate(1, "b")
+	loaderTable := bcdGPTTable()
+	loaderTable.Partitions = loaderTable.Partitions[:1]
+
+	windowsTable := bcdGPTTable()
+	windowsTable.DiskGUID = "22222222-3333-4444-5555-666666666666"
+	windowsTable.Partitions = []diskinventory.PartitionTableEntry{{
+		Number: 1, UniqueGUID: "02030405-0607-0809-0a0b-0c0d0e0f1011",
+		FirstLBA: 2048, LastLBA: 4095, Name: "Windows",
+	}}
+
+	report := correlateBCDBootWith(
+		bcdConfiguration(
+			bcdDeviceRef("11000001", testBCDDiskGUID, testBCDPartOne),
+			bcdDeviceRef("21000001", "{22222222-3333-4444-5555-666666666666}", testBCDPartTwo),
+		),
+		[]diskinventory.PhysicalDiskCandidate{loaderDisk, windowsDisk},
+		map[uint32]diskinventory.PhysicalDiskPartitionInventory{
+			0: testInventory(loaderDisk, loaderTable),
+			1: testInventory(windowsDisk, windowsTable),
+		},
+	)
+	if report.Status != StatusAvailable || len(report.References) != 2 {
+		t.Fatalf("unexpected cross-disk BCD map: %+v", report)
+	}
+	device, osDevice := report.References[0], report.References[1]
+	if device.Status != ReferenceMatchedUnique || osDevice.Status != ReferenceMatchedUnique ||
+		device.Matches[0].DiskNumber != 0 || osDevice.Matches[0].DiskNumber != 1 ||
+		device.Matches[0].DiskFingerprint == osDevice.Matches[0].DiskFingerprint {
+		t.Fatalf("Device and OSDevice were not resolved to distinct physical disks: %+v", report.References)
+	}
+}
+
+func TestCorrelateBCDBootConfigurationPartialBCDDoesNotClaimUniqueMatches(t *testing.T) {
+	candidate := testCandidate(0, "a")
+	configuration := bcdConfiguration(
+		bcdDeviceRef("11000001", testBCDDiskGUID, testBCDPartOne),
+		bcdDeviceRef("21000001", testBCDDiskGUID, testBCDPartTwo),
+	)
+	configuration.Status = windowsoffline.BCDBootConfigurationPartial
+	report := correlateBCDBootWith(configuration, []diskinventory.PhysicalDiskCandidate{candidate},
+		map[uint32]diskinventory.PhysicalDiskPartitionInventory{0: testInventory(candidate, bcdGPTTable())})
+	if report.Status != StatusPartial ||
+		report.References[0].Status != ReferenceMatchedObservedIncomplete ||
+		report.References[1].Status != ReferenceMatchedObservedIncomplete {
+		t.Fatalf("partial BCD configuration produced a unique assertion: %+v", report)
+	}
+}
+
+func TestCorrelateBCDBootConfigurationCapsDuplicateProviderMatches(t *testing.T) {
+	candidate := testCandidate(0, "a")
+	table := bcdGPTTable()
+	for i := 0; i < MaxDisksInspected+8; i++ {
+		table.Partitions = append(table.Partitions, diskinventory.PartitionTableEntry{
+			Number: uint32(i + 3), UniqueGUID: "8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b",
+			FirstLBA: uint64(7000 + i*2), LastLBA: uint64(7001 + i*2),
+		})
+	}
+	report := correlateBCDBootWith(
+		bcdConfiguration(
+			bcdDeviceRef("11000001", testBCDDiskGUID, testBCDPartOne),
+			bcdDeviceRef("21000001", testBCDDiskGUID, testBCDPartTwo),
+		),
+		[]diskinventory.PhysicalDiskCandidate{candidate},
+		map[uint32]diskinventory.PhysicalDiskPartitionInventory{0: testInventory(candidate, table)},
+	)
+	if report.References[0].Status != ReferenceAmbiguous ||
+		len(report.References[0].Matches) != MaxDisksInspected {
+		t.Fatalf("duplicate provider matches were not bounded and marked ambiguous: %+v", report.References[0])
+	}
+}
 func TestCorrelateBCDBootConfigurationMarksClonedGPTIdentitiesAmbiguous(t *testing.T) {
 	first, second := testCandidate(0, "a"), testCandidate(1, "b")
 	table := bcdGPTTable()

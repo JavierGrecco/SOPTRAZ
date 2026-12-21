@@ -12,12 +12,14 @@ Los contratos externos usan JSON Schema Draft 2020-12. El runtime Go valida los 
 | event | intervention-event.schema.json | Evento ordenado y correlacionable de la intervención |
 | checkpoint | audit-checkpoint.schema.json | Cabeza firmada del ledger de auditoría de una intervención |
 | artifact | artifact-descriptor.schema.json | Descriptor v1 de artefacto: plataforma, ruta, versión, tamaño, SHA-256, licencia y procedencia declarada |
+| bcd-boot-partition-map | bcd-boot-partition-map.schema.json | Correlación read-only independiente de `Device` y `OSDevice` con GUID GPT del inventario físico |
 
 Los esquemas están en `internal/contracts/schemas/`; ejemplos verificables, en `examples/contracts/`.
 
 ## Validar desde la CLI
 
 ~~~sh
+soptraz validate bcd-boot-partition-map examples/contracts/bcd-boot-partition-map.example.json
 soptraz validate manifest examples/contracts/module-manifest.example.json
 soptraz validate action examples/contracts/action-definition.example.json
 soptraz validate intervention examples/contracts/intervention.example.json

@@ -48,7 +48,7 @@
     "mutations_applied": false,
     "disk_writes_enabled": false,
     "tools_invoked": false,
-    "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar.",
+    "scope_note": "Valida estructura REGF de la captura BCD y entrega una interpretación semántica allowlist separada. No demuestra que Windows pueda iniciar, no monta volúmenes y no modifica el medio.",
     "configuration": {
       "schema_version": "1.2.0",
       "status": "available",
@@ -131,7 +131,7 @@
       "mutations_applied": false,
       "disk_writes_enabled": false,
       "tools_invoked": false,
-      "scope_note": "Interpreta Device/OSDevice solo si coinciden con el formato QualifiedPartition GPT. Los demás tipos quedan sin interpretar; todavía no correlaciona los GUID con el inventario físico ni demuestra que Windows pueda iniciar."
+      "scope_note": "Interpreta objetos allowlist y referencias Device/OSDevice solo cuando coinciden con el formato QualifiedPartition GPT. La correlación física se entrega mediante el informe independiente bcd-boot-partition-map; esta configuración por sí sola no demuestra que Windows pueda iniciar."
     }
   }
 }

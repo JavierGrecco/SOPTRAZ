@@ -36,6 +36,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"rescue-media-target-binding", "rescue-media-target-binding.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
 		{"efi-filesystem-inspection", "efi-filesystem-inspection.example.json"},
+		{"bcd-boot-partition-map", "bcd-boot-partition-map.example.json"},
 		{"ntfs-partition-inspection", "ntfs-partition-inspection.example.json"},
 		{"ntfs-stream-copy", "ntfs-stream-copy.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
@@ -415,5 +416,24 @@ func TestEFIFileSystemInspectionContractRejectsForbiddenEffects(t *testing.T) {
 				t.Fatal("contract accepted a forbidden effect or false exclusivity claim")
 			}
 		})
+	}
+}
+
+func TestBCDBootPartitionMapRejectsRoleElementMismatch(t *testing.T) {
+	raw := string(readExample(t, "bcd-boot-partition-map.example.json"))
+	invalid := strings.Replace(raw, `"element_id": "11000001"`, `"element_id": "21000001"`, 1)
+	if invalid == raw {
+		t.Fatal("fixture did not contain Device element identifier")
+	}
+	if err := ValidateDocument("bcd-boot-partition-map", []byte(invalid)); err == nil {
+		t.Fatal("BCD partition map must reject a role and element identifier mismatch")
+	}
+}
+
+func TestBCDBootPartitionMapRejectsMutatingReports(t *testing.T) {
+	raw := string(readExample(t, "bcd-boot-partition-map.example.json"))
+	invalid := strings.Replace(raw, `"mutations_applied": false`, `"mutations_applied": true`, 1)
+	if err := ValidateDocument("bcd-boot-partition-map", []byte(invalid)); err == nil {
+		t.Fatal("BCD partition map must reject a report that claims mutations")
 	}
 }

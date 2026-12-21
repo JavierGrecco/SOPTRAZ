@@ -35,6 +35,7 @@ var schemaFiles = map[string]string{
 	"disk-partitions-inventory":     "schemas/disk-partitions-inventory.schema.json",
 	"disk-enumeration":              "schemas/disk-enumeration.schema.json",
 	"efi-filesystem-inspection":     "schemas/efi-filesystem-inspection.schema.json",
+	"bcd-boot-partition-map":         "schemas/bcd-boot-partition-map.schema.json",
 	"ntfs-partition-inspection":     "schemas/ntfs-partition-inspection.schema.json",
 	"ntfs-stream-copy":              "schemas/ntfs-stream-copy.schema.json",
 	"organization-security-profile": "schemas/organization-security-profile.schema.json",
