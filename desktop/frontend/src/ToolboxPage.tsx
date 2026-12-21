@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -269,6 +269,8 @@ export default function ToolboxPage({
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
   const [uefiBootError, setUEFIBootError] = useState<string | null>(null);
   const [efiFileSystemReports, setEFIFileSystemReports] = useState<Record<string, EFIFileSystemInspection>>({});
+  const [bcdBootPartitionMapReports, setBCDBootPartitionMapReports] = useState<Record<string, BCDBootPartitionMapReport>>({});
+  const [bcdBootPartitionMapErrors, setBCDBootPartitionMapErrors] = useState<Record<string, string>>({});
   const [efiFileSystemBusyKey, setEFIFileSystemBusyKey] = useState<string | null>(null);
   const [efiFileSystemError, setEFIFileSystemError] = useState<string | null>(null);
   const encryptionOptions = rescueRequest.target_os === "windows"
@@ -363,6 +365,8 @@ export default function ToolboxPage({
     setUEFIBootReport(null);
     setUEFIBootMapReport(null);
     setEFIFileSystemReports({});
+    setBCDBootPartitionMapReports({});
+    setBCDBootPartitionMapErrors({});
     setEFIFileSystemBusyKey(null);
     setEFIFileSystemError(null);
     try {
@@ -397,6 +401,16 @@ export default function ToolboxPage({
       delete next[key];
       return next;
     });
+    setBCDBootPartitionMapReports((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setBCDBootPartitionMapErrors((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     try {
       const report = await uefiBootAPI.InspectEFIFileSystem(
         match.disk_fingerprint,
@@ -408,6 +422,18 @@ export default function ToolboxPage({
         [reference.efi_path],
       );
       setEFIFileSystemReports((current) => ({ ...current, [key]: report }));
+      const bcdConfiguration = report.bcd_store_report?.configuration;
+      if (bcdConfiguration) {
+        try {
+          const partitionMap = await uefiBootAPI.CorrelateBCDBootPartitions(bcdConfiguration);
+          setBCDBootPartitionMapReports((current) => ({ ...current, [key]: partitionMap }));
+        } catch (mapCause) {
+          setBCDBootPartitionMapErrors((current) => ({
+            ...current,
+            [key]: mapCause instanceof Error ? mapCause.message : "No se pudieron correlacionar las referencias BCD con el inventario físico.",
+          }));
+        }
+      }
     } catch (cause) {
       setEFIFileSystemError(
         cause instanceof Error ? cause.message : "No se pudo inspeccionar la partición EFI seleccionada.",
@@ -836,7 +862,7 @@ export default function ToolboxPage({
                     {match.partition_type_label && <span>{match.partition_type_label}</span>}
                     <code>{match.disk_fingerprint}</code>
                     {canInspect && <button type="button" className="tb-cleanup-button" onClick={() => inspectEFIFileSystem(reference, match)} disabled={efiFileSystemBusyKey !== null}>
-                      {efiFileSystemBusyKey === inspectionKey ? "Leyendo FAT sin montar…" : inspection ? "Volver a comprobar archivos EFI" : "Comprobar archivos EFI"}
+                      {efiFileSystemBusyKey === inspectionKey ? "Leyendo EFI y contrastando BCD…" : inspection ? "Volver a comprobar archivos EFI" : "Comprobar archivos EFI"}
                     </button>}
                     {inspection && <div className="tb-offline-evidence">
                       <strong>Partición EFI · FAT {inspection.filesystem_report.fat_type || "no identificado"} · {inspection.status}</strong>
@@ -866,6 +892,27 @@ export default function ToolboxPage({
                             <span key={warning.code + warningIndex}>{warning.code}: {warning.message}</span>
                           )}
                           <p className="tb-cleanup-note">{inspection.bcd_store_report.configuration.scope_note}</p>
+                          {bcdBootPartitionMapReports[inspectionKey] && <div className="tb-offline-evidence">
+                            <strong>Device / OSDevice contra discos físicos · {bcdBootPartitionMapReports[inspectionKey].status}</strong>
+                            <span>Discos inspeccionados: {bcdBootPartitionMapReports[inspectionKey].disks_inspected} · Enumeración: {bcdBootPartitionMapReports[inspectionKey].disk_enumeration_status}</span>
+                            {bcdBootPartitionMapReports[inspectionKey].references.map((reference, referenceIndex) => <div className="tb-offline-evidence" key={reference.object_guid + reference.element_id + referenceIndex}>
+                              <strong>{reference.role === "boot_application_partition" ? "Device · partición del cargador" : "OSDevice · raíz de Windows"} · {reference.status}</strong>
+                              {reference.object_description && <span>{reference.object_description}</span>}
+                              {reference.application_path && <code>{reference.application_path}</code>}
+                              {reference.disk_guid && <code>GUID del disco BCD · {reference.disk_guid}</code>}
+                              {reference.partition_guid && <code>GUID de partición BCD · {reference.partition_guid}</code>}
+                              {reference.matches.map((mapped, mappedIndex) => <div key={mapped.disk_fingerprint + mapped.partition_number + mappedIndex}>
+                                <span>{mapped.disk_model || "Disco físico"} · PhysicalDrive{mapped.disk_number} · {mapped.partition_scheme.toUpperCase()} · partición {mapped.partition_number}</span>
+                                <span>LBA {mapped.partition_first_lba}–{mapped.partition_last_lba}</span>
+                                <code>{mapped.disk_fingerprint}</code>
+                              </div>)}
+                            </div>)}
+                            {bcdBootPartitionMapReports[inspectionKey].findings.map((finding, findingIndex) =>
+                              <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
+                            )}
+                            <p className="tb-cleanup-note">{bcdBootPartitionMapReports[inspectionKey].scope_note}</p>
+                          </div>}
+                          {bcdBootPartitionMapErrors[inspectionKey] && <span>Error de correlación BCD: {bcdBootPartitionMapErrors[inspectionKey]}</span>}
                         </div>}
                         {inspection.bcd_store_report.findings.map((finding, findingIndex) =>
                           <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>

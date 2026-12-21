@@ -1,5 +1,5 @@
 import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, LogFileBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -139,6 +139,7 @@ export const diskInventoryAPI: DiskInventoryAPI = {
 interface UEFIBootAPI {
   GetUEFIBootReport(): Promise<UEFIBootReport>;
   GetUEFIBootMap(): Promise<UEFIBootMapReport>;
+  CorrelateBCDBootPartitions(configuration: BCDBootConfigurationReport): Promise<BCDBootPartitionMapReport>;
   InspectEFIFileSystem(
     diskFingerprint: string,
     partitionScheme: string,
@@ -155,6 +156,7 @@ const uefiBootBinding = UEFIBootBinding as unknown as UEFIBootAPI;
 export const uefiBootAPI: UEFIBootAPI = {
   GetUEFIBootReport: () => uefiBootBinding.GetUEFIBootReport(),
   GetUEFIBootMap: () => uefiBootBinding.GetUEFIBootMap(),
+  CorrelateBCDBootPartitions: (configuration) => uefiBootBinding.CorrelateBCDBootPartitions(configuration),
   InspectEFIFileSystem: (
     diskFingerprint,
     partitionScheme,

@@ -1308,6 +1308,32 @@ export interface BCDBootConfigurationReport {
   tools_invoked: boolean;
   scope_note: string;
 }
+
+export interface BCDBootPartitionReference {
+  object_guid: string;
+  object_description?: string;
+  application_path?: string;
+  element_id: "11000001" | "21000001";
+  role: "boot_application_partition" | "windows_root_partition";
+  bcd_state: "available" | "missing" | "partial" | "unsupported";
+  disk_guid?: string;
+  partition_guid?: string;
+  status: string;
+  matches: UEFIBootPartitionMatch[];
+}
+
+export interface BCDBootPartitionMapReport {
+  schema_version: string;
+  generated_at: Date | string;
+  status: "available" | "partial" | "unsupported";
+  bcd_configuration_status: "available" | "partial" | "unsupported" | "unavailable";
+  disk_enumeration_status: string;
+  disks_inspected: number;
+  references: BCDBootPartitionReference[];
+  findings: UEFIBootMapFinding[];
+  mutations_applied: boolean;
+  scope_note: string;
+}
 export interface BCDStoreInspectionReport {
   schema_version: string;
   generated_at: string;

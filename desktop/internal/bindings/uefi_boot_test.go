@@ -7,6 +7,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -76,6 +77,33 @@ func TestUEFIBootBindingMapRequiresStartup(t *testing.T) {
 	binding := NewUEFIBootBinding()
 	if _, err := binding.GetUEFIBootMap(); err != ErrBindingNotStarted {
 		t.Fatalf("map error = %v", err)
+	}
+}
+
+func TestUEFIBootBindingBCDBootPartitionMapRequiresStartup(t *testing.T) {
+	binding := NewUEFIBootBinding()
+	if _, err := binding.CorrelateBCDBootPartitions(windowsoffline.BCDBootConfigurationReport{}); err != ErrBindingNotStarted {
+		t.Fatalf("BCD partition map error = %v, want not started", err)
+	}
+}
+
+func TestUEFIBootBindingBCDBootPartitionMapRejectsInvalidConfigurationBeforeDiskAccess(t *testing.T) {
+	binding := NewUEFIBootBindingWithProviders(
+		testUEFISource{firmware: uefiboot.FirmwareUEFI},
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			t.Fatal("invalid BCD configuration must be rejected before disk enumeration")
+			return diskinventory.PhysicalDiskEnumeration{}, nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			t.Fatal("invalid BCD configuration must be rejected before disk inspection")
+			return diskinventory.PhysicalDiskPartitionInventory{}, nil
+		},
+	)
+	if err := binding.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := binding.CorrelateBCDBootPartitions(windowsoffline.BCDBootConfigurationReport{}); err == nil {
+		t.Fatal("invalid BCD configuration was accepted")
 	}
 }
 

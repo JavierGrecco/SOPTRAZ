@@ -8,6 +8,7 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/bootmap"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/uefiboot"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -146,6 +147,30 @@ func (binding *UEFIBootBinding) InspectEFIFileSystem(
 	}, paths)
 	if err := diskinventory.ValidateEFIFileSystemInspectionReport(report); err != nil {
 		return diskinventory.EFIFileSystemInspection{}, err
+	}
+	return report, nil
+}
+
+ 
+// CorrelateBCDBootPartitions compares the validated BCD Device and OSDevice
+// references with a fresh read-only inspection of all visible physical disks.
+func (binding *UEFIBootBinding) CorrelateBCDBootPartitions(
+	configuration windowsoffline.BCDBootConfigurationReport,
+) (bootmap.BCDBootPartitionMapReport, error) {
+	if binding == nil {
+		return bootmap.BCDBootPartitionMapReport{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, enumerate, inspect := binding.ctx, binding.enumerate, binding.inspect
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return bootmap.BCDBootPartitionMapReport{}, ErrBindingNotStarted
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, uefiBootMapTimeout)
+	defer cancel()
+	report := bootmap.CorrelateBCDBootConfiguration(scanCtx, &configuration, enumerate, inspect)
+	if err := bootmap.ValidateBCDBootPartitionMapReport(report); err != nil {
+		return bootmap.BCDBootPartitionMapReport{}, err
 	}
 	return report, nil
 }
