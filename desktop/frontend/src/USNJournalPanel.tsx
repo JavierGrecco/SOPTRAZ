@@ -54,9 +54,6 @@ export default function USNJournalPanel({
   }
 
   useEffect(() => {
-    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
-      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSUSNJournalScan().catch(() => undefined);
-    }
     setResult(null);
     setError(null);
   }, [
@@ -64,7 +61,18 @@ export default function USNJournalPanel({
     physicalSelection?.partition_number,
     physicalSelection?.first_lba,
     physicalSelection?.last_lba,
+  ]);
+
+  useEffect(() => {
+    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
+      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSUSNJournalScan().catch(() => undefined);
+    }
+  }, [
     activePhysicalSelection,
+    physicalSelection?.stable_id,
+    physicalSelection?.partition_number,
+    physicalSelection?.first_lba,
+    physicalSelection?.last_lba,
   ]);
 
   async function scan() {
@@ -99,7 +107,9 @@ export default function USNJournalPanel({
         setResult(next);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo consultar el diario USN.");
+      if (samePhysicalSelection(scanSelection, latestPhysicalSelection.current)) {
+        setError(cause instanceof Error ? cause.message : "No se pudo consultar el diario USN.");
+      }
     } finally {
       setBusy(false);
       setActivePhysicalSelection(null);
