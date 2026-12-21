@@ -771,3 +771,201 @@ func TestDiskInventoryBindingDirectoryScanCanBeCancelled(t *testing.T) {
 		t.Fatal("directory scan did not observe cancellation")
 	}
 }
+
+
+func TestDiskInventoryBindingExportsVerifiedNTFSBatchToOneDirectory(t *testing.T) {
+	payloads := map[uint64][]byte{
+		55: []byte("first recovered payload"),
+		56: []byte("second recovered payload"),
+	}
+	destinationDirectory := t.TempDir()
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	folderSelections, destinationChecks := 0, 0
+	binding.chooseNTFSExportDirectory = func() (string, error) {
+		folderSelections++
+		return destinationDirectory, nil
+	}
+	binding.verifyExportDestination = func(_ context.Context, stableID, directory string) error {
+		destinationChecks++
+		if stableID != "sha256:"+strings.Repeat("a", 64) || directory != destinationDirectory {
+			t.Fatalf("unexpected batch destination verification: id=%s directory=%s", stableID, directory)
+		}
+		return nil
+	}
+	binding.copyNTFSStream = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		identity ntfsread.FileIdentity,
+		streamName string,
+		writer io.Writer,
+		maximumBytes uint64,
+	) (diskinventory.NTFSStreamCopyReport, error) {
+		payload, ok := payloads[identity.RecordNumber]
+		if !ok || identity.SequenceNumber == 0 || streamName != "" ||
+			maximumBytes != physicalNTFSExportMaxBytes || selection.PartitionNumber != 1 {
+			t.Fatalf("unexpected batch stream request: identity=%+v stream=%q max=%d", identity, streamName, maximumBytes)
+		}
+		if _, err := writer.Write(payload); err != nil {
+			return diskinventory.NTFSStreamCopyReport{}, err
+		}
+		digest := sha256.Sum256(payload)
+		return diskinventory.NTFSStreamCopyReport{
+			Status: diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint: selection.DiskFingerprint,
+			PartitionScheme: selection.PartitionScheme,
+			PartitionNumber: selection.PartitionNumber,
+			PartitionFirstLBA: selection.PartitionFirstLBA,
+			PartitionLastLBA: selection.PartitionLastLBA,
+			Identity: identity,
+			BytesCopied: uint64(len(payload)),
+			SHA256: hex.EncodeToString(digest[:]),
+			ReadOnlyHandle: true,
+			ExclusiveAccessProven: false,
+			MutationsApplied: false,
+			PhysicalReadOnlyProven: false,
+			Findings: []diskinventory.Finding{},
+		}, nil
+	}
+	response, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095,
+		[]PhysicalNTFSBatchExportRequest{
+			{RecordNumber: 55, SequenceNumber: 7, ExpectedSize: uint64(len(payloads[55]))},
+			{RecordNumber: 56, SequenceNumber: 9, ExpectedSize: uint64(len(payloads[56]))},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Status != "completed" || response.FilesRequested != 2 ||
+		response.FilesExported != 2 || response.BytesExported != uint64(len(payloads[55])+len(payloads[56])) ||
+		len(response.Files) != 2 || folderSelections != 1 || destinationChecks != 5 {
+		t.Fatalf("unexpected batch export result: response=%+v folderSelections=%d destinationChecks=%d",
+			response, folderSelections, destinationChecks)
+	}
+	for _, file := range response.Files {
+		actual, readErr := os.ReadFile(file.DestinationPath)
+		if readErr != nil || string(actual) != string(payloads[file.Identity.RecordNumber]) {
+			t.Fatalf("exported file %s = %q, error=%v", file.DestinationPath, actual, readErr)
+		}
+		if file.SHA256 == "" || file.BytesCopied != uint64(len(actual)) {
+			t.Fatalf("batch file report is incomplete: %+v", file)
+		}
+	}
+}
+
+func TestDiskInventoryBindingNTFSBatchKeepsCompletedFilesOnLaterFailure(t *testing.T) {
+	destinationDirectory := t.TempDir()
+	firstPayload := []byte("verified first file")
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.chooseNTFSExportDirectory = func() (string, error) { return destinationDirectory, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	binding.copyNTFSStream = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		identity ntfsread.FileIdentity,
+		_ string,
+		writer io.Writer,
+		_ uint64,
+	) (diskinventory.NTFSStreamCopyReport, error) {
+		if identity.RecordNumber == 56 {
+			_, _ = writer.Write([]byte("incomplete"))
+			return diskinventory.NTFSStreamCopyReport{}, errors.New("synthetic second-file read failure")
+		}
+		if _, err := writer.Write(firstPayload); err != nil {
+			return diskinventory.NTFSStreamCopyReport{}, err
+		}
+		digest := sha256.Sum256(firstPayload)
+		return diskinventory.NTFSStreamCopyReport{
+			Status: diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint: selection.DiskFingerprint,
+			PartitionScheme: selection.PartitionScheme,
+			PartitionNumber: selection.PartitionNumber,
+			PartitionFirstLBA: selection.PartitionFirstLBA,
+			PartitionLastLBA: selection.PartitionLastLBA,
+			Identity: identity, BytesCopied: uint64(len(firstPayload)),
+			SHA256: hex.EncodeToString(digest[:]), ReadOnlyHandle: true,
+			ExclusiveAccessProven: false, MutationsApplied: false, PhysicalReadOnlyProven: false,
+			Findings: []diskinventory.Finding{},
+		}, nil
+	}
+	response, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095,
+		[]PhysicalNTFSBatchExportRequest{
+			{RecordNumber: 55, SequenceNumber: 7, ExpectedSize: uint64(len(firstPayload))},
+			{RecordNumber: 56, SequenceNumber: 9, ExpectedSize: uint64(len("incomplete"))},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Status != "partial" || response.FilesExported != 1 ||
+		response.FailedIdentity == nil || response.FailedIdentity.RecordNumber != 56 || response.Error == "" {
+		t.Fatalf("second-file error did not produce an explicit partial result: %+v", response)
+	}
+	firstPath := filepath.Join(destinationDirectory, "SOPTRAZ-MFT-55-7.bin")
+	if actual, readErr := os.ReadFile(firstPath); readErr != nil || string(actual) != string(firstPayload) {
+		t.Fatalf("completed first file was not preserved: data=%q error=%v", actual, readErr)
+	}
+	secondPath := filepath.Join(destinationDirectory, "SOPTRAZ-MFT-56-9.bin")
+	if _, statErr := os.Stat(secondPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("incomplete second file was not removed: %v", statErr)
+	}
+}
+
+func TestDiskInventoryBindingRejectsUnsafeNTFSBatchBeforeFolderPicker(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	folderPickerCalls := 0
+	binding.chooseNTFSExportDirectory = func() (string, error) {
+		folderPickerCalls++
+		return t.TempDir(), nil
+	}
+	base := PhysicalNTFSBatchExportRequest{RecordNumber: 55, SequenceNumber: 7, ExpectedSize: 1}
+	tooLarge := PhysicalNTFSBatchExportRequest{RecordNumber: 56, SequenceNumber: 8, ExpectedSize: physicalNTFSExportMaxBytes + 1}
+	_, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, []PhysicalNTFSBatchExportRequest{base, tooLarge},
+	)
+	if err == nil || folderPickerCalls != 0 {
+		t.Fatalf("oversized file reached folder picker: calls=%d error=%v", folderPickerCalls, err)
+	}
+	duplicate := base
+	_, err = binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, []PhysicalNTFSBatchExportRequest{base, duplicate},
+	)
+	if err == nil || folderPickerCalls != 0 {
+		t.Fatalf("duplicate MFT identity reached folder picker: calls=%d error=%v", folderPickerCalls, err)
+	}
+	tooMany := make([]PhysicalNTFSBatchExportRequest, physicalNTFSBatchExportMaxFiles+1)
+	for i := range tooMany {
+		tooMany[i] = PhysicalNTFSBatchExportRequest{RecordNumber: uint64(i + 1), SequenceNumber: 1, ExpectedSize: 1}
+	}
+	_, err = binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, tooMany,
+	)
+	if err == nil || folderPickerCalls != 0 {
+		t.Fatalf("oversized item count reached folder picker: calls=%d error=%v", folderPickerCalls, err)
+	}
+}
