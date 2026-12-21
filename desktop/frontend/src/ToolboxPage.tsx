@@ -301,8 +301,12 @@ export default function ToolboxPage({
     const report = physicalDiskPartitionReport;
     const preview = physicalNTFSPreview;
     const partitionNumber = preview?.inspection.partition_number;
+    const scan = preview?.inspection.scan_report;
+    const inspectionStatus = preview?.inspection.status;
     if (!report?.identity_verified || !report.physical_bus_supported ||
-      !report.device.stable_id || !partitionNumber) {
+      !report.device.stable_id || !partitionNumber || !scan ||
+      scan.filesystem !== "NTFS" || scan.volume_bytes <= 0 ||
+      (inspectionStatus !== "available" && inspectionStatus !== "partial")) {
       return null;
     }
     const partition = report.partition_table.partitions.find((item) => item.number === partitionNumber);
