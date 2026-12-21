@@ -166,6 +166,14 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 
 	for _, entry := range input.MFTEntries {
 		register(toEvidenceIdentity(entry.Identity.RecordNumber, entry.Identity.SequenceNumber), "MFT")
+		if entry.ParentReference != 0 {
+			register(toEvidenceIdentity(entry.ParentReference, entry.ParentSequence), "MFT_PARENT")
+		}
+		for _, name := range entry.Names {
+			if name.ParentReference != 0 {
+				register(toEvidenceIdentity(name.ParentReference, name.ParentSequence), "MFT_PARENT")
+			}
+		}
 	}
 	for _, event := range input.USNEvents {
 		register(toEvidenceIdentity(event.File.RecordNumber, event.File.SequenceNumber), "USN")
@@ -187,8 +195,8 @@ func BuildEvidenceReport(input EvidenceReportInput) EvidenceReport {
 			report.Status = StatusPartial
 			return
 		}
-		row.RelatedSources = relatedEvidenceSources(relations, row.Identity, row.Source)
-		row.ParentRelatedSources = relatedEvidenceSources(relations, row.ParentIdentity, "")
+		row.RelatedSources = relatedEvidenceSources(relations, row.Identity, row.Source, false)
+		row.ParentRelatedSources = relatedEvidenceSources(relations, row.ParentIdentity, "", true)
 		report.Rows = append(report.Rows, row)
 	}
 
@@ -503,7 +511,7 @@ func evidenceLogCoverage(entries []LogFileEvent, source *LogFileScanReport) Evid
 	return coverage
 }
 
-func relatedEvidenceSources(relations evidenceRelations, identity *EvidenceIdentity, exclude string) []string {
+func relatedEvidenceSources(relations evidenceRelations, identity *EvidenceIdentity, exclude string, includeParentRelations bool) []string {
 	if identity == nil {
 		return nil
 	}
@@ -511,11 +519,30 @@ func relatedEvidenceSources(relations evidenceRelations, identity *EvidenceIdent
 	if len(found) == 0 {
 		return nil
 	}
-	values := make([]string, 0, len(found))
+	unique := make(map[string]struct{}, len(found))
 	for source := range found {
-		if source != exclude && source != "USN_PARENT" && source != "$I30_PARENT" {
-			values = append(values, source)
+		switch source {
+		case "USN_PARENT":
+			if includeParentRelations {
+				unique["USN"] = struct{}{}
+			}
+		case "$I30_PARENT":
+			if includeParentRelations {
+				unique["$I30"] = struct{}{}
+			}
+		case "MFT_PARENT":
+			if includeParentRelations {
+				unique["MFT"] = struct{}{}
+			}
+		default:
+			if source != exclude {
+				unique[source] = struct{}{}
+			}
 		}
+	}
+	values := make([]string, 0, len(unique))
+	for source := range unique {
+		values = append(values, source)
 	}
 	sort.Strings(values)
 	return values
