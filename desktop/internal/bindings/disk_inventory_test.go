@@ -1002,3 +1002,45 @@ func TestDiskInventoryBindingRejectsNTFSBatchOverFiveGiBBeforeFolderPicker(t *te
 		t.Fatalf("aggregate size over 5 GiB reached folder picker: calls=%d error=%v", folderPickerCalls, err)
 	}
 }
+
+func TestDiskInventoryBindingRejectsParallelNTFSBatchWhileSingleExportRuns(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	binding.chooseNTFSExportPath = func(string) (string, error) {
+		close(started)
+		<-release
+		return "", nil
+	}
+	binding.chooseNTFSExportDirectory = func() (string, error) {
+		t.Fatal("batch folder picker must not run while single export is active")
+		return "", nil
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+			"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7, 10,
+		)
+		result <- err
+	}()
+	<-started
+	_, batchErr := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095,
+		[]PhysicalNTFSBatchExportRequest{{RecordNumber: 55, SequenceNumber: 7, ExpectedSize: 10}},
+	)
+	if batchErr == nil || !strings.Contains(batchErr.Error(), "ya hay una exportación NTFS") {
+		t.Fatalf("parallel batch export error = %v", batchErr)
+	}
+	close(release)
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+}

@@ -100,6 +100,7 @@ type DiskInventoryBinding struct {
 	copyNTFSStream            func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
 	chooseNTFSExportPath      func(string) (string, error)
 	chooseNTFSExportDirectory func() (string, error)
+	exportBusy                bool
 	batchExportBusy           bool
 	batchExportCancel         context.CancelFunc
 	scanPhysicalUSN           func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
@@ -168,6 +169,7 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 	binding.usnCancel, binding.logFileCancel, binding.directoryCancel = nil, nil, nil
 	binding.batchExportCancel = nil
 	binding.batchExportBusy = false
+	binding.exportBusy = false
 	binding.ctx = nil
 	binding.mu.Unlock()
 	if cancelUSN != nil {
@@ -418,16 +420,28 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	if binding == nil {
 		return result, ErrBindingNotStarted
 	}
-	binding.mu.RLock()
+	binding.mu.Lock()
+	if binding.exportBusy {
+		binding.mu.Unlock()
+		return result, errors.New("ya hay una exportación NTFS en ejecución")
+	}
 	ctx, enumerate, inspect := binding.ctx, binding.enumerate, binding.inspect
 	verifyDestination, copyStream, choosePath := binding.verifyExportDestination, binding.copyNTFSStream, binding.chooseNTFSExportPath
-	binding.mu.RUnlock()
 	if ctx == nil {
+		binding.mu.Unlock()
 		return result, ErrBindingNotStarted
 	}
 	if enumerate == nil || inspect == nil || verifyDestination == nil || copyStream == nil || choosePath == nil {
+		binding.mu.Unlock()
 		return result, diskinventory.ErrSourceUnsupported
 	}
+	binding.exportBusy = true
+	binding.mu.Unlock()
+	defer func() {
+		binding.mu.Lock()
+		binding.exportBusy = false
+		binding.mu.Unlock()
+	}()
 	if recordNumber == 0 {
 		return result, errors.New("no se puede exportar el registro MFT cero")
 	}
@@ -800,6 +814,10 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSBatchByIdent
 		binding.mu.Unlock()
 		return response, ErrBindingNotStarted
 	}
+	if binding.exportBusy {
+		binding.mu.Unlock()
+		return response, errors.New("ya hay una exportación NTFS en ejecución")
+	}
 	if binding.batchExportBusy {
 		binding.mu.Unlock()
 		return response, errors.New("ya hay una exportación NTFS por lotes en ejecución")
@@ -808,6 +826,7 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSBatchByIdent
 		binding.mu.Unlock()
 		return response, diskinventory.ErrSourceUnsupported
 	}
+	binding.exportBusy = true
 	binding.batchExportBusy = true
 	binding.mu.Unlock()
 	defer func() {
@@ -817,6 +836,7 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSBatchByIdent
 		}
 		binding.batchExportCancel = nil
 		binding.batchExportBusy = false
+		binding.exportBusy = false
 		binding.mu.Unlock()
 	}()
 
