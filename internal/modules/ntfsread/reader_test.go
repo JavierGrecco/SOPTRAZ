@@ -696,7 +696,6 @@ func TestCopyStreamRejectsDeletedMFTEntryBeforeWriting(t *testing.T) {
 	}
 }
 
-
 // CopyStream must not interpret a directory record as an exportable file.
 func TestCopyStreamRejectsDirectoryMFTEntryBeforeWriting(t *testing.T) {
 	image := makeNTFSFixture(t)

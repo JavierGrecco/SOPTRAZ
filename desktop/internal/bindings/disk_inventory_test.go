@@ -421,7 +421,6 @@ func TestDiskInventoryBindingNTFSExportCancelDoesNotVerifyOrCopy(t *testing.T) {
 	}
 }
 
-
 func TestDiskInventoryBindingNTFSExportNeverOverwritesExistingFile(t *testing.T) {
 	destinationPath := filepath.Join(t.TempDir(), "existing.bin")
 	original := []byte("keep the original file")
