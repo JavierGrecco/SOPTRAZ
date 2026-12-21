@@ -48,6 +48,42 @@
     "mutations_applied": false,
     "disk_writes_enabled": false,
     "tools_invoked": false,
-    "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar."
+    "scope_note": "Solo valida estructura REGF de los bytes BCD capturados. No interpreta objetos BCD ni demuestra que Windows pueda iniciar.",
+    "configuration": {
+      "schema_version": "1.0.0",
+      "status": "available",
+      "boot_manager": {
+        "id": "{9dea862c-5cdd-4e70-acc1-f32b344d4795}",
+        "state": "available",
+        "object_type": 16908290,
+        "application_path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"
+      },
+      "default_object_guid": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+      "display_order": [
+        "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+        "{2a3b4c5d-6e7f-489a-9bcd-2345678901bc}"
+      ],
+      "entries": [
+        {
+          "id": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+          "state": "available",
+          "object_type": 16908291,
+          "description": "Windows 11 Pro",
+          "application_path": "\\Windows\\System32\\winload.efi"
+        },
+        {
+          "id": "{2a3b4c5d-6e7f-489a-9bcd-2345678901bc}",
+          "state": "available",
+          "object_type": 16908291,
+          "description": "Windows Recovery",
+          "application_path": "\\Windows\\System32\\winload.efi"
+        }
+      ],
+      "warnings": [],
+      "mutations_applied": false,
+      "disk_writes_enabled": false,
+      "tools_invoked": false,
+      "scope_note": "Solo interpreta el objeto Windows Boot Manager, DisplayOrder, DefaultObject, descripciones y rutas allowlist. No decodifica dispositivos, particiones ni BitLocker y no demuestra que Windows pueda iniciar."
+    }
   }
 }

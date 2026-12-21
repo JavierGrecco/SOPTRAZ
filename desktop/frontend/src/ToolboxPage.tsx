@@ -848,6 +848,23 @@ export default function ToolboxPage({
                         <strong>BCD de Windows · {inspection.bcd_store_report.status} · hive REGF {inspection.bcd_store_report.registry_hive_status}</strong>
                         {inspection.bcd_store_report.file_size_bytes != null && <span>Captura: {inspection.bcd_store_report.file_size_bytes} bytes</span>}
                         {inspection.bcd_store_report.snapshot_sha256 && <code>SHA-256 de la captura · {inspection.bcd_store_report.snapshot_sha256}</code>}
+                        {inspection.bcd_store_report.configuration && <div className="tb-offline-evidence">
+                          <strong>Configuración BCD interpretada · {inspection.bcd_store_report.configuration.status}</strong>
+                          <span>Boot Manager: {inspection.bcd_store_report.configuration.boot_manager.description || "sin descripción"}</span>
+                          {inspection.bcd_store_report.configuration.boot_manager.application_path && <code>Ruta del gestor: {inspection.bcd_store_report.configuration.boot_manager.application_path}</code>}
+                          <span>Entrada predeterminada: {inspection.bcd_store_report.configuration.default_object_guid || "no legible"}</span>
+                          <span>Orden BCD: {inspection.bcd_store_report.configuration.display_order.join(" → ") || "vacío / no legible"}</span>
+                          {inspection.bcd_store_report.configuration.entries.map((entry) => <div className="tb-offline-evidence" key={entry.id}>
+                            <strong>{entry.description || "Entrada sin descripción"} · {entry.state}</strong>
+                            <code>{entry.id}</code>
+                            {entry.application_path && <code>{entry.application_path}</code>}
+                            {entry.object_type != null && <span>Tipo de objeto BCD: 0x{entry.object_type.toString(16).padStart(8, "0")}</span>}
+                          </div>)}
+                          {inspection.bcd_store_report.configuration.warnings.map((warning, warningIndex) =>
+                            <span key={warning.code + warningIndex}>{warning.code}: {warning.message}</span>
+                          )}
+                          <p className="tb-cleanup-note">{inspection.bcd_store_report.configuration.scope_note}</p>
+                        </div>}
                         {inspection.bcd_store_report.findings.map((finding, findingIndex) =>
                           <span key={finding.code + findingIndex}>{finding.code}: {finding.message}</span>
                         )}

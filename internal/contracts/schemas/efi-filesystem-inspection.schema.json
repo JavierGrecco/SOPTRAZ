@@ -277,7 +277,8 @@
         "mutations_applied",
         "disk_writes_enabled",
         "tools_invoked",
-        "scope_note"
+        "scope_note",
+        "configuration"
       ],
       "properties": {
         "schema_version": {
@@ -360,6 +361,163 @@
         "scope_note": {
           "type": "string",
           "minLength": 1
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "status",
+            "boot_manager",
+            "display_order",
+            "entries",
+            "warnings",
+            "mutations_applied",
+            "disk_writes_enabled",
+            "tools_invoked",
+            "scope_note"
+          ],
+          "properties": {
+            "schema_version": {
+              "type": "string",
+              "const": "1.0.0"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "available",
+                "partial",
+                "unsupported",
+                "unavailable"
+              ]
+            },
+            "boot_manager": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "state"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\\\}$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "missing",
+                    "partial"
+                  ]
+                },
+                "object_type": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "application_path": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            },
+            "default_object_guid": {
+              "type": "string",
+              "pattern": "^\\\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\\\}$"
+            },
+            "display_order": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "string",
+                "pattern": "^\\\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\\\}$"
+              }
+            },
+            "entries": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^\\\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\\\}$"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "missing",
+                      "partial"
+                    ]
+                  },
+                  "object_type": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4294967295
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "application_path": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            },
+            "mutations_applied": {
+              "type": "boolean",
+              "const": false
+            },
+            "disk_writes_enabled": {
+              "type": "boolean",
+              "const": false
+            },
+            "tools_invoked": {
+              "type": "boolean",
+              "const": false
+            },
+            "scope_note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
         }
       }
     }

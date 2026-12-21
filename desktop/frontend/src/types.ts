@@ -1270,6 +1270,30 @@ export interface EFIFileSystemInspectionFinding {
   message: string;
 }
 
+export interface BCDBootObject {
+  id: string;
+  state: "available" | "missing" | "partial";
+  object_type?: number;
+  description?: string;
+  application_path?: string;
+}
+export interface BCDBootConfigurationWarning {
+  code: string;
+  message: string;
+}
+export interface BCDBootConfigurationReport {
+  schema_version: string;
+  status: "available" | "partial" | "unsupported" | "unavailable";
+  boot_manager: BCDBootObject;
+  default_object_guid?: string;
+  display_order: string[];
+  entries: BCDBootObject[];
+  warnings: BCDBootConfigurationWarning[];
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  tools_invoked: boolean;
+  scope_note: string;
+}
 export interface BCDStoreInspectionReport {
   schema_version: string;
   generated_at: string;
@@ -1278,6 +1302,7 @@ export interface BCDStoreInspectionReport {
   file_size_bytes?: number;
   snapshot_sha256?: string;
   registry_hive_status: string;
+  configuration?: BCDBootConfigurationReport;
   findings: EFIFileSystemReportFinding[];
   mutations_applied: boolean;
   disk_writes_enabled: boolean;
