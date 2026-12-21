@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	DefaultDirectoryPageLimit = uint32(100)
-	MaxDirectoryPageLimit     = uint32(200)
+	DefaultDirectoryPageLimit  = uint32(100)
+	MaxDirectoryPageLimit      = uint32(200)
 	DefaultDirectoryMaxVisited = uint64(50_000)
 	HardDirectoryMaxVisited    = uint64(100_000)
 	MaxDirectoryOffset         = uint64(50_000)
