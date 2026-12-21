@@ -141,6 +141,21 @@ interface DiskInventoryAPI {
     sequenceNumber: number,
     expectedSize: number,
   ): Promise<PhysicalNTFSExportResult>;
+  ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
+    stableID: string,
+    partitionNumber: number,
+    partitionFirstLBA: number,
+    partitionLastLBA: number,
+    since: string,
+  ): Promise<USNJournalResponse>;
+  CancelPhysicalDiskPartitionNTFSUSNJournalScan(): Promise<void>;
+  ScanPhysicalDiskPartitionNTFSLogFileByIdentity(
+    stableID: string,
+    partitionNumber: number,
+    partitionFirstLBA: number,
+    partitionLastLBA: number,
+  ): Promise<LogFileResponse>;
+  CancelPhysicalDiskPartitionNTFSLogFileScan(): Promise<void>;
 }
 
 const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;
@@ -152,6 +167,14 @@ export const diskInventoryAPI: DiskInventoryAPI = {
     diskInventoryBinding.InspectPhysicalDiskPartitionNTFSByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA),
   ExportPhysicalDiskPartitionNTFSFileByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, recordNumber, sequenceNumber, expectedSize) =>
     diskInventoryBinding.ExportPhysicalDiskPartitionNTFSFileByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, recordNumber, sequenceNumber, expectedSize),
+  ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, since) =>
+    diskInventoryBinding.ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, since),
+  CancelPhysicalDiskPartitionNTFSUSNJournalScan: () =>
+    diskInventoryBinding.CancelPhysicalDiskPartitionNTFSUSNJournalScan(),
+  ScanPhysicalDiskPartitionNTFSLogFileByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA) =>
+    diskInventoryBinding.ScanPhysicalDiskPartitionNTFSLogFileByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA),
+  CancelPhysicalDiskPartitionNTFSLogFileScan: () =>
+    diskInventoryBinding.CancelPhysicalDiskPartitionNTFSLogFileScan(),
 };
 
 
