@@ -148,3 +148,12 @@ Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquite
 ## Avance: índices físicos NTFS (2026-12-21)
 
 `InspectPhysicalPartitionNTFS` admite una segunda salida tipada para evidencia de directorio. Con `IncludeIndexes` recorre `$I30` activo y evidencia residual con `IndexScanOptions`, presupuesto máximo de 32 MiB por directorio y 2.000.000 de evidencias. La salida permanece separada de las entradas MFT y el estado global degrada a `partial` si la segunda pasada no alcanza cobertura completa. El CLI físico expone `--include-indexes`, `--active-indexes-only`, `--max-index-entries` y `--max-residual-index-bytes`.
+
+
+## Integración Desktop de rescate NTFS (2026-12-21)
+
+- Conectado: la Toolbox invoca la misma inspección física NTFS y $I30 de la CLI a través de un binding dedicado.
+- Selección: el backend reenumera la huella estable, revalida tabla, esquema y rango LBA, deriva internamente la firma de partición y después invoca el proveedor que vuelve a verificar el disco sobre el handle usado durante el recorrido.
+- Límites: respuesta Desktop limitada a 200 entradas MFT y 200 evidencias $I30; 50.000 registros MFT y 25.000 referencias de índice como presupuesto de trabajo por análisis. Los contadores completos y los estados partial/unsupported permanecen en el informe.
+- Pruebas añadidas: el binding verifica que una partición se deriva desde el inventario actual y que una referencia desconocida no llega al proveedor NTFS. La nueva cabeza aún no tiene una ejecución CI confirmada.
+- Pendiente: explorar carpetas y seleccionar/exportar archivos desde Desktop; el backend de copia por MFT/stream existe en CLI, pero aún no está enlazado a la UI.

@@ -691,3 +691,13 @@ Se refuerza el lector read-only de `$UsnJrnl:$J` con validación del orden lógi
 - La recuperación residual se hace solo después de comprobar el tamaño completo de `$INDEX_ALLOCATION` contra el presupuesto por directorio (16 MiB por defecto, 32 MiB máximo).
 - `index_scan_report` queda incluido en el contrato físico y el estado global baja a parcial si los índices no se completan.
 - Desktop todavía necesita integrar selección/preview de NTFS y exportación física; la ruta física nativa sigue limitada a Windows/WinPE.
+
+
+## Field Desktop — vista física NTFS y $I30 (2026-12-21)
+
+- Toolbox incluye una acción por partición para inspección física NTFS Windows/WinPE.
+- El binding deriva la firma desde una tabla de particiones recién leída; el frontend no puede enviar un selector de dispositivo crudo ni una firma fabricada.
+- Reutiliza el escaneo MFT y la segunda pasada de índices activos/residuales $I30 del núcleo.
+- La vista retorna como máximo 200 entradas y 200 evidencias; el análisis aplica límites de 50.000 MFT, 25.000 índices y 16 MiB de asignación residual por directorio.
+- Pendiente: explorador de carpetas con navegación paginada, selección de archivos y copia verificada hacia un dispositivo distinto; después, planificador de reparación/particionado con aprobación, backup y rollback.
+- La cabeza pertenece al PR #142 Draft; no hay CI verde ni integración en main acreditada.

@@ -165,3 +165,12 @@ ACL/SID completos y `$Secure:$SDS` no se enumeran automáticamente: el upstream 
 ## Índices NTFS en la partición física — 2026-12-21
 
 `ntfs-scan-partition --include-indexes` ejecuta una segunda pasada sobre la misma partición revalidada y el mismo handle físico de solo lectura. Recorre el árbol activo `$I30` con `WalkIndex` y, salvo `--active-indexes-only`, solicita a `ReadDir` nombres residuales únicamente cuando la asignación completa del directorio queda dentro del presupuesto. La salida NDJSON separa `directory_index_evidence` de los registros MFT y emite un `index_summary` independiente. El contrato físico transporta el resumen como `index_scan_report`; si esa pasada queda parcial, el estado global no puede declararse `available`.
+
+
+## Integración de la vista física en Field Desktop — 2026-12-21
+
+La vinculación Desktop reutiliza el proveedor físico NTFS Windows/WinPE de la CLI. No recibe PhysicalDriveN, letras de unidad ni GUID aportados como verdad por el frontend: vuelve a enumerar el disco por huella estable, obtiene una captura de tabla fresca, selecciona una única partición por número y LBA y deriva su firma a partir de esa misma tabla. Luego el proveedor físico NTFS vuelve a revalidar identidad, geometría y tabla en el handle que utiliza para MFT y $I30.
+
+La vista previa Desktop devuelve como máximo 200 entradas MFT y 200 evidencias de índice por respuesta, con indicadores de truncamiento y el resumen completo de cobertura. El recorrido se limita a 50.000 registros MFT y 25.000 evidencias $I30, con presupuesto residual de 16 MiB por directorio. El técnico puede ver rutas, tipo, tamaño, identidad MFT, candidatos eliminados etiquetados como solo metadatos, ADS, journal USN y nombres activos/residuales de índices. La vista no lee ni exporta automáticamente contenidos; para copiar un archivo debe usarse la función separada de exportación física con identidad MFT, límite de bytes, destino nuevo y SHA-256.
+
+La vista funciona en la rama de trabajo, no en main. La fuente física nativa sigue siendo Windows/WinPE; macOS/Linux aún requieren proveedores equivalentes. No es todavía un explorador de archivos completo ni una función de reparación.
