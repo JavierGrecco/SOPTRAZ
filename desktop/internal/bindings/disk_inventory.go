@@ -2,7 +2,14 @@ package bindings
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,18 +21,31 @@ import (
 const (
 	physicalDiskInventoryTimeout  = 20 * time.Second
 	physicalNTFSInspectionTimeout = 2 * time.Minute
-	physicalNTFSPreviewEntries    = 200
-	physicalNTFSPreviewIndexes    = 200
+	physicalNTFSCopyTimeout       = 5 * time.Minute
+	physicalNTFSPreviewEntries   = 200
+	physicalNTFSPreviewIndexes   = 200
+	physicalNTFSExportMaxBytes   = uint64(1 << 30)
 )
 
-// DiskInventoryBinding exposes bounded physical-disk discovery and
-// read-only partition inspection to the Field desktop application.
+var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")
+var ErrNTFSExportDestinationUnverified = errors.New("no se pudo verificar que el destino esté en otro disco físico local y escribible")
+
+type PhysicalNTFSExportResult struct {
+	CopyReport      diskinventory.NTFSStreamCopyReport `json:"copy_report"`
+	DestinationPath string                             `json:"destination_path"`
+}
+
+// DiskInventoryBinding exposes bounded physical-disk discovery, read-only
+// partition inspection, and verified NTFS file export to Field Desktop.
 type DiskInventoryBinding struct {
-	mu          sync.RWMutex
-	ctx         context.Context
-	enumerate   func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
-	inspect     func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error)
-	inspectNTFS func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
+	mu                      sync.RWMutex
+	ctx                     context.Context
+	enumerate               func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
+	inspect                 func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error)
+	inspectNTFS             func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
+	verifyExportDestination func(context.Context, string, string) error
+	copyNTFSStream          func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
+	chooseNTFSExportPath    func(string) (string, error)
 }
 
 func NewDiskInventoryBinding() *DiskInventoryBinding {
@@ -47,6 +67,9 @@ func NewDiskInventoryBindingWithProviders(
 		inspectNTFS: func(ctx context.Context, selection diskinventory.NTFSPartitionSelection, options ntfsread.ScanOptions, emit diskinventory.NTFSInspectionEmitter, indexEmit diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error) {
 			return diskinventory.InspectPhysicalPartitionNTFS(ctx, selection, options, emit, indexEmit)
 		},
+		verifyExportDestination: verifyNTFSExportDestinationNative,
+		copyNTFSStream:          diskinventory.CopyPhysicalPartitionNTFSStream,
+		chooseNTFSExportPath:    choosePhysicalNTFSExportPath,
 	}
 }
 
@@ -190,51 +213,11 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 
 	scanCtx, cancel := context.WithTimeout(ctx, physicalNTFSInspectionTimeout)
 	defer cancel()
-	enumeration, err := enumerate(scanCtx)
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		scanCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
 	if err != nil {
 		return preview, err
-	}
-	candidate, err := diskinventory.SelectPhysicalDiskCandidate(enumeration, stableID)
-	if err != nil {
-		return preview, err
-	}
-	inventory, err := inspect(scanCtx, candidate.DiskNumber)
-	if err != nil {
-		return preview, err
-	}
-	if !diskinventory.DiskSelectionMatchesInventory(candidate, inventory) ||
-		inventory.CollectionStatus != diskinventory.CollectionOK ||
-		!inventory.IdentityVerified || !inventory.PhysicalBusSupported ||
-		inventory.PartitionTable.Status != diskinventory.PartitionTableValid ||
-		!inventory.ReadOnlyHandle || inventory.MutationsApplied {
-		return preview, diskinventory.ErrPhysicalDiskEnumerationIncomplete
-	}
-
-	var selected *diskinventory.PartitionTableEntry
-	for index := range inventory.PartitionTable.Partitions {
-		partition := &inventory.PartitionTable.Partitions[index]
-		if partition.Number == partitionNumber && partition.FirstLBA == partitionFirstLBA &&
-			partition.LastLBA == partitionLastLBA {
-			if selected != nil {
-				return preview, diskinventory.ErrInvalidPartitionTable
-			}
-			selected = partition
-		}
-	}
-	if selected == nil {
-		return preview, diskinventory.ErrEFIFileSystemPartitionMismatch
-	}
-	partitionSignature, err := diskinventory.PartitionSignatureSHA256(inventory.PartitionTable, *selected)
-	if err != nil {
-		return preview, err
-	}
-	selection := diskinventory.NTFSPartitionSelection{
-		DiskFingerprint:          stableID,
-		PartitionScheme:          inventory.PartitionTable.Scheme,
-		PartitionNumber:          selected.Number,
-		PartitionFirstLBA:        selected.FirstLBA,
-		PartitionLastLBA:         selected.LastLBA,
-		PartitionSignatureSHA256: partitionSignature,
 	}
 
 	options := ntfsread.ScanOptions{
@@ -274,4 +257,198 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 		preview.ScanWarning = "La inspección terminó con errores o fue interrumpida; consultá el estado y las advertencias del informe antes de tomar decisiones."
 	}
 	return preview, nil
+}
+
+// resolvePhysicalNTFSPartitionSelection derives the signature from a fresh,
+// verified inventory. A caller cannot inject a device path or stale signature.
+func resolvePhysicalNTFSPartitionSelection(
+	ctx context.Context,
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+	enumerate func(context.Context) (diskinventory.PhysicalDiskEnumeration, error),
+	inspect func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error),
+) (diskinventory.NTFSPartitionSelection, error) {
+	if !diskinventory.ValidPhysicalDiskFingerprint(stableID) || partitionNumber == 0 ||
+		partitionLastLBA < partitionFirstLBA || enumerate == nil || inspect == nil {
+		return diskinventory.NTFSPartitionSelection{}, errors.New("la selección de disco o partición no es válida")
+	}
+	enumeration, err := enumerate(ctx)
+	if err != nil {
+		return diskinventory.NTFSPartitionSelection{}, err
+	}
+	candidate, err := diskinventory.SelectPhysicalDiskCandidate(enumeration, stableID)
+	if err != nil {
+		return diskinventory.NTFSPartitionSelection{}, err
+	}
+	inventory, err := inspect(ctx, candidate.DiskNumber)
+	if err != nil {
+		return diskinventory.NTFSPartitionSelection{}, err
+	}
+	if !diskinventory.DiskSelectionMatchesInventory(candidate, inventory) ||
+		inventory.CollectionStatus != diskinventory.CollectionOK ||
+		!inventory.IdentityVerified || !inventory.PhysicalBusSupported ||
+		inventory.PartitionTable.Status != diskinventory.PartitionTableValid ||
+		!inventory.ReadOnlyHandle || inventory.MutationsApplied {
+		return diskinventory.NTFSPartitionSelection{}, diskinventory.ErrPhysicalDiskEnumerationIncomplete
+	}
+	var selected *diskinventory.PartitionTableEntry
+	for index := range inventory.PartitionTable.Partitions {
+		partition := &inventory.PartitionTable.Partitions[index]
+		if partition.Number == partitionNumber && partition.FirstLBA == partitionFirstLBA &&
+			partition.LastLBA == partitionLastLBA {
+			if selected != nil {
+				return diskinventory.NTFSPartitionSelection{}, diskinventory.ErrInvalidPartitionTable
+			}
+			selected = partition
+		}
+	}
+	if selected == nil {
+		return diskinventory.NTFSPartitionSelection{}, diskinventory.ErrEFIFileSystemPartitionMismatch
+	}
+	partitionSignature, err := diskinventory.PartitionSignatureSHA256(inventory.PartitionTable, *selected)
+	if err != nil {
+		return diskinventory.NTFSPartitionSelection{}, err
+	}
+	return diskinventory.NTFSPartitionSelection{
+		DiskFingerprint:          stableID,
+		PartitionScheme:          inventory.PartitionTable.Scheme,
+		PartitionNumber:          selected.Number,
+		PartitionFirstLBA:        selected.FirstLBA,
+		PartitionLastLBA:         selected.LastLBA,
+		PartitionSignatureSHA256: partitionSignature,
+	}, nil
+}
+
+// ExportPhysicalDiskPartitionNTFSFileByIdentity exports the unnamed $DATA
+// stream of one active MFT record. The destination is selected with a native
+// save dialog, verified to belong to a different physical medium, created
+// exclusively, and read back for size and SHA-256 verification.
+func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdentity(
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+	recordNumber uint64,
+	sequenceNumber uint16,
+) (PhysicalNTFSExportResult, error) {
+	result := PhysicalNTFSExportResult{}
+	if binding == nil {
+		return result, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, enumerate, inspect := binding.ctx, binding.enumerate, binding.inspect
+	verifyDestination, copyStream, choosePath := binding.verifyExportDestination, binding.copyNTFSStream, binding.chooseNTFSExportPath
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return result, ErrBindingNotStarted
+	}
+	if enumerate == nil || inspect == nil || verifyDestination == nil || copyStream == nil || choosePath == nil {
+		return result, diskinventory.ErrSourceUnsupported
+	}
+	if recordNumber == 0 {
+		return result, errors.New("no se puede exportar el registro MFT cero")
+	}
+
+	copyCtx, cancel := context.WithTimeout(ctx, physicalNTFSCopyTimeout)
+	defer cancel()
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		copyCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
+	if err != nil {
+		return result, err
+	}
+	filename := fmt.Sprintf("SOPTRAZ-MFT-%d-%d.bin", recordNumber, sequenceNumber)
+	destinationPath, err := choosePath(filename)
+	if err != nil {
+		return result, err
+	}
+	if strings.TrimSpace(destinationPath) == "" {
+		return result, nil
+	}
+	destinationPath, err = filepath.Abs(destinationPath)
+	if err != nil || filepath.Base(destinationPath) == "." || filepath.Base(destinationPath) == string(filepath.Separator) {
+		return result, errors.New("la ruta elegida para exportar no es válida")
+	}
+	destinationDirectory := filepath.Dir(destinationPath)
+	directoryInfo, err := os.Lstat(destinationDirectory)
+	if err != nil || !directoryInfo.IsDir() || directoryInfo.Mode()&os.ModeSymlink != 0 {
+		return result, errors.New("la carpeta de destino no es un directorio local verificable")
+	}
+	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
+		return result, err
+	}
+
+	destination, err := os.OpenFile(destinationPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return result, fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir: %w", err)
+	}
+	createdInfo, statErr := destination.Stat()
+	removePartial := true
+	defer func() {
+		_ = destination.Close()
+		if removePartial {
+			if currentInfo, currentErr := os.Stat(destinationPath); currentErr == nil &&
+				statErr == nil && os.SameFile(createdInfo, currentInfo) {
+				_ = os.Remove(destinationPath)
+			}
+		}
+	}()
+	if statErr != nil || !createdInfo.Mode().IsRegular() {
+		return result, errors.New("el destino creado no es un archivo regular verificable")
+	}
+
+	identity := ntfsread.FileIdentity{RecordNumber: recordNumber, SequenceNumber: sequenceNumber}
+	copyReport, copyErr := copyStream(copyCtx, selection, identity, "", destination, physicalNTFSExportMaxBytes)
+	result.CopyReport = copyReport
+	if validationErr := diskinventory.ValidateNTFSStreamCopyReport(copyReport); validationErr != nil {
+		return result, fmt.Errorf("el informe de copia no cumple el contrato read-only: %w", validationErr)
+	}
+	if copyErr != nil {
+		return result, fmt.Errorf("no se pudo completar la copia NTFS: %w", copyErr)
+	}
+	if copyReport.Status != diskinventory.NTFSInspectionAvailable {
+		return result, errors.New("la copia NTFS no alcanzó estado completo; el archivo parcial se descarta")
+	}
+	if err := verifyDestination(copyCtx, stableID, destinationDirectory); err != nil {
+		return result, fmt.Errorf("la verificación posterior del destino falló; la copia se descarta: %w", err)
+	}
+	if err := destination.Sync(); err != nil {
+		return result, fmt.Errorf("no se pudo sincronizar el archivo exportado: %w", err)
+	}
+	fileInfo, err := destination.Stat()
+	if err != nil || !fileInfo.Mode().IsRegular() || fileInfo.Size() < 0 ||
+		uint64(fileInfo.Size()) != copyReport.BytesCopied {
+		return result, errors.New("el tamaño del archivo exportado no coincide con el informe de copia")
+	}
+	if _, err := destination.Seek(0, io.SeekStart); err != nil {
+		return result, fmt.Errorf("no se pudo verificar el archivo exportado: %w", err)
+	}
+	digest := sha256.New()
+	readBackBytes, err := io.Copy(digest, destination)
+	if err != nil || readBackBytes < 0 || uint64(readBackBytes) != copyReport.BytesCopied ||
+		hex.EncodeToString(digest.Sum(nil)) != copyReport.SHA256 {
+		return result, errors.New("la verificación SHA-256 de lectura posterior no coincide; el archivo parcial se descarta")
+	}
+	if err := destination.Close(); err != nil {
+		return result, fmt.Errorf("no se pudo cerrar el archivo exportado: %w", err)
+	}
+	pathInfo, err := os.Stat(destinationPath)
+	if err != nil || !os.SameFile(createdInfo, pathInfo) {
+		return result, errors.New("el archivo de destino cambió de identidad durante la exportación")
+	}
+	removePartial = false
+	result.DestinationPath = destinationPath
+	return result, nil
+}
+
+func choosePhysicalNTFSExportPath(filename string) (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", errors.New("el selector nativo de archivos no está disponible")
+	}
+	return app.Dialog.SaveFile().
+		SetTitle("Exportar archivo recuperado desde NTFS").
+		SetFilename(filename).
+		AddFilter("Archivo exportado", "*.*").
+		PromptForSingleSelection()
 }

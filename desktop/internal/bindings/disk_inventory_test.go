@@ -2,7 +2,12 @@ package bindings
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -235,5 +240,172 @@ func TestDiskInventoryBindingNTFSPreviewRejectsUnknownPartitionBeforeNTFSOpen(t 
 	}
 	if called {
 		t.Fatal("unknown partition reached NTFS provider")
+	}
+}
+
+
+func TestDiskInventoryBindingNTFSExportVerifiesSeparateDestinationAndSHA256(t *testing.T) {
+	payload := []byte("verified NTFS export")
+	digest := sha256.Sum256(payload)
+	destinationPath := filepath.Join(t.TempDir(), "recovered.bin")
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	verified, copied := false, false
+	binding.chooseNTFSExportPath = func(filename string) (string, error) {
+		if filename != "SOPTRAZ-MFT-55-7.bin" {
+			t.Fatalf("unexpected suggested filename %q", filename)
+		}
+		return destinationPath, nil
+	}
+	binding.verifyExportDestination = func(_ context.Context, stableID, directory string) error {
+		if stableID != "sha256:"+strings.Repeat("a", 64) || directory != filepath.Dir(destinationPath) {
+			t.Fatalf("unexpected destination verification: id=%s directory=%s", stableID, directory)
+		}
+		verified = true
+		return nil
+	}
+	binding.copyNTFSStream = func(
+		_ context.Context,
+		selection diskinventory.NTFSPartitionSelection,
+		identity ntfsread.FileIdentity,
+		streamName string,
+		writer io.Writer,
+		maximumBytes uint64,
+	) (diskinventory.NTFSStreamCopyReport, error) {
+		copied = true
+		if selection.PartitionNumber != 1 || selection.PartitionFirstLBA != 2048 ||
+			selection.PartitionLastLBA != 4095 || identity.RecordNumber != 55 ||
+			identity.SequenceNumber != 7 || streamName != "" || maximumBytes != physicalNTFSExportMaxBytes {
+			t.Fatalf("unexpected export parameters: selection=%+v identity=%+v stream=%q max=%d",
+				selection, identity, streamName, maximumBytes)
+		}
+		if _, err := writer.Write(payload); err != nil {
+			return diskinventory.NTFSStreamCopyReport{}, err
+		}
+		return diskinventory.NTFSStreamCopyReport{
+			Status:                 diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint:        selection.DiskFingerprint,
+			PartitionScheme:        selection.PartitionScheme,
+			PartitionNumber:        selection.PartitionNumber,
+			PartitionFirstLBA:      selection.PartitionFirstLBA,
+			PartitionLastLBA:       selection.PartitionLastLBA,
+			Identity:               identity,
+			BytesCopied:            uint64(len(payload)),
+			SHA256:                 hex.EncodeToString(digest[:]),
+			ReadOnlyHandle:         true,
+			ExclusiveAccessProven:  false,
+			MutationsApplied:       false,
+			PhysicalReadOnlyProven: false,
+			Findings:               []diskinventory.Finding{},
+		}, nil
+	}
+	result, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verified || !copied || result.DestinationPath != destinationPath ||
+		result.CopyReport.SHA256 != hex.EncodeToString(digest[:]) {
+		t.Fatalf("unexpected export result: verified=%t copied=%t result=%+v", verified, copied, result)
+	}
+	actual, err := os.ReadFile(destinationPath)
+	if err != nil || string(actual) != string(payload) {
+		t.Fatalf("exported file=%q error=%v", actual, err)
+	}
+}
+
+func TestDiskInventoryBindingNTFSExportBlocksSameDiskBeforeCreatingFile(t *testing.T) {
+	destinationPath := filepath.Join(t.TempDir(), "must-not-exist.bin")
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	copied := false
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error {
+		return ErrNTFSExportDestinationSamePhysicalDisk
+	}
+	binding.copyNTFSStream = func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error) {
+		copied = true
+		return diskinventory.NTFSStreamCopyReport{}, nil
+	}
+	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+	); !errors.Is(err, ErrNTFSExportDestinationSamePhysicalDisk) {
+		t.Fatalf("export error=%v, want same physical disk rejection", err)
+	}
+	if copied {
+		t.Fatal("copy provider was called for a destination on the source disk")
+	}
+	if _, err := os.Stat(destinationPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("destination was created before topology verification: %v", err)
+	}
+}
+
+func TestDiskInventoryBindingNTFSExportDiscardsPartialFile(t *testing.T) {
+	destinationPath := filepath.Join(t.TempDir(), "partial.bin")
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	binding.copyNTFSStream = func(_ context.Context, selection diskinventory.NTFSPartitionSelection, identity ntfsread.FileIdentity, _ string, writer io.Writer, _ uint64) (diskinventory.NTFSStreamCopyReport, error) {
+		if _, err := writer.Write([]byte("partial")); err != nil {
+			return diskinventory.NTFSStreamCopyReport{}, err
+		}
+		return diskinventory.NTFSStreamCopyReport{
+			Status:                 diskinventory.NTFSInspectionPartial,
+			DiskFingerprint:        selection.DiskFingerprint,
+			PartitionScheme:        selection.PartitionScheme,
+			PartitionNumber:        selection.PartitionNumber,
+			PartitionFirstLBA:      selection.PartitionFirstLBA,
+			PartitionLastLBA:       selection.PartitionLastLBA,
+			Identity:               identity,
+			ReadOnlyHandle:         true,
+			MutationsApplied:       false,
+			ExclusiveAccessProven:  false,
+			PhysicalReadOnlyProven: false,
+			Findings:               []diskinventory.Finding{},
+		}, errors.New("synthetic partial copy")
+	}
+	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+	); err == nil {
+		t.Fatal("partial export unexpectedly succeeded")
+	}
+	if _, err := os.Stat(destinationPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial destination was not removed: %v", err)
+	}
+}
+
+func TestDiskInventoryBindingNTFSExportCancelDoesNotVerifyOrCopy(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	verified, copied := false, false
+	binding.chooseNTFSExportPath = func(string) (string, error) { return "", nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { verified = true; return nil }
+	binding.copyNTFSStream = func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error) {
+		copied = true
+		return diskinventory.NTFSStreamCopyReport{}, nil
+	}
+	result, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+	)
+	if err != nil || result.DestinationPath != "" || verified || copied {
+		t.Fatalf("cancel should be a no-op: result=%+v error=%v verified=%t copied=%t", result, err, verified, copied)
 	}
 }
