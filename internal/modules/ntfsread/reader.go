@@ -183,10 +183,14 @@ type FileIdentity struct {
 }
 
 type NameLink struct {
-	Name            string `json:"name"`
-	Namespace       string `json:"namespace"`
-	ParentReference uint64 `json:"parent_reference"`
-	ParentSequence  uint16 `json:"parent_sequence"`
+	Name            string     `json:"name"`
+	Namespace       string     `json:"namespace"`
+	ParentReference uint64     `json:"parent_reference"`
+	ParentSequence  uint16     `json:"parent_sequence"`
+	CreatedAt       *time.Time `json:"created_at,omitempty"`
+	ModifiedAt      *time.Time `json:"modified_at,omitempty"`
+	MFTChangedAt    *time.Time `json:"mft_changed_at,omitempty"`
+	AccessedAt      *time.Time `json:"accessed_at,omitempty"`
 }
 
 type Stream struct {
@@ -580,6 +584,10 @@ func (reader *Reader) buildEntry(
 			Namespace:       namespaceName(name.Namespace),
 			ParentReference: name.ParentDirectory,
 			ParentSequence:  name.ParentSeqNum,
+			CreatedAt:       nonZeroTime(name.CreateTime),
+			ModifiedAt:      nonZeroTime(name.ModifyTime),
+			MFTChangedAt:    nonZeroTime(name.MFTChangeTime),
+			AccessedAt:      nonZeroTime(name.AccessTime),
 		})
 	}
 	if namesErr != nil {

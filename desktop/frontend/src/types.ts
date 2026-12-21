@@ -1165,6 +1165,16 @@ export interface PhysicalNTFSScanEntry {
   modified_at?: string;
   mft_changed_at?: string;
   accessed_at?: string;
+  names?: Array<{
+    name: string;
+    namespace: string;
+    parent_reference: number;
+    parent_sequence: number;
+    created_at?: string;
+    modified_at?: string;
+    mft_changed_at?: string;
+    accessed_at?: string;
+  }>;
   wsl_linux_metadata?: {
     source: string;
     mode_string: string;

@@ -103,6 +103,32 @@ func TestScanMFTReportsPathsDeletedMetadataAndAlternateStreams(t *testing.T) {
 	if live.SizeBytes != uint64(len("hello from NTFS")) {
 		t.Fatalf("file size = %d", live.SizeBytes)
 	}
+	wantStandard := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	standardTimes := []*time.Time{live.CreatedAt, live.ModifiedAt, live.MFTChangedAt, live.AccessedAt}
+	for index, got := range standardTimes {
+		if got == nil || !got.Equal(wantStandard) {
+			t.Fatalf("$STANDARD_INFORMATION timestamp %d = %v, want %s", index, got, wantStandard.Format(time.RFC3339))
+		}
+	}
+	if len(live.Names) != 1 {
+		t.Fatalf("$FILE_NAME links = %d, want 1: %+v", len(live.Names), live.Names)
+	}
+	wantFileNameBase := time.Date(2024, 2, 3, 4, 5, 6, 0, time.UTC)
+	fileNameTimes := []*time.Time{
+		live.Names[0].CreatedAt,
+		live.Names[0].ModifiedAt,
+		live.Names[0].MFTChangedAt,
+		live.Names[0].AccessedAt,
+	}
+	for index, got := range fileNameTimes {
+		want := wantFileNameBase.Add(time.Duration(index) * time.Hour)
+		if got == nil || !got.Equal(want) {
+			t.Fatalf("$FILE_NAME timestamp %d = %v, want %s", index, got, want.Format(time.RFC3339))
+		}
+	}
+	if live.CreatedAt.Equal(*live.Names[0].CreatedAt) {
+		t.Fatal("$STANDARD_INFORMATION and $FILE_NAME timestamps were incorrectly conflated")
+	}
 	var unnamed, alternate bool
 	for _, stream := range live.Streams {
 		switch stream.Name {
@@ -523,6 +549,11 @@ func makeFileNameValue(name string, parent uint64, parentSequence uint16) []byte
 	value[4] = byte(parent >> 32)
 	value[5] = byte(parent >> 40)
 	binary.LittleEndian.PutUint16(value[6:8], parentSequence)
+	fileNameTime := time.Date(2024, 2, 3, 4, 5, 6, 0, time.UTC)
+	for index := 0; index < 4; index++ {
+		timestamp := uint64(libntfs.TimeToNTFSTime(fileNameTime.Add(time.Duration(index) * time.Hour)))
+		binary.LittleEndian.PutUint64(value[8+index*8:16+index*8], timestamp)
+	}
 	binary.LittleEndian.PutUint64(value[40:48], 4096)
 	binary.LittleEndian.PutUint64(value[48:56], 4096)
 	binary.LittleEndian.PutUint32(value[56:60], 0x20)

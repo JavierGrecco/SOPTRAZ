@@ -189,6 +189,8 @@ El archivo se crea con exclusión (`O_EXCL`) y permisos restrictivos; nunca se s
 
 Los paneles **Cronología del diario USN** y **Registro transaccional $LogFile** pueden usar directamente la partición NTFS que el técnico seleccionó en el inventario físico Windows/WinPE. Cuando existe una selección física verificada, la interfaz ya no exige que se introduzcan manualmente una ruta de dispositivo, un offset o un tamaño de partición. Los flujos manuales para imágenes o dispositivos accesibles se conservan cuando no hay una selección física.
 
+La cronología separa ahora los tiempos de **$STANDARD_INFORMATION** del registro MFT y los cuatro tiempos de cada atributo **$FILE_NAME** (nombre/enlace y namespace). Conserva los nombres alternativos/hard links y sus referencias parentales sin asignarles artificialmente la ruta primaria del registro. Las fechas se ordenan como observaciones con timestamp, pero se rotulan por origen: los valores de ambas estructuras pueden diferir por el funcionamiento normal de NTFS, actualización parcial, copia, restauración o alteración. Una diferencia no se clasifica automáticamente como timestomping ni como acción de usuario.
+
 Cada consulta física vuelve a enumerar el disco por huella estable, deriva de una tabla fresca la firma de partición y selecciona el rango LBA exacto. El proveedor Windows abre el disco con acceso de lectura, limita el lector al rango de la partición NTFS y revalida sobre el mismo handle la identidad, capacidad, geometría, bus y tabla después de la lectura. La biblioteca NTFS se mantiene en modo read-only; el informe no afirma exclusividad del handle ni protección física frente a escritores externos.
 
 Límites iniciales de Desktop:

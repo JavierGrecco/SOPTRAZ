@@ -178,28 +178,55 @@ export default function NTFSCorrelatedTimelinePanel({
       const state = (entry.deleted ? "Slot inactivo/candidato eliminado: solo metadatos" : "Registro activo") +
         " · Tipo: " + entry.type + " · " + formatBytes(entry.size_bytes);
       const timestamps: Array<[string, string | undefined]> = [
-        ["CreatedAt", entry.created_at],
-        ["ModifiedAt", entry.modified_at],
-        ["MFTChangedAt", entry.mft_changed_at],
-        ["AccessedAt", entry.accessed_at],
+        ["creación", entry.created_at],
+        ["modificación", entry.modified_at],
+        ["cambio del registro", entry.mft_changed_at],
+        ["acceso", entry.accessed_at],
       ];
       let hasMFTTimestamp = false;
       for (const [field, timestamp] of timestamps) {
         if (!timestamp || !Number.isFinite(new Date(timestamp).getTime())) continue;
         hasMFTTimestamp = true;
         rows.push({
-          key: "mft:" + key + ":" + field,
+          key: "mft:" + key + ":standard-information:" + field,
           source: "MFT",
-          title: title + " · " + field,
+          title: title + " · $STANDARD_INFORMATION · " + field,
           timestamp,
           identity: key,
           path: entry.path,
-          detail: state + " · Marca de tiempo almacenada en metadatos NTFS (" + field + "); no acredita por sí sola una acción humana.",
+          detail: state + " · Timestamp de $STANDARD_INFORMATION (" + field + "); describe metadatos del registro MFT, no acredita por sí solo una acción humana.",
           correlation: correlateLabel("MFT", key, relations),
-          temporalLabel: "Timestamp de metadatos MFT",
+          temporalLabel: "Timestamp $STANDARD_INFORMATION",
           sourceOrder: order++,
         });
       }
+
+      for (const [nameIndex, name] of (entry.names ?? []).entries()) {
+        const nameTimestamps: Array<[string, string | undefined]> = [
+          ["creación", name.created_at],
+          ["modificación", name.modified_at],
+          ["cambio del registro", name.mft_changed_at],
+          ["acceso", name.accessed_at],
+        ];
+        for (const [field, timestamp] of nameTimestamps) {
+          if (!timestamp || !Number.isFinite(new Date(timestamp).getTime())) continue;
+          hasMFTTimestamp = true;
+          rows.push({
+            key: "mft:" + key + ":file-name:" + nameIndex + ":" + field,
+            source: "MFT",
+            title: (name.name || title) + " · $FILE_NAME · " + field,
+            timestamp,
+            identity: key,
+            detail: state + " · Timestamp del enlace $FILE_NAME; namespace " + name.namespace +
+              ", padre MFT " + name.parent_reference + "/" + name.parent_sequence +
+              ". Puede diferir de $STANDARD_INFORMATION y no prueba por sí solo actividad humana.",
+            correlation: correlateLabel("MFT", key, relations),
+            temporalLabel: "Timestamp $FILE_NAME",
+            sourceOrder: order++,
+          });
+        }
+      }
+
       if (!hasMFTTimestamp) {
         rows.push({
           key: "mft:" + key + ":" + order,
@@ -291,7 +318,7 @@ export default function NTFSCorrelatedTimelinePanel({
     {hasEvidence && <>
       <div className="tb-ntfs-timeline-group">
         <div className="tb-ntfs-timeline-group-head">
-          <strong>Marcas de tiempo disponibles · USN y MFT</strong>
+          <strong>Fechas observadas · USN y metadatos MFT</strong>
           <span>{dated.length}</span>
         </div>
         {dated.length === 0
@@ -316,7 +343,7 @@ export default function NTFSCorrelatedTimelinePanel({
           <strong>Evidencia sin timestamp comparable</strong>
           <span>{undated.length}</span>
         </div>
-        <p className="tb-cleanup-note">Los LSN solo ordenan registros dentro de $LogFile. Los eventos USN V4 no incluyen hora; los índices $I30 no aportan timestamp. Las MFT pueden conservar marcas CreatedAt/ModifiedAt/MFTChangedAt/AccessedAt, pero son metadatos modificables o desactualizados y no prueban una actividad del usuario.</p>
+        <p className="tb-cleanup-note">Los LSN solo ordenan registros dentro de $LogFile. Los eventos USN V4 no incluyen hora; los índices $I30 no aportan timestamp. $STANDARD_INFORMATION describe el registro MFT; cada $FILE_NAME conserva tiempos asociados a un nombre/enlace. Esas dos fuentes pueden diferir normalmente: la diferencia no demuestra manipulación ni actividad del usuario.</p>
         {undated.length === 0
           ? <p className="tb-cleanup-note">No hay evidencia adicional sin timestamp en las muestras cargadas.</p>
           : undated.map(row => <article className="tb-ntfs-timeline-row" key={row.key}>
@@ -336,6 +363,6 @@ export default function NTFSCorrelatedTimelinePanel({
       </div>
     </>}
     {(mftTruncated || indexTruncated) && <p className="tb-ntfs-timeline-caveat">Cobertura parcial de la vista: {mftTruncated ? "la muestra MFT está limitada a 200 entradas. " : ""}{indexTruncated ? "la muestra $I30 está limitada a 200 evidencias. " : ""}Los resultados de correlación solo representan las entradas visibles, no el volumen completo.</p>}
-    <p className="tb-ntfs-timeline-caveat">La correlación es por identidad MFT y secuencia observada; no prueba que dos registros describan la misma acción humana. CurrentPath es la ruta actual, no la ruta histórica. Las marcas horarias MFT describen valores de metadatos que pueden actualizarse, alterarse o quedar desfasados. No se combinan valores USN y LSN como si fueran un reloj común.</p>
+    <p className="tb-ntfs-timeline-caveat">La correlación es por identidad MFT y secuencia observada; no prueba que dos registros describan la misma acción humana. CurrentPath es la ruta actual, no la ruta histórica. Los tiempos de $STANDARD_INFORMATION pertenecen al registro MFT; los de $FILE_NAME pertenecen a cada nombre/enlace y pueden diferir entre sí. Ambos son metadatos modificables o desactualizados, no pruebas autónomas de actividad. No se combinan valores USN y LSN como si fueran un reloj común.</p>
   </section>;
 }
