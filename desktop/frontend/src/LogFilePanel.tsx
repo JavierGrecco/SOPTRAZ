@@ -46,9 +46,6 @@ export default function LogFilePanel({
   }
 
   useEffect(() => {
-    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
-      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSLogFileScan().catch(() => undefined);
-    }
     setResult(null);
     setError(null);
   }, [
@@ -56,7 +53,18 @@ export default function LogFilePanel({
     physicalSelection?.partition_number,
     physicalSelection?.first_lba,
     physicalSelection?.last_lba,
+  ]);
+
+  useEffect(() => {
+    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
+      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSLogFileScan().catch(() => undefined);
+    }
+  }, [
     activePhysicalSelection,
+    physicalSelection?.stable_id,
+    physicalSelection?.partition_number,
+    physicalSelection?.first_lba,
+    physicalSelection?.last_lba,
   ]);
 
   async function scan() {
@@ -89,7 +97,9 @@ export default function LogFilePanel({
         setResult(next);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo inspeccionar $LogFile.");
+      if (samePhysicalSelection(scanSelection, latestPhysicalSelection.current)) {
+        setError(cause instanceof Error ? cause.message : "No se pudo inspeccionar $LogFile.");
+      }
     } finally {
       setBusy(false);
       setActivePhysicalSelection(null);
