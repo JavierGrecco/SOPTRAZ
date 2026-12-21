@@ -1,7 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { diskInventoryAPI, usnJournalAPI } from "./bridge";
 import type { PhysicalNTFSJournalSelection, USNJournalResponse } from "./types";
 import "./usn-journal.css";
+
+function samePhysicalSelection(
+  left: PhysicalNTFSJournalSelection | null,
+  right: PhysicalNTFSJournalSelection | null,
+): boolean {
+  return left === right || (!!left && !!right &&
+    left.stable_id === right.stable_id &&
+    left.partition_number === right.partition_number &&
+    left.first_lba === right.first_lba &&
+    left.last_lba === right.last_lba);
+}
 
 function formatDate(value?: string): string {
   if (!value) return "Sin timestamp disponible";
@@ -33,6 +44,9 @@ export default function USNJournalPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<USNJournalResponse | null>(null);
+  const [activePhysicalSelection, setActivePhysicalSelection] = useState<PhysicalNTFSJournalSelection | null>(null);
+  const latestPhysicalSelection = useRef<PhysicalNTFSJournalSelection | null>(physicalSelection);
+  latestPhysicalSelection.current = physicalSelection;
 
   function parseRange(value: string): number | null {
     const parsed = Number(value);
@@ -40,6 +54,9 @@ export default function USNJournalPanel({
   }
 
   useEffect(() => {
+    if (activePhysicalSelection && !samePhysicalSelection(activePhysicalSelection, physicalSelection)) {
+      void diskInventoryAPI.CancelPhysicalDiskPartitionNTFSUSNJournalScan().catch(() => undefined);
+    }
     setResult(null);
     setError(null);
   }, [
@@ -47,6 +64,7 @@ export default function USNJournalPanel({
     physicalSelection?.partition_number,
     physicalSelection?.first_lba,
     physicalSelection?.last_lba,
+    activePhysicalSelection,
   ]);
 
   async function scan() {
@@ -57,16 +75,18 @@ export default function USNJournalPanel({
       setError("Indicá una ruta accesible y un rango explícito válido (offset y tamaño en bytes).");
       return;
     }
+    const scanSelection = physicalSelection;
+    setActivePhysicalSelection(scanSelection);
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const next = physicalSelection
+      const next = scanSelection
         ? await diskInventoryAPI.ScanPhysicalDiskPartitionNTFSUSNJournalByIdentity(
-          physicalSelection.stable_id,
-          physicalSelection.partition_number,
-          physicalSelection.first_lba,
-          physicalSelection.last_lba,
+          scanSelection!.stable_id,
+          scanSelection!.partition_number,
+          scanSelection!.first_lba,
+          scanSelection!.last_lba,
           since ? new Date(since).toISOString() : "",
         )
         : await usnJournalAPI.ScanUSNJournal({
@@ -75,17 +95,20 @@ export default function USNJournalPanel({
           size: parsedSize!,
           since: since ? new Date(since).toISOString() : undefined,
         });
-      setResult(next);
+      if (samePhysicalSelection(scanSelection, latestPhysicalSelection.current)) {
+        setResult(next);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo consultar el diario USN.");
     } finally {
       setBusy(false);
+      setActivePhysicalSelection(null);
     }
   }
 
   async function cancel() {
     try {
-      if (physicalSelection) {
+      if (activePhysicalSelection) {
         await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSUSNJournalScan();
       } else {
         await usnJournalAPI.CancelUSNJournalScan();
