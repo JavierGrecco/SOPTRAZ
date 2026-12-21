@@ -26,6 +26,9 @@ const (
 	physicalNTFSPreviewIndexes    = 200
 	physicalNTFSExportMaxBytes    = uint64(1 << 30)
 	physicalNTFSJournalTimeout    = 90 * time.Second
+	physicalNTFSDirectoryTimeout = 90 * time.Second
+	physicalNTFSDirectoryPage    = uint32(100)
+	physicalNTFSDirectoryVisits  = uint64(50_000)
 	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords     = uint64(1000)
 	physicalNTFSLogMaxBytes       = uint64(64 << 20)
@@ -48,6 +51,11 @@ type PhysicalNTFSLogFileResponse struct {
 	Transactions []ntfsread.LogFileTransaction `json:"transactions"`
 }
 
+type PhysicalNTFSDirectoryResponse struct {
+	Report  ntfsread.DirectoryScanReport `json:"report"`
+	Entries []ntfsread.Entry             `json:"entries"`
+}
+
 type PhysicalNTFSExportResult struct {
 	CopyReport      diskinventory.NTFSStreamCopyReport `json:"copy_report"`
 	DestinationPath string                             `json:"destination_path"`
@@ -66,8 +74,10 @@ type DiskInventoryBinding struct {
 	chooseNTFSExportPath    func(string) (string, error)
 	scanPhysicalUSN         func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
 	scanPhysicalLogFile     func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.LogFileScanOptions, func(ntfsread.LogFileEvent) error, func(ntfsread.LogFileTransaction) error) (ntfsread.LogFileScanReport, error)
+	scanPhysicalDirectory   func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, ntfsread.DirectoryScanOptions, func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error)
 	usnCancel               context.CancelFunc
 	logFileCancel           context.CancelFunc
+	directoryCancel         context.CancelFunc
 }
 
 func NewDiskInventoryBinding() *DiskInventoryBinding {
@@ -94,6 +104,7 @@ func NewDiskInventoryBindingWithProviders(
 		chooseNTFSExportPath:    choosePhysicalNTFSExportPath,
 		scanPhysicalUSN:         diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
 		scanPhysicalLogFile:     diskinventory.ScanPhysicalPartitionNTFSLogFile,
+		scanPhysicalDirectory:   diskinventory.ScanPhysicalPartitionNTFSDirectory,
 	}
 }
 
@@ -122,8 +133,8 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 		return nil
 	}
 	binding.mu.Lock()
-	cancelUSN, cancelLogFile := binding.usnCancel, binding.logFileCancel
-	binding.usnCancel, binding.logFileCancel = nil, nil
+	cancelUSN, cancelLogFile, cancelDirectory := binding.usnCancel, binding.logFileCancel, binding.directoryCancel
+	binding.usnCancel, binding.logFileCancel, binding.directoryCancel = nil, nil, nil
 	binding.ctx = nil
 	binding.mu.Unlock()
 	if cancelUSN != nil {
@@ -131,6 +142,9 @@ func (binding *DiskInventoryBinding) ServiceShutdown() error {
 	}
 	if cancelLogFile != nil {
 		cancelLogFile()
+	}
+	if cancelDirectory != nil {
+		cancelDirectory()
 	}
 	return nil
 }
@@ -667,6 +681,84 @@ func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSLogFileScan(
 	binding.mu.RUnlock()
 	if cancel == nil {
 		return errors.New("no hay una inspección física de $LogFile en ejecución")
+	}
+	cancel()
+	return nil
+}
+
+
+// ListPhysicalDiskPartitionNTFSDirectoryByIdentity reads a bounded page from
+// one active directory on a freshly resolved physical NTFS partition.
+func (binding *DiskInventoryBinding) ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
+	stableID string,
+	partitionNumber uint32,
+	partitionFirstLBA, partitionLastLBA uint64,
+	directoryRecord uint64,
+	directorySequence uint16,
+	offset uint64,
+	limit uint32,
+) (PhysicalNTFSDirectoryResponse, error) {
+	response := PhysicalNTFSDirectoryResponse{Entries: []ntfsread.Entry{}}
+	if binding == nil {
+		return response, ErrBindingNotStarted
+	}
+	binding.mu.Lock()
+	ctx, enumerate, inspect, scan := binding.ctx, binding.enumerate, binding.inspect, binding.scanPhysicalDirectory
+	if ctx == nil {
+		binding.mu.Unlock()
+		return response, ErrBindingNotStarted
+	}
+	if binding.directoryCancel != nil {
+		binding.mu.Unlock()
+		return response, errors.New("ya hay una consulta de directorio NTFS en ejecución")
+	}
+	if enumerate == nil || inspect == nil || scan == nil {
+		binding.mu.Unlock()
+		return response, diskinventory.ErrSourceUnsupported
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, physicalNTFSDirectoryTimeout)
+	binding.directoryCancel = cancel
+	binding.mu.Unlock()
+	defer func() {
+		cancel()
+		binding.mu.Lock()
+		binding.directoryCancel = nil
+		binding.mu.Unlock()
+	}()
+
+	selection, err := resolvePhysicalNTFSPartitionSelection(
+		scanCtx, stableID, partitionNumber, partitionFirstLBA, partitionLastLBA, enumerate, inspect,
+	)
+	if err != nil {
+		return response, err
+	}
+	options := ntfsread.DirectoryScanOptions{
+		Offset: offset, Limit: limit, MaxVisited: physicalNTFSDirectoryVisits,
+	}
+	report, err := scan(scanCtx, selection, ntfsread.FileIdentity{
+		RecordNumber: directoryRecord, SequenceNumber: directorySequence,
+	}, options, func(entry ntfsread.Entry) error {
+		if uint64(len(response.Entries)) >= uint64(ntfsread.MaxDirectoryPageLimit) {
+			return errors.New("la página del explorador NTFS superó el máximo de entradas de Desktop")
+		}
+		response.Entries = append(response.Entries, entry)
+		return nil
+	})
+	response.Report = report
+	return response, err
+}
+
+// CancelPhysicalDiskPartitionNTFSDirectoryScan requests cancellation of the
+// current physical NTFS directory page query.
+func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSDirectoryScan() error {
+	if binding == nil {
+		return ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	cancel := binding.directoryCancel
+	binding.mu.RUnlock()
+	if cancel == nil {
+		return errors.New("no hay una consulta de directorio NTFS en ejecución")
 	}
 	cancel()
 	return nil
