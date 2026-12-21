@@ -772,7 +772,6 @@ func TestDiskInventoryBindingDirectoryScanCanBeCancelled(t *testing.T) {
 	}
 }
 
-
 func TestDiskInventoryBindingExportsVerifiedNTFSBatchToOneDirectory(t *testing.T) {
 	payloads := map[uint64][]byte{
 		55: []byte("first recovered payload"),
@@ -818,20 +817,20 @@ func TestDiskInventoryBindingExportsVerifiedNTFSBatchToOneDirectory(t *testing.T
 		}
 		digest := sha256.Sum256(payload)
 		return diskinventory.NTFSStreamCopyReport{
-			Status: diskinventory.NTFSInspectionAvailable,
-			DiskFingerprint: selection.DiskFingerprint,
-			PartitionScheme: selection.PartitionScheme,
-			PartitionNumber: selection.PartitionNumber,
-			PartitionFirstLBA: selection.PartitionFirstLBA,
-			PartitionLastLBA: selection.PartitionLastLBA,
-			Identity: identity,
-			BytesCopied: uint64(len(payload)),
-			SHA256: hex.EncodeToString(digest[:]),
-			ReadOnlyHandle: true,
-			ExclusiveAccessProven: false,
-			MutationsApplied: false,
+			Status:                 diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint:        selection.DiskFingerprint,
+			PartitionScheme:        selection.PartitionScheme,
+			PartitionNumber:        selection.PartitionNumber,
+			PartitionFirstLBA:      selection.PartitionFirstLBA,
+			PartitionLastLBA:       selection.PartitionLastLBA,
+			Identity:               identity,
+			BytesCopied:            uint64(len(payload)),
+			SHA256:                 hex.EncodeToString(digest[:]),
+			ReadOnlyHandle:         true,
+			ExclusiveAccessProven:  false,
+			MutationsApplied:       false,
 			PhysicalReadOnlyProven: false,
-			Findings: []diskinventory.Finding{},
+			Findings:               []diskinventory.Finding{},
 		}, nil
 	}
 	response, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
@@ -892,16 +891,20 @@ func TestDiskInventoryBindingNTFSBatchKeepsCompletedFilesOnLaterFailure(t *testi
 		}
 		digest := sha256.Sum256(firstPayload)
 		return diskinventory.NTFSStreamCopyReport{
-			Status: diskinventory.NTFSInspectionAvailable,
-			DiskFingerprint: selection.DiskFingerprint,
-			PartitionScheme: selection.PartitionScheme,
-			PartitionNumber: selection.PartitionNumber,
-			PartitionFirstLBA: selection.PartitionFirstLBA,
-			PartitionLastLBA: selection.PartitionLastLBA,
-			Identity: identity, BytesCopied: uint64(len(firstPayload)),
-			SHA256: hex.EncodeToString(digest[:]), ReadOnlyHandle: true,
-			ExclusiveAccessProven: false, MutationsApplied: false, PhysicalReadOnlyProven: false,
-			Findings: []diskinventory.Finding{},
+			Status:                 diskinventory.NTFSInspectionAvailable,
+			DiskFingerprint:        selection.DiskFingerprint,
+			PartitionScheme:        selection.PartitionScheme,
+			PartitionNumber:        selection.PartitionNumber,
+			PartitionFirstLBA:      selection.PartitionFirstLBA,
+			PartitionLastLBA:       selection.PartitionLastLBA,
+			Identity:               identity,
+			BytesCopied:            uint64(len(firstPayload)),
+			SHA256:                 hex.EncodeToString(digest[:]),
+			ReadOnlyHandle:         true,
+			ExclusiveAccessProven:  false,
+			MutationsApplied:       false,
+			PhysicalReadOnlyProven: false,
+			Findings:               []diskinventory.Finding{},
 		}, nil
 	}
 	response, err := binding.ExportPhysicalDiskPartitionNTFSBatchByIdentity(

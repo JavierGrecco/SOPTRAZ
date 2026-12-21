@@ -19,23 +19,23 @@ import (
 )
 
 const (
-	physicalDiskInventoryTimeout  = 20 * time.Second
-	physicalNTFSInspectionTimeout = 2 * time.Minute
-	physicalNTFSCopyTimeout       = 5 * time.Minute
-	physicalNTFSPreviewEntries    = 200
-	physicalNTFSPreviewIndexes    = 200
-	physicalNTFSExportMaxBytes    = uint64(1 << 30)
-	physicalNTFSJournalTimeout    = 90 * time.Second
-	physicalNTFSDirectoryTimeout  = 90 * time.Second
-	physicalNTFSDirectoryPage     = uint32(100)
+	physicalDiskInventoryTimeout    = 20 * time.Second
+	physicalNTFSInspectionTimeout   = 2 * time.Minute
+	physicalNTFSCopyTimeout         = 5 * time.Minute
+	physicalNTFSPreviewEntries      = 200
+	physicalNTFSPreviewIndexes      = 200
+	physicalNTFSExportMaxBytes      = uint64(1 << 30)
+	physicalNTFSJournalTimeout      = 90 * time.Second
+	physicalNTFSDirectoryTimeout    = 90 * time.Second
+	physicalNTFSDirectoryPage       = uint32(100)
 	physicalNTFSDirectoryVisits     = uint64(100_000)
-	physicalNTFSBatchExportMaxFiles  = 50
-	physicalNTFSBatchExportMaxBytes  = uint64(5 << 30)
-	physicalNTFSBatchExportTimeout   = 15 * time.Minute
-	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
-	physicalNTFSUSNMaxRecords     = uint64(1000)
-	physicalNTFSLogMaxBytes       = uint64(64 << 20)
-	physicalNTFSLogMaxRecords     = uint64(2500)
+	physicalNTFSBatchExportMaxFiles = 50
+	physicalNTFSBatchExportMaxBytes = uint64(5 << 30)
+	physicalNTFSBatchExportTimeout  = 15 * time.Minute
+	physicalNTFSUSNMaxBytes         = uint64(16 << 20)
+	physicalNTFSUSNMaxRecords       = uint64(1000)
+	physicalNTFSLogMaxBytes         = uint64(64 << 20)
+	physicalNTFSLogMaxRecords       = uint64(2500)
 )
 
 var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")
@@ -91,23 +91,23 @@ type PhysicalNTFSBatchExportResponse struct {
 // DiskInventoryBinding exposes bounded physical-disk discovery, read-only
 // partition inspection, and verified NTFS file export to Field Desktop.
 type DiskInventoryBinding struct {
-	mu                      sync.RWMutex
-	ctx                     context.Context
-	enumerate               func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
-	inspect                 func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error)
-	inspectNTFS             func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
-	verifyExportDestination func(context.Context, string, string) error
-	copyNTFSStream          func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
+	mu                        sync.RWMutex
+	ctx                       context.Context
+	enumerate                 func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
+	inspect                   func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error)
+	inspectNTFS               func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
+	verifyExportDestination   func(context.Context, string, string) error
+	copyNTFSStream            func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
 	chooseNTFSExportPath      func(string) (string, error)
 	chooseNTFSExportDirectory func() (string, error)
 	batchExportBusy           bool
 	batchExportCancel         context.CancelFunc
-	scanPhysicalUSN         func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
-	scanPhysicalLogFile     func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.LogFileScanOptions, func(ntfsread.LogFileEvent) error, func(ntfsread.LogFileTransaction) error) (ntfsread.LogFileScanReport, error)
-	scanPhysicalDirectory   func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, ntfsread.DirectoryScanOptions, func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error)
-	usnCancel               context.CancelFunc
-	logFileCancel           context.CancelFunc
-	directoryCancel         context.CancelFunc
+	scanPhysicalUSN           func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
+	scanPhysicalLogFile       func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.LogFileScanOptions, func(ntfsread.LogFileEvent) error, func(ntfsread.LogFileTransaction) error) (ntfsread.LogFileScanReport, error)
+	scanPhysicalDirectory     func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, ntfsread.DirectoryScanOptions, func(ntfsread.Entry) error) (ntfsread.DirectoryScanReport, error)
+	usnCancel                 context.CancelFunc
+	logFileCancel             context.CancelFunc
+	directoryCancel           context.CancelFunc
 }
 
 func NewDiskInventoryBinding() *DiskInventoryBinding {
@@ -129,13 +129,13 @@ func NewDiskInventoryBindingWithProviders(
 		inspectNTFS: func(ctx context.Context, selection diskinventory.NTFSPartitionSelection, options ntfsread.ScanOptions, emit diskinventory.NTFSInspectionEmitter, indexEmit diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error) {
 			return diskinventory.InspectPhysicalPartitionNTFS(ctx, selection, options, emit, indexEmit)
 		},
-		verifyExportDestination: verifyNTFSExportDestinationNative,
-		copyNTFSStream:          diskinventory.CopyPhysicalPartitionNTFSStream,
+		verifyExportDestination:   verifyNTFSExportDestinationNative,
+		copyNTFSStream:            diskinventory.CopyPhysicalPartitionNTFSStream,
 		chooseNTFSExportPath:      choosePhysicalNTFSExportPath,
 		chooseNTFSExportDirectory: choosePhysicalNTFSExportDirectory,
-		scanPhysicalUSN:         diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
-		scanPhysicalLogFile:     diskinventory.ScanPhysicalPartitionNTFSLogFile,
-		scanPhysicalDirectory:   diskinventory.ScanPhysicalPartitionNTFSDirectory,
+		scanPhysicalUSN:           diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
+		scanPhysicalLogFile:       diskinventory.ScanPhysicalPartitionNTFSLogFile,
+		scanPhysicalDirectory:     diskinventory.ScanPhysicalPartitionNTFSDirectory,
 	}
 }
 
