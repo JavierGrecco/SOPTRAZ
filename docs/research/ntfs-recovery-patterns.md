@@ -132,3 +132,14 @@ Para TSK, TestDisk y PhotoRec el empaquetado debe ser específico por SO/arquite
 8. Solo después implementar recuperación de contenido borrado: `$Bitmap`, runlists, compresión/sparse, EFS y consistencia temporal. El hallazgo de un nombre nunca será una promesa de contenido recuperable.
 
 **No habilitado:** escritura/reparación NTFS, recuperación automática de contenido borrado, replay de `$LogFile`, desbloqueo BitLocker/EFS, modificación de particiones o reparación de arranque.
+
+
+## Revisión de uso real de libntfs — 2026-12-21
+
+- **Conectado al informe (schema 1.2.0):** `Volume.Capabilities()` y `HasChangeJournal()`; se separa capacidad NTFS (`$LogFile`) de estado real del Change Journal (`$UsnJrnl`).
+- **Conectado de forma optativa:** `File.LinuxAttributes()`; metadata WSL1/WSL2 normalizada en ambos recorridos NTFS mediante `--include-linux-metadata`.
+- **Conectado de forma optativa:** `libntfs.Options.Strict`; `--strict` conserva `ReadOnly: true` incluso cuando el origen implementa `WriterAt`.
+- **Aún no habilitado:** ACL/SID globales y `$Secure:$SDS`; falta una consulta con presupuesto de memoria y salida redactada.
+- **Aún no habilitado:** `LXXATTR` y EAs arbitrarios; el layout LXXATTR es empírico/no documentado por Microsoft y los valores pueden ser sensibles.
+- **Aún no habilitado:** view indexes `$R/$SII/$SDH/$O/$Q`; requieren límites por tiempo/entradas y corpus de validación.
+- **Aún no habilitado:** APIs de escritura/replay y recuperación de contenido eliminado; permanecen detrás del supervisor, backup, rollback y revisión de seguridad.

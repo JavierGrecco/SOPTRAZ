@@ -674,3 +674,12 @@ Se refuerza el lector read-only de `$UsnJrnl:$J` con validación del orden lógi
 - Tests sintéticos cubren secuencia creciente, regresión y duplicados, además de comprobar que los callbacks mantienen el orden observado.
 - Este cambio permanece en la única rama de trabajo del PR #142. La validación CI de la nueva cabeza queda pendiente; no se afirma prueba con hardware NTFS real ni se habilita escritura, replay o recuperación de contenido.
 
+
+
+## Field Rescue — libntfs v0.3.6, NTFS/WSL (2026-12-21)
+
+- Informe NTFS schema 1.2.0: capacidades del formato y estado real de $UsnJrnl.
+- ntfs-scan y ntfs-scan-partition: opciones optativas para metadata estructurada WSL1/WSL2 y validación estructural strict.
+- El proveedor físico Windows/WinPE propaga el mismo modo strict al lector y conserva revalidación posterior del handle.
+- Tests sintéticos cubren capacidades, estado de journal, strict sin writer y normalización de metadata WSL.
+- La nueva cabeza necesita CI verde; no se declara aprobada antes de observar esos resultados.

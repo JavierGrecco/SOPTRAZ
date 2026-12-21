@@ -151,3 +151,12 @@ La salida **no se reordena** para ocultar la anomalía: conserva exactamente el 
 Microsoft documenta que los nuevos registros se anexan al final del stream y que los USN identifican su desplazamiento; también advierte que NTFS puede eliminar registros antiguos y consolidar varios cambios en una misma marca de motivo. SOPTRAZ usa la monotonía como una comprobación de consistencia del stream, no como prueba de que cada operación del usuario haya quedado registrada.
 
 Referencias: [Change Journal Records](https://learn.microsoft.com/en-us/windows/win32/fileio/change-journal-records) · [Using the Change Journal Identifier](https://learn.microsoft.com/en-us/windows/win32/fileio/using-the-change-journal-identifier) · [Walking a Buffer of Change Journal Records](https://learn.microsoft.com/en-us/windows/desktop/FileIO/walking-a-buffer-of-change-journal-records).
+
+
+## Cobertura ampliada de libntfs v0.3.6 — 2026-12-21
+
+El contrato NTFS se amplía a `1.2.0`: ahora presenta `Volume.Capabilities()` y `HasChangeJournal()`. La matriz describe lo que NTFS puede almacenar; no prueba que cada capacidad esté habilitada. El estado de `$UsnJrnl` distingue diario presente, ausente, vacío/sparse o no consultable. `$LogFile` se informa por separado como capacidad estructural de NTFS.
+
+Los comandos `ntfs-scan` y `ntfs-scan-partition` admiten `--include-linux-metadata` para exponer metadata POSIX WSL1/WSL2 normalizada (modo, permisos, tipo, UID/GID, device ID y tiempos). Los bytes EA y valores internos `LXXATTR` no se exportan. Ambos comandos aceptan `--strict`, que activa validación estructural estricta upstream conservando `ReadOnly: true`; el modo tolerante sigue siendo el predeterminado para recuperar evidencia parcial en volúmenes dañados.
+
+ACL/SID completos y `$Secure:$SDS` no se enumeran automáticamente: el upstream indexa esa tabla global en memoria y antes de exponer ACL necesitamos un presupuesto de memoria y redacción de SID/ACE. Tampoco se habilitan valores EA arbitrarios, view indexes sin límites, escrituras, replay, fixup o reparación.
