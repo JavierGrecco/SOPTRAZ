@@ -196,6 +196,7 @@ func writeNTFSUSNSummary(w io.Writer, source string, offset, size uint64, report
 	fmt.Fprintf(w, "USN: primero %v · último %v · anteriores a ventana: %d · V4 sin hora: %d · dañados: %d\n",
 		report.FirstUSN, report.LastUSN, report.RecordsBeforeWindow,
 		report.RecordsWithUnknownTimestamp, report.RecordsMalformed)
+	fmt.Fprintf(w, "Orden USN: regresiones %d · valores duplicados %d\n", report.USNOrderRegressions, report.USNDuplicateValues)
 	fmt.Fprintf(w, "Asignación: primer rango desde %d · sparse/omitidos: %d bytes en %d huecos · límite bytes: %t · límite registros: %t\n",
 		report.FirstAllocatedOffset, report.SparseBytesSkipped, report.SparseGapsObserved,
 		report.ByteLimitReached, report.RecordLimitReached)

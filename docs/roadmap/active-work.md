@@ -661,3 +661,16 @@ El alcance del Centro de Recuperación queda ampliado: además de recuperar un W
 - **Bloqueo:** no habilitar escritores hasta TUF M1.4/#5, supervisor M1.5/#4, offline #121, identidad/preservación #136, backups verificados, simulación, doble confirmación y matriz física. RAID, VMD/RST, Storage Spaces, dynamic disks, LUKS/LVM y 4Kn quedan bloqueados hasta validación específica.
 
 La entrega se ordena en P0 inventario/grafo; P1 backup/planificador; P2 crear/formatear discos vacíos; P3 particiones de datos y resize; P4 boot repair de un SO; P5 operaciones multi-OS; P6 move/copy, RAID/cifrado y saneamiento avanzado.
+
+
+## Field Rescue — consistencia de la cronología USN (2026-12-21)
+
+Se refuerza el lector read-only de `$UsnJrnl:$J` con validación del orden lógico:
+
+- Cuenta por separado USN regresivos y valores duplicados al parsear los registros.
+- Si detecta una anomalía, conserva la secuencia original, agrega `ntfs_usn_sequence_not_monotonic` y degrada el estado a `partial`; nunca ordena ni corrige los datos.
+- La validación ocurre antes del filtro temporal `--since`, por lo que una anomalía en registros fuera de la ventana no desaparece del informe.
+- El CLI muestra ambos contadores y la guía NTFS aclara la diferencia entre consistencia del stream y cobertura histórica completa.
+- Tests sintéticos cubren secuencia creciente, regresión y duplicados, además de comprobar que los callbacks mantienen el orden observado.
+- Este cambio permanece en la única rama de trabajo del PR #142. La validación CI de la nueva cabeza queda pendiente; no se afirma prueba con hardware NTFS real ni se habilita escritura, replay o recuperación de contenido.
+

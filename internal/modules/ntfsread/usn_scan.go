@@ -79,6 +79,8 @@ type USNScanReport struct {
 	IncompleteTailBytes         uint64     `json:"incomplete_tail_bytes"`
 	FirstUSN                    *int64     `json:"first_usn,omitempty"`
 	LastUSN                     *int64     `json:"last_usn,omitempty"`
+	USNOrderRegressions          uint64     `json:"usn_order_regressions"`
+	USNDuplicateValues           uint64     `json:"usn_duplicate_values"`
 	EarliestObservedAt          *time.Time `json:"earliest_observed_at,omitempty"`
 	LatestObservedAt            *time.Time `json:"latest_observed_at,omitempty"`
 	MFTCurrentMatches           uint64     `json:"mft_current_matches"`
@@ -334,6 +336,8 @@ func mergeUSNReport(target *USNScanReport, source USNScanReport) {
 	target.IncompleteTailBytes = source.IncompleteTailBytes
 	target.FirstUSN = source.FirstUSN
 	target.LastUSN = source.LastUSN
+	target.USNOrderRegressions = source.USNOrderRegressions
+	target.USNDuplicateValues = source.USNDuplicateValues
 	target.EarliestObservedAt = source.EarliestObservedAt
 	target.LatestObservedAt = source.LatestObservedAt
 	target.ByteLimitReached = source.ByteLimitReached
@@ -584,6 +588,18 @@ func walkUSNBuffer(
 		if report.FirstUSN == nil {
 			value := record.USN
 			report.FirstUSN = &value
+		}
+		if report.LastUSN != nil {
+			switch {
+			case record.USN < *report.LastUSN:
+				report.USNOrderRegressions++
+				report.Status = StatusPartial
+				addUSNFinding(report, "ntfs_usn_sequence_not_monotonic", "El stream contiene valores USN regresivos o repetidos; se conserva el orden leído y no se considera íntegra la cronología.")
+			case record.USN == *report.LastUSN:
+				report.USNDuplicateValues++
+				report.Status = StatusPartial
+				addUSNFinding(report, "ntfs_usn_sequence_not_monotonic", "El stream contiene valores USN regresivos o repetidos; se conserva el orden leído y no se considera íntegra la cronología.")
+			}
 		}
 		last := record.USN
 		report.LastUSN = &last

@@ -140,3 +140,14 @@ El parser NTFS y la CLI basada en `io.ReaderAt` son comunes a Windows, Linux y m
 | Security descriptors, ACL/SID y extended attributes | Evaluación posterior para reporte de permisos y atributos WSL/POSIX, filtrando datos sensibles. |
 | `Volume.ReportContext` | No usar como salida de producción sin límites: materializa un reporte grande y la cancelación no devuelve un informe parcial. El callback de SOPTRAZ es preferible. |
 
+
+ 
+## Comprobación de integridad de la secuencia USN
+
+`ntfs-usn-scan` compara cada USN parseado con el anterior en el orden lógico del stream. Cuenta por separado valores regresivos y duplicados. Si encuentra cualquiera de ellos, el informe pasa a `partial` y agrega el finding `ntfs_usn_sequence_not_monotonic`.
+
+La salida **no se reordena** para ocultar la anomalía: conserva exactamente el orden leído y expone ambos contadores en el resumen. La comprobación se aplica también a registros que luego quedan fuera de `--since`, porque primero se valida la secuencia de los registros parseados y después se filtra la presentación. Una secuencia estrictamente creciente no demuestra que el diario esté completo: la retención, los rangos sparse, la recreación del diario y los registros que NTFS consolida siguen limitando la evidencia.
+
+Microsoft documenta que los nuevos registros se anexan al final del stream y que los USN identifican su desplazamiento; también advierte que NTFS puede eliminar registros antiguos y consolidar varios cambios en una misma marca de motivo. SOPTRAZ usa la monotonía como una comprobación de consistencia del stream, no como prueba de que cada operación del usuario haya quedado registrada.
+
+Referencias: [Change Journal Records](https://learn.microsoft.com/en-us/windows/win32/fileio/change-journal-records) · [Using the Change Journal Identifier](https://learn.microsoft.com/en-us/windows/win32/fileio/using-the-change-journal-identifier) · [Walking a Buffer of Change Journal Records](https://learn.microsoft.com/en-us/windows/desktop/FileIO/walking-a-buffer-of-change-journal-records).

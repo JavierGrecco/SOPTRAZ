@@ -84,6 +84,83 @@ func TestScanUSNJournalStreamCarriesRecordAcrossReadChunks(t *testing.T) {
 	}
 }
 
+
+func TestScanUSNJournalStreamChecksUSNOrderWithoutReordering(t *testing.T) {
+	cases := []struct {
+		name        string
+		usns        []int64
+		regressions uint64
+		duplicates  uint64
+		status      string
+	}{
+		{name: "strictly increasing", usns: []int64{100, 200, 300}, status: StatusAvailable},
+		{name: "regression", usns: []int64{300, 200, 400}, regressions: 1, status: StatusPartial},
+		{name: "duplicate", usns: []int64{300, 300, 400}, duplicates: 1, status: StatusPartial},
+	}
+	stamp := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	names := []string{"one.txt", "two.txt", "three.txt"}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			var data []byte
+			for index, value := range test.usns {
+				record := makeUSNTestRecordV2(
+					t,
+					uint64(500+index),
+					uint16(20+index),
+					5,
+					2,
+					value,
+					stamp.Add(time.Duration(index)*time.Second),
+					libntfs.USNReasonFileCreate,
+					names[index],
+				)
+				data = append(data, record...)
+			}
+			journal := &fakeUSNJournal{
+				data: data,
+				fragments: []libntfs.FileFragment{{
+					FileOffset: 0,
+					Length:     int64(len(data)),
+				}},
+			}
+
+			var observed []int64
+			report, err := scanUSNJournalStream(context.Background(), journal, USNScanOptions{
+				MaxBytes:   uint64(len(data)),
+				MaxRecords: uint64(len(test.usns) + 1),
+			}, func(event *libntfs.USNRecord) error {
+				observed = append(observed, event.USN)
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("scanUSNJournalStream() error = %v", err)
+			}
+			if len(observed) != len(test.usns) {
+				t.Fatalf("observed %d records, want %d: %v", len(observed), len(test.usns), observed)
+			}
+			for index, want := range test.usns {
+				if observed[index] != want {
+					t.Fatalf("stream order changed at %d: got %v, want %v", index, observed, test.usns)
+				}
+			}
+			if report.USNOrderRegressions != test.regressions || report.USNDuplicateValues != test.duplicates {
+				t.Fatalf("sequence counters = regressions:%d duplicates:%d, want %d/%d",
+					report.USNOrderRegressions, report.USNDuplicateValues, test.regressions, test.duplicates)
+			}
+			if report.Status != test.status {
+				t.Fatalf("status = %q, want %q", report.Status, test.status)
+			}
+			if report.LastUSN == nil || *report.LastUSN != test.usns[len(test.usns)-1] {
+				t.Fatalf("last USN = %v, want %d", report.LastUSN, test.usns[len(test.usns)-1])
+			}
+			if (test.regressions+test.duplicates > 0) != (len(report.Warnings) > 0) {
+				t.Fatalf("warning presence does not match sequence anomaly: %+v", report.Warnings)
+			}
+		})
+	}
+}
+
 func TestScanUSNJournalStreamEnforcesByteBudget(t *testing.T) {
 	record := makeUSNTestRecordV2(t, 42, 8, 5, 2, 901, time.Now().UTC(), libntfs.USNReasonDataOverwrite, "large.bin")
 	data := make([]byte, 3*usnReadChunkBytes)
