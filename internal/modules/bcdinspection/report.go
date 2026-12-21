@@ -42,8 +42,9 @@ type Report struct {
 	Path               string    `json:"path"`
 	FileSizeBytes      uint32    `json:"file_size_bytes,omitempty"`
 	SnapshotSHA256     string    `json:"snapshot_sha256,omitempty"`
-	RegistryHiveStatus string    `json:"registry_hive_status"`
-	Findings           []Finding `json:"findings"`
+	RegistryHiveStatus string                                   `json:"registry_hive_status"`
+	Configuration      *windowsoffline.BCDBootConfigurationReport `json:"configuration,omitempty"`
+	Findings           []Finding                                `json:"findings"`
 	MutationsApplied   bool      `json:"mutations_applied"`
 	DiskWritesEnabled  bool      `json:"disk_writes_enabled"`
 	ToolsInvoked       bool      `json:"tools_invoked"`
@@ -116,7 +117,16 @@ func InspectWindowsBCDStore(
 	}
 	switch inspection.Status {
 	case windowsoffline.RegistryHiveClean:
-		report.Status = StatusAvailable
+		configuration := windowsoffline.ReadBCDBootConfigurationSnapshot(snapshot)
+		report.Configuration = &configuration
+		for _, warning := range configuration.Warnings {
+			report.addFinding(warning.Code, warning.Message)
+		}
+		if configuration.Status == windowsoffline.BCDBootConfigurationAvailable {
+			report.Status = StatusAvailable
+		} else {
+			report.Status = StatusPartial
+		}
 	case windowsoffline.RegistryHivePartial, windowsoffline.RegistryHiveDirtyUnreplayed:
 		report.Status = StatusPartial
 	case windowsoffline.RegistryHiveCorrupt:
@@ -209,6 +219,9 @@ func ValidateReport(report Report) error {
 		len(report.Findings) > maxFindings || report.FileSizeBytes > uint32(maxBCDStoreBytes) {
 		return errors.New("BCD inspection report violates bounded read-only invariants")
 	}
+	if report.Configuration != nil && windowsoffline.ValidateBCDBootConfigurationReport(*report.Configuration) != nil {
+		return errors.New("invalid BCD semantic configuration report")
+	}
 	if report.SnapshotSHA256 != "" {
 		digest, err := hex.DecodeString(report.SnapshotSHA256)
 		if err != nil || len(digest) != 32 || strings.ToLower(report.SnapshotSHA256) != report.SnapshotSHA256 {
@@ -221,8 +234,9 @@ func ValidateReport(report Report) error {
 		}
 	}
 	if report.Status == StatusAvailable &&
-		(report.RegistryHiveStatus != windowsoffline.RegistryHiveClean || report.SnapshotSHA256 == "" || report.FileSizeBytes < 4096) {
-		return errors.New("available BCD inspection lacks a clean REGF snapshot")
+		(report.RegistryHiveStatus != windowsoffline.RegistryHiveClean || report.SnapshotSHA256 == "" || report.FileSizeBytes < 4096 ||
+			report.Configuration == nil || report.Configuration.Status != windowsoffline.BCDBootConfigurationAvailable) {
+		return errors.New("available BCD inspection lacks a clean REGF snapshot and interpreted boot configuration")
 	}
 	return nil
 }

@@ -29,8 +29,11 @@ func TestInspectWindowsBCDStoreAcceptsOnlyStructurallyCleanREGFSnapshot(t *testi
 	if err := ValidateReport(report); err != nil {
 		t.Fatalf("valid BCD report rejected: %v; report=%+v", err, report)
 	}
-	if report.Status != StatusAvailable || report.RegistryHiveStatus != windowsoffline.RegistryHiveClean {
+	if report.RegistryHiveStatus != windowsoffline.RegistryHiveClean {
 		t.Fatalf("valid hive not reported as structurally clean: %+v", report)
+	}
+	if report.Status != StatusPartial || report.Configuration == nil || report.Configuration.Status != windowsoffline.BCDBootConfigurationPartial {
+		t.Fatalf("a REGF-clean hive without BCD object structure must remain semantically partial: %+v", report)
 	}
 	if report.FileSizeBytes != uint32(len(hive)) || len(report.SnapshotSHA256) != 64 {
 		t.Fatalf("missing BCD size or snapshot digest: %+v", report)
