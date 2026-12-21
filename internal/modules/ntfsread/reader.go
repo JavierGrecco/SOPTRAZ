@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	SchemaVersion = "1.1.0"
+	SchemaVersion = "1.2.0"
 
 	StatusAvailable   = "available"
 	StatusPartial     = "partial"
@@ -42,23 +42,35 @@ var (
 // read-only API. The underlying ReaderAt is bounded to the selected partition;
 // no NTFS offset can escape into an adjacent partition.
 type Reader struct {
-	mu          sync.RWMutex
-	volume      *libntfs.Volume
-	closed      bool
-	volumeBytes uint64
+	mu               sync.RWMutex
+	volume           *libntfs.Volume
+	closed           bool
+	volumeBytes      uint64
+	strictValidation bool
 }
 
-// OpenReadOnly opens exactly one NTFS partition. The source must already refer
-// to the selected physical disk or image; partitionBytes is its inclusive byte
-// length. The library itself has no writer handle, even if the caller's source
-// happens to implement io.WriterAt.
+// OpenOptions controls optional parser validation without weakening the
+// enforced read-only mode.
+type OpenOptions struct {
+	// Strict turns structural damage tolerated by recovery mode into errors.
+	// It is opt-in because a damaged volume may still yield useful partial evidence.
+	Strict bool
+}
+
+// OpenReadOnly opens exactly one NTFS partition in tolerant recovery mode.
 func OpenReadOnly(source io.ReaderAt, partitionBytes uint64) (*Reader, error) {
+	return OpenReadOnlyWithOptions(source, partitionBytes, OpenOptions{})
+}
+
+// OpenReadOnlyWithOptions opens one bounded NTFS partition. The parser receives
+// an enforced read-only handle even when the source implements io.WriterAt.
+func OpenReadOnlyWithOptions(source io.ReaderAt, partitionBytes uint64, options OpenOptions) (*Reader, error) {
 	if source == nil || partitionBytes < 512 || partitionBytes > math.MaxInt64 {
 		return nil, ErrInvalidSelection
 	}
 
 	bounded := io.NewSectionReader(source, 0, int64(partitionBytes))
-	volume, err := libntfs.OpenReadOnly(bounded)
+	volume, err := libntfs.OpenWithOptions(bounded, libntfs.Options{ReadOnly: true, Strict: options.Strict})
 	if err != nil {
 		return nil, fmt.Errorf("open NTFS partition read-only: %w", err)
 	}
@@ -75,7 +87,7 @@ func OpenReadOnly(source io.ReaderAt, partitionBytes uint64) (*Reader, error) {
 		return nil, fmt.Errorf("%w: NTFS volume size %d exceeds selected partition %d", ErrInvalidSelection, size, partitionBytes)
 	}
 
-	return &Reader{volume: volume, volumeBytes: size}, nil
+	return &Reader{volume: volume, volumeBytes: size, strictValidation: options.Strict}, nil
 }
 
 // Close closes the parser volume. It does not close the caller-owned physical
@@ -105,6 +117,10 @@ type ScanOptions struct {
 	IncludeDeleted bool
 	// IncludeStreams emits all $DATA streams, including alternate data streams.
 	IncludeStreams bool
+	// IncludeLinuxMetadata opt-in reads normalized WSL1/WSL2 POSIX metadata only.
+	IncludeLinuxMetadata bool
+	// StrictValidation must match OpenOptions.Strict used when opening the Reader.
+	StrictValidation bool
 }
 
 type ScanReport struct {
@@ -122,6 +138,9 @@ type ScanReport struct {
 	MFTRecordsUnparsed         uint64    `json:"mft_records_unparsed"`
 	MFTRecordsUnreported       uint64    `json:"mft_records_unreported"`
 	MFTDataRunsValid           bool      `json:"mft_data_runs_valid"`
+	Capabilities               libntfs.Capabilities `json:"capabilities"`
+	ChangeJournalStatus        string    `json:"change_journal_status"`
+	StrictValidation           bool      `json:"strict_validation"`
 	FilesObserved              uint64    `json:"files_observed"`
 	DirectoriesObserved        uint64    `json:"directories_observed"`
 	InactiveMFTRecordsObserved uint64    `json:"inactive_mft_records_observed"`
@@ -133,6 +152,8 @@ type ScanReport struct {
 	MaxEntries                 uint64    `json:"max_entries"`
 	IncludeDeleted             bool      `json:"include_deleted"`
 	IncludeStreams             bool      `json:"include_streams"`
+	IncludeLinuxMetadata       bool      `json:"include_linux_metadata"`
+	WSLLinuxMetadataEntriesObserved uint64 `json:"wsl_linux_metadata_entries_observed"`
 	LibraryReadOnly            bool      `json:"library_read_only"`
 	DiskWritesEnabled          bool      `json:"disk_writes_enabled"`
 	PhysicalReadOnlyProven     bool      `json:"physical_read_only_proven"`
@@ -194,7 +215,25 @@ type Entry struct {
 	Names           []NameLink        `json:"names,omitempty"`
 	Streams         []Stream          `json:"streams,omitempty"`
 	ReparsePoint    *ReparsePointInfo `json:"reparse_point,omitempty"`
+	LinuxMetadata   *WSLLinuxMetadata `json:"wsl_linux_metadata,omitempty"`
 	Warnings        []Finding         `json:"warnings,omitempty"`
+}
+
+// WSLLinuxMetadata contains normalized POSIX metadata stored by WSL on NTFS.
+// Raw EA values and arbitrary LXXATTR content are deliberately omitted.
+type WSLLinuxMetadata struct {
+	Source      string     `json:"source"`
+	Version     uint16     `json:"version"`
+	Mode        uint32     `json:"mode"`
+	ModeString  string     `json:"mode_string"`
+	Permissions uint32     `json:"permissions"`
+	FileType    string     `json:"file_type"`
+	UID         uint32     `json:"uid"`
+	GID         uint32     `json:"gid"`
+	DeviceID    uint32     `json:"device_id,omitempty"`
+	AccessedAt  *time.Time `json:"accessed_at,omitempty"`
+	ModifiedAt  *time.Time `json:"modified_at,omitempty"`
+	ChangedAt   *time.Time `json:"changed_at,omitempty"`
 }
 
 // ReparsePointInfo exposes only the safe classification of a reparse point.
@@ -249,6 +288,11 @@ func (reader *Reader) Scan(
 		report.Status = StatusUnavailable
 		report.addFinding("ntfs_reader_closed", "El lector NTFS ya está cerrado.")
 		return report, ErrReaderClosed
+	}
+	if options.StrictValidation != reader.strictValidation {
+		report.Status = StatusUnavailable
+		report.addFinding("ntfs_strict_mode_mismatch", "La opción strict solicitada no coincide con el modo de apertura del lector NTFS; se rechazó el análisis.")
+		return report, errors.New("NTFS strict mode does not match reader open options")
 	}
 
 	// A malformed $MFT run list invalidates the location map for every
@@ -379,6 +423,9 @@ func (reader *Reader) Scan(
 				report.FilesObserved++
 			}
 		}
+		if entry.LinuxMetadata != nil {
+			report.WSLLinuxMetadataEntriesObserved++
+		}
 		if entry.PathStatus == "orphaned" {
 			report.OrphanedEntriesObserved++
 		}
@@ -425,18 +472,33 @@ func (reader *Reader) newScanReport(options ScanOptions) ScanReport {
 		GeneratedAt:            time.Now().UTC().Round(0),
 		Status:                 StatusUnavailable,
 		Filesystem:             "NTFS",
-		VolumeBytes:            reader.volumeBytes,
 		Warnings:               []Finding{},
 		IncludeDeleted:         options.IncludeDeleted,
 		IncludeStreams:         options.IncludeStreams,
+		IncludeLinuxMetadata:   options.IncludeLinuxMetadata,
+		StrictValidation:       reader != nil && reader.strictValidation,
 		LibraryReadOnly:        true,
 		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		ScopeNote:              "Inventario NTFS desde una referencia de lectura acotada. La biblioteca usa OpenReadOnly y no conserva WriterAt; no escribe el volumen. El adaptador que suministra ReaderAt debe comprobar por separado que el handle físico se abrió en GENERIC_READ. Se recorren registros MFT interpretables, directorios, enlaces duros y streams ADS. EFS se detecta pero no se descifra sin claves; WOF/CompactOS se identifica pero el contenido del stream principal no se reconstruye; las entradas eliminadas se exponen como metadatos, no como contenido recuperado.",
+		ScopeNote:              "Inventario NTFS desde una referencia acotada. Se informa la matriz de capacidades del formato y el estado observado de $UsnJrnl; la primera no demuestra que cada función esté habilitada o que se conserve historial. WSL POSIX se lee solo con IncludeLinuxMetadata y se normaliza sin exponer valores EA arbitrarios. EFS se detecta pero no se descifra sin claves; WOF/CompactOS se identifica sin reconstruir aquí el payload. Los registros borrados son metadatos candidatos, no contenido recuperado.",
 	}
 	if reader != nil && reader.volume != nil {
+		report.VolumeBytes = reader.volumeBytes
 		report.BytesPerSector = reader.volume.BytesPerSector()
 		report.BytesPerCluster = reader.volume.BytesPerCluster()
+		report.Capabilities = reader.volume.Capabilities()
+		present, journalErr := reader.volume.HasChangeJournal()
+		switch {
+		case present && journalErr == nil:
+			report.ChangeJournalStatus = "present"
+		case errors.Is(journalErr, libntfs.ErrFileNotFound):
+			report.ChangeJournalStatus = "absent"
+		case journalErr != nil:
+			report.ChangeJournalStatus = "unknown"
+			report.addFinding("ntfs_change_journal_probe_failed", "No se pudo distinguir si $UsnJrnl está ausente o si su índice $Extend no es legible.")
+		default:
+			report.ChangeJournalStatus = "empty_or_sparse"
+		}
 	}
 	return report
 }
@@ -543,6 +605,17 @@ func (reader *Reader) buildEntry(
 	}
 	if file.Size() > 0 {
 		entry.SizeBytes = uint64(file.Size())
+	}
+	if options.IncludeLinuxMetadata {
+		attributes, metadataErr := file.LinuxAttributes()
+		if metadataErr != nil {
+			entry.Warnings = append(entry.Warnings, Finding{
+				Code:    "ntfs_wsl_linux_metadata_unavailable",
+				Message: "No se pudo interpretar la metadata POSIX WSL de esta entrada; los atributos originales no se exportaron.",
+			})
+		} else if attributes != nil {
+			entry.LinuxMetadata = summarizeWSLLinuxMetadata(attributes)
+		}
 	}
 	if file.IsReparsePoint() {
 		reparse, reparseErr := file.ReparsePoint()
@@ -744,6 +817,30 @@ func nonZeroTime(value time.Time) *time.Time {
 	}
 	copyValue := value
 	return &copyValue
+}
+
+func summarizeWSLLinuxMetadata(attributes *libntfs.LinuxAttributes) *WSLLinuxMetadata {
+	if attributes == nil {
+		return nil
+	}
+	source := "wsl2_lxattrb"
+	if attributes.FromLegacyAttributes {
+		source = "wsl1_legacy_attributes"
+	}
+	return &WSLLinuxMetadata{
+		Source:      source,
+		Version:     attributes.Version,
+		Mode:        attributes.Mode,
+		ModeString:  attributes.ModeString(),
+		Permissions: attributes.Permissions(),
+		FileType:    attributes.FileType(),
+		UID:         attributes.UID,
+		GID:         attributes.GID,
+		DeviceID:    attributes.DeviceID,
+		AccessedAt:  nonZeroTime(attributes.AccessTime),
+		ModifiedAt:  nonZeroTime(attributes.ModifyTime),
+		ChangedAt:   nonZeroTime(attributes.ChangeTime),
+	}
 }
 
 // CopyStream copies one NTFS $DATA stream in bounded chunks and returns its
