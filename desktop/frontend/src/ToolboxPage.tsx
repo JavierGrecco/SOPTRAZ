@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -264,6 +264,9 @@ export default function ToolboxPage({
   const [physicalDiskPartitionReport, setPhysicalDiskPartitionReport] = useState<PhysicalDiskPartitionInventory | null>(null);
   const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
   const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
+  const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
+  const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
+  const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -335,6 +338,9 @@ export default function ToolboxPage({
     setPhysicalDiskEnumeration(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalDiskPartitionError(null);
+    setPhysicalNTFSPreview(null);
+    setPhysicalNTFSError(null);
+    setPhysicalNTFSBusy(null);
     try {
       const report = await diskInventoryAPI.GetPhysicalDiskEnumeration();
       setPhysicalDiskEnumeration(report);
@@ -349,6 +355,8 @@ export default function ToolboxPage({
     setPhysicalDiskPartitionBusy(stableID);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
+    setPhysicalNTFSPreview(null);
+    setPhysicalNTFSError(null);
     try {
       const report = await diskInventoryAPI.InspectPhysicalDiskPartitionsByIdentity(stableID);
       setPhysicalDiskPartitionReport(report);
@@ -356,6 +364,31 @@ export default function ToolboxPage({
       setPhysicalDiskPartitionError(cause instanceof Error ? cause.message : "No se pudo revalidar e inspeccionar el disco seleccionado.");
     } finally {
       setPhysicalDiskPartitionBusy(null);
+    }
+  }
+
+  async function inspectPhysicalNTFSPartition(partition: PhysicalPartitionEntry) {
+    const stableID = physicalDiskPartitionReport?.device.stable_id;
+    if (!stableID) {
+      setPhysicalNTFSError("El disco no tiene una huella física estable verificada; no se abrirá la partición.");
+      return;
+    }
+    const key = String(partition.number);
+    setPhysicalNTFSBusy(key);
+    setPhysicalNTFSError(null);
+    setPhysicalNTFSPreview(null);
+    try {
+      const preview = await diskInventoryAPI.InspectPhysicalDiskPartitionNTFSByIdentity(
+        stableID,
+        partition.number,
+        partition.first_lba,
+        partition.last_lba,
+      );
+      setPhysicalNTFSPreview(preview);
+    } catch (cause) {
+      setPhysicalNTFSError(cause instanceof Error ? cause.message : "No se pudo inspeccionar la partición NTFS física.");
+    } finally {
+      setPhysicalNTFSBusy(null);
     }
   }
 
@@ -785,8 +818,67 @@ export default function ToolboxPage({
                   {partition.mbr_type ? " · MBR 0x" + partition.mbr_type.toString(16).toUpperCase() : ""}
                 </div>
                 {partition.type_guid && <code>{partition.type_guid}</code>}
+                <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={() => inspectPhysicalNTFSPartition(partition)}
+                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null}
+                >
+                  {physicalNTFSBusy === String(partition.number) ? "Analizando NTFS…" : "Analizar NTFS y directorios"}
+                </button>
               </article>)}
             </div> : <p className="tb-cleanup-note">La tabla no contiene particiones que el parser pueda enumerar.</p>}
+            {physicalNTFSError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSError}</div>}
+            {physicalNTFSPreview && <section className="tb-offline-ntfs-preview" aria-label="Vista previa NTFS y evidencia de directorios">
+              <div className="tb-cleanup-list-head">
+                <strong>Inspección física NTFS · Partición {physicalNTFSPreview.inspection.partition_number ?? "?"}</strong>
+                <span className={"tb-offline-state " + physicalNTFSPreview.inspection.status}>{physicalNTFSPreview.inspection.status}</span>
+              </div>
+              <div className="tb-offline-evidence">
+                <span>Volumen NTFS: {bytesLabel(physicalNTFSPreview.inspection.scan_report.volume_bytes)}</span>
+                <span>MFT revisada: {physicalNTFSPreview.inspection.scan_report.entries_visited.toLocaleString()} / {physicalNTFSPreview.inspection.scan_report.mft_records_advertised.toLocaleString()}</span>
+                <span>Archivos/directorios: {physicalNTFSPreview.inspection.scan_report.files_observed.toLocaleString()} / {physicalNTFSPreview.inspection.scan_report.directories_observed.toLocaleString()}</span>
+                <span>Candidatos borrados (metadatos): {physicalNTFSPreview.inspection.scan_report.deleted_entries_observed.toLocaleString()}</span>
+                <span>ADS: {physicalNTFSPreview.inspection.scan_report.alternate_streams_observed.toLocaleString()} · no legibles: {physicalNTFSPreview.inspection.scan_report.unreadable_streams_observed.toLocaleString()}</span>
+                <span>$UsnJrnl: {physicalNTFSPreview.inspection.scan_report.change_journal_status}</span>
+                <span>Metadata WSL: {physicalNTFSPreview.inspection.scan_report.wsl_linux_metadata_entries_observed.toLocaleString()}</span>
+              </div>
+              {physicalNTFSPreview.inspection.index_scan_report && <div className="tb-offline-evidence">
+                <span>$I30: {physicalNTFSPreview.inspection.index_scan_report.status}</span>
+                <span>Directorios analizados: {physicalNTFSPreview.inspection.index_scan_report.directories_visited.toLocaleString()} / {physicalNTFSPreview.inspection.index_scan_report.directories_discovered.toLocaleString()}</span>
+                <span>Índices: {physicalNTFSPreview.inspection.index_scan_report.index_entries_emitted.toLocaleString()} / {physicalNTFSPreview.inspection.index_scan_report.index_entries_visited.toLocaleString()}</span>
+                <span>Nombres residuales: {physicalNTFSPreview.inspection.index_scan_report.index_entries_from_residual.toLocaleString()}</span>
+                <span>Directorios residuales omitidos por tamaño: {physicalNTFSPreview.inspection.index_scan_report.residual_directories_skipped.toLocaleString()}</span>
+              </div>}
+              {physicalNTFSPreview.scan_warning && <p className="tb-cleanup-note">{physicalNTFSPreview.scan_warning}</p>}
+              {physicalNTFSPreview.entries.length > 0 && <div className="tb-offline-list">
+                <div className="tb-cleanup-list-head"><strong>Primeros registros MFT</strong><span>{physicalNTFSPreview.entries.length}{physicalNTFSPreview.entries_truncated ? "+" : ""}</span></div>
+                {physicalNTFSPreview.entries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
+                  <div className="tb-offline-volume-head">
+                    <strong>{entry.path}</strong>
+                    <span>{entry.deleted ? "Eliminado · solo metadatos" : entry.type === "directory" ? "Directorio" : "Archivo"}</span>
+                  </div>
+                  <div className="tb-offline-volume-meta">{bytesLabel(entry.size_bytes ?? 0)} · MFT {entry.identity.record_number}/{entry.identity.sequence_number}</div>
+                  {entry.wsl_linux_metadata && <div className="tb-offline-volume-meta">WSL {entry.wsl_linux_metadata.mode_string} · UID {entry.wsl_linux_metadata.uid} · GID {entry.wsl_linux_metadata.gid}</div>}
+                </article>)}
+                {physicalNTFSPreview.entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 registros. Los contadores completos están en el informe de inspección.</p>}
+              </div>}
+              {physicalNTFSPreview.index_entries.length > 0 && <div className="tb-offline-list">
+                <div className="tb-cleanup-list-head"><strong>Evidencia de directorios $I30</strong><span>{physicalNTFSPreview.index_entries.length}{physicalNTFSPreview.index_entries_truncated ? "+" : ""}</span></div>
+                {physicalNTFSPreview.index_entries.map((entry, index) => <article className="tb-offline-volume" key={entry.directory.record_number + ":" + entry.target.record_number + ":" + index}>
+                  <div className="tb-offline-volume-head">
+                    <strong>{entry.directory_path === "/" ? "/" + entry.name : entry.directory_path + "/" + entry.name}</strong>
+                    <span>{entry.residual ? "Residual · histórico" : "Índice activo"}</span>
+                  </div>
+                  <div className="tb-offline-volume-meta">MFT {entry.target.record_number}/{entry.target.sequence_number} · {entry.mft_state} · padre {entry.parent_matches_directory ? "coincidente" : "no coincidente"}</div>
+                </article>)}
+                {physicalNTFSPreview.index_entries_truncated && <p className="tb-cleanup-note">La vista se limita a 200 evidencias $I30. El resumen conserva el total observado.</p>}
+              </div>}
+              {[...physicalNTFSPreview.inspection.findings, ...physicalNTFSPreview.inspection.scan_report.warnings, ...(physicalNTFSPreview.inspection.index_scan_report?.warnings ?? [])].map((finding, index) =>
+                <p className="tb-cleanup-note" key={finding.code + index}>[{finding.code}] {finding.message}</p>)}
+              <p className="tb-cleanup-privacy">{physicalNTFSPreview.inspection.scan_report.scope_note}</p>
+              <div className="tb-cleanup-locked">Handle read-only: {physicalNTFSPreview.inspection.read_only_handle ? "sí" : "no"} · Exclusividad probada: {physicalNTFSPreview.inspection.exclusive_access_proven ? "sí" : "no"} · Cambios aplicados: {physicalNTFSPreview.inspection.mutations_applied ? "sí" : "no"}</div>
+            </section>}
             {[...physicalDiskPartitionReport.findings, ...physicalDiskPartitionReport.partition_table.findings].map((finding, index) =>
               <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
             <div className="tb-cleanup-locked">Handle de solo lectura: {physicalDiskPartitionReport.read_only_handle ? "sí" : "no"} · Exclusividad probada: {physicalDiskPartitionReport.exclusive_access_proven ? "sí" : "no"} · Cambios aplicados: {physicalDiskPartitionReport.mutations_applied ? "sí" : "no"}</div>

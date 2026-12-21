@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

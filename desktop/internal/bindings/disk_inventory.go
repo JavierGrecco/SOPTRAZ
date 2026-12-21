@@ -246,13 +246,11 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 		MaxIndexEntries: 25000,
 		MaxResidualIndexAllocationBytes: ntfsread.DefaultMaxResidualIndexAllocationBytes,
 	}
-	var entriesSeen, indexEntriesSeen uint64
 	inspection, scanErr := inspectNTFS(
 		scanCtx,
 		selection,
 		options,
 		func(entry ntfsread.Entry) error {
-			entriesSeen++
 			if len(preview.Entries) < physicalNTFSPreviewEntries {
 				preview.Entries = append(preview.Entries, entry)
 			} else {
@@ -261,7 +259,6 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 			return nil
 		},
 		func(evidence ntfsread.DirectoryIndexEvidence) error {
-			indexEntriesSeen++
 			if len(preview.IndexEntries) < physicalNTFSPreviewIndexes {
 				preview.IndexEntries = append(preview.IndexEntries, evidence)
 			} else {
@@ -277,7 +274,5 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionNTFSByIdentity(
 	if scanErr != nil {
 		preview.ScanWarning = "La inspección terminó con errores o fue interrumpida; consultá el estado y las advertencias del informe antes de tomar decisiones."
 	}
-	_ = entriesSeen
-	_ = indexEntriesSeen
 	return preview, nil
 }

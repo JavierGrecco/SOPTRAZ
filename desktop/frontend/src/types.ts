@@ -1139,6 +1139,80 @@ export interface PhysicalDiskPartitionInventory {
   findings: DiskInventoryFinding[];
 }
 
+export interface PhysicalNTFSScanFinding {
+  code: string;
+  message: string;
+}
+
+export interface PhysicalNTFSScanEntry {
+  identity: { record_number: number; sequence_number: number };
+  path: string;
+  path_status: string;
+  type: string;
+  deleted: boolean;
+  size_bytes?: number;
+  wsl_linux_metadata?: {
+    source: string;
+    mode_string: string;
+    uid: number;
+    gid: number;
+    permissions: number;
+  };
+  warnings?: PhysicalNTFSScanFinding[];
+}
+
+export interface PhysicalNTFSIndexEvidence {
+  source: string;
+  directory: { record_number: number; sequence_number: number };
+  directory_path: string;
+  target: { record_number: number; sequence_number: number };
+  name: string;
+  mft_state: string;
+  target_type: string;
+  residual: boolean;
+  parent_matches_directory: boolean;
+}
+
+export interface PhysicalNTFSScanPreview {
+  inspection: {
+    status: string;
+    partition_scheme?: string;
+    partition_number?: number;
+    scan_report: {
+      status: string;
+      volume_bytes: number;
+      entries_visited: number;
+      mft_records_advertised: number;
+      files_observed: number;
+      directories_observed: number;
+      deleted_entries_observed: number;
+      alternate_streams_observed: number;
+      unreadable_streams_observed: number;
+      change_journal_status: string;
+      wsl_linux_metadata_entries_observed: number;
+      warnings: PhysicalNTFSScanFinding[];
+      scope_note: string;
+    };
+    index_scan_report?: {
+      status: string;
+      directories_discovered: number;
+      directories_visited: number;
+      index_entries_visited: number;
+      index_entries_emitted: number;
+      index_entries_from_residual: number;
+      residual_enabled: boolean;
+      residual_directories_skipped: number;
+      warnings: PhysicalNTFSScanFinding[];
+      scope_note: string;
+    };
+    findings: DiskInventoryFinding[];
+  };
+  entries: PhysicalNTFSScanEntry[];
+  index_entries: PhysicalNTFSIndexEvidence[];
+  entries_truncated: boolean;
+  index_entries_truncated: boolean;
+  scan_warning?: string;
+}
 
 export interface UEFIBootFinding {
   code: string;
