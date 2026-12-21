@@ -22,9 +22,9 @@ const (
 	physicalDiskInventoryTimeout  = 20 * time.Second
 	physicalNTFSInspectionTimeout = 2 * time.Minute
 	physicalNTFSCopyTimeout       = 5 * time.Minute
-	physicalNTFSPreviewEntries   = 200
-	physicalNTFSPreviewIndexes   = 200
-	physicalNTFSExportMaxBytes   = uint64(1 << 30)
+	physicalNTFSPreviewEntries    = 200
+	physicalNTFSPreviewIndexes    = 200
+	physicalNTFSExportMaxBytes    = uint64(1 << 30)
 )
 
 var ErrNTFSExportDestinationSamePhysicalDisk = errors.New("el destino está en el mismo disco físico que el origen")
@@ -403,6 +403,16 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskPartitionNTFSFileByIdenti
 	if validationErr := diskinventory.ValidateNTFSStreamCopyReport(copyReport); validationErr != nil {
 		return result, fmt.Errorf("el informe de copia no cumple el contrato read-only: %w", validationErr)
 	}
+	if copyReport.Identity != identity ||
+		copyReport.DiskFingerprint != selection.DiskFingerprint ||
+		copyReport.PartitionScheme != selection.PartitionScheme ||
+		copyReport.PartitionNumber != selection.PartitionNumber ||
+		copyReport.PartitionFirstLBA != selection.PartitionFirstLBA ||
+		copyReport.PartitionLastLBA != selection.PartitionLastLBA ||
+		copyReport.StreamName != "" ||
+		copyReport.BytesCopied > physicalNTFSExportMaxBytes {
+		return result, errors.New("el informe de copia no coincide con el archivo, stream o partición solicitados")
+	}
 	if copyErr != nil {
 		return result, fmt.Errorf("no se pudo completar la copia NTFS: %w", copyErr)
 	}
@@ -447,7 +457,6 @@ func choosePhysicalNTFSExportPath(filename string) (string, error) {
 		return "", errors.New("el selector nativo de archivos no está disponible")
 	}
 	return app.Dialog.SaveFile().
-		SetTitle("Exportar archivo recuperado desde NTFS").
 		SetFilename(filename).
 		AddFilter("Archivo exportado", "*.*").
 		PromptForSingleSelection()

@@ -243,7 +243,6 @@ func TestDiskInventoryBindingNTFSPreviewRejectsUnknownPartitionBeforeNTFSOpen(t 
 	}
 }
 
-
 func TestDiskInventoryBindingNTFSExportVerifiesSeparateDestinationAndSHA256(t *testing.T) {
 	payload := []byte("verified NTFS export")
 	digest := sha256.Sum256(payload)
@@ -326,8 +325,12 @@ func TestDiskInventoryBindingNTFSExportBlocksSameDiskBeforeCreatingFile(t *testi
 	destinationPath := filepath.Join(t.TempDir(), "must-not-exist.bin")
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	copied := false
 	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
@@ -355,8 +358,12 @@ func TestDiskInventoryBindingNTFSExportDiscardsPartialFile(t *testing.T) {
 	destinationPath := filepath.Join(t.TempDir(), "partial.bin")
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
 	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
@@ -392,8 +399,12 @@ func TestDiskInventoryBindingNTFSExportDiscardsPartialFile(t *testing.T) {
 func TestDiskInventoryBindingNTFSExportCancelDoesNotVerifyOrCopy(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	verified, copied := false, false
 	binding.chooseNTFSExportPath = func(string) (string, error) { return "", nil }

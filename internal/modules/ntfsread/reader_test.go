@@ -671,3 +671,28 @@ func TestSummarizeWSLLinuxMetadataNormalizesFieldsAndSource(t *testing.T) {
 		t.Fatalf("legacy metadata source lost: %+v", legacy)
 	}
 }
+
+
+// CopyStream must reject deleted MFT records even when their former $DATA
+// bytes remain physically readable.
+func TestCopyStreamRejectsDeletedMFTEntryBeforeWriting(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	var destination bytes.Buffer
+	copied, digest, err := reader.CopyStream(
+		context.Background(),
+		FileIdentity{RecordNumber: 7, SequenceNumber: 8},
+		"",
+		&destination,
+		1024,
+	)
+	if !errors.Is(err, ErrFileNotActive) || copied != 0 || digest != "" || destination.Len() != 0 {
+		t.Fatalf("deleted stream copy = (%d, %q, %v), output=%q; want inactive refusal without bytes",
+			copied, digest, err, destination.Bytes())
+	}
+}

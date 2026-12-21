@@ -34,6 +34,7 @@ var (
 	ErrReaderClosed     = errors.New("NTFS reader is closed")
 	ErrScanLimit        = errors.New("NTFS scan entry limit reached")
 	ErrIdentityChanged  = errors.New("NTFS file identity changed")
+	ErrFileNotActive    = errors.New("NTFS MFT entry is not active")
 	ErrStreamUnreadable = errors.New("NTFS stream is not readable")
 	ErrCopyLimit        = errors.New("NTFS stream exceeds the requested copy limit")
 )
@@ -876,6 +877,16 @@ func (reader *Reader) CopyStream(
 	defer reader.mu.RUnlock()
 	if reader.closed || reader.volume == nil {
 		return 0, "", ErrReaderClosed
+	}
+	entry, err := reader.volume.GetMFTEntry(identity.RecordNumber)
+	if err != nil {
+		return 0, "", err
+	}
+	if entry.SequenceNum != identity.SequenceNumber {
+		return 0, "", ErrIdentityChanged
+	}
+	if !entry.IsInUse() {
+		return 0, "", ErrFileNotActive
 	}
 	file, err := reader.volume.Open(identity.RecordNumber)
 	if err != nil {
