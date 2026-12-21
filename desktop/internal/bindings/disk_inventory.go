@@ -26,9 +26,9 @@ const (
 	physicalNTFSPreviewIndexes    = 200
 	physicalNTFSExportMaxBytes    = uint64(1 << 30)
 	physicalNTFSJournalTimeout    = 90 * time.Second
-	physicalNTFSDirectoryTimeout = 90 * time.Second
-	physicalNTFSDirectoryPage    = uint32(100)
-	physicalNTFSDirectoryVisits  = uint64(100_000)
+	physicalNTFSDirectoryTimeout  = 90 * time.Second
+	physicalNTFSDirectoryPage     = uint32(100)
+	physicalNTFSDirectoryVisits   = uint64(100_000)
 	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords     = uint64(1000)
 	physicalNTFSLogMaxBytes       = uint64(64 << 20)
@@ -685,7 +685,6 @@ func (binding *DiskInventoryBinding) CancelPhysicalDiskPartitionNTFSLogFileScan(
 	cancel()
 	return nil
 }
-
 
 // ListPhysicalDiskPartitionNTFSDirectoryByIdentity reads a bounded page from
 // one active directory on a freshly resolved physical NTFS partition.

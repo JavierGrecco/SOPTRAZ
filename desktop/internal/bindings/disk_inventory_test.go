@@ -656,7 +656,6 @@ func TestDiskInventoryBindingPhysicalJournalRejectsInvalidSelectionBeforeProvide
 	}
 }
 
-
 func TestDiskInventoryBindingListsPhysicalNTFSDirectoryByIdentity(t *testing.T) {
 	binding := startPhysicalDiskBinding(
 		t,
@@ -686,7 +685,7 @@ func TestDiskInventoryBindingListsPhysicalNTFSDirectoryByIdentity(t *testing.T) 
 		}
 		if err := emit(ntfsread.Entry{
 			Identity: ntfsread.FileIdentity{RecordNumber: 6, SequenceNumber: 4},
-			Path: "/Windows/notes.txt", Type: "file",
+			Path:     "/Windows/notes.txt", Type: "file",
 		}); err != nil {
 			t.Fatal(err)
 		}

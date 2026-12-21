@@ -143,7 +143,6 @@ func (reader *Reader) ScanDirectory(
 
 	var eligible uint64
 	var callbackErr error
-	var stopErr error
 	seen := make(map[string]struct{})
 	walkErr := directory.WalkIndex("$I30", func(indexEntry libntfs.IndexEntry, _ int, _ int64) error {
 		if err := ctx.Err(); err != nil {
