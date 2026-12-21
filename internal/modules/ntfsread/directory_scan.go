@@ -104,8 +104,7 @@ func (reader *Reader) ScanDirectory(
 	if maxVisited == 0 {
 		maxVisited = DefaultDirectoryMaxVisited
 	}
-	if directoryIdentity.RecordNumber == 0 || directoryIdentity.SequenceNumber == 0 ||
-		options.Offset > MaxDirectoryOffset || limit > MaxDirectoryPageLimit ||
+	if options.Offset > MaxDirectoryOffset || limit > MaxDirectoryPageLimit ||
 		maxVisited == 0 || maxVisited > HardDirectoryMaxVisited {
 		report.Status = StatusUnsupported
 		report.addFinding("ntfs_directory_options_invalid", "La identidad, el desplazamiento o los límites de consulta superan el contrato admitido.")
