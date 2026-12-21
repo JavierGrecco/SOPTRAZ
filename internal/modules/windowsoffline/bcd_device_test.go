@@ -24,6 +24,7 @@ func testBCDGPTDevice(partitionGUID, diskGUID, optionsGUID [16]byte) []byte {
 	copy(data[:16], optionsGUID[:])
 	binary.LittleEndian.PutUint32(data[16:20], bcdDeviceTypeQualifiedPartition)
 	binary.LittleEndian.PutUint32(data[24:28], bcdQualifiedPartitionDataOffset)
+	binary.LittleEndian.PutUint32(data[52:56], bcdQualifiedPartitionGPTStyleCode)
 	copy(data[32:48], partitionGUID[:])
 	copy(data[56:72], diskGUID[:])
 	return data
@@ -50,9 +51,9 @@ func TestDecodeBCDBootDeviceReferenceLeavesOtherEncodingsUnparsed(t *testing.T) 
 	diskGUID := [16]byte{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
 	valid := testBCDGPTDevice(partitionGUID, diskGUID, [16]byte{})
 	mbrStyle := append([]byte(nil), valid...)
-	binary.LittleEndian.PutUint32(mbrStyle[52:56], 1)
-	if ref := decodeBCDBootDeviceReference(bcdElementDevice, bcdRegistryTypeBinary, mbrStyle); ref.State != BCDBootConfigurationUnsupported || ref.PartitionScheme != "" {
-		t.Fatalf("unverified non-GPT style was interpreted: %+v", ref)
+	binary.LittleEndian.PutUint32(mbrStyle[52:56], 0)
+	if ref := decodeBCDBootDeviceReference(bcdElementDevice, bcdRegistryTypeBinary, mbrStyle); ref.State != BCDBootConfigurationUnsupported || ref.PartitionScheme != "" || ref.DiskGUID != "" || ref.PartitionGUID != "" {
+		t.Fatalf("MBR PartitionStyle=0 was interpreted as GPT: %+v", ref)
 	}
 	other := append([]byte(nil), valid...)
 	binary.LittleEndian.PutUint32(other[16:20], 5)

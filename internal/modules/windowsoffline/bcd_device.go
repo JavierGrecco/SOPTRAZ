@@ -15,7 +15,7 @@ const (
 	bcdDeviceTypeQualifiedPartition   = uint32(6)
 	bcdQualifiedPartitionDataOffset   = uint32(72)
 	bcdQualifiedPartitionElementBytes = 88
-	bcdQualifiedPartitionGPTStyleCode = uint32(0)
+	bcdQualifiedPartitionGPTStyleCode = uint32(1)
 	maxBCDDeviceElementBytes          = 256
 )
 
