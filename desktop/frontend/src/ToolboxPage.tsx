@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -8,8 +8,14 @@ import LogFilePanel from "./LogFilePanel";
 type Tab = "catalog" | "packs";
 type ToolStatus = "available" | "partial" | "development" | "planned" | "blocked";
 const physicalNTFSExportMaxBytes = 1024 * 1024 * 1024;
+const physicalNTFSBatchExportMaxFiles = 50;
+const physicalNTFSBatchExportMaxBytes = 5 * 1024 * 1024 * 1024;
 type Destination = "maintenance" | "diagnosis";
 type PhysicalNTFSDirectoryLocation = { identity: { record_number: number; sequence_number: number }; name: string; path: string };
+
+function physicalNTFSIdentityKey(entry: PhysicalNTFSScanEntry): string {
+  return entry.identity.record_number + ":" + entry.identity.sequence_number;
+}
 
 function efiFileSystemInspectionKey(
   reference: UEFIBootPartitionReference,
@@ -281,6 +287,10 @@ export default function ToolboxPage({
   const [physicalNTFSDirectoryBusy, setPhysicalNTFSDirectoryBusy] = useState(false);
   const [physicalNTFSDirectoryError, setPhysicalNTFSDirectoryError] = useState<string | null>(null);
   const [physicalNTFSDirectorySearch, setPhysicalNTFSDirectorySearch] = useState("");
+  const [physicalNTFSDirectorySelectedKeys, setPhysicalNTFSDirectorySelectedKeys] = useState<string[]>([]);
+  const [physicalNTFSBatchExportBusy, setPhysicalNTFSBatchExportBusy] = useState(false);
+  const [physicalNTFSBatchExportResult, setPhysicalNTFSBatchExportResult] = useState<PhysicalNTFSBatchExportResponse | null>(null);
+  const [physicalNTFSBatchExportError, setPhysicalNTFSBatchExportError] = useState<string | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -311,6 +321,14 @@ export default function ToolboxPage({
       !query || entry.path.toLowerCase().includes(query) || String(entry.identity.record_number).includes(query)
     );
   }, [physicalNTFSDirectoryPage, physicalNTFSDirectorySearch]);
+  const physicalNTFSDirectorySelectedEntries = useMemo(() => {
+    const selected = new Set(physicalNTFSDirectorySelectedKeys);
+    return (physicalNTFSDirectoryPage?.entries ?? []).filter((entry) => selected.has(physicalNTFSIdentityKey(entry)));
+  }, [physicalNTFSDirectoryPage, physicalNTFSDirectorySelectedKeys]);
+  const physicalNTFSDirectorySelectedBytes = useMemo(() =>
+    physicalNTFSDirectorySelectedEntries.reduce((total, entry) => total + (entry.size_bytes ?? 0), 0),
+    [physicalNTFSDirectorySelectedEntries]
+  );
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -363,6 +381,9 @@ export default function ToolboxPage({
       return;
     }
     setPhysicalNTFSDirectoryBusy(true);
+    setPhysicalNTFSDirectorySelectedKeys([]);
+    setPhysicalNTFSBatchExportResult(null);
+    setPhysicalNTFSBatchExportError(null);
     setPhysicalNTFSDirectoryError(null);
     try {
       const page = await diskInventoryAPI.ListPhysicalDiskPartitionNTFSDirectoryByIdentity(
@@ -448,6 +469,9 @@ export default function ToolboxPage({
     setPhysicalNTFSDirectoryPage(null);
     setPhysicalNTFSDirectoryOffsets([0]);
     setPhysicalNTFSDirectorySearch("");
+    setPhysicalNTFSDirectorySelectedKeys([]);
+    setPhysicalNTFSBatchExportResult(null);
+    setPhysicalNTFSBatchExportError(null);
     setPhysicalNTFSDirectoryError(null);
   }
 
@@ -598,6 +622,80 @@ export default function ToolboxPage({
       setPhysicalNTFSExportError(cause instanceof Error ? cause.message : "No se pudo exportar el archivo NTFS.");
     } finally {
       setPhysicalNTFSExportBusy(null);
+    }
+  }
+
+
+  function togglePhysicalNTFSBatchSelection(entry: PhysicalNTFSScanEntry, checked: boolean) {
+    const key = physicalNTFSIdentityKey(entry);
+    if (!checked) {
+      setPhysicalNTFSDirectorySelectedKeys((current) => current.filter((item) => item !== key));
+      setPhysicalNTFSBatchExportError(null);
+      return;
+    }
+    if (entry.deleted || entry.type !== "file" || entry.size_bytes === undefined ||
+      !Number.isSafeInteger(entry.size_bytes) || entry.size_bytes < 0 ||
+      entry.size_bytes > physicalNTFSExportMaxBytes) {
+      setPhysicalNTFSBatchExportError("Solo se pueden seleccionar archivos activos con tamaño conocido de hasta 1 GiB.");
+      return;
+    }
+    if (physicalNTFSDirectorySelectedKeys.includes(key)) return;
+    if (physicalNTFSDirectorySelectedKeys.length >= physicalNTFSBatchExportMaxFiles) {
+      setPhysicalNTFSBatchExportError("La tanda admite como máximo 50 archivos.");
+      return;
+    }
+    if (physicalNTFSDirectorySelectedBytes + entry.size_bytes > physicalNTFSBatchExportMaxBytes) {
+      setPhysicalNTFSBatchExportError("La tanda supera el límite total de 5 GiB.");
+      return;
+    }
+    setPhysicalNTFSDirectorySelectedKeys((current) => [...current, key]);
+    setPhysicalNTFSBatchExportError(null);
+  }
+
+  async function exportSelectedPhysicalNTFSFiles() {
+    const selection = physicalNTFSJournalSelection;
+    const files: PhysicalNTFSBatchExportRequest[] = physicalNTFSDirectorySelectedEntries.map((entry) => ({
+      record_number: entry.identity.record_number,
+      sequence_number: entry.identity.sequence_number,
+      expected_size: entry.size_bytes ?? -1,
+    }));
+    if (!selection || files.length === 0 || files.length > physicalNTFSBatchExportMaxFiles ||
+      files.some((file) => !Number.isSafeInteger(file.expected_size) || file.expected_size < 0 ||
+        file.expected_size > physicalNTFSExportMaxBytes) || physicalNTFSDirectorySelectedBytes > physicalNTFSBatchExportMaxBytes) {
+      setPhysicalNTFSBatchExportError("La selección no cumple los límites de exportación por lotes o el disco dejó de estar verificado.");
+      return;
+    }
+    setPhysicalNTFSBatchExportBusy(true);
+    setPhysicalNTFSBatchExportError(null);
+    setPhysicalNTFSBatchExportResult(null);
+    try {
+      const response = await diskInventoryAPI.ExportPhysicalDiskPartitionNTFSBatchByIdentity(
+        selection.stable_id,
+        selection.partition_number,
+        selection.first_lba,
+        selection.last_lba,
+        files,
+      );
+      setPhysicalNTFSBatchExportResult(response);
+      const completedKeys = new Set(response.files.map((file) =>
+        file.identity.record_number + ":" + file.identity.sequence_number
+      ));
+      setPhysicalNTFSDirectorySelectedKeys((current) => current.filter((key) => !completedKeys.has(key)));
+      if (response.status === "partial" || response.status === "rejected") {
+        setPhysicalNTFSBatchExportError(response.error || "La tanda terminó parcialmente. Los archivos ya verificados se conservaron.");
+      }
+    } catch (cause) {
+      setPhysicalNTFSBatchExportError(cause instanceof Error ? cause.message : "No se pudo completar la exportación por lotes.");
+    } finally {
+      setPhysicalNTFSBatchExportBusy(false);
+    }
+  }
+
+  async function cancelPhysicalNTFSBatchExport() {
+    try {
+      await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSBatchExport();
+    } catch (cause) {
+      setPhysicalNTFSBatchExportError(cause instanceof Error ? cause.message : "No se pudo cancelar la exportación por lotes.");
     }
   }
 
@@ -1123,7 +1221,8 @@ export default function ToolboxPage({
                   <strong>Explorador NTFS · navegación física por carpeta</strong>
                   <span>$I30 activo · lectura de solo lectura</span>
                 </div>
-                <p className="tb-cleanup-note">Abre cada carpeta consultando su índice real $I30. Cada página revalida el disco, la partición y la identidad MFT del directorio y sus hijos. No sigue enlaces simbólicos ni lee contenido hasta solicitar una exportación individual.</p>
+                <p className="tb-cleanup-note">Abre cada carpeta consultando su índice real $I30. Cada página revalida el disco, la partición y la identidad MFT del directorio y sus hijos. No sigue enlaces simbólicos ni lee contenido hasta solicitar una exportación.</p>
+                <p className="tb-cleanup-note">Exportación por lotes: hasta 50 archivos, 1 GiB por archivo y 5 GiB por tanda. Se elige una sola carpeta de destino; cada archivo se crea sin sobrescribir y se verifica individualmente. Solo se exporta el stream predeterminado $DATA.</p>
                 {physicalNTFSDirectoryError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSDirectoryError}</div>}
                 {physicalNTFSDirectoryStack.length === 0 ? <button
                   type="button"
@@ -1166,6 +1265,29 @@ export default function ToolboxPage({
                         if (current) void loadPhysicalNTFSDirectory(current, physicalNTFSDirectoryStack, 0, [0]);
                       }}>Actualizar carpeta</button>}
                   </div>
+                  <div className="tb-offline-evidence">
+                    <span>Seleccionados: {physicalNTFSDirectorySelectedEntries.length}/{physicalNTFSBatchExportMaxFiles}</span>
+                    <span>Total: {bytesLabel(physicalNTFSDirectorySelectedBytes)} / 5 GiB</span>
+                    <button
+                      type="button"
+                      className="tb-offline-select-button"
+                      onClick={exportSelectedPhysicalNTFSFiles}
+                      disabled={physicalNTFSBatchExportBusy || physicalNTFSDirectoryBusy || physicalNTFSDirectorySelectedEntries.length === 0 || !physicalNTFSJournalSelection}
+                    >
+                      {physicalNTFSBatchExportBusy ? "Exportando tanda…" : "Exportar seleccionados"}
+                    </button>
+                    {physicalNTFSBatchExportBusy && <button type="button" className="tb-cleanup-button" onClick={cancelPhysicalNTFSBatchExport}>Cancelar tanda</button>}
+                    <button type="button" className="tb-cleanup-button" onClick={() => setPhysicalNTFSDirectorySelectedKeys([])} disabled={physicalNTFSBatchExportBusy || physicalNTFSDirectorySelectedKeys.length === 0}>Quitar selección</button>
+                  </div>
+                  {physicalNTFSBatchExportError && <div className="tb-cleanup-warning" role="alert">{physicalNTFSBatchExportError}</div>}
+                  {physicalNTFSBatchExportResult && <div className="tb-cleanup-locked">
+                    Tanda {physicalNTFSBatchExportResult.status} · {physicalNTFSBatchExportResult.files_exported}/{physicalNTFSBatchExportResult.files_requested} archivos · {bytesLabel(physicalNTFSBatchExportResult.bytes_exported)}
+                    <div>Destino: {physicalNTFSBatchExportResult.destination_directory || "No seleccionado"}</div>
+                    {physicalNTFSBatchExportResult.files.map((file) => <div key={file.identity.record_number + ":" + file.identity.sequence_number}>
+                      MFT {file.identity.record_number}/{file.identity.sequence_number} · {bytesLabel(file.bytes_copied)} · SHA-256 {file.sha256} · {file.destination_path}
+                    </div>)}
+                    {physicalNTFSBatchExportResult.error && <div>La tanda se detuvo: {physicalNTFSBatchExportResult.error}</div>}
+                  </div>}
                   {physicalNTFSDirectoryBusy && <p className="tb-cleanup-note">Leyendo el índice de la carpeta y revalidando el disco…</p>}
                   {physicalNTFSDirectoryPage && <div className="tb-offline-list">
                     {physicalNTFSDirectoryFilteredEntries.map((entry, index) => <article className="tb-offline-volume" key={entry.identity.record_number + ":" + entry.identity.sequence_number + ":" + index}>
@@ -1175,8 +1297,19 @@ export default function ToolboxPage({
                       </div>
                       <div className="tb-offline-volume-meta">{entry.path} · {bytesLabel(entry.size_bytes ?? 0)} · MFT {entry.identity.record_number}/{entry.identity.sequence_number}</div>
                       <div className="tb-offline-evidence">
-                        {entry.type === "directory" && <button type="button" className="tb-offline-select-button" onClick={() => openPhysicalNTFSChildDirectory(entry)} disabled={physicalNTFSDirectoryBusy}>Abrir carpeta</button>}
-                        {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes <= physicalNTFSExportMaxBytes && <button type="button" className="tb-offline-select-button" onClick={() => exportPhysicalNTFSFile(entry)} disabled={physicalNTFSExportBusy !== null || physicalNTFSDirectoryBusy}>Exportar $DATA</button>}
+                        {entry.type === "directory" && <button type="button" className="tb-offline-select-button" onClick={() => openPhysicalNTFSChildDirectory(entry)} disabled={physicalNTFSDirectoryBusy || physicalNTFSBatchExportBusy}>Abrir carpeta</button>}
+                        {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes >= 0 && entry.size_bytes <= physicalNTFSExportMaxBytes && <>
+                          <label className="tb-ntfs-batch-select">
+                            <input
+                              type="checkbox"
+                              checked={physicalNTFSDirectorySelectedKeys.includes(physicalNTFSIdentityKey(entry))}
+                              onChange={(event) => togglePhysicalNTFSBatchSelection(entry, event.target.checked)}
+                              disabled={physicalNTFSBatchExportBusy || physicalNTFSDirectoryBusy}
+                            />
+                            Seleccionar para la tanda
+                          </label>
+                          <button type="button" className="tb-offline-select-button" onClick={() => exportPhysicalNTFSFile(entry)} disabled={physicalNTFSExportBusy !== null || physicalNTFSDirectoryBusy || physicalNTFSBatchExportBusy}>Exportar $DATA</button>
+                        </>}
                       </div>
                     </article>)}
                     {physicalNTFSDirectoryFilteredEntries.length === 0 && <p className="tb-cleanup-note">No hay coincidencias en esta página.</p>}
