@@ -695,3 +695,27 @@ func TestCopyStreamRejectsDeletedMFTEntryBeforeWriting(t *testing.T) {
 			copied, digest, err, destination.Bytes())
 	}
 }
+
+
+// CopyStream must not interpret a directory record as an exportable file.
+func TestCopyStreamRejectsDirectoryMFTEntryBeforeWriting(t *testing.T) {
+	image := makeNTFSFixture(t)
+	reader, err := OpenReadOnly(bytes.NewReader(image), uint64(len(image)))
+	if err != nil {
+		t.Fatalf("OpenReadOnly() error = %v", err)
+	}
+	defer reader.Close()
+
+	var destination bytes.Buffer
+	copied, digest, err := reader.CopyStream(
+		context.Background(),
+		FileIdentity{RecordNumber: 5, SequenceNumber: 1},
+		"",
+		&destination,
+		1024,
+	)
+	if !errors.Is(err, ErrNotRegularFile) || copied != 0 || digest != "" || destination.Len() != 0 {
+		t.Fatalf("directory stream copy = (%d, %q, %v), output=%q; want directory refusal without bytes",
+			copied, digest, err, destination.Bytes())
+	}
+}

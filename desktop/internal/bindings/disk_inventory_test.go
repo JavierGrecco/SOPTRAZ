@@ -420,3 +420,40 @@ func TestDiskInventoryBindingNTFSExportCancelDoesNotVerifyOrCopy(t *testing.T) {
 		t.Fatalf("cancel should be a no-op: result=%+v error=%v verified=%t copied=%t", result, err, verified, copied)
 	}
 }
+
+
+func TestDiskInventoryBindingNTFSExportNeverOverwritesExistingFile(t *testing.T) {
+	destinationPath := filepath.Join(t.TempDir(), "existing.bin")
+	original := []byte("keep the original file")
+	if err := os.WriteFile(destinationPath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destinationPath, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	copyCalled := false
+	binding.copyNTFSStream = func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error) {
+		copyCalled = true
+		return diskinventory.NTFSStreamCopyReport{}, nil
+	}
+	if _, err := binding.ExportPhysicalDiskPartitionNTFSFileByIdentity(
+		"sha256:"+strings.Repeat("a", 64), 1, 2048, 4095, 55, 7,
+	); err == nil {
+		t.Fatal("export unexpectedly overwrote an existing destination")
+	}
+	if copyCalled {
+		t.Fatal("copy provider ran despite the pre-existing destination")
+	}
+	actual, err := os.ReadFile(destinationPath)
+	if err != nil || string(actual) != string(original) {
+		t.Fatalf("existing file changed: content=%q error=%v", actual, err)
+	}
+}

@@ -35,6 +35,7 @@ var (
 	ErrScanLimit        = errors.New("NTFS scan entry limit reached")
 	ErrIdentityChanged  = errors.New("NTFS file identity changed")
 	ErrFileNotActive    = errors.New("NTFS MFT entry is not active")
+	ErrNotRegularFile   = errors.New("NTFS MFT entry is a directory, not a regular file")
 	ErrStreamUnreadable = errors.New("NTFS stream is not readable")
 	ErrCopyLimit        = errors.New("NTFS stream exceeds the requested copy limit")
 )
@@ -887,6 +888,9 @@ func (reader *Reader) CopyStream(
 	}
 	if !entry.IsInUse() {
 		return 0, "", ErrFileNotActive
+	}
+	if entry.IsDirectory() {
+		return 0, "", ErrNotRegularFile
 	}
 	file, err := reader.volume.Open(identity.RecordNumber)
 	if err != nil {
