@@ -1155,6 +1155,9 @@ export interface PhysicalNTFSScanEntry {
   identity: { record_number: number; sequence_number: number };
   path: string;
   path_status: string;
+  name?: string;
+  parent_reference?: number;
+  parent_sequence?: number;
   type: string;
   deleted: boolean;
   size_bytes?: number;
