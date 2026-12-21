@@ -216,9 +216,15 @@ func readBCDBootObject(view registryHiveView, guid string) (BCDBootObject, bool,
 	}
 	if value, state := readBCDElementString(view, guid, bcdElementDescription); state == bcdElementPresent {
 		object.Description = value
+	} else if state != "missing" {
+		object.State = BCDObjectPartial
 	}
 	if value, state := readBCDElementString(view, guid, bcdElementApplicationPath); state == bcdElementPresent {
 		object.ApplicationPath = value
+	} else {
+		// ApplicationPath is needed to identify what this boot object launches.
+		// A missing or malformed value must not leave its metadata marked complete.
+		object.State = BCDObjectPartial
 	}
 	return object, true, nil
 }

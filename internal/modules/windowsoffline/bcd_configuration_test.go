@@ -159,6 +159,31 @@ func TestReadBCDBootConfigurationSnapshotMarksMissingDisplayOrderReference(t *te
 	}
 }
 
+func TestReadBCDBootConfigurationSnapshotMarksMalformedApplicationPathPartial(t *testing.T) {
+	builder := newMetadataHiveBuilder()
+	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x01020002)})
+	bootAppPath := builder.addKey("12000002", nil, []uint32{
+		builder.addDWordValue("Element", 7),
+	})
+	displayOrder := builder.addKey("24000001", nil, []uint32{
+		builder.addMultiStringValue("Element", []string{}),
+	})
+	defaultObject := builder.addKey("23000003", nil, []uint32{
+		builder.addStringValue("Element", testBCDLoaderOneGUID),
+	})
+	elements := builder.addKey("Elements", []uint32{bootAppPath, displayOrder, defaultObject}, nil)
+	bootManager := builder.addKey(testBCDBootManagerGUID, []uint32{bootDescription, elements}, nil)
+	objects := builder.addKey("Objects", []uint32{bootManager}, nil)
+	root := builder.addKey("ROOT", []uint32{objects}, nil)
+
+	snapshot := snapshotFixture(t, builder.finish(root))
+	defer snapshot.Close()
+	report := ReadBCDBootConfigurationSnapshot(snapshot)
+	if report.BootManager.State != BCDObjectPartial || report.Status != BCDBootConfigurationPartial {
+		t.Fatalf("malformed ApplicationPath was hidden by the available object type: %+v", report)
+	}
+}
+
 func TestReadBCDBootConfigurationSnapshotRejectsWrongDisplayOrderRegistryType(t *testing.T) {
 	builder := newMetadataHiveBuilder()
 	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x01020002)})

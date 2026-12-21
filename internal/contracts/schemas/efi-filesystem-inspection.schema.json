@@ -277,8 +277,7 @@
         "mutations_applied",
         "disk_writes_enabled",
         "tools_invoked",
-        "scope_note",
-        "configuration"
+        "scope_note"
       ],
       "properties": {
         "schema_version": {
