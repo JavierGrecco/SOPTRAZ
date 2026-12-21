@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	BCDBootConfigurationSchemaVersion = "1.0.0"
+	BCDBootConfigurationSchemaVersion = "1.1.0"
 	BCDBootConfigurationAvailable     = "available"
 	BCDBootConfigurationPartial       = "partial"
 	BCDBootConfigurationUnsupported   = "unsupported"
@@ -30,13 +30,15 @@ const (
 )
 
 // BCDBootObject contains a small allowlist of BCD object metadata. It does not
-// expose device payloads, arbitrary registry values, or raw cell data.
+// expose arbitrary registry values or raw binary device payloads.
 type BCDBootObject struct {
-	ID              string  `json:"id"`
-	State           string  `json:"state"`
-	ObjectType      *uint32 `json:"object_type,omitempty"`
-	Description     string  `json:"description,omitempty"`
-	ApplicationPath string  `json:"application_path,omitempty"`
+	ID              string                  `json:"id"`
+	State           string                  `json:"state"`
+	ObjectType      *uint32                 `json:"object_type,omitempty"`
+	Description     string                  `json:"description,omitempty"`
+	ApplicationPath string                  `json:"application_path,omitempty"`
+	Device          *BCDBootDeviceReference `json:"device,omitempty"`
+	OSDevice        *BCDBootDeviceReference `json:"os_device,omitempty"`
 }
 
 // BCDBootConfigurationWarning records bounded semantic parsing limitations.
@@ -76,7 +78,7 @@ func ReadBCDBootConfigurationSnapshot(snapshot *RegistryHiveSnapshot) BCDBootCon
 		MutationsApplied:  false,
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
-		ScopeNote:         "Lectura allowlist de BCD: objeto Windows Boot Manager, DisplayOrder, DefaultObject, descripción y rutas de las entradas referenciadas. No decodifica estructuras binarias Device/OSDevice, particiones, BitLocker, herencia ni opciones arbitrarias. Solo consulta hives REGF clean; no reproduce LOG/LOG1/LOG2, no monta, ejecuta, repara ni escribe. La presencia de una ruta no prueba que exista el archivo ni que Windows pueda iniciar.",
+		ScopeNote:         "Lectura allowlist de BCD: Windows Boot Manager, DisplayOrder, DefaultObject, descripciones, rutas y referencias Device/OSDevice. Solo decodifica QualifiedPartition GPT (GUID de disco y partición); MBR, archivo, ramdisk, VHD/VMBus, BitLocker y demás variantes quedan sin interpretar. No resuelve herencia ni correlaciona todavía los GUID con discos físicos. Solo consulta hives REGF clean; no reproduce LOG/LOG1/LOG2, no monta, ejecuta, repara ni escribe. La presencia de una ruta o GUID no demuestra que Windows pueda iniciar.",
 	}
 	if snapshot == nil || snapshot.Size() < registryHiveBaseBlockSize {
 		report.addBCDBootWarning("bcd_semantic_snapshot_unavailable", "No hay una captura BCD válida para la inspección semántica.")
@@ -177,6 +179,16 @@ func ReadBCDBootConfigurationSnapshot(snapshot *RegistryHiveSnapshot) BCDBootCon
 			report.Status = BCDBootConfigurationPartial
 			report.addBCDBootWarning("bcd_display_order_entry_partial", "Una entrada referenciada existe, pero no se pudo leer su tipo de objeto de manera completa.")
 		}
+		if entry.ObjectType != nil && *entry.ObjectType == bcdWindowsOSLoaderObjectType {
+			if entry.Device == nil || entry.Device.State != BCDBootConfigurationAvailable {
+				report.Status = BCDBootConfigurationPartial
+				report.addBCDBootWarning("bcd_os_loader_device_unresolved", "La entrada Windows Loader no tiene una referencia Device GPT interpretada de forma completa.")
+			}
+			if entry.OSDevice == nil || entry.OSDevice.State != BCDBootConfigurationAvailable {
+				report.Status = BCDBootConfigurationPartial
+				report.addBCDBootWarning("bcd_os_loader_osdevice_unresolved", "La entrada Windows Loader no tiene una referencia OSDevice GPT interpretada de forma completa.")
+			}
+		}
 		report.Entries = append(report.Entries, entry)
 	}
 	if report.Status == BCDBootConfigurationUnavailable {
@@ -236,6 +248,8 @@ func readBCDBootObject(view registryHiveView, guid string) (BCDBootObject, bool,
 		// A missing or malformed value must not leave its metadata marked complete.
 		object.State = BCDObjectPartial
 	}
+	object.Device = readBCDBootDeviceReference(view, guid, bcdElementDevice)
+	object.OSDevice = readBCDBootDeviceReference(view, guid, bcdElementOSDevice)
 	return object, true, nil
 }
 
@@ -403,6 +417,12 @@ func ValidateBCDBootConfigurationReport(report BCDBootConfigurationReport) error
 	if report.BootManager.ObjectType != nil && *report.BootManager.ObjectType == 0 {
 		return errors.New("BCD Boot Manager object type is invalid")
 	}
+	if err := validateBCDBootDeviceReference(report.BootManager.Device, bcdElementDevice); err != nil {
+		return err
+	}
+	if err := validateBCDBootDeviceReference(report.BootManager.OSDevice, bcdElementOSDevice); err != nil {
+		return err
+	}
 	if report.DefaultObjectGUID != "" {
 		if _, _, err := normalizeBCDGUID(report.DefaultObjectGUID); err != nil {
 			return errors.New("BCD default object identifier is invalid")
@@ -419,6 +439,12 @@ func ValidateBCDBootConfigurationReport(report BCDBootConfigurationReport) error
 			entry.Description != "" && len(entry.Description) > 256 ||
 			entry.ApplicationPath != "" && len(entry.ApplicationPath) > 256 {
 			return errors.New("BCD entry metadata violates the output contract")
+		}
+		if err := validateBCDBootDeviceReference(entry.Device, bcdElementDevice); err != nil {
+			return err
+		}
+		if err := validateBCDBootDeviceReference(entry.OSDevice, bcdElementOSDevice); err != nil {
+			return err
 		}
 	}
 	for _, warning := range report.Warnings {

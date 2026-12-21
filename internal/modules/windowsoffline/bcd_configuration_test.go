@@ -17,7 +17,7 @@ func buildBCDBootConfigurationFixture() []byte {
 	builder := newMetadataHiveBuilder()
 
 	bootDescription := builder.addKey("Description", nil, []uint32{
-		builder.addDWordValue("Type", 0x01020002),
+		builder.addDWordValue("Type", 0x10100002),
 	})
 	bootAppPath := builder.addKey("12000002", nil, []uint32{
 		builder.addStringValue("Element", "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"),
@@ -32,7 +32,7 @@ func buildBCDBootConfigurationFixture() []byte {
 	bootManager := builder.addKey(testBCDBootManagerGUID, []uint32{bootDescription, bootElements}, nil)
 
 	loaderOneDescription := builder.addKey("Description", nil, []uint32{
-		builder.addDWordValue("Type", 0x01020003),
+		builder.addDWordValue("Type", bcdWindowsOSLoaderObjectType),
 	})
 	loaderOneLabel := builder.addKey("12000004", nil, []uint32{
 		builder.addStringValue("Element", "Windows 11 Pro"),
@@ -40,11 +40,25 @@ func buildBCDBootConfigurationFixture() []byte {
 	loaderOnePath := builder.addKey("12000002", nil, []uint32{
 		builder.addStringValue("Element", "\\Windows\\System32\\winload.efi"),
 	})
-	loaderOneElements := builder.addKey("Elements", []uint32{loaderOneLabel, loaderOnePath}, nil)
+	loaderOneDevice := builder.addKey("11000001", nil, []uint32{
+		builder.addBinaryValue("Element", testBCDGPTDevice(
+			[16]byte{0x38, 0x2c, 0x0f, 0x8e, 0xea, 0xe4, 0xba, 0x47, 0xb7, 0xfc, 0x9d, 0x8c, 0x74, 0xdc, 0xcf, 0x0b},
+			[16]byte{0xa9, 0x94, 0x23, 0x0b, 0x5e, 0x09, 0x7d, 0x48, 0x8d, 0x48, 0x71, 0x9e, 0xcd, 0x4d, 0x78, 0xca},
+			[16]byte{},
+		)),
+	})
+	loaderOneOSDevice := builder.addKey("21000001", nil, []uint32{
+		builder.addBinaryValue("Element", testBCDGPTDevice(
+			[16]byte{0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11},
+			[16]byte{0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21},
+			[16]byte{},
+		)),
+	})
+	loaderOneElements := builder.addKey("Elements", []uint32{loaderOneLabel, loaderOnePath, loaderOneDevice, loaderOneOSDevice}, nil)
 	loaderOne := builder.addKey(testBCDLoaderOneGUID, []uint32{loaderOneDescription, loaderOneElements}, nil)
 
 	loaderTwoDescription := builder.addKey("Description", nil, []uint32{
-		builder.addDWordValue("Type", 0x01020003),
+		builder.addDWordValue("Type", bcdWindowsOSLoaderObjectType),
 	})
 	loaderTwoLabel := builder.addKey("12000004", nil, []uint32{
 		builder.addStringValue("Element", "Windows Recovery"),
@@ -52,7 +66,21 @@ func buildBCDBootConfigurationFixture() []byte {
 	loaderTwoPath := builder.addKey("12000002", nil, []uint32{
 		builder.addStringValue("Element", "\\Windows\\System32\\winload.efi"),
 	})
-	loaderTwoElements := builder.addKey("Elements", []uint32{loaderTwoLabel, loaderTwoPath}, nil)
+	loaderTwoDevice := builder.addKey("11000001", nil, []uint32{
+		builder.addBinaryValue("Element", testBCDGPTDevice(
+			[16]byte{0x38, 0x2c, 0x0f, 0x8e, 0xea, 0xe4, 0xba, 0x47, 0xb7, 0xfc, 0x9d, 0x8c, 0x74, 0xdc, 0xcf, 0x0b},
+			[16]byte{0xa9, 0x94, 0x23, 0x0b, 0x5e, 0x09, 0x7d, 0x48, 0x8d, 0x48, 0x71, 0x9e, 0xcd, 0x4d, 0x78, 0xca},
+			[16]byte{},
+		)),
+	})
+	loaderTwoOSDevice := builder.addKey("21000001", nil, []uint32{
+		builder.addBinaryValue("Element", testBCDGPTDevice(
+			[16]byte{0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11},
+			[16]byte{0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21},
+			[16]byte{},
+		)),
+	})
+	loaderTwoElements := builder.addKey("Elements", []uint32{loaderTwoLabel, loaderTwoPath, loaderTwoDevice, loaderTwoOSDevice}, nil)
 	loaderTwo := builder.addKey(testBCDLoaderTwoGUID, []uint32{loaderTwoDescription, loaderTwoElements}, nil)
 
 	objects := builder.addKey("Objects", []uint32{bootManager, loaderOne, loaderTwo}, nil)
@@ -107,6 +135,13 @@ func TestReadBCDBootConfigurationSnapshotParsesAllowlistedBootManagerAndEntries(
 		report.Entries[1].Description != "Windows Recovery" {
 		t.Fatalf("unexpected loader entries: %+v", report.Entries)
 	}
+	if report.Entries[0].Device == nil || report.Entries[0].OSDevice == nil ||
+		report.Entries[0].Device.State != BCDBootConfigurationAvailable ||
+		report.Entries[0].OSDevice.State != BCDBootConfigurationAvailable ||
+		report.Entries[0].Device.PartitionGUID == report.Entries[0].OSDevice.PartitionGUID ||
+		report.Entries[0].Device.DiskGUID == report.Entries[0].OSDevice.DiskGUID {
+		t.Fatalf("Device and OSDevice were not decoded as distinct references: %+v", report.Entries[0])
+	}
 	if report.MutationsApplied || report.DiskWritesEnabled || report.ToolsInvoked {
 		t.Fatal("BCD configuration inspection must remain read-only")
 	}
@@ -130,7 +165,7 @@ func TestReadBCDBootConfigurationSnapshotDoesNotReadDirtyHive(t *testing.T) {
 
 func TestReadBCDBootConfigurationSnapshotMarksMissingDisplayOrderReference(t *testing.T) {
 	builder := newMetadataHiveBuilder()
-	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x01020002)})
+	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x10100002)})
 	displayOrder := builder.addKey("24000001", nil, []uint32{
 		builder.addMultiStringValue("Element", []string{testBCDLoaderOneGUID}),
 	})
@@ -161,7 +196,7 @@ func TestReadBCDBootConfigurationSnapshotMarksMissingDisplayOrderReference(t *te
 
 func TestReadBCDBootConfigurationSnapshotMarksMalformedApplicationPathPartial(t *testing.T) {
 	builder := newMetadataHiveBuilder()
-	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x01020002)})
+	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x10100002)})
 	bootAppPath := builder.addKey("12000002", nil, []uint32{
 		builder.addDWordValue("Element", 7),
 	})
@@ -186,7 +221,7 @@ func TestReadBCDBootConfigurationSnapshotMarksMalformedApplicationPathPartial(t 
 
 func TestReadBCDBootConfigurationSnapshotRejectsWrongDisplayOrderRegistryType(t *testing.T) {
 	builder := newMetadataHiveBuilder()
-	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x01020002)})
+	bootDescription := builder.addKey("Description", nil, []uint32{builder.addDWordValue("Type", 0x10100002)})
 	displayOrder := builder.addKey("24000001", nil, []uint32{
 		builder.addStringValue("Element", testBCDLoaderOneGUID),
 	})
@@ -210,7 +245,7 @@ func buildBCDBootDefaultReferenceFixture(defaultGUID string, includeDefaultObjec
 	builder := newMetadataHiveBuilder()
 
 	bootDescription := builder.addKey("Description", nil, []uint32{
-		builder.addDWordValue("Type", 0x01020002),
+		builder.addDWordValue("Type", 0x10100002),
 	})
 	bootAppPath := builder.addKey("12000002", nil, []uint32{
 		builder.addStringValue("Element", "bootmgfw.efi"),
@@ -226,7 +261,7 @@ func buildBCDBootDefaultReferenceFixture(defaultGUID string, includeDefaultObjec
 
 	addLoader := func(guid, description string) uint32 {
 		loaderDescription := builder.addKey("Description", nil, []uint32{
-			builder.addDWordValue("Type", 0x01020003),
+			builder.addDWordValue("Type", bcdWindowsOSLoaderObjectType),
 		})
 		loaderLabel := builder.addKey("12000004", nil, []uint32{
 			builder.addStringValue("Element", description),
@@ -234,7 +269,21 @@ func buildBCDBootDefaultReferenceFixture(defaultGUID string, includeDefaultObjec
 		loaderPath := builder.addKey("12000002", nil, []uint32{
 			builder.addStringValue("Element", "winload.efi"),
 		})
-		loaderElements := builder.addKey("Elements", []uint32{loaderLabel, loaderPath}, nil)
+		loaderDevice := builder.addKey("11000001", nil, []uint32{
+			builder.addBinaryValue("Element", testBCDGPTDevice(
+				[16]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
+				[16]byte{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				[16]byte{},
+			)),
+		})
+		loaderOSDevice := builder.addKey("21000001", nil, []uint32{
+			builder.addBinaryValue("Element", testBCDGPTDevice(
+				[16]byte{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17},
+				[16]byte{17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2},
+				[16]byte{},
+			)),
+		})
+		loaderElements := builder.addKey("Elements", []uint32{loaderLabel, loaderPath, loaderDevice, loaderOSDevice}, nil)
 		return builder.addKey(guid, []uint32{loaderDescription, loaderElements}, nil)
 	}
 
