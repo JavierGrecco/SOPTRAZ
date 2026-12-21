@@ -28,21 +28,23 @@ type NTFSPartitionSelection struct {
 }
 
 type NTFSPartitionInspection struct {
-	Status                 string              `json:"status"`
-	DiskFingerprint        string              `json:"disk_fingerprint,omitempty"`
-	PartitionScheme        string              `json:"partition_scheme,omitempty"`
-	PartitionNumber        uint32              `json:"partition_number,omitempty"`
-	PartitionFirstLBA      uint64              `json:"partition_first_lba,omitempty"`
-	PartitionLastLBA       uint64              `json:"partition_last_lba,omitempty"`
-	ScanReport             ntfsread.ScanReport `json:"scan_report"`
-	ReadOnlyHandle         bool                `json:"read_only_handle"`
-	ExclusiveAccessProven  bool                `json:"exclusive_access_proven"`
-	MutationsApplied       bool                `json:"mutations_applied"`
-	PhysicalReadOnlyProven bool                `json:"physical_read_only_proven"`
-	Findings               []Finding           `json:"findings"`
+	Status                 string                    `json:"status"`
+	DiskFingerprint        string                    `json:"disk_fingerprint,omitempty"`
+	PartitionScheme        string                    `json:"partition_scheme,omitempty"`
+	PartitionNumber        uint32                    `json:"partition_number,omitempty"`
+	PartitionFirstLBA      uint64                    `json:"partition_first_lba,omitempty"`
+	PartitionLastLBA       uint64                    `json:"partition_last_lba,omitempty"`
+	ScanReport             ntfsread.ScanReport       `json:"scan_report"`
+	IndexScanReport        *ntfsread.IndexScanReport `json:"index_scan_report,omitempty"`
+	ReadOnlyHandle         bool                      `json:"read_only_handle"`
+	ExclusiveAccessProven  bool                      `json:"exclusive_access_proven"`
+	MutationsApplied       bool                      `json:"mutations_applied"`
+	PhysicalReadOnlyProven bool                      `json:"physical_read_only_proven"`
+	Findings               []Finding                 `json:"findings"`
 }
 
 type NTFSInspectionEmitter func(ntfsread.Entry) error
+type NTFSIndexInspectionEmitter func(ntfsread.DirectoryIndexEvidence) error
 
 type NTFSStreamCopyReport struct {
 	Status                 string                `json:"status"`
@@ -185,6 +187,7 @@ func InspectPhysicalPartitionNTFS(
 	selection NTFSPartitionSelection,
 	options ntfsread.ScanOptions,
 	emit NTFSInspectionEmitter,
+	indexEmit ...NTFSIndexInspectionEmitter,
 ) (NTFSPartitionInspection, error) {
 	report := newNTFSPartitionInspection(selection)
 	if ctx == nil {
@@ -205,7 +208,19 @@ func InspectPhysicalPartitionNTFS(
 		report.addNTFSInspectionFinding("ntfs_partition_scan_emitter_missing", "No se proporcionó un destino para los registros MFT.")
 		return report, errors.New("NTFS scan emitter is nil")
 	}
-	return inspectPhysicalPartitionNTFSNative(ctx, selection, options, emit)
+	if options.IncludeIndexes && (len(indexEmit) != 1 || indexEmit[0] == nil) {
+		report.Status = NTFSInspectionUnavailable
+		report.addNTFSInspectionFinding("ntfs_partition_index_emitter_missing", "La segunda pasada $I30 requiere un destino independiente para no mezclar evidencias de directorio con registros MFT.")
+		return report, errors.New("NTFS index scan emitter is required when IncludeIndexes is enabled")
+	}
+	if !options.IncludeIndexes && len(indexEmit) > 1 {
+		return report, errors.New("at most one NTFS index emitter is accepted")
+	}
+	var indexCallback NTFSIndexInspectionEmitter
+	if len(indexEmit) == 1 {
+		indexCallback = indexEmit[0]
+	}
+	return inspectPhysicalPartitionNTFSNative(ctx, selection, options, emit, indexCallback)
 }
 
 func ValidNTFSPartitionSelection(selection NTFSPartitionSelection) bool {
@@ -359,8 +374,23 @@ func ValidateNTFSPartitionInspectionReport(report NTFSPartitionInspection) error
 		return ErrInvalidNTFSInspectionReport
 	}
 	if report.Status == NTFSInspectionAvailable &&
-		(!report.ReadOnlyHandle || scan.Status != ntfsread.StatusAvailable) {
+		(!report.ReadOnlyHandle || scan.Status != ntfsread.StatusAvailable ||
+			(report.IndexScanReport != nil && report.IndexScanReport.Status != ntfsread.StatusAvailable)) {
 		return ErrInvalidNTFSInspectionReport
+	}
+	if index := report.IndexScanReport; index != nil {
+		if index.Filesystem != "NTFS" || !index.LibraryReadOnly || index.DiskWritesEnabled ||
+			index.PhysicalReadOnlyProven || len(index.Warnings) > 32 ||
+			index.IndexEntriesEmitted > index.IndexEntriesVisited ||
+			index.MFTRecordsVisited > index.MFTRecordsAdvertised ||
+			index.MFTRecordsUnparsed > index.MFTRecordsVisited {
+			return ErrInvalidNTFSInspectionReport
+		}
+		switch index.Status {
+		case ntfsread.StatusAvailable, ntfsread.StatusPartial, ntfsread.StatusUnsupported, ntfsread.StatusCorrupt, ntfsread.StatusUnavailable:
+		default:
+			return ErrInvalidNTFSInspectionReport
+		}
 	}
 	if report.ScanReport.Status != ntfsread.StatusAvailable &&
 		report.ScanReport.Status != ntfsread.StatusPartial &&

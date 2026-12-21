@@ -153,3 +153,16 @@ func TestNTFSStreamCopyReportRequiresHashAndReadOnlyHandleOnlyWhenAvailable(t *t
 		t.Fatalf("write-enabled copy report error = %v", err)
 	}
 }
+
+
+func TestInspectPhysicalPartitionNTFSRequiresSeparateIndexEmitter(t *testing.T) {
+	_, err := InspectPhysicalPartitionNTFS(
+		context.Background(),
+		validNTFSSelectionFixture(),
+		ntfsread.ScanOptions{IncludeIndexes: true},
+		func(ntfsread.Entry) error { return nil },
+	)
+	if err == nil || !strings.Contains(err.Error(), "index scan emitter is required") {
+		t.Fatalf("missing $I30 emitter was not rejected before native access: %v", err)
+	}
+}

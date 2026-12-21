@@ -17,6 +17,7 @@ func inspectPhysicalPartitionNTFSNative(
 	selection NTFSPartitionSelection,
 	options ntfsread.ScanOptions,
 	emit NTFSInspectionEmitter,
+	indexEmit NTFSIndexInspectionEmitter,
 ) (NTFSPartitionInspection, error) {
 	report := newNTFSPartitionInspection(selection)
 	if ctx == nil {
@@ -131,15 +132,31 @@ func inspectPhysicalPartitionNTFSNative(
 		// Still revalidate the same physical handle below.
 	} else {
 		report.ScanReport, err = volume.Scan(ctx, options, emit)
+		if options.IncludeIndexes && ctx.Err() == nil {
+			indexReport, indexErr := volume.ScanDirectoryIndexes(ctx, ntfsread.IndexScanOptions{
+				MaxMFTEntries: options.MaxEntries,
+				MaxIndexEntries: options.MaxIndexEntries,
+				SkipResidual: options.ActiveIndexesOnly,
+				MaxResidualIndexAllocationBytes: options.MaxResidualIndexAllocationBytes,
+			}, indexEmit)
+			report.IndexScanReport = &indexReport
+			if indexErr != nil && err == nil {
+				err = indexErr
+			}
+		}
 		closeErr := volume.Close()
-		if err == nil && closeErr != nil {
-			err = closeErr
+		if closeErr != nil {
+			if err == nil { err = closeErr }
 			report.ScanReport.Status = ntfsread.StatusPartial
 			report.ScanReport.Warnings = appendBoundedNTFSWarning(report.ScanReport.Warnings,
 				"ntfs_volume_close_failed",
 				"No se pudo cerrar el lector NTFS correctamente.")
 		}
 		report.Status = mapNTFSInspectionStatus(report.ScanReport.Status)
+		if report.IndexScanReport != nil && report.IndexScanReport.Status != ntfsread.StatusAvailable &&
+			report.Status == NTFSInspectionAvailable {
+			report.Status = NTFSInspectionPartial
+		}
 	}
 
 	if ctxErr := ctx.Err(); ctxErr != nil {

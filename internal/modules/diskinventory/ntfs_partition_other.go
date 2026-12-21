@@ -15,6 +15,7 @@ func inspectPhysicalPartitionNTFSNative(
 	selection NTFSPartitionSelection,
 	_ ntfsread.ScanOptions,
 	_ NTFSInspectionEmitter,
+	_ NTFSIndexInspectionEmitter,
 ) (NTFSPartitionInspection, error) {
 	report := newNTFSPartitionInspection(selection)
 	report.Status = NTFSInspectionUnsupported

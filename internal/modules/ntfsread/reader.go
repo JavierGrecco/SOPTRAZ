@@ -121,6 +121,15 @@ type ScanOptions struct {
 	IncludeLinuxMetadata bool
 	// StrictValidation must match OpenOptions.Strict used when opening the Reader.
 	StrictValidation bool
+	// IncludeIndexes performs a second pass over active and, unless
+	// ActiveIndexesOnly is set, residual $I30 directory indexes.
+	IncludeIndexes bool
+	// ActiveIndexesOnly skips residual index slack recovery.
+	ActiveIndexesOnly bool
+	// MaxIndexEntries bounds the active and residual index evidence combined.
+	MaxIndexEntries uint64
+	// MaxResidualIndexAllocationBytes bounds libntfs.ReadDir allocation per directory.
+	MaxResidualIndexAllocationBytes uint64
 }
 
 type ScanReport struct {
