@@ -108,10 +108,6 @@ func withVerifiedPhysicalNTFSReader(
 	if scanErr == nil && closeErr != nil {
 		scanErr = closeErr
 	}
-	if ctxErr := ctx.Err(); ctxErr != nil && scanErr == nil {
-		scanErr = ctxErr
-	}
-
 	// A cancelled scan still gets one bounded identity check after the reader
 	// has retired its I/O. This preserves the partial report without trusting
 	// a device that changed while the scan was being cancelled.
