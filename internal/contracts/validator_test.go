@@ -39,6 +39,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"bcd-boot-partition-map", "bcd-boot-partition-map.example.json"},
 		{"ntfs-partition-inspection", "ntfs-partition-inspection.example.json"},
 		{"ntfs-stream-copy", "ntfs-stream-copy.example.json"},
+		{"ntfs-evidence-report", "ntfs-evidence-report.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {

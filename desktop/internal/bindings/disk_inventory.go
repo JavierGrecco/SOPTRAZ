@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
+	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -32,6 +34,7 @@ const (
 	physicalNTFSBatchExportMaxFiles = 50
 	physicalNTFSBatchExportMaxBytes = uint64(5 << 30)
 	physicalNTFSBatchExportTimeout  = 15 * time.Minute
+	physicalNTFSEvidenceInputMaxBytes = 16 << 20
 	physicalNTFSUSNMaxBytes         = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords       = uint64(1000)
 	physicalNTFSLogMaxBytes         = uint64(64 << 20)
@@ -264,6 +267,43 @@ type PhysicalNTFSScanPreview struct {
 	EntriesTruncated      bool                                  `json:"entries_truncated"`
 	IndexEntriesTruncated bool                                  `json:"index_entries_truncated"`
 	ScanWarning           string                                `json:"scan_warning,omitempty"`
+}
+
+// BuildNTFSEvidenceReport applies the common NTFS evidence builder to bounded
+// Desktop samples already collected by the existing panels. It performs no disk I/O.
+// JSON input avoids exposing parser-package structs as public Wails binding types.
+func (binding *DiskInventoryBinding) BuildNTFSEvidenceReport(rawInput string) (string, error) {
+	if binding == nil {
+		return "", ErrBindingNotStarted
+	}
+	if len(rawInput) == 0 || len(rawInput) > physicalNTFSEvidenceInputMaxBytes {
+		return "", errors.New("el documento de evidencia NTFS está vacío o supera el límite de Desktop")
+	}
+	decoded, err := strictjson.Decode([]byte(rawInput))
+	if err != nil {
+		return "", fmt.Errorf("entrada de evidencia NTFS inválida: %w", err)
+	}
+	canonical, err := json.Marshal(decoded)
+	if err != nil {
+		return "", fmt.Errorf("no se pudo normalizar la entrada de evidencia NTFS: %w", err)
+	}
+	var input ntfsread.EvidenceReportInput
+	if err := json.Unmarshal(canonical, &input); err != nil {
+		return "", fmt.Errorf("la entrada no coincide con el contrato de evidencia NTFS: %w", err)
+	}
+	if len(input.MFTEntries) > physicalNTFSPreviewEntries ||
+		len(input.IndexEntries) > physicalNTFSPreviewIndexes ||
+		len(input.USNEvents) > int(physicalNTFSUSNMaxRecords) ||
+		len(input.LogRecords) > int(physicalNTFSLogMaxRecords) ||
+		len(input.LogTransactions) > int(physicalNTFSLogMaxRecords) {
+		return "", errors.New("la muestra NTFS supera los límites de evidencia de Desktop")
+	}
+	report := ntfsread.BuildEvidenceReport(input)
+	raw, err := json.Marshal(report)
+	if err != nil {
+		return "", fmt.Errorf("no se pudo serializar el informe correlacionado NTFS: %w", err)
+	}
+	return string(raw), nil
 }
 
 // InspectPhysicalDiskPartitionNTFSByIdentity derives the partition signature

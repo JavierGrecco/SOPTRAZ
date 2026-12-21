@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -294,6 +294,9 @@ export default function ToolboxPage({
   const [physicalNTFSBatchExportError, setPhysicalNTFSBatchExportError] = useState<string | null>(null);
   const [physicalNTFSUSNTimeline, setPhysicalNTFSUSNTimeline] = useState<USNJournalResponse | null>(null);
   const [physicalNTFSLogTimeline, setPhysicalNTFSLogTimeline] = useState<LogFileResponse | null>(null);
+  const [physicalNTFSEvidenceReport, setPhysicalNTFSEvidenceReport] = useState<NTFSEvidenceReport | null>(null);
+  const [physicalNTFSEvidenceBusy, setPhysicalNTFSEvidenceBusy] = useState(false);
+  const [physicalNTFSEvidenceError, setPhysicalNTFSEvidenceError] = useState<string | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -332,6 +335,46 @@ export default function ToolboxPage({
     physicalNTFSDirectorySelectedEntries.reduce((total, entry) => total + (entry.size_bytes ?? 0), 0),
     [physicalNTFSDirectorySelectedEntries]
   );
+
+  useEffect(() => {
+    let current = true;
+    const input: NTFSEvidenceReportInput = {
+      mft_entries: physicalNTFSPreview?.entries ?? [],
+      mft_report: physicalNTFSPreview?.inspection.scan_report ?? null,
+      mft_truncated: physicalNTFSPreview?.entries_truncated ?? false,
+      index_entries: physicalNTFSPreview?.index_entries ?? [],
+      index_report: physicalNTFSPreview?.inspection.index_scan_report ?? null,
+      index_truncated: physicalNTFSPreview?.index_entries_truncated ?? false,
+      usn_events: physicalNTFSUSNTimeline?.events ?? [],
+      usn_report: physicalNTFSUSNTimeline?.report ?? null,
+      log_records: physicalNTFSLogTimeline?.records ?? [],
+      log_transactions: physicalNTFSLogTimeline?.transactions ?? [],
+      log_report: physicalNTFSLogTimeline?.report ?? null,
+    };
+    const hasEvidence = !!physicalNTFSPreview || !!physicalNTFSUSNTimeline || !!physicalNTFSLogTimeline;
+    if (!hasEvidence) {
+      setPhysicalNTFSEvidenceReport(null);
+      setPhysicalNTFSEvidenceError(null);
+      setPhysicalNTFSEvidenceBusy(false);
+      return () => { current = false; };
+    }
+    setPhysicalNTFSEvidenceBusy(true);
+    setPhysicalNTFSEvidenceError(null);
+    diskInventoryAPI.BuildNTFSEvidenceReport(JSON.stringify(input))
+      .then(report => {
+        if (current) setPhysicalNTFSEvidenceReport(report);
+      })
+      .catch(cause => {
+        if (current) {
+          setPhysicalNTFSEvidenceReport(null);
+          setPhysicalNTFSEvidenceError(cause instanceof Error ? cause.message : "No se pudo construir el informe correlacionado NTFS.");
+        }
+      })
+      .finally(() => {
+        if (current) setPhysicalNTFSEvidenceBusy(false);
+      });
+    return () => { current = false; };
+  }, [physicalNTFSPreview, physicalNTFSUSNTimeline, physicalNTFSLogTimeline]);
   const encryptionOptions = rescueRequest.target_os === "windows"
     ? [{ value: "unknown", label: "No sé" }, { value: "none", label: "Sin cifrado" }, { value: "bitlocker", label: "BitLocker" }]
     : rescueRequest.target_os === "macos"
@@ -1369,13 +1412,9 @@ export default function ToolboxPage({
       />
       <NTFSCorrelatedTimelinePanel
         physicalSelection={physicalNTFSJournalSelection}
-        usnData={physicalNTFSUSNTimeline}
-        logData={physicalNTFSLogTimeline}
-        mftEntries={physicalNTFSPreview?.entries ?? []}
-        indexEntries={physicalNTFSPreview?.index_entries ?? []}
-        mftStatus={physicalNTFSPreview?.inspection.scan_report.status ?? "sin inspección"}
-        mftTruncated={physicalNTFSPreview?.entries_truncated ?? false}
-        indexTruncated={physicalNTFSPreview?.index_entries_truncated ?? false}
+        report={physicalNTFSEvidenceReport}
+        loading={physicalNTFSEvidenceBusy}
+        error={physicalNTFSEvidenceError}
       />
 
       <section className="tb-windows-offline-panel">

@@ -1,5 +1,5 @@
 import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, LogFileBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse } from "./types";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse, NTFSEvidenceReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -175,6 +175,7 @@ interface DiskInventoryAPI {
     partitionLastLBA: number,
   ): Promise<LogFileResponse>;
   CancelPhysicalDiskPartitionNTFSLogFileScan(): Promise<void>;
+  BuildNTFSEvidenceReport(inputJSON: string): Promise<string>;
 }
 
 const diskInventoryBinding = DiskInventoryBinding as unknown as DiskInventoryAPI;
@@ -202,6 +203,10 @@ export const diskInventoryAPI: DiskInventoryAPI = {
     diskInventoryBinding.ScanPhysicalDiskPartitionNTFSLogFileByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA),
   CancelPhysicalDiskPartitionNTFSLogFileScan: () =>
     diskInventoryBinding.CancelPhysicalDiskPartitionNTFSLogFileScan(),
+  BuildNTFSEvidenceReport: async (inputJSON) => {
+    const raw = await diskInventoryBinding.BuildNTFSEvidenceReport(inputJSON);
+    return JSON.parse(raw) as NTFSEvidenceReport;
+  },
 };
 
 

@@ -1197,6 +1197,86 @@ export interface PhysicalNTFSIndexEvidence {
   parent_matches_directory: boolean;
 }
 
+export interface NTFSEvidenceSourceCoverage {
+  status: string;
+  observed_records: number;
+  represented_records: number;
+  truncated: boolean;
+  scope_note?: string;
+}
+
+export interface NTFSEvidenceIdentity {
+  record_number: number;
+  sequence_number: number;
+}
+
+export interface NTFSEvidenceTimelineRow {
+  key: string;
+  source: string;
+  title: string;
+  timestamp?: string;
+  timestamp_source?: string;
+  temporal_kind: string;
+  order_label?: string;
+  order_value?: string;
+  identity?: NTFSEvidenceIdentity;
+  parent_identity?: NTFSEvidenceIdentity;
+  name?: string;
+  path?: string;
+  path_semantics?: string;
+  detail: string;
+  related_sources?: string[];
+  parent_related_sources?: string[];
+}
+
+export interface NTFSEvidenceReport {
+  schema_version: string;
+  generated_at: string;
+  status: string;
+  sources: Record<string, NTFSEvidenceSourceCoverage>;
+  rows: NTFSEvidenceTimelineRow[];
+  log_transactions: LogFileTransaction[];
+  rows_omitted: number;
+  library_read_only: boolean;
+  disk_writes_enabled: boolean;
+  physical_read_only_proven: boolean;
+  mutations_applied: boolean;
+  warnings: PhysicalNTFSScanFinding[];
+  scope_note: string;
+}
+
+export interface NTFSEvidenceReportInput {
+  mft_entries: PhysicalNTFSScanEntry[];
+  mft_report?: {
+    status: string;
+    entries_visited: number;
+    mft_records_unreported?: number;
+    mft_records_unparsed?: number;
+    library_read_only?: boolean;
+    disk_writes_enabled?: boolean;
+    warnings?: PhysicalNTFSScanFinding[];
+    scope_note?: string;
+  } | null;
+  mft_truncated?: boolean;
+  index_entries: PhysicalNTFSIndexEvidence[];
+  index_report?: {
+    status: string;
+    index_entries_visited: number;
+    index_entries_emitted: number;
+    mft_records_unreported?: number;
+    library_read_only?: boolean;
+    disk_writes_enabled?: boolean;
+    warnings?: PhysicalNTFSScanFinding[];
+    scope_note?: string;
+  } | null;
+  index_truncated?: boolean;
+  usn_events: USNJournalEvent[];
+  usn_report?: USNJournalReport | null;
+  log_records: LogFileEvent[];
+  log_transactions: LogFileTransaction[];
+  log_report?: LogFileReport | null;
+}
+
 export interface PhysicalNTFSBatchExportRequest {
   record_number: number;
   sequence_number: number;
@@ -1280,6 +1360,10 @@ export interface PhysicalNTFSScanPreview {
       volume_bytes: number;
       entries_visited: number;
       mft_records_advertised: number;
+      mft_records_unparsed?: number;
+      mft_records_unreported?: number;
+      library_read_only?: boolean;
+      disk_writes_enabled?: boolean;
       files_observed: number;
       directories_observed: number;
       deleted_entries_observed: number;
@@ -1296,6 +1380,9 @@ export interface PhysicalNTFSScanPreview {
       directories_visited: number;
       index_entries_visited: number;
       index_entries_emitted: number;
+      mft_records_unreported?: number;
+      library_read_only?: boolean;
+      disk_writes_enabled?: boolean;
       index_entries_from_residual: number;
       residual_enabled: boolean;
       residual_directories_skipped: number;
@@ -1594,6 +1681,8 @@ export interface USNJournalReport {
   records_v4: number;
   records_malformed: number;
   incomplete_tail_bytes: number;
+  usn_order_regressions: number;
+  usn_duplicate_values: number;
   first_usn?: string;
   last_usn?: string;
   earliest_observed_at?: string;

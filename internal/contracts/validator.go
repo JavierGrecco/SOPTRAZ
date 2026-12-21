@@ -38,6 +38,7 @@ var schemaFiles = map[string]string{
 	"bcd-boot-partition-map":        "schemas/bcd-boot-partition-map.schema.json",
 	"ntfs-partition-inspection":     "schemas/ntfs-partition-inspection.schema.json",
 	"ntfs-stream-copy":              "schemas/ntfs-stream-copy.schema.json",
+	"ntfs-evidence-report":           "schemas/ntfs-evidence-report.schema.json",
 	"organization-security-profile": "schemas/organization-security-profile.schema.json",
 }
 

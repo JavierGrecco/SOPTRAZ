@@ -96,6 +96,7 @@ go run ./cmd/soptraz event-log-report
 go run ./cmd/soptraz storage-report --input captura-smartctl.json
 go run ./cmd/soptraz recovery-plan --input plan-rescate.json
 
+
 # Orientación inicial de rescate pre-arranque (solo lectura)
 go run ./cmd/soptraz rescue-readiness --scenario no-boot --os windows --arch x64 --data preserve --encryption bitlocker
 
@@ -132,6 +133,12 @@ Este comando está disponible en la rama de trabajo, pero todavía no en `main`.
 ```bash
 go run ./cmd/soptraz windows-offline-discovery --json
 go run ./cmd/soptraz windows-offline-discovery --select win-<sha256> --json
+```
+
+El informe unificado de evidencia NTFS también está disponible en esta rama. Lee un rango explícito de imagen/dispositivo en modo solo lectura y reúne MFT, $I30, USN y $LogFile:
+
+```bash
+go run ./cmd/soptraz ntfs-evidence-report --source <imagen-o-dispositivo> --size BYTES --json > evidencia-ntfs.json
 ```
 
 > **Importante:** los comandos anteriores forman parte de `main`. La salida y cobertura dependen del sistema operativo, permisos, versión y hardware. Un resultado `partial`, `unsupported`, `unknown` o `blocked` se conserva como tal: nunca significa que el componente esté sano o que una intervención esté autorizada.
@@ -348,6 +355,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Evaluación de parsers de Registro offline Windows](docs/research/windows-offline-registry-parsers.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Inspección NTFS read-only, exportación y cronología física](docs/product/field-ntfs-read-only-inspection.md)
+- [Informe correlacionado de evidencia NTFS para CLI y Desktop](docs/product/field-ntfs-correlated-evidence-report.md)
 - [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
 - [Inventario de inicio de Windows](docs/product/field-windows-startup-report.md)

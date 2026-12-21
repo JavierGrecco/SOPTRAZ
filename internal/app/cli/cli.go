@@ -109,6 +109,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDiskPartitions(args, stdout, stderr)
 	case "ntfs-scan":
 		return runNTFSScan(args, stdout, stderr)
+	case "ntfs-evidence-report":
+		return runNTFSEvidenceReport(args, stdout, stderr)
 	case "ntfs-usn-scan":
 		return runNTFSUSNScan(args, stdout, stderr)
 	case "ntfs-log-scan":
@@ -141,7 +143,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|organization-security-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|ntfs-evidence-report|organization-security-profile> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -355,7 +357,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz time-status [--json]")
 	fmt.Fprintln(w, "  soptraz diagnostics-path")
-	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|organization-security-profile> <archivo.json>")
+	fmt.Fprintln(w, "  soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|ntfs-evidence-report|organization-security-profile> <archivo.json>")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "rescue-readiness clasifica síntomas declarados y ofrece orientación; no detecta hardware, no escribe medios ni repara.")
 	fmt.Fprintln(w, "windows-offline-discovery enumera volúmenes y revalida una selección por ID.")
