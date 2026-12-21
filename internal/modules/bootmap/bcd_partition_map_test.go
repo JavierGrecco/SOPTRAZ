@@ -200,8 +200,11 @@ func TestCorrelateBCDBootConfigurationDoesNotDeclareNotFoundOnPartialEnumeration
 
 func TestCorrelateBCDBootConfigurationLeavesUnsupportedAndMissingElementsUnresolved(t *testing.T) {
 	candidate := testCandidate(0, "a")
-	unsupported := bcdDeviceRef("11000001", testBCDDiskGUID, testBCDPartOne)
-	unsupported.State = windowsoffline.BCDBootConfigurationUnsupported
+	otherDeviceType := uint32(5)
+	unsupported := &windowsoffline.BCDBootDeviceReference{
+		ElementID: "11000001", State: windowsoffline.BCDBootConfigurationUnsupported,
+		DeviceType: &otherDeviceType, DataSizeBytes: 88,
+	}
 	missing := &windowsoffline.BCDBootDeviceReference{ElementID: "21000001", State: windowsoffline.BCDObjectMissing}
 	report := correlateBCDBootWith(
 		bcdConfiguration(unsupported, missing),
