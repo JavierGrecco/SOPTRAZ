@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { logFileAPI } from "./bridge";
-import type { LogFileResponse } from "./types";
+import { useEffect, useState } from "react";
+import { diskInventoryAPI, logFileAPI } from "./bridge";
+import type { LogFileResponse, PhysicalNTFSJournalSelection } from "./types";
 import "./logfile-panel.css";
 
 function formatBytes(value: number): string {
@@ -14,7 +14,11 @@ function formatBytes(value: number): string {
   return amount.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
 }
 
-export default function LogFilePanel() {
+export default function LogFilePanel({
+  physicalSelection = null,
+}: {
+  physicalSelection?: PhysicalNTFSJournalSelection | null;
+}) {
   const [sourcePath, setSourcePath] = useState("");
   const [offset, setOffset] = useState("0");
   const [size, setSize] = useState("");
@@ -27,11 +31,21 @@ export default function LogFilePanel() {
     return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
   }
 
+  useEffect(() => {
+    setResult(null);
+    setError(null);
+  }, [
+    physicalSelection?.stable_id,
+    physicalSelection?.partition_number,
+    physicalSelection?.first_lba,
+    physicalSelection?.last_lba,
+  ]);
+
   async function scan() {
     const parsedOffset = parseBytes(offset);
     const parsedSize = parseBytes(size);
-    if (!sourcePath.trim() || parsedOffset === null || parsedSize === null ||
-      parsedSize === 0 || parsedOffset + parsedSize > Number.MAX_SAFE_INTEGER) {
+    if (!physicalSelection && (!sourcePath.trim() || parsedOffset === null || parsedSize === null ||
+      parsedSize === 0 || parsedOffset + parsedSize > Number.MAX_SAFE_INTEGER)) {
       setError("Indicá una ruta accesible y un rango explícito válido en bytes.");
       return;
     }
@@ -39,11 +53,18 @@ export default function LogFilePanel() {
     setError(null);
     setResult(null);
     try {
-      const next = await logFileAPI.ScanLogFile({
-        source_path: sourcePath.trim(),
-        offset: parsedOffset,
-        size: parsedSize,
-      });
+      const next = physicalSelection
+        ? await diskInventoryAPI.ScanPhysicalDiskPartitionNTFSLogFileByIdentity(
+          physicalSelection.stable_id,
+          physicalSelection.partition_number,
+          physicalSelection.first_lba,
+          physicalSelection.last_lba,
+        )
+        : await logFileAPI.ScanLogFile({
+          source_path: sourcePath.trim(),
+          offset: parsedOffset!,
+          size: parsedSize!,
+        });
       setResult(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo inspeccionar $LogFile.");
@@ -54,7 +75,11 @@ export default function LogFilePanel() {
 
   async function cancel() {
     try {
-      await logFileAPI.CancelLogFileScan();
+      if (physicalSelection) {
+        await diskInventoryAPI.CancelPhysicalDiskPartitionNTFSLogFileScan();
+      } else {
+        await logFileAPI.CancelLogFileScan();
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo cancelar el análisis.");
     }
@@ -78,7 +103,11 @@ export default function LogFilePanel() {
         {busy && <button type="button" className="tb-logfile-cancel" onClick={cancel}>Cancelar</button>}
       </div>
     </div>
-    <div className="tb-logfile-form">
+    {physicalSelection && <div className="tb-logfile-note">
+      Origen físico seleccionado · Partición {physicalSelection.partition_number} · LBA {physicalSelection.first_lba}–{physicalSelection.last_lba}.
+      SOPTRAZ revalida identidad, geometría y tabla antes y después de la lectura; no monta ni modifica el volumen.
+    </div>}
+    {!physicalSelection && <div className="tb-logfile-form">
       <label>Imagen o dispositivo accesible
         <input value={sourcePath} onChange={(event) => setSourcePath(event.target.value)} placeholder="/ruta/a/particion.img o dispositivo" disabled={busy}/>
       </label>
@@ -88,8 +117,10 @@ export default function LogFilePanel() {
       <label>Tamaño de partición (bytes)
         <input inputMode="numeric" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Tamaño exacto del volumen NTFS" disabled={busy}/>
       </label>
-    </div>
-    <div className="tb-logfile-note">Por defecto Desktop analiza hasta 64 MiB y 2.500 registros; máximo 10.000 registros. Requiere un área RSTR válida y el cliente NTFS. No expone payloads redo/undo, no reproduce operaciones ni demuestra protección física del dispositivo.</div>
+    </div>}
+    <div className="tb-logfile-note">{physicalSelection
+      ? "Límites de la consulta física: 64 MiB y 2.500 registros. Requiere un área RSTR válida. LSN ordena el log, pero no es una fecha; los payloads redo/undo no se exponen."
+      : "Por defecto Desktop analiza hasta 64 MiB y 2.500 registros. Requiere un área RSTR válida y el cliente NTFS. No expone payloads redo/undo, no reproduce operaciones ni demuestra protección física del dispositivo."}</div>
     {error && <div className="tb-cleanup-warning" role="alert">{error}</div>}
     {report && <>
       <div className="tb-logfile-metrics">
