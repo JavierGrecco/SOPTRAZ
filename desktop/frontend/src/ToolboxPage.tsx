@@ -1374,6 +1374,8 @@ export default function ToolboxPage({
         mftEntries={physicalNTFSPreview?.entries ?? []}
         indexEntries={physicalNTFSPreview?.index_entries ?? []}
         mftStatus={physicalNTFSPreview?.inspection.scan_report.status ?? "sin inspección"}
+        mftTruncated={physicalNTFSPreview?.entries_truncated ?? false}
+        indexTruncated={physicalNTFSPreview?.index_entries_truncated ?? false}
       />
 
       <section className="tb-windows-offline-panel">

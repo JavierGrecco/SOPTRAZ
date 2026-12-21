@@ -31,6 +31,8 @@ interface Props {
   mftEntries: PhysicalNTFSScanEntry[];
   indexEntries: PhysicalNTFSIndexEvidence[];
   mftStatus: string;
+  mftTruncated: boolean;
+  indexTruncated: boolean;
 }
 
 function identityKey(recordNumber: number, sequenceNumber: number): string {
@@ -73,6 +75,8 @@ export default function NTFSCorrelatedTimelinePanel({
   mftEntries,
   indexEntries,
   mftStatus,
+  mftTruncated,
+  indexTruncated,
 }: Props) {
   const [filter, setFilter] = useState<TimelineFilter>("all");
   const [search, setSearch] = useState("");
@@ -170,18 +174,45 @@ export default function NTFSCorrelatedTimelinePanel({
 
     for (const entry of mftEntries) {
       const key = identityKey(entry.identity.record_number, entry.identity.sequence_number);
-      rows.push({
-        key: "mft:" + key + ":" + order,
-        source: "MFT",
-        title: entry.name || entry.path.split("/").filter(Boolean).pop() || entry.path,
-        identity: key,
-        path: entry.path,
-        detail: (entry.deleted ? "Slot inactivo/candidato eliminado: solo metadatos" : "Registro activo") +
-          " · Tipo: " + entry.type + " · " + formatBytes(entry.size_bytes),
-        correlation: correlateLabel("MFT", key, relations),
-        temporalLabel: "Estado MFT observado · sin fecha",
-        sourceOrder: order++,
-      });
+      const title = entry.name || entry.path.split("/").filter(Boolean).pop() || entry.path;
+      const state = (entry.deleted ? "Slot inactivo/candidato eliminado: solo metadatos" : "Registro activo") +
+        " · Tipo: " + entry.type + " · " + formatBytes(entry.size_bytes);
+      const timestamps: Array<[string, string | undefined]> = [
+        ["CreatedAt", entry.created_at],
+        ["ModifiedAt", entry.modified_at],
+        ["MFTChangedAt", entry.mft_changed_at],
+        ["AccessedAt", entry.accessed_at],
+      ];
+      let hasMFTTimestamp = false;
+      for (const [field, timestamp] of timestamps) {
+        if (!timestamp || !Number.isFinite(new Date(timestamp).getTime())) continue;
+        hasMFTTimestamp = true;
+        rows.push({
+          key: "mft:" + key + ":" + field,
+          source: "MFT",
+          title: title + " · " + field,
+          timestamp,
+          identity: key,
+          path: entry.path,
+          detail: state + " · Marca de tiempo almacenada en metadatos NTFS (" + field + "); no acredita por sí sola una acción humana.",
+          correlation: correlateLabel("MFT", key, relations),
+          temporalLabel: "Timestamp de metadatos MFT",
+          sourceOrder: order++,
+        });
+      }
+      if (!hasMFTTimestamp) {
+        rows.push({
+          key: "mft:" + key + ":" + order,
+          source: "MFT",
+          title,
+          identity: key,
+          path: entry.path,
+          detail: state,
+          correlation: correlateLabel("MFT", key, relations),
+          temporalLabel: "Estado MFT observado · sin fecha",
+          sourceOrder: order++,
+        });
+      }
     }
 
     rows.sort((left, right) => {
@@ -233,7 +264,8 @@ export default function NTFSCorrelatedTimelinePanel({
       <span>USN: {usnData?.events.length.toLocaleString("es-AR") ?? "sin consulta"}</span>
       <span>$LogFile: {logData?.records.length.toLocaleString("es-AR") ?? "sin consulta"}</span>
       <span>$I30: {indexEntries.length.toLocaleString("es-AR")}</span>
-      <span>MFT visible: {mftEntries.length.toLocaleString("es-AR")} · {mftStatus}</span>
+      <span>MFT visible: {mftEntries.length.toLocaleString("es-AR")} · {mftStatus}{mftTruncated ? " · muestra truncada" : ""}</span>
+      <span>$I30 visible: {indexEntries.length.toLocaleString("es-AR")}{indexTruncated ? " · muestra truncada" : ""}</span>
       <span>Filas: {filtered.length.toLocaleString("es-AR")}/{timeline.length.toLocaleString("es-AR")}</span>
     </div>
     <div className="tb-ntfs-timeline-controls">
@@ -259,11 +291,11 @@ export default function NTFSCorrelatedTimelinePanel({
     {hasEvidence && <>
       <div className="tb-ntfs-timeline-group">
         <div className="tb-ntfs-timeline-group-head">
-          <strong>Eventos con timestamp disponible</strong>
+          <strong>Marcas de tiempo disponibles · USN y MFT</strong>
           <span>{dated.length}</span>
         </div>
         {dated.length === 0
-          ? <p className="tb-cleanup-note">No hay eventos USN con hora válida en los resultados cargados.</p>
+          ? <p className="tb-cleanup-note">No hay timestamps válidos en los resultados cargados.</p>
           : dated.map(row => <article className="tb-ntfs-timeline-row" key={row.key}>
             <div className="tb-ntfs-timeline-row-head">
               <strong>{row.title}</strong>
@@ -284,7 +316,7 @@ export default function NTFSCorrelatedTimelinePanel({
           <strong>Evidencia sin timestamp comparable</strong>
           <span>{undated.length}</span>
         </div>
-        <p className="tb-cleanup-note">Los LSN solo ordenan registros dentro de $LogFile. Los eventos USN V4 no incluyen hora; los índices $I30 y las entradas MFT son observaciones del estado, no fechas de actividad.</p>
+        <p className="tb-cleanup-note">Los LSN solo ordenan registros dentro de $LogFile. Los eventos USN V4 no incluyen hora; los índices $I30 no aportan timestamp. Las MFT pueden conservar marcas CreatedAt/ModifiedAt/MFTChangedAt/AccessedAt, pero son metadatos modificables o desactualizados y no prueban una actividad del usuario.</p>
         {undated.length === 0
           ? <p className="tb-cleanup-note">No hay evidencia adicional sin timestamp en las muestras cargadas.</p>
           : undated.map(row => <article className="tb-ntfs-timeline-row" key={row.key}>
@@ -303,6 +335,7 @@ export default function NTFSCorrelatedTimelinePanel({
           </article>)}
       </div>
     </>}
-    <p className="tb-ntfs-timeline-caveat">La correlación es por identidad MFT y secuencia observada; no prueba que dos registros describan la misma acción humana. CurrentPath es la ruta actual, no la ruta histórica. No se combinan valores USN y LSN como si fueran un reloj común.</p>
+    {(mftTruncated || indexTruncated) && <p className="tb-ntfs-timeline-caveat">Cobertura parcial de la vista: {mftTruncated ? "la muestra MFT está limitada a 200 entradas. " : ""}{indexTruncated ? "la muestra $I30 está limitada a 200 evidencias. " : ""}Los resultados de correlación solo representan las entradas visibles, no el volumen completo.</p>}
+    <p className="tb-ntfs-timeline-caveat">La correlación es por identidad MFT y secuencia observada; no prueba que dos registros describan la misma acción humana. CurrentPath es la ruta actual, no la ruta histórica. Las marcas horarias MFT describen valores de metadatos que pueden actualizarse, alterarse o quedar desfasados. No se combinan valores USN y LSN como si fueran un reloj común.</p>
   </section>;
 }

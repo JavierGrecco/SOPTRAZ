@@ -1161,6 +1161,10 @@ export interface PhysicalNTFSScanEntry {
   type: string;
   deleted: boolean;
   size_bytes?: number;
+  created_at?: string;
+  modified_at?: string;
+  mft_changed_at?: string;
+  accessed_at?: string;
   wsl_linux_metadata?: {
     source: string;
     mode_string: string;
