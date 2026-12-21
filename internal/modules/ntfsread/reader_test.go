@@ -672,7 +672,6 @@ func TestSummarizeWSLLinuxMetadataNormalizesFieldsAndSource(t *testing.T) {
 	}
 }
 
-
 // CopyStream must reject deleted MFT records even when their former $DATA
 // bytes remain physically readable.
 func TestCopyStreamRejectsDeletedMFTEntryBeforeWriting(t *testing.T) {
