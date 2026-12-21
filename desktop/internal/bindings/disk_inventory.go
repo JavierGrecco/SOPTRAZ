@@ -28,7 +28,7 @@ const (
 	physicalNTFSJournalTimeout    = 90 * time.Second
 	physicalNTFSDirectoryTimeout = 90 * time.Second
 	physicalNTFSDirectoryPage    = uint32(100)
-	physicalNTFSDirectoryVisits  = uint64(50_000)
+	physicalNTFSDirectoryVisits  = uint64(100_000)
 	physicalNTFSUSNMaxBytes       = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords     = uint64(1000)
 	physicalNTFSLogMaxBytes       = uint64(64 << 20)
