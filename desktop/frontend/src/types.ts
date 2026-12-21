@@ -1208,6 +1208,7 @@ export interface PhysicalNTFSScanPreview {
     partition_number?: number;
     scan_report: {
       status: string;
+      filesystem: string;
       volume_bytes: number;
       entries_visited: number;
       mft_records_advertised: number;
