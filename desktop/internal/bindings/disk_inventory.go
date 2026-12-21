@@ -699,6 +699,12 @@ func (binding *DiskInventoryBinding) ListPhysicalDiskPartitionNTFSDirectoryByIde
 	limit uint32,
 ) (PhysicalNTFSDirectoryResponse, error) {
 	response := PhysicalNTFSDirectoryResponse{Entries: []ntfsread.Entry{}}
+	if directoryRecord == 0 || offset > ntfsread.MaxDirectoryOffset || limit > ntfsread.MaxDirectoryPageLimit {
+		return response, ntfsread.ErrDirectoryOptionsInvalid
+	}
+	if limit == 0 {
+		limit = physicalNTFSDirectoryPage
+	}
 	if binding == nil {
 		return response, ErrBindingNotStarted
 	}
