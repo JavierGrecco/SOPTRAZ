@@ -81,7 +81,10 @@ function matchesSelection(left, right) {
 function filteredReferences(references, disk) {
   const result = [];
   for (const reference of references ?? []) {
-    const matches = (reference.matches ?? []).filter((match) => exactPartitionFor(disk, match));
+    // The native map has already considered every physical disk. Never turn an
+    // ambiguous global match into a unique match by filtering out other disks.
+    if (reference.status !== "matched_unique" || (reference.matches ?? []).length !== 1) continue;
+    const matches = reference.matches.filter((match) => exactPartitionFor(disk, match));
     if (matches.length === 1) result.push({ ...reference, matches });
   }
   return result;

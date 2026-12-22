@@ -229,3 +229,16 @@ test("rejects duplicate exact matches in a firmware or BCD reference", () => {
   assert.equal(report.sections.bcd_partition_maps.status, "not_correlated");
   assert.equal(report.coverage.exact_disk_links, 2);
 });
+
+
+test("never downgrades globally ambiguous UEFI or BCD references to unique target matches", () => {
+  const inputs = makeInputs();
+  inputs.uefiBootMapReport.references[0].status = "ambiguous";
+  inputs.bcdPartitionMapReports["efi-key"].references[0].status = "ambiguous";
+  const report = buildPhysicalRescueCase(inputs);
+  assert.equal(report.sections.uefi_partition_map.status, "not_correlated");
+  assert.equal(report.sections.uefi_partition_map.report.references.length, 0);
+  assert.equal(report.sections.bcd_partition_maps.status, "not_correlated");
+  assert.equal(report.sections.bcd_partition_maps.reports.length, 0);
+  assert.equal(report.coverage.exact_disk_links, 2);
+});
