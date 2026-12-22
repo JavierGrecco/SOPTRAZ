@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build --mode production",
     "preview": "vite preview",
-    "test": "node --test src/physical-ntfs-selection.test.mjs"
+    "test": "node --test src/physical-ntfs-selection.test.mjs src/physical-rescue-case.test.mjs"
   },
   "dependencies": {
     "@wailsio/runtime": "3.1.0",

@@ -4,6 +4,8 @@
 
 **Issue de seguimiento:** [#148 — Field Rescue](https://github.com/JavierGrecco/SOPTRAZ/issues/148).
 
+**Expediente unificado:** [Field Rescue — expediente de diagnóstico JSON](field-rescue-case-report.md). Reúne las capturas actuales con vínculos por huella/rango exactos y conserva separadas las fuentes que aún no exponen identidad física verificable.
+
 **Investigación ampliada:** [Capacidades offline, mantenimiento y reparación de Windows](../research/field-rescue-offline-capabilities.md). Es un diseño técnico; no declara WinPE, lectura EVTX offline ni reparaciones como implementadas.
 
 ## 1. Propósito

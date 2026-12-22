@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
+import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
 import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
@@ -298,6 +299,8 @@ export default function ToolboxPage({
   const [physicalNTFSEvidenceReport, setPhysicalNTFSEvidenceReport] = useState<NTFSEvidenceReport | null>(null);
   const [physicalNTFSEvidenceBusy, setPhysicalNTFSEvidenceBusy] = useState(false);
   const [physicalNTFSEvidenceError, setPhysicalNTFSEvidenceError] = useState<string | null>(null);
+  const [fieldRescueCaseExportError, setFieldRescueCaseExportError] = useState<string | null>(null);
+  const [fieldRescueCaseExportSummary, setFieldRescueCaseExportSummary] = useState<{ captured_sections: number; exact_disk_links: number; unlinked_sections: number } | null>(null);
   const [uefiBootReport, setUEFIBootReport] = useState<UEFIBootReport | null>(null);
   const [uefiBootMapReport, setUEFIBootMapReport] = useState<UEFIBootMapReport | null>(null);
   const [uefiBootBusy, setUEFIBootBusy] = useState(false);
@@ -398,6 +401,53 @@ export default function ToolboxPage({
     [physicalDiskPartitionReport, physicalNTFSPreview],
   );
 
+  function exportPhysicalRescueCase() {
+    if (!physicalDiskPartitionReport) return;
+    setFieldRescueCaseExportError(null);
+    try {
+      const report = buildPhysicalRescueCase({
+        generatedAt: new Date().toISOString(),
+        diskInventory: physicalDiskPartitionReport,
+        uefiBootReport,
+        uefiBootMapReport,
+        efiFileSystemReports,
+        bcdPartitionMapReports: bcdBootPartitionMapReports,
+        ntfsPreview: physicalNTFSPreview,
+        ntfsJournalSelection: physicalNTFSJournalSelection,
+        ntfsUSN: physicalNTFSUSNTimeline,
+        ntfsLogFile: physicalNTFSLogTimeline,
+        ntfsEvidenceReport: physicalNTFSEvidenceReport,
+        windowsOfflineDiscovery: windowsOfflineReport,
+        windowsOfflineSelection,
+        windowsOfflineMetadata,
+        windowsOfflineEVTX: windowsOfflineEVTXReport,
+        rescueGuidance: rescueReport,
+        rescueRequest,
+      });
+      const serialized = JSON.stringify(report, null, 2);
+      const blob = new Blob([serialized], { type: "application/json;charset=utf-8" });
+      if (blob.size > 64 * 1024 * 1024) {
+        throw new Error("El expediente supera el límite de exportación de 64 MiB. Reducí las muestras o exportá los informes por separado.");
+      }
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const fingerprintSuffix = (physicalDiskPartitionReport.device.stable_id || "sin-huella").slice(-8);
+      anchor.href = url;
+      anchor.download = "soptraz-field-rescue-" + stamp + "-" + fingerprintSuffix + ".json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setFieldRescueCaseExportSummary({
+        captured_sections: report.coverage.captured_sections,
+        exact_disk_links: report.coverage.exact_disk_links,
+        unlinked_sections: report.coverage.unlinked_sections,
+      });
+    } catch (cause) {
+      setFieldRescueCaseExportError(cause instanceof Error ? cause.message : "No se pudo crear el expediente de rescate.");
+    }
+  }
 
   async function loadPhysicalNTFSDirectory(
     location: PhysicalNTFSDirectoryLocation,
@@ -1389,6 +1439,25 @@ export default function ToolboxPage({
             {[...physicalDiskPartitionReport.findings, ...physicalDiskPartitionReport.partition_table.findings].map((finding, index) =>
               <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
             <div className="tb-cleanup-locked">Handle de solo lectura: {physicalDiskPartitionReport.read_only_handle ? "sí" : "no"} · Exclusividad probada: {physicalDiskPartitionReport.exclusive_access_proven ? "sí" : "no"} · Cambios aplicados: {physicalDiskPartitionReport.mutations_applied ? "sí" : "no"}</div>
+          </section>
+          <section className="tb-offline-metadata" aria-label="Expediente consolidado de rescate">
+            <div className="tb-cleanup-list-head">
+              <div>
+                <strong>Expediente consolidado de Field Rescue</strong>
+                <p className="tb-cleanup-note">Reúne inventario, referencias UEFI, EFI/BCD, NTFS y capturas Windows offline disponibles en esta sesión.</p>
+              </div>
+              <button
+                type="button"
+                className="tb-offline-select-button"
+                onClick={exportPhysicalRescueCase}
+                disabled={physicalDiskPartitionBusy !== null || physicalNTFSBusy !== null || physicalNTFSEvidenceBusy || uefiBootBusy || efiFileSystemBusyKey !== null || windowsOfflineBusy || windowsOfflineSelectionBusy !== null || windowsOfflineMetadataBusy || windowsOfflineEVTXBusy}
+              >
+                Exportar expediente JSON
+              </button>
+            </div>
+            {fieldRescueCaseExportSummary && <p className="tb-cleanup-note">Último expediente generado: {fieldRescueCaseExportSummary.captured_sections} secciones con datos · {fieldRescueCaseExportSummary.exact_disk_links} vínculos físicos exactos · {fieldRescueCaseExportSummary.unlinked_sections} secciones sin correlación física.</p>}
+            {fieldRescueCaseExportError && <div className="tb-cleanup-warning" role="alert">{fieldRescueCaseExportError}</div>}
+            <div className="tb-offline-guardrail">La exportación no vuelve a leer discos ni realiza cambios. Windows offline se conserva separado mientras no haya extents físicos exactos; no se relaciona por letra o ruta. El expediente no demuestra solo-lectura física ni exclusividad.</div>
           </section>
         </>}
       </section>
