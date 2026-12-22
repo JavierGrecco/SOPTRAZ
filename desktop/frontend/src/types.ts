@@ -1352,8 +1352,11 @@ export interface PhysicalNTFSDirectoryResponse {
 export interface PhysicalNTFSScanPreview {
   inspection: {
     status: string;
+    disk_fingerprint?: string;
     partition_scheme?: string;
     partition_number?: number;
+    partition_first_lba?: number;
+    partition_last_lba?: number;
     scan_report: {
       status: string;
       filesystem: string;

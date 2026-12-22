@@ -57,6 +57,9 @@ jobs:
       - name: Install frontend dependencies
         working-directory: desktop/frontend
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test physical NTFS selection guard
+        working-directory: desktop/frontend
+        run: npm test
       - name: Verify Desktop Go module is tidy
         working-directory: desktop
         run: go mod tidy -diff

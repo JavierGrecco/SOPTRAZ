@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
+import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
@@ -392,27 +393,10 @@ export default function ToolboxPage({
     });
   }, [category, query]);
 
-  const physicalNTFSJournalSelection = useMemo<PhysicalNTFSJournalSelection | null>(() => {
-    const report = physicalDiskPartitionReport;
-    const preview = physicalNTFSPreview;
-    const partitionNumber = preview?.inspection.partition_number;
-    const scan = preview?.inspection.scan_report;
-    const inspectionStatus = preview?.inspection.status;
-    if (!report?.identity_verified || !report.physical_bus_supported ||
-      !report.device.stable_id || !partitionNumber || !scan ||
-      scan.filesystem !== "NTFS" || scan.volume_bytes <= 0 ||
-      (inspectionStatus !== "available" && inspectionStatus !== "partial")) {
-      return null;
-    }
-    const partition = report.partition_table.partitions.find((item) => item.number === partitionNumber);
-    if (!partition || partition.last_lba < partition.first_lba) return null;
-    return {
-      stable_id: report.device.stable_id,
-      partition_number: partition.number,
-      first_lba: partition.first_lba,
-      last_lba: partition.last_lba,
-    };
-  }, [physicalDiskPartitionReport, physicalNTFSPreview]);
+  const physicalNTFSJournalSelection = useMemo<PhysicalNTFSJournalSelection | null>(
+    () => buildPhysicalNTFSJournalSelection(physicalDiskPartitionReport, physicalNTFSPreview),
+    [physicalDiskPartitionReport, physicalNTFSPreview],
+  );
 
 
   async function loadPhysicalNTFSDirectory(
@@ -560,7 +544,16 @@ export default function ToolboxPage({
     }
   }
 
+  function clearPhysicalNTFSTimelineEvidence() {
+    setPhysicalNTFSUSNTimeline(null);
+    setPhysicalNTFSLogTimeline(null);
+    setPhysicalNTFSEvidenceReport(null);
+    setPhysicalNTFSEvidenceError(null);
+    setPhysicalNTFSEvidenceBusy(false);
+  }
+
   async function discoverPhysicalDisks() {
+    clearPhysicalNTFSTimelineEvidence();
     setPhysicalDiskBusy(true);
     setPhysicalDiskError(null);
     setPhysicalDiskEnumeration(null);
@@ -586,6 +579,7 @@ export default function ToolboxPage({
   }
 
   async function inspectPhysicalDiskPartitions(stableID: string) {
+    clearPhysicalNTFSTimelineEvidence();
     setPhysicalDiskPartitionBusy(stableID);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
@@ -612,6 +606,7 @@ export default function ToolboxPage({
   }
 
   async function inspectPhysicalNTFSPartition(partition: PhysicalPartitionEntry) {
+    clearPhysicalNTFSTimelineEvidence();
     const stableID = physicalDiskPartitionReport?.device.stable_id;
     if (!stableID) {
       setPhysicalNTFSError("El disco no tiene una huella física estable verificada; no se abrirá la partición.");
@@ -646,28 +641,24 @@ export default function ToolboxPage({
   }
 
   async function exportPhysicalNTFSFile(entry: PhysicalNTFSScanEntry) {
-    const stableID = physicalDiskPartitionReport?.device.stable_id;
-    const partitionNumber = physicalNTFSPreview?.inspection.partition_number;
-    const partition = physicalDiskPartitionReport?.partition_table.partitions.find((candidate) =>
-      candidate.number === partitionNumber
-    );
+    const selection = physicalNTFSJournalSelection;
     const expectedSize = entry.size_bytes;
-    if (!stableID || !partition || entry.deleted || entry.type !== "file" ||
+    if (!selection || entry.deleted || entry.type !== "file" ||
       expectedSize === undefined || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       expectedSize > physicalNTFSExportMaxBytes) {
-      setPhysicalNTFSExportError("Solo se exportan archivos activos con tamaño conocido y de hasta 1 GiB desde una partición y un disco verificados.");
+      setPhysicalNTFSExportError("La exportación requiere coincidencia exacta entre disco, partición y evidencia; solo admite archivos activos de hasta 1 GiB.");
       return;
     }
-    const key = partition.number + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number;
+    const key = selection.partition_number + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number;
     setPhysicalNTFSExportBusy(key);
     setPhysicalNTFSExportError(null);
     setPhysicalNTFSExportResult(null);
     try {
       const result = await diskInventoryAPI.ExportPhysicalDiskPartitionNTFSFileByIdentity(
-        stableID,
-        partition.number,
-        partition.first_lba,
-        partition.last_lba,
+        selection.stable_id,
+        selection.partition_number,
+        selection.first_lba,
+        selection.last_lba,
         entry.identity.record_number,
         entry.identity.sequence_number,
         expectedSize,
@@ -1259,7 +1250,7 @@ export default function ToolboxPage({
                   {!entry.deleted && entry.type === "file" && entry.size_bytes !== undefined && Number.isSafeInteger(entry.size_bytes) && entry.size_bytes >= 0 && entry.size_bytes <= physicalNTFSExportMaxBytes && <button
                     type="button"
                     className="tb-offline-select-button"
-                    disabled={physicalNTFSExportBusy !== null || physicalNTFSBatchExportBusy}
+                    disabled={physicalNTFSExportBusy !== null || physicalNTFSBatchExportBusy || !physicalNTFSJournalSelection}
                     onClick={() => exportPhysicalNTFSFile(entry)}
                   >
                     {physicalNTFSExportBusy === (String(physicalNTFSPreview.inspection.partition_number) + ":" + entry.identity.record_number + ":" + entry.identity.sequence_number) ? "Exportando…" : "Exportar $DATA"}
@@ -1363,7 +1354,7 @@ export default function ToolboxPage({
                             />
                             Seleccionar para la tanda
                           </label>
-                          <button type="button" className="tb-offline-select-button" onClick={() => exportPhysicalNTFSFile(entry)} disabled={physicalNTFSExportBusy !== null || physicalNTFSDirectoryBusy || physicalNTFSBatchExportBusy}>Exportar $DATA</button>
+                          <button type="button" className="tb-offline-select-button" onClick={() => exportPhysicalNTFSFile(entry)} disabled={physicalNTFSExportBusy !== null || physicalNTFSDirectoryBusy || physicalNTFSBatchExportBusy || !physicalNTFSJournalSelection}>Exportar $DATA</button>
                         </>}
                       </div>
                     </article>)}
@@ -1402,6 +1393,9 @@ export default function ToolboxPage({
         </>}
       </section>
 
+      {physicalNTFSPreview && !physicalNTFSJournalSelection && <div className="tb-cleanup-warning" role="alert">
+        La inspección NTFS no coincide exactamente con la huella, el esquema o el rango LBA del disco y la partición seleccionados, o no confirmó el handle de solo lectura. Se bloquean USN, $LogFile y exportación basados en esa muestra. Una lectura manual de imagen/rango es un análisis separado.
+      </div>}
       <USNJournalPanel
         physicalSelection={physicalNTFSJournalSelection}
         onTimelineData={setPhysicalNTFSUSNTimeline}
