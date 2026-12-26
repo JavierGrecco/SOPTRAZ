@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	GPTMetadataBackupSchemaVersion = "1.0.0"
+	GPTMetadataBackupSchemaVersion   = "1.0.0"
 	GPTMetadataBackupMaxArchiveBytes = 40 << 20
-	gptMetadataBackupMaxRegionBytes = partitionMaxGPTArrayBytes + 4096
+	gptMetadataBackupMaxRegionBytes  = partitionMaxGPTArrayBytes + 4096
 )
 
 var ErrGPTMetadataBackupRejected = errors.New("GPT metadata backup rejected")
@@ -40,39 +40,39 @@ type GPTMetadataBackupRegion struct {
 // GPTMetadataBackupManifest is embedded in the archive. It deliberately
 // contains no hardware serials or raw device identifiers.
 type GPTMetadataBackupManifest struct {
-	SchemaVersion         string                     `json:"schema_version"`
-	CapturedAt            time.Time                  `json:"captured_at"`
-	Purpose               string                     `json:"purpose"`
-	SourceStableID        string                     `json:"source_stable_id"`
-	DiskGUID              string                     `json:"disk_guid"`
-	DiskSizeBytes         uint64                     `json:"disk_size_bytes"`
-	LogicalSectorSize     uint32                     `json:"logical_sector_size_bytes"`
-	PhysicalSectorSize    uint32                     `json:"physical_sector_size_bytes"`
-	BusType               uint32                     `json:"bus_type"`
-	PartitionCount        uint32                     `json:"partition_count"`
-	GPTIntegrity          string                     `json:"gpt_integrity"`
-	FirstUsableLBA         uint64                     `json:"first_usable_lba"`
-	LastUsableLBA          uint64                     `json:"last_usable_lba"`
-	PrimaryEntriesLBA      uint64                     `json:"primary_entries_lba"`
-	BackupEntriesLBA       uint64                     `json:"backup_entries_lba"`
-	GPTEntryCount          uint32                     `json:"gpt_entry_count"`
-	GPTEntrySize           uint32                     `json:"gpt_entry_size_bytes"`
-	ReadOnlySource        bool                       `json:"read_only_source"`
-	ExclusiveAccessProven bool                       `json:"exclusive_access_proven"`
-	MutationsApplied      bool                       `json:"mutations_applied"`
-	RestoreEnabled        bool                       `json:"restore_enabled"`
-	DiskWritesEnabled     bool                       `json:"disk_writes_enabled"`
+	SchemaVersion         string                    `json:"schema_version"`
+	CapturedAt            time.Time                 `json:"captured_at"`
+	Purpose               string                    `json:"purpose"`
+	SourceStableID        string                    `json:"source_stable_id"`
+	DiskGUID              string                    `json:"disk_guid"`
+	DiskSizeBytes         uint64                    `json:"disk_size_bytes"`
+	LogicalSectorSize     uint32                    `json:"logical_sector_size_bytes"`
+	PhysicalSectorSize    uint32                    `json:"physical_sector_size_bytes"`
+	BusType               uint32                    `json:"bus_type"`
+	PartitionCount        uint32                    `json:"partition_count"`
+	GPTIntegrity          string                    `json:"gpt_integrity"`
+	FirstUsableLBA        uint64                    `json:"first_usable_lba"`
+	LastUsableLBA         uint64                    `json:"last_usable_lba"`
+	PrimaryEntriesLBA     uint64                    `json:"primary_entries_lba"`
+	BackupEntriesLBA      uint64                    `json:"backup_entries_lba"`
+	GPTEntryCount         uint32                    `json:"gpt_entry_count"`
+	GPTEntrySize          uint32                    `json:"gpt_entry_size_bytes"`
+	ReadOnlySource        bool                      `json:"read_only_source"`
+	ExclusiveAccessProven bool                      `json:"exclusive_access_proven"`
+	MutationsApplied      bool                      `json:"mutations_applied"`
+	RestoreEnabled        bool                      `json:"restore_enabled"`
+	DiskWritesEnabled     bool                      `json:"disk_writes_enabled"`
 	Regions               []GPTMetadataBackupRegion `json:"regions"`
-	ScopeNote             string                     `json:"scope_note"`
+	ScopeNote             string                    `json:"scope_note"`
 }
 
 // GPTMetadataBackup holds an archive of raw GPT metadata blocks and its
 // separately reported archive digest. The archive is not a restore command.
 type GPTMetadataBackup struct {
-	Manifest     GPTMetadataBackupManifest `json:"manifest"`
-	Archive      []byte                    `json:"-"`
-	ArchiveBytes uint64                    `json:"archive_bytes"`
-	ArchiveSHA256 string                   `json:"archive_sha256"`
+	Manifest      GPTMetadataBackupManifest `json:"manifest"`
+	Archive       []byte                    `json:"-"`
+	ArchiveBytes  uint64                    `json:"archive_bytes"`
+	ArchiveSHA256 string                    `json:"archive_sha256"`
 }
 
 type gptMetadataBackupHeader struct {
@@ -372,7 +372,6 @@ func rangesOverlap(firstStart, firstCount, secondStart, secondCount uint64) bool
 	return firstStart < secondEnd && secondStart < firstEnd
 }
 
-
 // ValidateGPTMetadataBackup checks the archive container, manifest, raw region
 // names, sizes and digests before the archive is exported to another disk.
 func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
@@ -401,11 +400,11 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 	}
 
 	expectedPaths := map[string]string{
-		"protective_mbr": "raw/protective-mbr.bin",
-		"primary_header": "raw/gpt-primary-header.bin",
+		"protective_mbr":  "raw/protective-mbr.bin",
+		"primary_header":  "raw/gpt-primary-header.bin",
 		"primary_entries": "raw/gpt-primary-entries.bin",
-		"backup_entries": "raw/gpt-backup-entries.bin",
-		"backup_header": "raw/gpt-backup-header.bin",
+		"backup_entries":  "raw/gpt-backup-entries.bin",
+		"backup_header":   "raw/gpt-backup-header.bin",
 	}
 	files := make(map[string][]byte, len(zipReader.File))
 	for _, file := range zipReader.File {
@@ -599,9 +598,9 @@ func validateGPTMetadataBackupRawRegions(
 	}
 	partitions, _, err := parseGPTEntries(primaryEntries[:validArrayBytes], gptHeader{
 		firstUsableLBA: manifest.FirstUsableLBA,
-		lastUsableLBA: manifest.LastUsableLBA,
-		entryCount: manifest.GPTEntryCount,
-		entrySize: manifest.GPTEntrySize,
+		lastUsableLBA:  manifest.LastUsableLBA,
+		entryCount:     manifest.GPTEntryCount,
+		entrySize:      manifest.GPTEntrySize,
 	}, manifest.LogicalSectorSize)
 	if err != nil || len(partitions) != int(manifest.PartitionCount) {
 		return fmt.Errorf("%w: GPT entry array partition count or structure does not match the manifest", ErrGPTMetadataBackupRejected)
