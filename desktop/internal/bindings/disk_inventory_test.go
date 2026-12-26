@@ -1385,7 +1385,6 @@ func TestDiskInventoryBindingRejectsParallelNTFSBatchWhileSingleExportRuns(t *te
 	}
 }
 
-
 func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.MBRMetadataBackup {
 	t.Helper()
 	disk := make([]byte, 128*512)
@@ -1415,19 +1414,19 @@ func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.M
 	candidate.Device.StableID = stableID
 	candidate.Device.CapacityBytes = uint64(len(disk))
 	inventory := diskinventory.PhysicalDiskPartitionInventory{
-		Device: candidate.Device,
-		BusType: candidate.BusType,
-		LogicalSectorSizeBytes: 512,
+		Device:                  candidate.Device,
+		BusType:                 candidate.BusType,
+		LogicalSectorSizeBytes:  512,
 		PhysicalSectorSizeBytes: 4096,
-		DiskSizeBytes: uint64(len(disk)),
-		PartitionTable: table,
-		CollectionStatus: diskinventory.CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []diskinventory.Finding{},
+		DiskSizeBytes:           uint64(len(disk)),
+		PartitionTable:          table,
+		CollectionStatus:        diskinventory.CollectionOK,
+		IdentityVerified:        true,
+		PhysicalBusSupported:    true,
+		ReadOnlyHandle:           true,
+		ExclusiveAccessProven:   false,
+		MutationsApplied:        false,
+		Findings:                []diskinventory.Finding{},
 	}
 	backup, err := diskinventory.BuildMBRMetadataBackup(context.Background(), bytes.NewReader(disk), inventory)
 	if err != nil {
