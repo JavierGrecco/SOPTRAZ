@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -281,6 +281,9 @@ export default function ToolboxPage({
   const [partitionPlanReport, setPartitionPlanReport] = useState<PhysicalPartitionPlan | null>(null);
   const [partitionPlanBusy, setPartitionPlanBusy] = useState(false);
   const [partitionPlanError, setPartitionPlanError] = useState<string | null>(null);
+  const [gptMetadataBackupBusy, setGPTMetadataBackupBusy] = useState(false);
+  const [gptMetadataBackupResult, setGPTMetadataBackupResult] = useState<PhysicalGPTMetadataBackupResult | null>(null);
+  const [gptMetadataBackupError, setGPTMetadataBackupError] = useState<string | null>(null);
   const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
   const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
   const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
@@ -615,6 +618,8 @@ export default function ToolboxPage({
     setPhysicalDiskEnumeration(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalDiskPartitionError(null);
+    setGPTMetadataBackupResult(null);
+    setGPTMetadataBackupError(null);
     setPartitionPlanReport(null);
     setPartitionPlanError(null);
     setPhysicalNTFSPreview(null);
@@ -641,6 +646,8 @@ export default function ToolboxPage({
     setPhysicalDiskPartitionBusy(stableID);
     setPartitionPlanReport(null);
     setPartitionPlanError(null);
+    setGPTMetadataBackupResult(null);
+    setGPTMetadataBackupError(null);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalNTFSPreview(null);
