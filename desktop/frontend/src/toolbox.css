@@ -573,3 +573,117 @@
   .tb-ntfs-timeline-heading { flex-direction:column; }
   .tb-ntfs-timeline-controls { grid-template-columns:1fr; }
 }
+
+
+/* Read-only GPT partition planner */
+.tb-partition-plan {
+  display:grid;
+  gap:11px;
+  margin:14px 0 16px;
+  padding:14px;
+  border:1px solid #dce7ef;
+  border-radius:9px;
+  background:#fbfdff;
+}
+.tb-partition-plan-controls {
+  display:grid;
+  grid-template-columns:minmax(130px,1fr) minmax(120px,.75fr) minmax(190px,1.3fr) auto;
+  align-items:end;
+  gap:9px;
+}
+.tb-partition-plan-controls label {
+  display:grid;
+  gap:5px;
+  color:#60778d;
+  font-size:9px;
+  font-weight:700;
+}
+.tb-partition-plan-controls input,
+.tb-partition-plan-controls select {
+  min-width:0;
+  min-height:35px;
+  padding:0 9px;
+  border:1px solid #d9e4ec;
+  border-radius:6px;
+  color:#38516a;
+  background:#fff;
+  font:inherit;
+  font-size:10px;
+}
+.tb-partition-plan-controls button {
+  min-height:35px;
+  white-space:nowrap;
+}
+.tb-partition-plan-guardrail {
+  margin:0;
+  color:#8b6a32;
+  font-size:8px;
+  line-height:1.5;
+}
+.tb-partition-plan-proposal {
+  display:grid;
+  gap:5px;
+  padding:11px;
+  border:1px solid #d9e9dd;
+  border-radius:7px;
+  background:#f7fbf7;
+  color:#3d654c;
+  font-size:9px;
+}
+.tb-partition-plan-proposal code {
+  color:#486b7d;
+  font-size:9px;
+  overflow-wrap:anywhere;
+}
+.tb-partition-plan-proposal small {
+  color:#718b7b;
+  font-size:8px;
+}
+.tb-partition-plan-layout {
+  display:grid;
+  gap:6px;
+}
+.tb-partition-plan-layout > strong {
+  color:#3d5b74;
+  font-size:9px;
+}
+.tb-partition-plan-layout > div {
+  display:grid;
+  grid-template-columns:minmax(110px,.8fr) minmax(150px,1fr) minmax(70px,.5fr);
+  gap:8px;
+  padding:8px 9px;
+  border:1px solid #e6edf2;
+  border-radius:6px;
+  background:#fff;
+  color:#687f93;
+  font-size:8px;
+}
+.tb-partition-plan-layout > div.tb-partition-plan-new {
+  border-color:#c9e2d0;
+  background:#f3faf5;
+  color:#37684a;
+  font-weight:700;
+}
+.tb-partition-plan-findings {
+  display:grid;
+  gap:5px;
+}
+.tb-partition-plan-findings p {
+  margin:0;
+  color:#7d6a4e;
+  font-size:8px;
+  line-height:1.5;
+}
+.tb-partition-plan-findings strong {
+  color:#865d2d;
+  overflow-wrap:anywhere;
+}
+@media (max-width:900px) {
+  .tb-partition-plan-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tb-partition-plan-controls button { grid-column:1/-1; }
+}
+@media (max-width:520px) {
+  .tb-partition-plan-controls { grid-template-columns:minmax(0,1fr); }
+  .tb-partition-plan-controls button { grid-column:auto; width:100%; }
+  .tb-partition-plan-layout > div { grid-template-columns:1fr; gap:3px; }
+}
