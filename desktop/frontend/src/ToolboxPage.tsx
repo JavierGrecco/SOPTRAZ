@@ -1276,7 +1276,8 @@ export default function ToolboxPage({
                     step="1"
                     inputMode="numeric"
                     value={partitionPlanStartLBA}
-                    onChange={(event) => setPartitionPlanStartLBA(event.target.value)}
+                    onChange={(event) => { setPartitionPlanStartLBA(event.target.value); setPartitionPlanReport(null); setPartitionPlanError(null); }}
+                    disabled={partitionPlanBusy}
                     placeholder="Ej.: 536576"
                   />
                 </label>
@@ -1288,14 +1289,16 @@ export default function ToolboxPage({
                     step="1"
                     inputMode="numeric"
                     value={partitionPlanSizeMiB}
-                    onChange={(event) => setPartitionPlanSizeMiB(event.target.value)}
+                    onChange={(event) => { setPartitionPlanSizeMiB(event.target.value); setPartitionPlanReport(null); setPartitionPlanError(null); }}
+                    disabled={partitionPlanBusy}
                   />
                 </label>
                 <label>
                   <span>Tipo de partición</span>
                   <select
                     value={partitionPlanType}
-                    onChange={(event) => setPartitionPlanType(event.target.value as "windows-data" | "linux-filesystem")}
+                    onChange={(event) => { setPartitionPlanType(event.target.value as "windows-data" | "linux-filesystem"); setPartitionPlanReport(null); setPartitionPlanError(null); }}
+                    disabled={partitionPlanBusy}
                   >
                     <option value="windows-data">Datos Windows (Basic Data)</option>
                     <option value="linux-filesystem">Datos Linux (Linux Filesystem)</option>
@@ -1331,6 +1334,7 @@ export default function ToolboxPage({
                   <code>{partitionPlanReport.planned_partition.type_guid}</code>
                   <small>Slot asignado: no · filesystem: no creado</small>
                 </div>}
+                <p className="tb-cleanup-note">{partitionPlanReport.scope_note}</p>
                 {partitionPlanReport.after.length > 0 && <div className="tb-partition-plan-layout">
                   <strong>Layout propuesto después del cambio</strong>
                   {partitionPlanReport.after.map((entry, index) => <div key={String(entry.number ?? "new") + ":" + entry.first_lba + ":" + index} className={entry.is_new ? "tb-partition-plan-new" : ""}>
