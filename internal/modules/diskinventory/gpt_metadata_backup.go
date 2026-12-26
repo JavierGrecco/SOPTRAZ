@@ -1,0 +1,363 @@
+package diskinventory
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/crc32"
+	"io"
+	"math"
+	"reflect"
+	"time"
+)
+
+const (
+	GPTMetadataBackupSchemaVersion = "1.0.0"
+	GPTMetadataBackupMaxArchiveBytes = 40 << 20
+	gptMetadataBackupMaxRegionBytes = partitionMaxGPTArrayBytes + 4096
+)
+
+var ErrGPTMetadataBackupRejected = errors.New("GPT metadata backup rejected")
+
+// GPTMetadataBackupRegion describes the exact disk range copied into the
+// archive. Sector ranges are inclusive by count: StartLBA plus SectorCount.
+type GPTMetadataBackupRegion struct {
+	Name          string `json:"name"`
+	ArchivePath   string `json:"archive_path"`
+	StartLBA      uint64 `json:"start_lba"`
+	SectorCount   uint64 `json:"sector_count"`
+	ValidBytes    uint64 `json:"valid_bytes"`
+	CapturedBytes uint64 `json:"captured_bytes"`
+	SHA256        string `json:"sha256"`
+}
+
+// GPTMetadataBackupManifest is embedded in the archive. It deliberately
+// contains no hardware serials or raw device identifiers.
+type GPTMetadataBackupManifest struct {
+	SchemaVersion         string                     `json:"schema_version"`
+	CapturedAt            time.Time                  `json:"captured_at"`
+	Purpose               string                     `json:"purpose"`
+	SourceStableID        string                     `json:"source_stable_id"`
+	DiskGUID              string                     `json:"disk_guid"`
+	DiskSizeBytes         uint64                     `json:"disk_size_bytes"`
+	LogicalSectorSize     uint32                     `json:"logical_sector_size_bytes"`
+	PhysicalSectorSize    uint32                     `json:"physical_sector_size_bytes"`
+	BusType               uint32                     `json:"bus_type"`
+	PartitionCount        uint32                     `json:"partition_count"`
+	GPTIntegrity          string                     `json:"gpt_integrity"`
+	ReadOnlySource        bool                       `json:"read_only_source"`
+	ExclusiveAccessProven bool                       `json:"exclusive_access_proven"`
+	MutationsApplied      bool                       `json:"mutations_applied"`
+	RestoreEnabled        bool                       `json:"restore_enabled"`
+	DiskWritesEnabled     bool                       `json:"disk_writes_enabled"`
+	Regions               []GPTMetadataBackupRegion `json:"regions"`
+	ScopeNote             string                     `json:"scope_note"`
+}
+
+// GPTMetadataBackup holds an archive of raw GPT metadata blocks and its
+// separately reported archive digest. The archive is not a restore command.
+type GPTMetadataBackup struct {
+	Manifest     GPTMetadataBackupManifest `json:"manifest"`
+	Archive      []byte                    `json:"-"`
+	ArchiveBytes uint64                    `json:"archive_bytes"`
+	ArchiveSHA256 string                   `json:"archive_sha256"`
+}
+
+type gptMetadataBackupHeader struct {
+	currentLBA uint64
+	backupLBA  uint64
+	entriesLBA uint64
+	entryCount uint32
+	entrySize  uint32
+}
+
+// BuildGPTMetadataBackup captures the five raw metadata regions needed for a
+// future GPT reconstruction. It accepts only a complete, verified, read-only
+// inventory and rechecks both the parsed table and every captured byte range
+// before returning. It never writes to the source device.
+func BuildGPTMetadataBackup(
+	ctx context.Context,
+	reader io.ReaderAt,
+	inventory PhysicalDiskPartitionInventory,
+) (GPTMetadataBackup, error) {
+	var result GPTMetadataBackup
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if reader == nil || !ValidPhysicalDiskFingerprint(inventory.Device.StableID) ||
+		!inventory.IdentityVerified || !inventory.PhysicalBusSupported ||
+		!inventory.ReadOnlyHandle || inventory.MutationsApplied ||
+		inventory.CollectionStatus != CollectionOK ||
+		inventory.DiskSizeBytes == 0 ||
+		(inventory.LogicalSectorSizeBytes != 512 && inventory.LogicalSectorSizeBytes != 4096) ||
+		inventory.PartitionTable.Scheme != PartitionSchemeGPT ||
+		inventory.PartitionTable.Status != PartitionTableValid ||
+		inventory.PartitionTable.Integrity != PartitionIntegrityGPTBothCopies ||
+		!inventory.PartitionTable.BackupEntriesChecked ||
+		!inventory.PartitionTable.BackupEntriesMatch ||
+		!validGPTMetadataBackupGUID(inventory.PartitionTable.DiskGUID) {
+		return result, fmt.Errorf("%w: source identity, read-only state, geometry or both GPT copies are not fully verified", ErrGPTMetadataBackupRejected)
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	if inventory.DiskSizeBytes > math.MaxInt64 ||
+		inventory.DiskSizeBytes%uint64(inventory.LogicalSectorSizeBytes) != 0 ||
+		inventory.PartitionTable.DiskSizeBytes != inventory.DiskSizeBytes ||
+		inventory.PartitionTable.LogicalSectorSizeBytes != inventory.LogicalSectorSizeBytes ||
+		inventory.PartitionTable.TotalSectors != inventory.DiskSizeBytes/uint64(inventory.LogicalSectorSizeBytes) {
+		return result, fmt.Errorf("%w: disk geometry does not match the inspected inventory", ErrGPTMetadataBackupRejected)
+	}
+
+	before, err := ParsePartitionTable(reader, inventory.LogicalSectorSizeBytes, inventory.DiskSizeBytes)
+	if err != nil || !reflect.DeepEqual(before, inventory.PartitionTable) {
+		return result, fmt.Errorf("%w: on-disk partition table no longer matches the selected inventory", ErrGPTMetadataBackupRejected)
+	}
+
+	sectorSize := uint64(inventory.LogicalSectorSizeBytes)
+	totalSectors := inventory.DiskSizeBytes / sectorSize
+	primaryHeader, err := readGPTMetadataBackupHeader(reader, inventory.DiskSizeBytes, sectorSize, 1, true)
+	if err != nil {
+		return result, err
+	}
+	backupHeader, err := readGPTMetadataBackupHeader(reader, inventory.DiskSizeBytes, sectorSize, totalSectors-1, false)
+	if err != nil {
+		return result, err
+	}
+	if primaryHeader.backupLBA != backupHeader.currentLBA ||
+		backupHeader.backupLBA != primaryHeader.currentLBA ||
+		primaryHeader.entryCount != backupHeader.entryCount ||
+		primaryHeader.entrySize != backupHeader.entrySize {
+		return result, fmt.Errorf("%w: primary and backup GPT header geometry disagrees", ErrGPTMetadataBackupRejected)
+	}
+
+	validArrayBytes := uint64(primaryHeader.entryCount) * uint64(primaryHeader.entrySize)
+	if validArrayBytes == 0 || validArrayBytes > partitionMaxGPTArrayBytes {
+		return result, fmt.Errorf("%w: GPT entry array exceeds the parser bound", ErrGPTMetadataBackupRejected)
+	}
+	arraySectors := (validArrayBytes + sectorSize - 1) / sectorSize
+	if arraySectors == 0 || arraySectors > math.MaxUint64/sectorSize {
+		return result, fmt.Errorf("%w: GPT entry array sector count overflows", ErrGPTMetadataBackupRejected)
+	}
+	capturedArrayBytes := arraySectors * sectorSize
+	if capturedArrayBytes > gptMetadataBackupMaxRegionBytes ||
+		primaryHeader.entriesLBA > totalSectors ||
+		arraySectors > totalSectors-primaryHeader.entriesLBA ||
+		backupHeader.entriesLBA > totalSectors ||
+		arraySectors > totalSectors-backupHeader.entriesLBA {
+		return result, fmt.Errorf("%w: GPT entry array range is outside disk bounds", ErrGPTMetadataBackupRejected)
+	}
+	if rangesOverlap(primaryHeader.entriesLBA, arraySectors, 1, 1) ||
+		rangesOverlap(backupHeader.entriesLBA, arraySectors, totalSectors-1, 1) {
+		return result, fmt.Errorf("%w: GPT entry array overlaps a header", ErrGPTMetadataBackupRejected)
+	}
+
+	type rawRegion struct {
+		manifest GPTMetadataBackupRegion
+		data     []byte
+	}
+	regions := make([]rawRegion, 0, 5)
+	addRegion := func(name, archivePath string, startLBA, sectorCount, validBytes uint64) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if sectorCount == 0 || sectorCount > math.MaxUint64/sectorSize {
+			return fmt.Errorf("%w: invalid sector count for %s", ErrGPTMetadataBackupRejected, name)
+		}
+		capturedBytes := sectorCount * sectorSize
+		if capturedBytes > gptMetadataBackupMaxRegionBytes || capturedBytes > uint64(math.MaxInt) ||
+			startLBA > totalSectors || sectorCount > totalSectors-startLBA ||
+			startLBA > math.MaxInt64/sectorSize {
+			return fmt.Errorf("%w: region %s exceeds supported disk bounds", ErrGPTMetadataBackupRejected, name)
+		}
+		data, readErr := partitionReadExactAt(reader, inventory.DiskSizeBytes, startLBA*sectorSize, int(capturedBytes))
+		if readErr != nil {
+			return fmt.Errorf("%w: cannot read %s: %v", ErrGPTMetadataBackupRejected, name, readErr)
+		}
+		digest := sha256.Sum256(data)
+		regions = append(regions, rawRegion{
+			manifest: GPTMetadataBackupRegion{
+				Name: name, ArchivePath: archivePath, StartLBA: startLBA,
+				SectorCount: sectorCount, ValidBytes: validBytes,
+				CapturedBytes: capturedBytes, SHA256: hex.EncodeToString(digest[:]),
+			},
+			data: data,
+		})
+		return nil
+	}
+
+	if err := addRegion("protective_mbr", "raw/protective-mbr.bin", 0, 1, sectorSize); err != nil {
+		return result, err
+	}
+	if err := addRegion("primary_header", "raw/gpt-primary-header.bin", 1, 1, sectorSize); err != nil {
+		return result, err
+	}
+	if err := addRegion("primary_entries", "raw/gpt-primary-entries.bin", primaryHeader.entriesLBA, arraySectors, validArrayBytes); err != nil {
+		return result, err
+	}
+	if err := addRegion("backup_entries", "raw/gpt-backup-entries.bin", backupHeader.entriesLBA, arraySectors, validArrayBytes); err != nil {
+		return result, err
+	}
+	if err := addRegion("backup_header", "raw/gpt-backup-header.bin", totalSectors-1, 1, sectorSize); err != nil {
+		return result, err
+	}
+
+	manifest := GPTMetadataBackupManifest{
+		SchemaVersion: GPTMetadataBackupSchemaVersion,
+		CapturedAt: time.Now().UTC().Round(0),
+		Purpose: "gpt_metadata_preservation",
+		SourceStableID: inventory.Device.StableID,
+		DiskGUID: before.DiskGUID,
+		DiskSizeBytes: inventory.DiskSizeBytes,
+		LogicalSectorSize: inventory.LogicalSectorSizeBytes,
+		PhysicalSectorSize: inventory.PhysicalSectorSizeBytes,
+		BusType: inventory.BusType,
+		PartitionCount: uint32(len(before.Partitions)),
+		GPTIntegrity: before.Integrity,
+		ReadOnlySource: true,
+		ExclusiveAccessProven: inventory.ExclusiveAccessProven,
+		MutationsApplied: false,
+		RestoreEnabled: false,
+		DiskWritesEnabled: false,
+		Regions: make([]GPTMetadataBackupRegion, 0, len(regions)),
+		ScopeNote: "Respaldo de preservación de metadatos GPT sin restauración. Incluye el sector MBR protector, ambos encabezados y ambos arrays GPT. Cada región conserva su rango LBA, tamaño y SHA-256. La restauración y toda escritura al disco permanecen deshabilitadas; el handle compartido no demuestra exclusividad.",
+	}
+	for _, region := range regions {
+		manifest.Regions = append(manifest.Regions, region.manifest)
+	}
+	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return result, fmt.Errorf("encode GPT metadata manifest: %w", err)
+	}
+
+	var archive bytes.Buffer
+	zipWriter := zip.NewWriter(&archive)
+	writeZipEntry := func(name string, data []byte) error {
+		header := &zip.FileHeader{Name: name, Method: zip.Store}
+		header.SetModTime(time.Date(1980, time.January, 1, 0, 0, 0, 0, time.UTC))
+		header.SetMode(0o600)
+		entry, createErr := zipWriter.CreateHeader(header)
+		if createErr != nil {
+			return createErr
+		}
+		_, writeErr := entry.Write(data)
+		return writeErr
+	}
+	if err := writeZipEntry("manifest.json", manifestBytes); err != nil {
+		_ = zipWriter.Close()
+		return result, fmt.Errorf("write GPT metadata manifest: %w", err)
+	}
+	for _, region := range regions {
+		if err := writeZipEntry(region.manifest.ArchivePath, region.data); err != nil {
+			_ = zipWriter.Close()
+			return result, fmt.Errorf("write GPT metadata region %s: %w", region.manifest.Name, err)
+		}
+	}
+	if err := zipWriter.Close(); err != nil {
+		return result, fmt.Errorf("close GPT metadata archive: %w", err)
+	}
+	if archive.Len() == 0 || archive.Len() > GPTMetadataBackupMaxArchiveBytes {
+		return result, fmt.Errorf("%w: archive size exceeds the configured limit", ErrGPTMetadataBackupRejected)
+	}
+
+	// Reparse and re-read every raw range so a concurrent change during capture
+	// cannot silently produce a mixed-generation backup.
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	after, err := ParsePartitionTable(reader, inventory.LogicalSectorSizeBytes, inventory.DiskSizeBytes)
+	if err != nil || !reflect.DeepEqual(before, after) {
+		return result, fmt.Errorf("%w: partition table changed while metadata was captured", ErrGPTMetadataBackupRejected)
+	}
+	for _, region := range regions {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		current, readErr := partitionReadExactAt(
+			reader, inventory.DiskSizeBytes,
+			region.manifest.StartLBA*sectorSize, len(region.data),
+		)
+		if readErr != nil || !bytes.Equal(current, region.data) {
+			return result, fmt.Errorf("%w: raw region %s changed during capture", ErrGPTMetadataBackupRejected, region.manifest.Name)
+		}
+	}
+
+	archiveBytes := append([]byte(nil), archive.Bytes()...)
+	archiveDigest := sha256.Sum256(archiveBytes)
+	result.Manifest = manifest
+	result.Archive = archiveBytes
+	result.ArchiveBytes = uint64(len(archiveBytes))
+	result.ArchiveSHA256 = hex.EncodeToString(archiveDigest[:])
+	return result, nil
+}
+
+func readGPTMetadataBackupHeader(
+	reader io.ReaderAt,
+	diskSize, sectorSize, headerLBA uint64,
+	primary bool,
+) (gptMetadataBackupHeader, error) {
+	var result gptMetadataBackupHeader
+	if sectorSize == 0 || headerLBA > math.MaxInt64/sectorSize {
+		return result, fmt.Errorf("%w: GPT header offset overflows", ErrGPTMetadataBackupRejected)
+	}
+	sector, err := partitionReadExactAt(reader, diskSize, headerLBA*sectorSize, int(sectorSize))
+	if err != nil || len(sector) < int(partitionGPTHeaderMinBytes) ||
+		string(sector[:8]) != partitionGPTSignature {
+		return result, fmt.Errorf("%w: GPT header at LBA %d is unreadable", ErrGPTMetadataBackupRejected, headerLBA)
+	}
+	headerSize := binaryLittleEndianUint32(sector[12:16])
+	if headerSize < partitionGPTHeaderMinBytes || uint64(headerSize) > sectorSize {
+		return result, fmt.Errorf("%w: GPT header at LBA %d has an invalid size", ErrGPTMetadataBackupRejected, headerLBA)
+	}
+	storedCRC := binaryLittleEndianUint32(sector[16:20])
+	checksumBytes := append([]byte(nil), sector[:headerSize]...)
+	for i := 16; i < 20; i++ {
+		checksumBytes[i] = 0
+	}
+	if crc32.ChecksumIEEE(checksumBytes) != storedCRC {
+		return result, fmt.Errorf("%w: GPT header at LBA %d failed its CRC", ErrGPTMetadataBackupRejected, headerLBA)
+	}
+	result.currentLBA = binary.LittleEndian.Uint64(sector[24:32])
+	result.backupLBA = binary.LittleEndian.Uint64(sector[32:40])
+	result.entriesLBA = binary.LittleEndian.Uint64(sector[72:80])
+	result.entryCount = binary.LittleEndian.Uint32(sector[80:84])
+	result.entrySize = binary.LittleEndian.Uint32(sector[84:88])
+	lastLBA := diskSize/sectorSize - 1
+	expectedCurrent, expectedBackup := uint64(1), lastLBA
+	if !primary {
+		expectedCurrent, expectedBackup = lastLBA, 1
+	}
+	if result.currentLBA != expectedCurrent || result.backupLBA != expectedBackup ||
+		result.entryCount == 0 || result.entryCount > partitionMaxGPTEntries ||
+		result.entrySize < partitionMinGPTEntryBytes || result.entrySize > partitionMaxGPTEntryBytes ||
+		result.entrySize%8 != 0 {
+		return gptMetadataBackupHeader{}, fmt.Errorf("%w: GPT header at LBA %d contains unsupported metadata geometry", ErrGPTMetadataBackupRejected, headerLBA)
+	}
+	return result, nil
+}
+
+func binaryLittleEndianUint32(value []byte) uint32 {
+	return uint32(value[0]) | uint32(value[1])<<8 | uint32(value[2])<<16 | uint32(value[3])<<24
+}
+
+func rangesOverlap(firstStart, firstCount, secondStart, secondCount uint64) bool {
+	if firstCount == 0 || secondCount == 0 ||
+		firstStart > math.MaxUint64-firstCount ||
+		secondStart > math.MaxUint64-secondCount {
+		return true
+	}
+	firstEnd, secondEnd := firstStart+firstCount, secondStart+secondCount
+	return firstStart < secondEnd && secondStart < firstEnd
+}
+
+func validGPTMetadataBackupGUID(value string) bool {
+	return len(value) == 36 && value != "00000000-0000-0000-0000-000000000000" &&
+		guidPattern.MatchString(value)
+}
+
+var _ = hex.EncodeToString
