@@ -687,3 +687,20 @@
   .tb-partition-plan-controls button { grid-column:auto; width:100%; }
   .tb-partition-plan-layout > div { grid-template-columns:1fr; gap:3px; }
 }
+
+
+.tb-partition-plan-backup {
+  display:grid;
+  gap:9px;
+  padding:12px;
+  border:1px solid #dce7ef;
+  border-radius:8px;
+  background:#fff;
+}
+.tb-partition-plan-backup > button {
+  justify-self:start;
+  min-height:34px;
+}
+@media (max-width:520px) {
+  .tb-partition-plan-backup > button { width:100%; }
+}
