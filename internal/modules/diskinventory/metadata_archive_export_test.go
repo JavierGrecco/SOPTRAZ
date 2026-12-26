@@ -117,12 +117,12 @@ func TestExportVerifiedMetadataArchiveToDifferentDiskRejectsInvalidInputsBeforeV
 		return nil
 	}
 	cases := []struct {
-		name        string
-		stableID    string
-		archive     []byte
+		name         string
+		stableID     string
+		archive      []byte
 		archiveBytes uint64
-		digest      string
-		destination string
+		digest       string
+		destination  string
 	}{
 		{name: "invalid fingerprint", stableID: "sha256:bad", archive: archive, archiveBytes: archiveBytes, digest: digest, destination: filepath.Join(t.TempDir(), "a.zip")},
 		{name: "size mismatch", stableID: stableID, archive: archive, archiveBytes: archiveBytes + 1, digest: digest, destination: filepath.Join(t.TempDir(), "b.zip")},
