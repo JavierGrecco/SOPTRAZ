@@ -104,7 +104,7 @@ type Plan struct {
 	ScopeNote                 string            `json:"scope_note"`
 }
 
-func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInventory) Plan {
+func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInventory, inventoryFresh bool) Plan {
 	plan := Plan{
 		SchemaVersion:          SchemaVersion,
 		GeneratedAt:            time.Now().UTC().Round(0),
@@ -118,7 +118,7 @@ func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInvento
 		Before:                 make([]PartitionRange, 0, len(inventory.PartitionTable.Partitions)),
 		After:                  make([]PartitionRange, 0, len(inventory.PartitionTable.Partitions)+1),
 		IdentityVerified:       inventory.IdentityVerified,
-		InventoryFresh:         false,
+		InventoryFresh:         inventoryFresh,
 		ExclusiveAccessProven:  inventory.ExclusiveAccessProven,
 		ExecutionEnabled:       false,
 		DiskWritesEnabled:      false,
@@ -136,6 +136,9 @@ func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInvento
 	if !diskinventory.ValidPhysicalDiskFingerprint(request.TargetStableID) ||
 		request.TargetStableID != inventory.Device.StableID {
 		plan.block("target_identity_mismatch", "La huella solicitada no coincide exactamente con la identidad estable del disco inspeccionado.")
+	}
+	if !inventoryFresh {
+		plan.block("inventory_not_fresh", "El plan requiere una nueva enumeración y relectura de la tabla del disco inmediatamente antes de calcular la vista previa.")
 	}
 	if !inventory.IdentityVerified || !inventory.PhysicalBusSupported {
 		plan.block("physical_identity_unverified", "La identidad física o el transporte del disco no están verificados.")
