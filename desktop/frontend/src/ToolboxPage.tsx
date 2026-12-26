@@ -72,7 +72,7 @@ const catalogItems: CatalogItem[] = [
     title: "Asistente de recuperación y rescate",
     status: "partial",
     summary: "Orienta el rescate preboot y permite inspeccionar discos físicos, particiones GPT/MBR, UEFI/EFI/BCD y evidencia NTFS en modo de solo lectura.",
-    current: "En esta rama, Toolbox ya ofrece inventario físico Windows/WinPE y una vista previa NTFS limitada: registros MFT, candidatos eliminados como metadatos, streams ADS y evidencia $I30 activa/residual. La selección se deriva de una huella del disco y una firma/rango de partición revalidados. La guía también orienta sobre WinRE y medios externos. No crea USB, no descarga controladores ni repara.",
+    current: "En esta rama, Toolbox ofrece inventario físico Windows/WinPE, una vista previa GPT de creación de particiones y una vista previa NTFS limitada: registros MFT, candidatos eliminados como metadatos, streams ADS y evidencia $I30 activa/residual. El planificador usa el mismo motor que la CLI y vuelve a validar huella, bus y capacidad; solo muestra una propuesta y no escribe. La selección NTFS se deriva de una huella del disco y una firma/rango de partición revalidados. La guía también orienta sobre WinRE y medios externos. No crea USB, no descarga controladores ni repara.",
     next: "Consolidar un entorno WinPE propio y el explorador/exportador de archivos con destino verificado. Después, bajo gates TUF, supervisor, copia de seguridad y pruebas físicas, preparar las operaciones autorizadas de reparación de arranque y particiones. Hoy no modifica BCD/GRUB ni crea, elimina o formatea particiones.",
   },
   {
