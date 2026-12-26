@@ -81,7 +81,7 @@ func physicalDiskPartitionPlanTestInventory() diskinventory.PhysicalDiskPartitio
 	inventory.PartitionTable.Partitions = append(inventory.PartitionTable.Partitions, diskinventory.PartitionTableEntry{
 		Number: 2, TypeGUID: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
 		UniqueGUID: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
-		FirstLBA: 600000, LastLBA: 700000,
+		FirstLBA:   600000, LastLBA: 700000,
 		SizeBytes: (700000 - 600000 + 1) * uint64(inventory.LogicalSectorSizeBytes),
 	})
 	return inventory
