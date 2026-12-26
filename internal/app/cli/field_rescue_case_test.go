@@ -224,6 +224,30 @@ func TestFieldRescueDoesNotScanSpannedNTFSVolumeAsStandalonePartitions(t *testin
 	}
 	volume := windowsoffline.Volume{Ref: volumeRef, FileSystem: "NTFS", PhysicalBacking: rawBacking}
 	installation := windowsoffline.Installation{ID: "win-test", VolumeRef: volumeRef}
+	multiExtentReport := windowsoffline.Report{
+		Status:        windowsoffline.StatusAvailable,
+		Volumes:       []windowsoffline.Volume{volume},
+		Installations: []windowsoffline.Installation{installation},
+	}
+	if got := fieldRescueCorrelatedWindowsInstallations(multiExtentReport, selected, inventory); len(got) != 0 {
+		t.Fatalf("multi-extent Windows volume must not be presented as fully correlated to one target disk: %#v", got)
+	}
+	singleBacking := backing
+	singleBacking.DisksInspected = 1
+	singleBacking.Extents = []diskinventory.WindowsVolumeBackingExtent{extent}
+	singleRawBacking, err := json.Marshal(singleBacking)
+	if err != nil {
+		t.Fatalf("marshal single-extent backing: %v", err)
+	}
+	singleVolume := windowsoffline.Volume{Ref: volumeRef, FileSystem: "NTFS", PhysicalBacking: singleRawBacking}
+	singleExtentReport := windowsoffline.Report{
+		Status:        windowsoffline.StatusAvailable,
+		Volumes:       []windowsoffline.Volume{singleVolume},
+		Installations: []windowsoffline.Installation{installation},
+	}
+	if got := fieldRescueCorrelatedWindowsInstallations(singleExtentReport, selected, inventory); len(got) != 1 {
+		t.Fatalf("single exact physical extent should correlate: %#v", got)
+	}
 	installations := []map[string]any{{
 		"installation":   installation,
 		"volume":         volume,
