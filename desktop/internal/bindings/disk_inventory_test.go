@@ -181,7 +181,7 @@ func TestDiskInventoryBindingPartitionPlanBlocksRevalidationMismatch(t *testing.
 		},
 		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
 			inventory := physicalDiskPartitionPlanTestInventory()
-			inventory.Device.StableID = "sha256:" + strings.Repeat("b", 64)
+			inventory.BusType++
 			return inventory, nil
 		},
 	)
