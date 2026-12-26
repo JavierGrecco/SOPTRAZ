@@ -1,5 +1,5 @@
 import { ActivityReviewBinding, CleanupBinding, DiskInventoryBinding, UEFIBootBinding, USNJournalBinding, LogFileBinding, PCCheckBinding, ProcessActivityBinding, RescueReadinessBinding, SecurityCenterBinding, SystemActivityBinding, WindowsOfflineDiscoveryBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
-import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionPlan, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse, NTFSEvidenceReport } from "./types";
+import type { ActivityReviewJob, CleanupReport, OrganizationProfile, OrganizationProfileRecord, PCCheckJob, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionMetadataComparisonResult, PhysicalPartitionPlan, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootReport, BCDBootConfigurationReport, BCDBootPartitionMapReport, ProcessActivityJob, RescueReadinessReport, RescueReadinessRequest, SecurityCenterJob, SecurityCenterRequest, SystemActivityJob, WindowsMaintenanceReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, USNJournalRequest, USNJournalResponse, LogFileRequest, LogFileResponse, NTFSEvidenceReport } from "./types";
 import { WindowsMaintenanceBinding } from "../bindings/github.com/JavierGrecco/SOPTRAZ/desktop/internal/bindings";
 
 interface PCCheckAPI {
@@ -128,6 +128,7 @@ interface DiskInventoryAPI {
   PreviewPhysicalDiskPartitionPlan(stableID: string, startLBA: number, sizeBytes: number, partitionType: string): Promise<PhysicalPartitionPlan>;
   ExportPhysicalDiskGPTMetadataBackup(stableID: string): Promise<PhysicalGPTMetadataBackupResult>;
   ExportPhysicalDiskMBRMetadataBackup(stableID: string): Promise<PhysicalMBRMetadataBackupResult>;
+  ComparePhysicalDiskPartitionMetadataBackups(): Promise<PhysicalPartitionMetadataComparisonResult>;
   InspectPhysicalDiskPartitionsByIdentity(stableID: string): Promise<PhysicalDiskPartitionInventory>;
   InspectPhysicalDiskPartitionNTFSByIdentity(
     stableID: string,
@@ -193,6 +194,7 @@ export const diskInventoryAPI: DiskInventoryAPI = {
     diskInventoryBinding.PreviewPhysicalDiskPartitionPlan(stableID, startLBA, sizeBytes, partitionType),
   ExportPhysicalDiskGPTMetadataBackup: (stableID) => diskInventoryBinding.ExportPhysicalDiskGPTMetadataBackup(stableID),
   ExportPhysicalDiskMBRMetadataBackup: (stableID) => diskInventoryBinding.ExportPhysicalDiskMBRMetadataBackup(stableID),
+  ComparePhysicalDiskPartitionMetadataBackups: () => diskInventoryBinding.ComparePhysicalDiskPartitionMetadataBackups(),
   InspectPhysicalDiskPartitionsByIdentity: (stableID) => diskInventoryBinding.InspectPhysicalDiskPartitionsByIdentity(stableID),
   InspectPhysicalDiskPartitionNTFSByIdentity: (stableID, partitionNumber, partitionFirstLBA, partitionLastLBA) =>
     diskInventoryBinding.InspectPhysicalDiskPartitionNTFSByIdentity(stableID, partitionNumber, partitionFirstLBA, partitionLastLBA),

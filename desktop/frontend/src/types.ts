@@ -1246,6 +1246,51 @@ export interface PhysicalMBRMetadataBackupResult {
   disk_writes_enabled: boolean;
 }
 
+export interface PartitionMetadataBackupPartition {
+  scheme: "mbr" | "gpt";
+  number: number;
+  first_lba: number;
+  last_lba: number;
+  size_bytes: number;
+  mbr_type?: number;
+  gpt_type_guid?: string;
+  is_logical?: boolean;
+  role_hint?: string;
+}
+export interface PartitionMetadataBackupRangeMatch {
+  mbr: PartitionMetadataBackupPartition;
+  gpt: PartitionMetadataBackupPartition;
+}
+export interface PartitionMetadataBackupComparison {
+  status: string;
+  schema_version: string;
+  source_stable_id: string;
+  disk_size_bytes: number;
+  logical_sector_size_bytes: number;
+  mbr_captured_at: Date | string;
+  gpt_captured_at: Date | string;
+  capture_chronology: string;
+  mbr_data_partition_count: number;
+  mbr_logical_partition_count: number;
+  gpt_partition_count: number;
+  matched_range_count: number;
+  range_matches: PartitionMetadataBackupRangeMatch[];
+  mbr_only: PartitionMetadataBackupPartition[];
+  gpt_only: PartitionMetadataBackupPartition[];
+  layout_ranges_identical: boolean;
+  restore_enabled: boolean;
+  disk_writes_enabled: boolean;
+  scope_note: string;
+}
+export interface PhysicalPartitionMetadataComparisonResult {
+  status: string;
+  comparison: PartitionMetadataBackupComparison;
+  mbr_backup_name?: string;
+  gpt_backup_name?: string;
+  restore_enabled: boolean;
+  disk_writes_enabled: boolean;
+}
+
 export interface PhysicalPartitionPlanFinding {
   code: string;
   severity: string;

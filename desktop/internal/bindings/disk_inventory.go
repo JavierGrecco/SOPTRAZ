@@ -86,6 +86,15 @@ type PhysicalMBRMetadataBackupResult struct {
 	DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
 }
 
+type PhysicalPartitionMetadataComparisonResult struct {
+	Status            string                                          `json:"status"`
+	Comparison        diskinventory.PartitionMetadataBackupComparison `json:"comparison"`
+	MBRBackupName     string                                          `json:"mbr_backup_name,omitempty"`
+	GPTBackupName     string                                          `json:"gpt_backup_name,omitempty"`
+	RestoreEnabled    bool                                            `json:"restore_enabled"`
+	DiskWritesEnabled bool                                            `json:"disk_writes_enabled"`
+}
+
 type PhysicalNTFSExportResult struct {
 	CopyReport      diskinventory.NTFSStreamCopyReport `json:"copy_report"`
 	DestinationPath string                             `json:"destination_path"`
@@ -125,11 +134,13 @@ type DiskInventoryBinding struct {
 	inspectNTFS               func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
 	verifyExportDestination   func(context.Context, string, string) error
 	copyNTFSStream            func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
-	chooseNTFSExportPath      func(string) (string, error)
-	chooseNTFSExportDirectory func() (string, error)
-	captureGPTBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error)
-	captureMBRBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error)
-	exportBusy                bool
+	chooseNTFSExportPath       func(string) (string, error)
+	chooseNTFSExportDirectory  func() (string, error)
+	chooseMetadataBackupPath  func(string) (string, error)
+	captureGPTBackup           func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error)
+	captureMBRBackup           func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error)
+	exportBusy                 bool
+	comparisonBusy             bool
 	batchExportBusy           bool
 	batchExportCancel         context.CancelFunc
 	scanPhysicalUSN           func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
@@ -161,10 +172,11 @@ func NewDiskInventoryBindingWithProviders(
 		},
 		verifyExportDestination:   verifyNTFSExportDestinationNative,
 		copyNTFSStream:            diskinventory.CopyPhysicalPartitionNTFSStream,
-		chooseNTFSExportPath:      choosePhysicalNTFSExportPath,
-		chooseNTFSExportDirectory: choosePhysicalNTFSExportDirectory,
-		captureGPTBackup:          diskinventory.CapturePhysicalDiskGPTMetadataBackup,
-		captureMBRBackup:          diskinventory.CapturePhysicalDiskMBRMetadataBackup,
+		chooseNTFSExportPath:         choosePhysicalNTFSExportPath,
+		chooseNTFSExportDirectory:    choosePhysicalNTFSExportDirectory,
+		chooseMetadataBackupPath:    choosePhysicalMetadataBackupPath,
+		captureGPTBackup:             diskinventory.CapturePhysicalDiskGPTMetadataBackup,
+		captureMBRBackup:             diskinventory.CapturePhysicalDiskMBRMetadataBackup,
 		scanPhysicalUSN:           diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
 		scanPhysicalLogFile:       diskinventory.ScanPhysicalPartitionNTFSLogFile,
 		scanPhysicalDirectory:     diskinventory.ScanPhysicalPartitionNTFSDirectory,
@@ -428,6 +440,95 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskMBRMetadataBackup(
 	return exportMBRMetadataBackupArchiveToPath(
 		backupCtx, stableID, backup, destinationPath, verifyDestination,
 	)
+}
+
+// ComparePhysicalDiskPartitionMetadataBackups compares two previously exported
+// archives. It works without the original disk being connected and performs
+// no physical disk enumeration, mounting, extraction or writes.
+func (binding *DiskInventoryBinding) ComparePhysicalDiskPartitionMetadataBackups() (PhysicalPartitionMetadataComparisonResult, error) {
+	result := PhysicalPartitionMetadataComparisonResult{
+		Status:            "rejected",
+		RestoreEnabled:    false,
+		DiskWritesEnabled: false,
+		Comparison: diskinventory.PartitionMetadataBackupComparison{
+			Status: "rejected", RestoreEnabled: false, DiskWritesEnabled: false,
+			RangeMatches: []diskinventory.PartitionMetadataBackupRangeMatch{},
+			MBROnly:      []diskinventory.PartitionMetadataBackupPartition{},
+			GPTOnly:      []diskinventory.PartitionMetadataBackupPartition{},
+		},
+	}
+	if binding == nil {
+		return result, ErrBindingNotStarted
+	}
+	binding.mu.Lock()
+	ctx, choosePath := binding.ctx, binding.chooseMetadataBackupPath
+	if ctx == nil {
+		binding.mu.Unlock()
+		return result, ErrBindingNotStarted
+	}
+	if binding.comparisonBusy {
+		binding.mu.Unlock()
+		return result, errors.New("ya hay una comparación de respaldos en ejecución")
+	}
+	if choosePath == nil {
+		binding.mu.Unlock()
+		return result, diskinventory.ErrSourceUnsupported
+	}
+	binding.comparisonBusy = true
+	binding.mu.Unlock()
+	defer func() {
+		binding.mu.Lock()
+		binding.comparisonBusy = false
+		binding.mu.Unlock()
+	}()
+
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	mbrPath, err := choosePath("Seleccionar respaldo MBR/EBR original")
+	if err != nil {
+		return result, err
+	}
+	if strings.TrimSpace(mbrPath) == "" {
+		result.Status = "cancelled"
+		return result, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	gptPath, err := choosePath("Seleccionar respaldo GPT posterior")
+	if err != nil {
+		return result, err
+	}
+	if strings.TrimSpace(gptPath) == "" {
+		result.Status = "cancelled"
+		return result, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	mbrAbsolute, mbrErr := filepath.Abs(mbrPath)
+	gptAbsolute, gptErr := filepath.Abs(gptPath)
+	if mbrErr != nil || gptErr != nil || filepath.Clean(mbrAbsolute) == filepath.Clean(gptAbsolute) {
+		return result, errors.New("los respaldos MBR y GPT deben ser dos archivos distintos")
+	}
+	mbrBackup, err := diskinventory.LoadMBRMetadataBackupArchive(mbrAbsolute)
+	if err != nil {
+		return result, fmt.Errorf("el respaldo MBR/EBR no superó la validación: %w", err)
+	}
+	gptBackup, err := diskinventory.LoadGPTMetadataBackupArchive(gptAbsolute)
+	if err != nil {
+		return result, fmt.Errorf("el respaldo GPT no superó la validación: %w", err)
+	}
+	comparison, err := diskinventory.ComparePartitionMetadataBackups(mbrBackup, gptBackup)
+	if err != nil {
+		return result, err
+	}
+	result.Status = "compared"
+	result.Comparison = comparison
+	result.MBRBackupName = filepath.Base(mbrAbsolute)
+	result.GPTBackupName = filepath.Base(gptAbsolute)
+	return result, nil
 }
 
 // exportGPTMetadataBackupArchiveToPath writes only a validated archive, refuses
@@ -952,6 +1053,19 @@ func exportPhysicalNTFSStreamToPath(
 	removePartial = false
 	result.DestinationPath = absPath
 	return result, nil
+}
+
+func choosePhysicalMetadataBackupPath(title string) (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", errors.New("el selector nativo de archivos no está disponible")
+	}
+	return app.Dialog.OpenFile().
+		SetTitle(title).
+		CanChooseDirectories(false).
+		CanChooseFiles(true).
+		AddFilter("Respaldos SOPTRAZ", "*.zip").
+		PromptForSingleSelection()
 }
 
 func choosePhysicalNTFSExportPath(filename string) (string, error) {

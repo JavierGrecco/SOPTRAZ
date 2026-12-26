@@ -1,22 +1,13 @@
 package cli
 
 import (
-	"archive/zip"
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
-
-const partitionMetadataManifestMaxBytes = 64 << 10
 
 func runPartitionCompare(args []string, stdout, stderr io.Writer) int {
 	var mbrPath, gptPath string
@@ -83,92 +74,11 @@ func runPartitionCompare(args []string, stdout, stderr io.Writer) int {
 }
 
 func loadPartitionMBRMetadataBackup(path string) (diskinventory.MBRMetadataBackup, error) {
-	archive, manifestBytes, err := readPartitionMetadataBackupArchive(path, uint64(diskinventory.MBRMetadataBackupMaxArchiveBytes))
-	if err != nil {
-		return diskinventory.MBRMetadataBackup{}, err
-	}
-	var manifest diskinventory.MBRMetadataBackupManifest
-	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
-		return diskinventory.MBRMetadataBackup{}, fmt.Errorf("manifiesto MBR/EBR inválido: %w", err)
-	}
-	digest := sha256.Sum256(archive)
-	return diskinventory.MBRMetadataBackup{
-		Manifest:      manifest,
-		Archive:       archive,
-		ArchiveBytes:  uint64(len(archive)),
-		ArchiveSHA256: hex.EncodeToString(digest[:]),
-	}, nil
+	return diskinventory.LoadMBRMetadataBackupArchive(path)
 }
 
 func loadPartitionGPTMetadataBackup(path string) (diskinventory.GPTMetadataBackup, error) {
-	archive, manifestBytes, err := readPartitionMetadataBackupArchive(path, uint64(diskinventory.GPTMetadataBackupMaxArchiveBytes))
-	if err != nil {
-		return diskinventory.GPTMetadataBackup{}, err
-	}
-	var manifest diskinventory.GPTMetadataBackupManifest
-	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
-		return diskinventory.GPTMetadataBackup{}, fmt.Errorf("manifiesto GPT inválido: %w", err)
-	}
-	digest := sha256.Sum256(archive)
-	return diskinventory.GPTMetadataBackup{
-		Manifest:      manifest,
-		Archive:       archive,
-		ArchiveBytes:  uint64(len(archive)),
-		ArchiveSHA256: hex.EncodeToString(digest[:]),
-	}, nil
-}
-
-// readPartitionMetadataBackupArchive reads one bounded regular file. It does
-// not extract archive entries to disk; the module validator checks all ZIP
-// paths, sizes, hashes and partition structures before comparison.
-func readPartitionMetadataBackupArchive(path string, maxArchiveBytes uint64) ([]byte, []byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("archivo no accesible: %w", err)
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 ||
-		info.Size() <= 0 || uint64(info.Size()) > maxArchiveBytes {
-		return nil, nil, errors.New("el respaldo debe ser un archivo regular no vacío y estar dentro del límite de tamaño")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("no se pudo abrir el respaldo: %w", err)
-	}
-	defer file.Close()
-	archive, err := io.ReadAll(io.LimitReader(file, int64(maxArchiveBytes)+1))
-	if err != nil || uint64(len(archive)) != uint64(info.Size()) || uint64(len(archive)) > maxArchiveBytes {
-		return nil, nil, errors.New("el respaldo está truncado, cambió durante la lectura o excede el tamaño permitido")
-	}
-	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		return nil, nil, errors.New("el archivo no es un ZIP válido")
-	}
-	var manifestBytes []byte
-	manifestCount := 0
-	for _, entry := range reader.File {
-		if entry.Name != "manifest.json" {
-			continue
-		}
-		manifestCount++
-		if entry.FileInfo().IsDir() || entry.Mode()&os.ModeSymlink != 0 ||
-			entry.UncompressedSize64 > partitionMetadataManifestMaxBytes {
-			return nil, nil, errors.New("el manifiesto ZIP no es un archivo regular válido o supera 64 KiB")
-		}
-		opened, openErr := entry.Open()
-		if openErr != nil {
-			return nil, nil, errors.New("no se pudo abrir el manifiesto ZIP")
-		}
-		manifestBytes, err = io.ReadAll(io.LimitReader(opened, partitionMetadataManifestMaxBytes+1))
-		closeErr := opened.Close()
-		if err != nil || closeErr != nil || len(manifestBytes) == 0 ||
-			len(manifestBytes) > partitionMetadataManifestMaxBytes {
-			return nil, nil, errors.New("el manifiesto ZIP está truncado o supera 64 KiB")
-		}
-	}
-	if manifestCount != 1 {
-		return nil, nil, errors.New("el ZIP debe contener exactamente un manifest.json")
-	}
-	return archive, manifestBytes, nil
+	return diskinventory.LoadGPTMetadataBackupArchive(path)
 }
 
 func writePartitionCompareUsage(w io.Writer) {

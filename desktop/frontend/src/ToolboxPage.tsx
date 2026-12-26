@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionMetadataComparisonResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -287,6 +287,9 @@ export default function ToolboxPage({
   const [mbrMetadataBackupBusy, setMBRMetadataBackupBusy] = useState(false);
   const [mbrMetadataBackupResult, setMBRMetadataBackupResult] = useState<PhysicalMBRMetadataBackupResult | null>(null);
   const [mbrMetadataBackupError, setMBRMetadataBackupError] = useState<string | null>(null);
+  const [partitionMetadataComparisonBusy, setPartitionMetadataComparisonBusy] = useState(false);
+  const [partitionMetadataComparisonResult, setPartitionMetadataComparisonResult] = useState<PhysicalPartitionMetadataComparisonResult | null>(null);
+  const [partitionMetadataComparisonError, setPartitionMetadataComparisonError] = useState<string | null>(null);
   const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
   const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
   const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
@@ -429,6 +432,7 @@ export default function ToolboxPage({
         ntfsUSN: physicalNTFSUSNTimeline,
         ntfsLogFile: physicalNTFSLogTimeline,
         ntfsEvidenceReport: physicalNTFSEvidenceReport,
+        partitionMetadataComparison: partitionMetadataComparisonResult,
         windowsOfflineDiscovery: windowsOfflineReport,
         windowsOfflineSelection,
         windowsOfflineMetadata,
@@ -778,6 +782,29 @@ export default function ToolboxPage({
         : "No se pudo crear y verificar el respaldo MBR/EBR.");
     } finally {
       setMBRMetadataBackupBusy(false);
+    }
+  }
+
+  async function comparePhysicalDiskPartitionMetadataBackups() {
+    setPartitionMetadataComparisonBusy(true);
+    setPartitionMetadataComparisonError(null);
+    setPartitionMetadataComparisonResult(null);
+    try {
+      const result = await diskInventoryAPI.ComparePhysicalDiskPartitionMetadataBackups();
+      if (result.status === "cancelled") {
+        setPartitionMetadataComparisonError("Se canceló la selección de uno de los archivos; no se realizó ninguna comparación.");
+        return;
+      }
+      if (result.status !== "compared" || result.comparison?.status !== "compared") {
+        throw new Error("Los respaldos no pudieron validarse y compararse.");
+      }
+      setPartitionMetadataComparisonResult(result);
+    } catch (cause) {
+      setPartitionMetadataComparisonError(cause instanceof Error
+        ? cause.message
+        : "No se pudieron validar y comparar los respaldos MBR/EBR y GPT.");
+    } finally {
+      setPartitionMetadataComparisonBusy(false);
     }
   }
 
@@ -1320,6 +1347,61 @@ export default function ToolboxPage({
             <p className="tb-cleanup-note" key={finding.code + index}>[{finding.severity}] {finding.code}: {finding.message}</p>)}
         </>}
         {physicalDiskPartitionError && <div className="tb-cleanup-warning" role="alert">{physicalDiskPartitionError}</div>}
+        <div className="tb-partition-plan-backup">
+          <div className="tb-cleanup-list-head">
+            <strong>Comparar respaldos MBR/EBR y GPT</strong>
+            <span>Capturas históricas · archivos locales</span>
+          </div>
+          <p className="tb-cleanup-note">
+            Seleccioná primero el ZIP MBR/EBR y después el ZIP GPT. SOPTRAZ valida ambos manifiestos, sectores y SHA-256, y exige la misma huella física, capacidad y geometría. No necesita que el disco original esté conectado.
+          </p>
+          <button
+            type="button"
+            className="tb-offline-select-button"
+            onClick={comparePhysicalDiskPartitionMetadataBackups}
+            disabled={partitionMetadataComparisonBusy || gptMetadataBackupBusy || mbrMetadataBackupBusy}
+          >
+            {partitionMetadataComparisonBusy ? "Validando y comparando…" : "Seleccionar dos respaldos para comparar"}
+          </button>
+          <p className="tb-partition-plan-guardrail">
+            Es una comparación de rangos LBA, no del contenido de los volúmenes ni del estado de arranque. No restaura, extrae ni modifica archivos o discos.
+          </p>
+          {partitionMetadataComparisonError && <div className="tb-cleanup-warning" role="alert">{partitionMetadataComparisonError}</div>}
+          {partitionMetadataComparisonResult?.status === "compared" && <div className="tb-partition-plan-proposal">
+            <strong>Comparación validada · {partitionMetadataComparisonResult.comparison.layout_ranges_identical ? "límites idénticos" : "diferencias de layout"}</strong>
+            <span>{partitionMetadataComparisonResult.mbr_backup_name} → {partitionMetadataComparisonResult.gpt_backup_name}</span>
+            <small>Capturas: MBR {new Date(String(partitionMetadataComparisonResult.comparison.mbr_captured_at)).toLocaleString()} · GPT {new Date(String(partitionMetadataComparisonResult.comparison.gpt_captured_at)).toLocaleString()} · cronología: {partitionMetadataComparisonResult.comparison.capture_chronology}</small>
+            <div className="tb-partition-plan-layout">
+              <strong>Rangos coincidentes ({partitionMetadataComparisonResult.comparison.matched_range_count})</strong>
+              {partitionMetadataComparisonResult.comparison.range_matches.map((match, index) => <div key={"match-" + index}>
+                <span>LBA {match.mbr.first_lba}–{match.mbr.last_lba}</span>
+                <span>MBR #{match.mbr.number} ↔ GPT #{match.gpt.number}</span>
+                <span>{bytesLabel(match.mbr.size_bytes)}</span>
+              </div>)}
+              {partitionMetadataComparisonResult.comparison.range_matches.length === 0 && <small>No hay rangos coincidentes.</small>}
+            </div>
+            <div className="tb-partition-plan-layout">
+              <strong>Solo MBR ({partitionMetadataComparisonResult.comparison.mbr_only.length})</strong>
+              {partitionMetadataComparisonResult.comparison.mbr_only.map((partition) => <div key={"mbr-" + partition.number + "-" + partition.first_lba}>
+                <span>LBA {partition.first_lba}–{partition.last_lba}</span>
+                <span>MBR #{partition.number} · tipo 0x{(partition.mbr_type ?? 0).toString(16).padStart(2, "0")}</span>
+                <span>{bytesLabel(partition.size_bytes)}</span>
+              </div>)}
+            </div>
+            <div className="tb-partition-plan-layout">
+              <strong>Solo GPT ({partitionMetadataComparisonResult.comparison.gpt_only.length})</strong>
+              {partitionMetadataComparisonResult.comparison.gpt_only.map((partition) => <div key={"gpt-" + partition.number + "-" + partition.first_lba}>
+                <span>LBA {partition.first_lba}–{partition.last_lba}</span>
+                <span>GPT #{partition.number}</span>
+                <span>{bytesLabel(partition.size_bytes)}</span>
+              </div>)}
+            </div>
+            <small>{partitionMetadataComparisonResult.comparison.scope_note}</small>
+            <p className="tb-partition-plan-guardrail">
+              La fecha y el orden de las capturas no prueban por sí solos que la conversión se haya realizado correctamente. Restauración: deshabilitada · escrituras físicas: deshabilitadas.
+            </p>
+          </div>}
+        </div>
         {physicalDiskPartitionReport && <>
           <section className="tb-offline-metadata" aria-label="Mapa de particiones del disco seleccionado">
             <div className="tb-cleanup-list-head">

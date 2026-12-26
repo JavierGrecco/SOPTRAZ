@@ -158,6 +158,60 @@ function section(status, relation, report = null, extra = {}) {
   return { status, relation, report, ...extra };
 }
 
+function correlatedPartitionMetadataComparison(snapshot, disk) {
+  const comparison = snapshot?.comparison;
+  if (
+    snapshot?.status !== "compared" ||
+    comparison?.status !== "compared" ||
+    !diskIdentityIsCorrelatable(disk) ||
+    comparison.source_stable_id !== disk.device.stable_id ||
+    comparison.disk_size_bytes !== disk.disk_size_bytes ||
+    comparison.logical_sector_size_bytes !== disk.logical_sector_size_bytes ||
+    comparison.restore_enabled !== false ||
+    comparison.disk_writes_enabled !== false ||
+    !Array.isArray(comparison.range_matches) ||
+    !Array.isArray(comparison.mbr_only) ||
+    !Array.isArray(comparison.gpt_only) ||
+    comparison.matched_range_count !== comparison.range_matches.length ||
+    comparison.mbr_data_partition_count !== comparison.range_matches.length + comparison.mbr_only.length ||
+    comparison.gpt_partition_count !== comparison.range_matches.length + comparison.gpt_only.length
+  ) return null;
+
+  const validSide = (partition) =>
+    partition && Number.isSafeInteger(partition.number) && partition.number > 0 &&
+    Number.isSafeInteger(partition.first_lba) && partition.first_lba >= 0 &&
+    Number.isSafeInteger(partition.last_lba) && partition.last_lba >= partition.first_lba;
+  const allPartitions = [
+    ...comparison.range_matches.flatMap((match) => [match.mbr, match.gpt]),
+    ...comparison.mbr_only,
+    ...comparison.gpt_only,
+  ];
+  if (!allPartitions.every(validSide)) return null;
+
+  const currentScheme = disk.partition_table.scheme;
+  if (currentScheme !== "mbr" && currentScheme !== "gpt") return null;
+  const archivedCurrentSide = currentScheme === "mbr"
+    ? [...comparison.range_matches.map((match) => match.mbr), ...comparison.mbr_only]
+    : [...comparison.range_matches.map((match) => match.gpt), ...comparison.gpt_only];
+  const currentPartitions = (disk.partition_table.partitions ?? [])
+    .filter((partition) => currentScheme !== "mbr" || partition.is_extended !== true)
+    .slice()
+    .sort((left, right) => left.first_lba - right.first_lba || left.number - right.number);
+  archivedCurrentSide.sort((left, right) => left.first_lba - right.first_lba || left.number - right.number);
+  if (archivedCurrentSide.length !== currentPartitions.length) return null;
+  for (let index = 0; index < currentPartitions.length; index++) {
+    const archived = archivedCurrentSide[index];
+    const current = currentPartitions[index];
+    if (archived.number !== current.number ||
+        archived.first_lba !== current.first_lba ||
+        archived.last_lba !== current.last_lba) return null;
+    if (currentScheme === "mbr" && archived.mbr_type !== current.mbr_type) return null;
+    if (currentScheme === "gpt" && archived.gpt_type_guid !== current.type_guid) return null;
+  }
+  return comparison;
+}
+
+
 function summarizeMutationReporting(reports) {
   const candidates = reports.filter((value) => value && typeof value === "object");
   const observed = candidates.some((value) => value.mutations_applied === true);
@@ -213,6 +267,7 @@ export function buildPhysicalRescueCase(input = {}) {
       },
     }));
 
+  const validatedPartitionMetadataComparison = correlatedPartitionMetadataComparison(input.partitionMetadataComparison, disk);
   const validatedNTFSSelection = buildPhysicalNTFSJournalSelection(disk, input.ntfsPreview ?? null);
   const ntfsSelection = matchesSelection(validatedNTFSSelection, input.ntfsJournalSelection)
     ? validatedNTFSSelection
@@ -389,6 +444,13 @@ export function buildPhysicalRescueCase(input = {}) {
       matched_maps: exactBCD.length,
     },
     {
+      source: "partition_metadata_snapshot_comparison",
+      status: !input.partitionMetadataComparison
+        ? NOT_COLLECTED
+        : validatedPartitionMetadataComparison ? "correlated" : "captured_unlinked",
+      relation: "same_source_fingerprint_geometry_and_current_partition_table",
+    },
+    {
       source: "ntfs_inspection_and_timeline",
       status: !input.ntfsPreview && !input.ntfsEvidenceReport ? NOT_COLLECTED : ntfsExact ? "correlated" : "not_correlated",
       relation: ntfsExact ? "exact_disk_fingerprint_scheme_partition_and_lba_range" : "selection_guard_not_satisfied",
@@ -422,6 +484,7 @@ export function buildPhysicalRescueCase(input = {}) {
     disk,
     input.uefiBootReport,
     input.uefiBootMapReport,
+    input.partitionMetadataComparison?.comparison,
     ...exactEFI.map(([, report]) => report),
     ...exactEFI.map(([, report]) => report.filesystem_report),
     ...exactEFI.map(([, report]) => report.bcd_store_report),
@@ -486,6 +549,17 @@ export function buildPhysicalRescueCase(input = {}) {
         disk ? (disk.collection_status || "unknown") : NOT_COLLECTED,
         "selected_target_disk",
         disk
+      ),
+      partition_metadata_comparison: section(
+        !input.partitionMetadataComparison
+          ? NOT_COLLECTED
+          : validatedPartitionMetadataComparison ? "correlated" : "captured_unlinked",
+        "same_source_fingerprint_geometry_and_current_partition_table",
+        validatedPartitionMetadataComparison,
+        {
+          mbr_backup_name: input.partitionMetadataComparison?.mbr_backup_name ?? null,
+          gpt_backup_name: input.partitionMetadataComparison?.gpt_backup_name ?? null,
+        }
       ),
       uefi_firmware: section(
         input.uefiBootReport?.status ?? NOT_COLLECTED,

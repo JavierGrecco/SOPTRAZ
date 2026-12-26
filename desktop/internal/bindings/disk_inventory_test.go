@@ -1460,7 +1460,7 @@ func TestDiskInventoryBindingRejectsParallelNTFSBatchWhileSingleExportRuns(t *te
 
 func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.MBRMetadataBackup {
 	t.Helper()
-	disk := make([]byte, 128*512)
+	disk := make([]byte, 100*512)
 	mbr := disk[:512]
 	copy(mbr[440:444], []byte{0x12, 0x34, 0x56, 0x78})
 	primary := mbr[446:462]
@@ -1470,7 +1470,7 @@ func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.M
 	extended := mbr[462:478]
 	extended[4] = 0x0F
 	binary.LittleEndian.PutUint32(extended[8:12], 20)
-	binary.LittleEndian.PutUint32(extended[12:16], 100)
+	binary.LittleEndian.PutUint32(extended[12:16], 61)
 	mbr[510], mbr[511] = 0x55, 0xAA
 	ebr := disk[20*512 : 21*512]
 	logical := ebr[446:462]
@@ -1632,5 +1632,63 @@ func TestExportPhysicalDiskMBRMetadataBackupNeverOverwritesExistingFile(t *testi
 	}
 	if !bytes.Equal(readBack, original) {
 		t.Fatal("preexisting MBR/EBR destination contents changed")
+	}
+}
+
+
+func TestComparePhysicalDiskPartitionMetadataBackupsUsesValidatedLocalFiles(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	mbrBackup := testMBRMetadataBackupArchive(t, stableID)
+	gptBackup := testGPTMetadataBackupArchive(t, stableID)
+	root := t.TempDir()
+	mbrPath := filepath.Join(root, "before-mbr.zip")
+	gptPath := filepath.Join(root, "after-gpt.zip")
+	if err := os.WriteFile(mbrPath, mbrBackup.Archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gptPath, gptBackup.Archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{mbrPath, gptPath}
+	titles := []string{}
+	binding := startPhysicalDiskBinding(t, nil, nil)
+	binding.chooseMetadataBackupPath = func(title string) (string, error) {
+		titles = append(titles, title)
+		if len(paths) == 0 {
+			t.Fatal("unexpected third file selection")
+		}
+		path := paths[0]
+		paths = paths[1:]
+		return path, nil
+	}
+	result, err := binding.ComparePhysicalDiskPartitionMetadataBackups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "compared" || result.Comparison.Status != "compared" ||
+		result.Comparison.SourceStableID != stableID ||
+		result.Comparison.DiskSizeBytes != 100*512 ||
+		result.RestoreEnabled || result.DiskWritesEnabled ||
+		result.Comparison.RestoreEnabled || result.Comparison.DiskWritesEnabled ||
+		result.MBRBackupName != filepath.Base(mbrPath) ||
+		result.GPTBackupName != filepath.Base(gptPath) ||
+		len(titles) != 2 || len(paths) != 0 {
+		t.Fatalf("unexpected local archive comparison result: %#v titles=%v", result, titles)
+	}
+}
+
+func TestComparePhysicalDiskPartitionMetadataBackupsTreatsPickerCancellationAsNoOp(t *testing.T) {
+	calls := 0
+	binding := startPhysicalDiskBinding(t, nil, nil)
+	binding.chooseMetadataBackupPath = func(string) (string, error) {
+		calls++
+		return "", nil
+	}
+	result, err := binding.ComparePhysicalDiskPartitionMetadataBackups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "cancelled" || calls != 1 || result.Comparison.Status != "rejected" {
+		t.Fatalf("picker cancellation did not remain a no-op: result=%#v calls=%d", result, calls)
 	}
 }

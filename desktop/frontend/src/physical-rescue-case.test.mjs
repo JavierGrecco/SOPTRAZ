@@ -20,8 +20,8 @@ function makeDisk() {
       scheme: "gpt",
       status: "valid",
       partitions: [
-        { number: 1, first_lba: 2048, last_lba: 4095 },
-        { number: 3, first_lba: 8192, last_lba: 9999 },
+        { number: 1, first_lba: 2048, last_lba: 4095, type_guid: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" },
+        { number: 3, first_lba: 8192, last_lba: 9999, type_guid: "0fc63daf-8483-4772-8e79-3d69d8477de4" },
       ],
     },
   };
@@ -400,4 +400,74 @@ test("does not correlate a forged volume topology with overlapping extents on a 
   const report = buildPhysicalRescueCase(inputs);
   assert.equal(report.sections.windows_offline.status, "captured_unlinked");
   assert.equal(report.sections.windows_offline.selection, null);
+});
+
+
+test("links an MBR/GPT snapshot comparison only when source, geometry and the current partition table agree", () => {
+  const comparison = {
+    status: "compared",
+    schema_version: "1.0.0",
+    source_stable_id: fingerprint,
+    disk_size_bytes: 20_000_000,
+    logical_sector_size_bytes: 512,
+    mbr_captured_at: "2026-12-20T12:00:00.000Z",
+    gpt_captured_at: "2026-12-21T12:00:00.000Z",
+    capture_chronology: "mbr_before_gpt",
+    mbr_data_partition_count: 2,
+    mbr_logical_partition_count: 1,
+    gpt_partition_count: 2,
+    matched_range_count: 2,
+    range_matches: [
+      {
+        mbr: { scheme: "mbr", number: 1, first_lba: 2048, last_lba: 4095, size_bytes: 1_048_576, mbr_type: 7 },
+        gpt: { scheme: "gpt", number: 1, first_lba: 2048, last_lba: 4095, size_bytes: 1_048_576, gpt_type_guid: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7" },
+      },
+      {
+        mbr: { scheme: "mbr", number: 5, first_lba: 8192, last_lba: 9999, size_bytes: 925_696, mbr_type: 0x83, is_logical: true },
+        gpt: { scheme: "gpt", number: 3, first_lba: 8192, last_lba: 9999, size_bytes: 925_696, gpt_type_guid: "0fc63daf-8483-4772-8e79-3d69d8477de4" },
+      },
+    ],
+    mbr_only: [],
+    gpt_only: [],
+    layout_ranges_identical: true,
+    restore_enabled: false,
+    disk_writes_enabled: false,
+    scope_note: "LBA ranges only.",
+  };
+  const report = buildPhysicalRescueCase(makeInputs({
+    partitionMetadataComparison: {
+      status: "compared",
+      mbr_backup_name: "before.zip",
+      gpt_backup_name: "after.zip",
+      comparison,
+    },
+  }));
+  assert.equal(report.sections.partition_metadata_comparison.status, "correlated");
+  assert.equal(report.sections.partition_metadata_comparison.report.source_stable_id, fingerprint);
+  assert.equal(report.coverage.sources.find((item) => item.source === "partition_metadata_snapshot_comparison").status, "correlated");
+});
+
+test("keeps a partition archive comparison unlinked when its physical identity differs", () => {
+  const report = buildPhysicalRescueCase(makeInputs({
+    partitionMetadataComparison: {
+      status: "compared",
+      comparison: {
+        status: "compared",
+        source_stable_id: otherFingerprint,
+        disk_size_bytes: 20_000_000,
+        logical_sector_size_bytes: 512,
+        matched_range_count: 0,
+        range_matches: [],
+        mbr_only: [],
+        gpt_only: [],
+        mbr_data_partition_count: 0,
+        gpt_partition_count: 0,
+        restore_enabled: false,
+        disk_writes_enabled: false,
+      },
+    },
+  }));
+  assert.equal(report.sections.partition_metadata_comparison.status, "captured_unlinked");
+  assert.equal(report.sections.partition_metadata_comparison.report, null);
+  assert.equal(report.coverage.sources.find((item) => item.source === "partition_metadata_snapshot_comparison").status, "captured_unlinked");
 });
