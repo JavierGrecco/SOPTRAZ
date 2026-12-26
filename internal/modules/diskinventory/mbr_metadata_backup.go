@@ -411,15 +411,15 @@ func (reader *mbrMetadataSparseReader) ReadAt(destination []byte, offset int64) 
 // DisposableVirtualDiskImage is a temporary raw disk image stored in a
 // private file. It is not mounted and has no physical device or OS block handle.
 type DisposableVirtualDiskImage struct {
-	file               *os.File
-	path               string
-	sizeBytes          uint64
-	logicalSectorSize  uint32
-	writes             int
-	failWriteNumber    int
-	writeFailureUsed   bool
-	failRollback        bool
-	closed             bool
+	file              *os.File
+	path              string
+	sizeBytes         uint64
+	logicalSectorSize uint32
+	writes            int
+	failWriteNumber   int
+	writeFailureUsed  bool
+	failRollback      bool
+	closed            bool
 }
 
 func NewDisposableVirtualDiskImage(image []byte, logicalSectorSize uint32) (*DisposableVirtualDiskImage, error) {
@@ -529,17 +529,17 @@ func (disk *DisposableVirtualDiskImage) Close() error {
 }
 
 type MBRRestoreVerification struct {
-	Status                    string `json:"status"`
-	DisposableRawImageFile    bool   `json:"disposable_raw_image_file"`
-	BackupValidated           bool   `json:"backup_validated"`
-	RestoreAttempted          bool   `json:"restore_attempted"`
-	RestoredRegionCount       uint32 `json:"restored_region_count"`
-	RestoredPartitionCount    uint32 `json:"restored_partition_count"`
-	RestoredPartitionTableValid bool `json:"restored_partition_table_valid"`
-	RestoreVerified           bool   `json:"restore_verified"`
-	RollbackAttempted         bool   `json:"rollback_attempted"`
-	RollbackVerified          bool   `json:"rollback_verified"`
-	PhysicalDiskWritesEnabled bool   `json:"physical_disk_writes_enabled"`
+	Status                      string `json:"status"`
+	DisposableRawImageFile      bool   `json:"disposable_raw_image_file"`
+	BackupValidated             bool   `json:"backup_validated"`
+	RestoreAttempted            bool   `json:"restore_attempted"`
+	RestoredRegionCount         uint32 `json:"restored_region_count"`
+	RestoredPartitionCount      uint32 `json:"restored_partition_count"`
+	RestoredPartitionTableValid bool   `json:"restored_partition_table_valid"`
+	RestoreVerified             bool   `json:"restore_verified"`
+	RollbackAttempted           bool   `json:"rollback_attempted"`
+	RollbackVerified            bool   `json:"rollback_verified"`
+	PhysicalDiskWritesEnabled   bool   `json:"physical_disk_writes_enabled"`
 }
 
 // VerifyMBRMetadataBackupRestoreOnVirtualDisk applies preserved sectors only

@@ -359,8 +359,7 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskGPTMetadataBackup(
 	)
 }
 
-
- // ExportPhysicalDiskMBRMetadataBackup preserves the MBR sector and validated
+// ExportPhysicalDiskMBRMetadataBackup preserves the MBR sector and validated
  // EBR chain in an archive on a separately verified physical disk.
  // The source remains read-only; no physical restore path is exposed.
 func (binding *DiskInventoryBinding) ExportPhysicalDiskMBRMetadataBackup(
@@ -431,7 +430,6 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskMBRMetadataBackup(
 		backupCtx, stableID, backup, destinationPath, verifyDestination,
 	)
 }
-
 
 // exportGPTMetadataBackupArchiveToPath writes only a validated archive, refuses
 // overwrite and symlink destinations, confirms a different physical disk both

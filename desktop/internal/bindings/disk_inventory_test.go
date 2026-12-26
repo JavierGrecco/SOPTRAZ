@@ -1423,7 +1423,7 @@ func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.M
 		CollectionStatus:        diskinventory.CollectionOK,
 		IdentityVerified:        true,
 		PhysicalBusSupported:    true,
-		ReadOnlyHandle:           true,
+		ReadOnlyHandle:          true,
 		ExclusiveAccessProven:   false,
 		MutationsApplied:        false,
 		Findings:                []diskinventory.Finding{},
