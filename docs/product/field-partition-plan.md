@@ -27,6 +27,7 @@ La herramienta vuelve a enumerar el almacenamiento, selecciona por huella SHA-25
 - Inicio alineado a 1 MiB.
 - Rango solicitado completamente dentro de un hueco libre **interior**, limitado por dos particiones existentes. Esta primera versión no propone espacio anterior a la primera partición ni posterior a la última: el parser aún no expone los límites usables GPT de forma independiente para ese cálculo.
 - Rango y tamaño expresados en LBA inclusivo/bytes y sin desbordamientos, solapamientos ni inconsistencias.
+- Cada entrada existente debe tener un número de slot GPT no nulo, dentro del límite del parser y sin duplicados; los Type GUID y Unique GUID deben ser válidos/no nulos, y los Unique GUID no pueden repetirse.
 
 El informe muestra el layout actual, el hueco comprobado, la partición hipotética y el layout posterior ordenado. Los números de entrada GPT y el GUID único todavía no se asignan. El filesystem se informa como `not_created`.
 
