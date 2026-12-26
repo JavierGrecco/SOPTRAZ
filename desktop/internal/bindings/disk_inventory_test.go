@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1381,5 +1382,183 @@ func TestDiskInventoryBindingRejectsParallelNTFSBatchWhileSingleExportRuns(t *te
 	close(release)
 	if err := <-result; err != nil {
 		t.Fatal(err)
+	}
+}
+
+
+func testMBRMetadataBackupArchive(t *testing.T, stableID string) diskinventory.MBRMetadataBackup {
+	t.Helper()
+	disk := make([]byte, 128*512)
+	mbr := disk[:512]
+	copy(mbr[440:444], []byte{0x12, 0x34, 0x56, 0x78})
+	primary := mbr[446:462]
+	primary[4] = 0x07
+	binary.LittleEndian.PutUint32(primary[8:12], 1)
+	binary.LittleEndian.PutUint32(primary[12:16], 10)
+	extended := mbr[462:478]
+	extended[4] = 0x0F
+	binary.LittleEndian.PutUint32(extended[8:12], 20)
+	binary.LittleEndian.PutUint32(extended[12:16], 100)
+	mbr[510], mbr[511] = 0x55, 0xAA
+	ebr := disk[20*512 : 21*512]
+	logical := ebr[446:462]
+	logical[4] = 0x83
+	binary.LittleEndian.PutUint32(logical[8:12], 1)
+	binary.LittleEndian.PutUint32(logical[12:16], 16)
+	ebr[510], ebr[511] = 0x55, 0xAA
+
+	table, err := diskinventory.ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
+	if err != nil || table.Status != diskinventory.PartitionTableValid {
+		t.Fatalf("test MBR/EBR table invalid: table=%#v error=%v", table, err)
+	}
+	candidate := physicalDiskTestEnumeration().Disks[0]
+	candidate.Device.StableID = stableID
+	candidate.Device.CapacityBytes = uint64(len(disk))
+	inventory := diskinventory.PhysicalDiskPartitionInventory{
+		Device: candidate.Device,
+		BusType: candidate.BusType,
+		LogicalSectorSizeBytes: 512,
+		PhysicalSectorSizeBytes: 4096,
+		DiskSizeBytes: uint64(len(disk)),
+		PartitionTable: table,
+		CollectionStatus: diskinventory.CollectionOK,
+		IdentityVerified: true,
+		PhysicalBusSupported: true,
+		ReadOnlyHandle: true,
+		ExclusiveAccessProven: false,
+		MutationsApplied: false,
+		Findings: []diskinventory.Finding{},
+	}
+	backup, err := diskinventory.BuildMBRMetadataBackup(context.Background(), bytes.NewReader(disk), inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backup
+}
+
+func TestExportPhysicalDiskMBRMetadataBackupVerifiesDifferentDiskAndReadback(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testMBRMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "SOPTRAZ-MBR-EBR-METADATA.zip")
+	verifyCalls := 0
+	captureCalls := 0
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.captureMBRBackup = func(_ context.Context, candidate diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+		captureCalls++
+		if candidate.Device.StableID != stableID || candidate.DiskNumber != 2 {
+			t.Fatalf("unexpected source candidate: %#v", candidate)
+		}
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(filename string) (string, error) {
+		if !strings.Contains(filename, stableID[len(stableID)-12:]) ||
+			!strings.HasPrefix(filename, "SOPTRAZ-MBR-EBR-METADATA-") {
+			t.Fatalf("backup filename does not identify MBR/EBR and source: %q", filename)
+		}
+		return destination, nil
+	}
+	binding.verifyExportDestination = func(_ context.Context, source, suppliedDirectory string) error {
+		verifyCalls++
+		if source != stableID || suppliedDirectory != directory {
+			t.Fatalf("unexpected destination verification arguments: %q %q", source, suppliedDirectory)
+		}
+		return nil
+	}
+
+	result, err := binding.ExportPhysicalDiskMBRMetadataBackup(stableID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "completed" || result.DestinationPath != destination ||
+		!result.DestinationVerifiedDifferentDisk || result.RestoreEnabled || result.DiskWritesEnabled ||
+		result.ArchiveSHA256 != backup.ArchiveSHA256 || result.ArchiveBytes != backup.ArchiveBytes ||
+		result.Manifest.EBRCount != 1 || result.Manifest.LogicalPartitionCount != 1 ||
+		verifyCalls != 2 || captureCalls != 1 {
+		t.Fatalf("unexpected MBR/EBR backup export result: %#v verify=%d capture=%d", result, verifyCalls, captureCalls)
+	}
+	readBack, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(readBack, backup.Archive) {
+		t.Fatal("exported MBR/EBR archive differs from validated archive bytes")
+	}
+}
+
+func TestExportPhysicalDiskMBRMetadataBackupRemovesFileWhenPostCheckFails(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testMBRMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "backup-mbr.zip")
+	verifyCalls := 0
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.captureMBRBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destination, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error {
+		verifyCalls++
+		if verifyCalls == 2 {
+			return ErrNTFSExportDestinationUnverified
+		}
+		return nil
+	}
+	if _, err := binding.ExportPhysicalDiskMBRMetadataBackup(stableID); err == nil {
+		t.Fatal("post-write destination verification failure was accepted")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("partial MBR/EBR file was not removed after destination verification failure: %v", err)
+	}
+}
+
+func TestExportPhysicalDiskMBRMetadataBackupNeverOverwritesExistingFile(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testMBRMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "backup-mbr.zip")
+	original := []byte("existing technician data")
+	if err := os.WriteFile(destination, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.captureMBRBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destination, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	if _, err := binding.ExportPhysicalDiskMBRMetadataBackup(stableID); err == nil {
+		t.Fatal("existing MBR/EBR destination was overwritten")
+	}
+	readBack, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(readBack, original) {
+		t.Fatal("preexisting MBR/EBR destination contents changed")
 	}
 }
