@@ -3,6 +3,7 @@ import type {
   EFIFileSystemInspection,
   NTFSEvidenceReport,
   PhysicalDiskPartitionInventory,
+  PhysicalPartitionMetadataComparisonResult,
   PhysicalNTFSJournalSelection,
   PhysicalNTFSScanPreview,
   RescueReadinessReport,
@@ -86,6 +87,7 @@ export function buildPhysicalRescueCase(input: {
   ntfsUSN?: USNJournalResponse | null;
   ntfsLogFile?: LogFileResponse | null;
   ntfsEvidenceReport?: NTFSEvidenceReport | null;
+  partitionMetadataComparison?: PhysicalPartitionMetadataComparisonResult | null;
   windowsOfflineDiscovery?: WindowsOfflineDiscoveryReport | null;
   windowsOfflineSelection?: WindowsOfflineSelectionReport | null;
   windowsOfflineMetadata?: WindowsOfflineRegistryMetadataBundleReport | null;
