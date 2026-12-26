@@ -243,7 +243,9 @@ func TestBuildRejectsInvalidGPTIdentityMetadata(t *testing.T) {
 		},
 		{
 			name: "zero unique GUID",
-			edit: func(first, _ *diskinventory.PartitionTableEntry) { first.UniqueGUID = "00000000-0000-0000-0000-000000000000" },
+			edit: func(first, _ *diskinventory.PartitionTableEntry) {
+				first.UniqueGUID = "00000000-0000-0000-0000-000000000000"
+			},
 		},
 		{
 			name: "duplicate unique GUID",
