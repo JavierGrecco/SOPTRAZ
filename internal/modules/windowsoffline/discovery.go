@@ -42,12 +42,12 @@ var (
 )
 
 type Volume struct {
-	Ref                  string                                      "json:\"volume_ref\""
-	FileSystem           string                                      "json:\"file_system\""
-	DriveLetters         []string                                    "json:\"drive_letters\""
-	InspectionStatus     string                                      "json:\"inspection_status\""
-	RootEntriesInspected int                                         "json:\"root_entries_inspected\""
-	RootEntriesTruncated bool                                        "json:\"root_entries_truncated\""
+	Ref                  string          "json:\"volume_ref\""
+	FileSystem           string          "json:\"file_system\""
+	DriveLetters         []string        "json:\"drive_letters\""
+	InspectionStatus     string          "json:\"inspection_status\""
+	RootEntriesInspected int             "json:\"root_entries_inspected\""
+	RootEntriesTruncated bool            "json:\"root_entries_truncated\""
 	PhysicalBacking      json.RawMessage "json:\"physical_backing,omitempty\""
 }
 

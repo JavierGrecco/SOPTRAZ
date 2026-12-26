@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
 )
 
 const testVolumeRef = "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
@@ -275,18 +274,18 @@ func TestSelectInstallationHandlesMissingVolumeAndUnavailableSource(t *testing.T
 
 func backingJSONForTest(volumeRef, status string, mutations bool) []byte {
 	value := struct {
-		SchemaVersion string `json:"schema_version"`
-		VolumeRef string `json:"volume_ref"`
-		Status string `json:"status"`
-		MutationsApplied bool `json:"mutations_applied"`
-		DiskWritesEnabled bool `json:"disk_writes_enabled"`
-		PhysicalReadOnlyProven bool `json:"physical_read_only_proven"`
-		ExclusiveAccessProven bool `json:"exclusive_access_proven"`
-		ToolsInvoked bool `json:"tools_invoked"`
+		SchemaVersion          string `json:"schema_version"`
+		VolumeRef              string `json:"volume_ref"`
+		Status                 string `json:"status"`
+		MutationsApplied       bool   `json:"mutations_applied"`
+		DiskWritesEnabled      bool   `json:"disk_writes_enabled"`
+		PhysicalReadOnlyProven bool   `json:"physical_read_only_proven"`
+		ExclusiveAccessProven  bool   `json:"exclusive_access_proven"`
+		ToolsInvoked           bool   `json:"tools_invoked"`
 	}{
-		SchemaVersion: "1.0.0",
-		VolumeRef: volumeRef,
-		Status: status,
+		SchemaVersion:    "1.0.0",
+		VolumeRef:        volumeRef,
+		Status:           status,
 		MutationsApplied: mutations,
 	}
 	encoded, err := json.Marshal(value)
@@ -301,10 +300,10 @@ func TestCollectPreservesValidPhysicalBackingJSON(t *testing.T) {
 	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 		CollectionStatus: StatusPartial,
 		Volumes: []Volume{{
-			Ref: testVolumeRef,
-			FileSystem: "NTFS",
+			Ref:              testVolumeRef,
+			FileSystem:       "NTFS",
 			InspectionStatus: VolumeAvailable,
-			PhysicalBacking: backing,
+			PhysicalBacking:  backing,
 		}},
 	}})
 	if report.VolumeCount != 1 || string(report.Volumes[0].PhysicalBacking) != string(backing) {
@@ -314,7 +313,7 @@ func TestCollectPreservesValidPhysicalBackingJSON(t *testing.T) {
 
 func TestCollectRejectsInvalidOrMismatchedPhysicalBackingJSON(t *testing.T) {
 	cases := []struct {
-		name string
+		name    string
 		backing []byte
 	}{
 		{name: "invalid JSON", backing: []byte(`{"status":`)},
@@ -327,10 +326,10 @@ func TestCollectRejectsInvalidOrMismatchedPhysicalBackingJSON(t *testing.T) {
 			report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
 				CollectionStatus: StatusAvailable,
 				Volumes: []Volume{{
-					Ref: testVolumeRef,
-					FileSystem: "NTFS",
+					Ref:              testVolumeRef,
+					FileSystem:       "NTFS",
 					InspectionStatus: VolumeAvailable,
-					PhysicalBacking: tc.backing,
+					PhysicalBacking:  tc.backing,
 				}},
 			}})
 			if len(report.Volumes) != 1 || len(report.Volumes[0].PhysicalBacking) != 0 {

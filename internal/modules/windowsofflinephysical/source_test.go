@@ -19,31 +19,31 @@ func (source fakeDiscoverySource) Snapshot(context.Context) (windowsoffline.Snap
 
 func correlatedBacking(volumeRef, fingerprint string) diskinventory.WindowsVolumeBackingReport {
 	return diskinventory.WindowsVolumeBackingReport{
-		SchemaVersion: diskinventory.WindowsVolumeBackingSchemaVersion,
-		VolumeRef: volumeRef,
-		Status: diskinventory.WindowsVolumeBackingCorrelated,
+		SchemaVersion:     diskinventory.WindowsVolumeBackingSchemaVersion,
+		VolumeRef:         volumeRef,
+		Status:            diskinventory.WindowsVolumeBackingCorrelated,
 		EnumerationStatus: diskinventory.CollectionOK,
-		DisksInspected: 1,
+		DisksInspected:    1,
 		Extents: []diskinventory.WindowsVolumeBackingExtent{{
-			Index: 0,
-			DiskNumber: 2,
-			StartingOffset: 1 << 20,
-			ExtentLength: 1 << 20,
-			Status: diskinventory.WindowsVolumeExtentMatchedUnique,
-			DiskFingerprint: fingerprint,
-			PartitionScheme: diskinventory.PartitionSchemeGPT,
+			Index:                  0,
+			DiskNumber:             2,
+			StartingOffset:         1 << 20,
+			ExtentLength:           1 << 20,
+			Status:                 diskinventory.WindowsVolumeExtentMatchedUnique,
+			DiskFingerprint:        fingerprint,
+			PartitionScheme:        diskinventory.PartitionSchemeGPT,
 			LogicalSectorSizeBytes: 512,
-			PartitionNumber: 1,
-			PartitionFirstLBA: 2048,
-			PartitionLastLBA: 4095,
+			PartitionNumber:        1,
+			PartitionFirstLBA:      2048,
+			PartitionLastLBA:       4095,
 		}},
-		CoverageComplete: true,
-		MutationsApplied: false,
-		DiskWritesEnabled: false,
+		CoverageComplete:       true,
+		MutationsApplied:       false,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		ExclusiveAccessProven: false,
-		ToolsInvoked: false,
-		Findings: []diskinventory.Finding{},
+		ExclusiveAccessProven:  false,
+		ToolsInvoked:           false,
+		Findings:               []diskinventory.Finding{},
 	}
 }
 
@@ -97,7 +97,7 @@ func TestNewSourcePreservesPartialBackingAndDoesNotClaimCompleteSnapshot(t *test
 	volume := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
 	base := fakeDiscoverySource{snapshot: windowsoffline.Snapshot{
 		CollectionStatus: windowsoffline.StatusAvailable,
-		Volumes: []windowsoffline.Volume{{Ref: volume, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable}},
+		Volumes:          []windowsoffline.Volume{{Ref: volume, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable}},
 	}}
 	partial := correlatedBacking(volume, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	partial.Status = diskinventory.WindowsVolumeBackingPartial
@@ -121,12 +121,11 @@ func TestNewSourcePreservesPartialBackingAndDoesNotClaimCompleteSnapshot(t *test
 	}
 }
 
-
 func TestNewSourceRejectsDuplicateTopologyReportsForTheSameVolume(t *testing.T) {
 	volume := "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
 	base := fakeDiscoverySource{snapshot: windowsoffline.Snapshot{
 		CollectionStatus: windowsoffline.StatusAvailable,
-		Volumes: []windowsoffline.Volume{{Ref: volume, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable}},
+		Volumes:          []windowsoffline.Volume{{Ref: volume, FileSystem: "NTFS", InspectionStatus: windowsoffline.VolumeAvailable}},
 	}}
 	first := correlatedBacking(volume, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	second := correlatedBacking(volume, "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")

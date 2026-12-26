@@ -34,10 +34,10 @@ func volumeBackingFixture() (PhysicalDiskEnumeration, map[uint32]PhysicalDiskPar
 		ExclusiveAccessProven: false, MutationsApplied: false,
 	}
 	return PhysicalDiskEnumeration{
-		CollectionStatus: CollectionOK,
-		Disks: []PhysicalDiskCandidate{candidate},
-		Findings: []Finding{},
-	}, map[uint32]PhysicalDiskPartitionInventory{3: inventory},
+			CollectionStatus: CollectionOK,
+			Disks:            []PhysicalDiskCandidate{candidate},
+			Findings:         []Finding{},
+		}, map[uint32]PhysicalDiskPartitionInventory{3: inventory},
 		"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
 }
 
@@ -170,7 +170,6 @@ func TestValidateWindowsVolumeBackingReportRejectsFalseCorrelatedClaims(t *testi
 	}
 }
 
-
 func TestValidateWindowsVolumeBackingReportRechecksByteToLBAArithmetic(t *testing.T) {
 	enumeration, inventories, volumeRef := volumeBackingFixture()
 	extents := []WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20}}
@@ -185,7 +184,6 @@ func TestValidateWindowsVolumeBackingReportRechecksByteToLBAArithmetic(t *testin
 		t.Fatal("unsupported logical sector size was accepted")
 	}
 }
-
 
 func TestCorrelateWindowsVolumeDiskExtentsInspectsOneDiskOnceForMultiplePartitions(t *testing.T) {
 	enumeration, inventories, volumeRef := volumeBackingFixture()
@@ -206,7 +204,6 @@ func TestCorrelateWindowsVolumeDiskExtentsInspectsOneDiskOnceForMultiplePartitio
 		t.Fatalf("volume extents did not preserve their separate partition mappings: %#v", report.Extents)
 	}
 }
-
 
 func TestValidateWindowsVolumeBackingReportRejectsOverlappingCorrelatedRanges(t *testing.T) {
 	_, _, volumeRef := volumeBackingFixture()
@@ -234,7 +231,6 @@ func TestValidateWindowsVolumeBackingReportRejectsOverlappingCorrelatedRanges(t 
 		t.Fatal("overlapping physical extent ranges were accepted as correlated")
 	}
 }
-
 
 func TestCorrelateWindowsVolumeDiskExtentsIgnoresOverflowingPreviousRangeDuringOverlapCheck(t *testing.T) {
 	enumeration, inventories, volumeRef := volumeBackingFixture()

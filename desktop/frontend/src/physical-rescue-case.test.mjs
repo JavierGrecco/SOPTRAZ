@@ -9,6 +9,7 @@ function makeDisk() {
   return {
     device: { name: "PhysicalDrive0", stable_id: fingerprint, capacity_bytes: 20_000_000 },
     disk_size_bytes: 20_000_000,
+    logical_sector_size_bytes: 512,
     collection_status: "ok",
     identity_verified: true,
     physical_bus_supported: true,

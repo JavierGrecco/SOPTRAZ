@@ -14,8 +14,8 @@ const (
 	WindowsVolumeBackingCorrelated    = "correlated"
 	WindowsVolumeBackingPartial       = "partial"
 	WindowsVolumeBackingNotCorrelated = "not_correlated"
-	WindowsVolumeBackingUnavailable  = "unavailable"
-	WindowsVolumeBackingUnsupported  = "unsupported"
+	WindowsVolumeBackingUnavailable   = "unavailable"
+	WindowsVolumeBackingUnsupported   = "unsupported"
 
 	WindowsVolumeExtentMatchedUnique = "matched_unique"
 	WindowsVolumeExtentUnresolved    = "unresolved"
@@ -84,7 +84,7 @@ func newWindowsVolumeBackingReport(volumeRef string) WindowsVolumeBackingReport 
 		PhysicalReadOnlyProven: false,
 		ExclusiveAccessProven:  false,
 		ToolsInvoked:           false,
-		ScopeNote: "Relación de solo lectura entre IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS y tablas GPT/MBR físicas revalidadas. Solo se declara correlación cuando cada extensión coincide exactamente con una partición completa, por huella estable, esquema y límites LBA. Los números de disco son localizadores temporales, no identidades. No monta, desbloquea, escribe, repara ni cambia particiones. Un handle compartido de consulta no demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y las tablas de particiones no forman una transacción atómica frente a hotplug o cambios externos; cualquier operación posterior debe volver a enumerar y revalidar el objetivo.",
+		ScopeNote:              "Relación de solo lectura entre IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS y tablas GPT/MBR físicas revalidadas. Solo se declara correlación cuando cada extensión coincide exactamente con una partición completa, por huella estable, esquema y límites LBA. Los números de disco son localizadores temporales, no identidades. No monta, desbloquea, escribe, repara ni cambia particiones. Un handle compartido de consulta no demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y las tablas de particiones no forman una transacción atómica frente a hotplug o cambios externos; cualquier operación posterior debe volver a enumerar y revalidar el objetivo.",
 	}
 }
 
@@ -140,7 +140,7 @@ func CorrelateWindowsVolumeDiskExtents(
 
 	type cachedInspection struct {
 		report PhysicalDiskPartitionInventory
-		err error
+		err    error
 	}
 	cache := make(map[uint32]cachedInspection)
 	seenPartitions := make(map[string]int)
@@ -304,10 +304,6 @@ func CorrelateWindowsVolumeDiskExtents(
 		current.PartitionNumber = partition.Number
 		current.PartitionFirstLBA = partition.FirstLBA
 		current.PartitionLastLBA = partition.LastLBA
-	}
-	if err := ctx.Err(); err != nil {
-		allMatched = false
-		report.addFinding("windows_volume_backing_cancelled", "blocker", "La correlación se canceló antes de confirmar que todas las extensiones fueron inspeccionadas.")
 	}
 	report.CoverageComplete = allMatched && len(report.Extents) == len(extents)
 	if report.CoverageComplete {
