@@ -162,6 +162,8 @@ Esta primera integración de enumeración/particiones está disponible en Window
 
 El nuevo `soptraz partition-plan` y el panel de Field Toolbox vuelven a leer el disco por huella estable y calculan una vista previa compartida de creación de una partición de datos GPT (Windows o Linux) dentro de un hueco interior acotado por dos particiones existentes, con alineación de 1 MiB y diff antes/después. En Desktop se muestran el hueco verificado, la partición hipotética y el layout propuesto. Ninguna de las dos superficies crea la partición ni el filesystem: no asignan slot/GUID único, no escriben y mantienen bloqueados MBR, borrado, formato y redimensionado. [Alcance del planificador GPT](docs/product/field-partition-plan.md).
 
+En Windows/WinPE, Field Toolbox también puede exportar un respaldo ZIP de los cinco bloques GPT originales (MBR protector, encabezados primario/secundario y arrays primario/secundario). Cada bloque incluye rango LBA, tamaño y SHA-256; el archivo completo se verifica por lectura posterior y el destino debe estar en otro disco físico. Es solo preservación: no soporta MBR/EBR ni restauración, y no escribe en el disco fuente. [Alcance y garantías del respaldo GPT](docs/product/field-partition-plan.md).
+
 El PR #142 agrega inspección read-only FAT16/FAT32 y un lector Windows que abre la partición EFI seleccionada por huella física y firma/rango exacto de UEFI, revalida el disco antes y después de leerla y no monta ni escribe el volumen. La lectura puede ser incompleta si hay errores de E/S o cambios externos; no demuestra exclusividad ni la capacidad real de iniciar. [Alcance de la inspección EFI/FAT](docs/product/field-efi-filesystem-inspection.md).
 
 
