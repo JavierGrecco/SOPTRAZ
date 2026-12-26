@@ -158,7 +158,9 @@ soptraz disk-partitions --select sha256:<huella> --json
 
 También se conserva `--number N` para diagnóstico explícito y casos de laboratorio. Con `--select`, SOPTRAZ exige una enumeración completa, identidad y bus admitidos, una única coincidencia, y vuelve a consultar identidad, capacidad, bus y referencia del dispositivo al abrirlo. Si algo cambió, conserva el informe como parcial y devuelve error.
 
-Esta primera integración de enumeración/particiones está disponible en Windows dentro del PR #142, todavía no integrada en `main`. En Linux/macOS responde como no soportada, en vez de fingir cobertura equivalente. Los handles son compartidos y de solo lectura: no demuestran exclusividad, no identifican por sí solos sistemas operativos ni dependencias de arranque y no permiten crear, borrar o formatear particiones.
+Esta primera integración de enumeración/particiones está disponible en Windows dentro del PR #142, todavía no integrada en `main`. En Linux/macOS responde como no soportada, en vez de fingir cobertura equivalente. Los handles son compartidos y de solo lectura: no demuestran exclusividad ni identifican por sí solos sistemas operativos o dependencias de arranque.
+
+El nuevo `soptraz partition-plan` vuelve a leer el disco por huella estable y calcula una vista previa de creación de una partición de datos GPT (Windows o Linux) dentro de un hueco interior acotado por dos particiones existentes, con alineación de 1 MiB y diff antes/después. No crea la partición ni el filesystem: no asigna slot/GUID único, no escribe y mantiene bloqueados MBR, borrado, formato y redimensionado. [Alcance del planificador GPT](docs/product/field-partition-plan.md).
 
 El PR #142 agrega inspección read-only FAT16/FAT32 y un lector Windows que abre la partición EFI seleccionada por huella física y firma/rango exacto de UEFI, revalida el disco antes y después de leerla y no monta ni escribe el volumen. La lectura puede ser incompleta si hay errores de E/S o cambios externos; no demuestra exclusividad ni la capacidad real de iniciar. [Alcance de la inspección EFI/FAT](docs/product/field-efi-filesystem-inspection.md).
 
@@ -198,6 +200,7 @@ Las siguientes utilidades ya están integradas en `main`. La disponibilidad de c
 | `storage-report` / `scsi-vpd-report` | Analizar capturas SMART, NVMe y VPD | Parser de capturas locales y lecturas macOS ATA/NVMe acotadas. No ejecuta smartmontools ni self-tests; las lecturas no certifican la salud del disco. |
 | `disk-inventory` | Comprobar topología de origen y destino | Linux/Windows: inventario read-only con gates conservadores. macOS: parcial/bloqueado; PR #142 incorpora Identify Controller y un probe experimental en Physical Stores APFS. El colector lee el roster v2 AppleRAID publicado en IOKit y contrasta UUID de miembros con contadores redactados; los padres adicionales no se presumen spares y los sets legacy/incompletos siguen bloqueados. AppleLVMGroup continúa sin mapa de extents por volumen por evitar el UserClient exclusivo. No completa identidad física ni habilita rescate. NVMe consulta solo el NSID observado y la cota NN del mismo provider; no enumera namespaces ni certifica SSD. |
 | `recovery-plan` | Revisar un plan de preservación/rescate | Comprueba datos declarados, rutas, colisiones y precondiciones. No consulta discos, mide espacio real, abre dispositivos ni ejecuta GNU ddrescue. |
+| `partition-plan` | Vista previa de creación de partición de datos GPT | Relee el disco por huella y calcula un hueco interior con geometría/alineación exactas. Dry-run; no crea, borra, formatea ni escribe. MBR y operaciones destructivas quedan bloqueados. |
 | `dns-test` / `network-test` | Diagnóstico de red explícito | Consulta DNS para un nombre indicado y realiza un intento TCP a un único destino indicado. No escanea ni cambia la configuración. |
 | `time-status` / `validate` | Diagnóstico horario y contratos | Muestra señales del servicio horario y valida documentos frente a esquemas. No convierte la hora local en tiempo criptográficamente confiable. |
 
@@ -355,6 +358,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Evaluación de parsers de Registro offline Windows](docs/research/windows-offline-registry-parsers.md)
 - [Rescate y recuperación pre-arranque (Field Rescue)](docs/product/field-rescue-workflow.md)
 - [Inspección NTFS read-only, exportación y cronología física](docs/product/field-ntfs-read-only-inspection.md)
+- [Planificador GPT de particiones (dry-run)](docs/product/field-partition-plan.md)
 - [Informe correlacionado de evidencia NTFS para CLI y Desktop](docs/product/field-ntfs-correlated-evidence-report.md)
 - [Catálogo y contrato de medios de rescate](docs/product/rescue-media-catalog.md)
 - [Recomendaciones de optimización Windows](docs/product/field-windows-optimization.md)
