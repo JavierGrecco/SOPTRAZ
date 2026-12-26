@@ -1,6 +1,6 @@
 # Continuidad de equipo antes de reinstalar Windows
 
-**Estado:** diseño de producto investigado; implementación pendiente. No es todavía un comando ni un respaldo que SOPTRAZ genere.
+**Estado:** diseño de producto; primer componente de topología del Windows activo implementado en la rama del PR #142. La captura de drivers, el manifiesto Continuity Pack y la restauración guiada siguen pendientes. No existe todavía un comando que genere el paquete completo.
 
 ## Objetivo
 
@@ -12,6 +12,16 @@ No es una imagen del sistema ni una copia ejecutable de Windows. Debe separar cl
 2. **Recetas de reinstalación:** identificadores de paquetes, versiones, fuentes y comandos generables.
 3. **Datos y estado del usuario:** archivos/carpetas y configuraciones compatibles que el técnico selecciona.
 4. **Evidencia de origen:** SO, edición/build, arquitectura, hardware detectado, versiones, hashes y limitaciones de cada exportación.
+
+## Identificar el Windows activo y su disco físico
+
+El primer componente nativo ya está implementado en `diskinventory` para Windows/WinPE:
+
+1. `DiscoverRunningWindowsSystemVolumeRef` obtiene el directorio Windows con `GetWindowsDirectoryW`, resuelve el punto de montaje que lo contiene con `GetVolumePathNameW` y obtiene su Volume GUID con `GetVolumeNameForVolumeMountPointW`. No infiere el volumen a partir de una letra fija ni de la variable de entorno `SystemRoot`.
+2. `InspectWindowsVolumeBackings` consulta `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, reenumera discos físicos y vuelve a inspeccionar sus tablas MBR/GPT. Solo se considera un extent correlacionado cuando coincide exactamente con una partición completa por huella estable y límites LBA.
+3. `InspectRunningWindowsSystemDisk` y `EvaluateWindowsRunningSystemDisk` publican un estado `ready` solo si todas las extensiones del volumen activo están correlacionadas y pertenecen a una única huella física. En caso de extents parciales, identidad dudosa o varias unidades físicas, no ofrecen una huella fuente utilizable y bloquean el flujo de exportación de esta primera etapa.
+
+**Límite importante:** identificar el volumen que contiene la carpeta Windows no identifica por sí solo la ESP, la partición de arranque/BCD, WinRE ni todos los medios de los que depende el arranque. Además, los handles de consulta se comparten y no demuestran exclusividad frente a escritores externos. Para borrar o reparticionar un disco completo habrá que resolver también esas dependencias y exigir un destino que no comparta ninguna de las huellas fuente. Este resolvedor no exporta drivers ni escribe en el disco.
 
 ## Controladores: dos escenarios nativos
 
@@ -116,6 +126,8 @@ SOPTRAZ-Continuity-<fingerprint>/
 Los directorios son lógicos: cada paquete registra el origen real (PnPUtil, DISM, winget, USMT, copia seleccionada), estado, timestamp, versión, tamaño y hashes. No se asume que todas las carpetas existirán en todos los casos.
 
 ## Integración en SOPTRAZ
+
+El módulo `diskinventory` ya aporta la correlación del Windows activo a una única huella física cuando es concluyente. La siguiente entrega debe conectar esa identidad al preflight del destino, exigir un medio independiente y recién entonces invocar PnPUtil o DISM. El módulo `continuitypack` propuesto debe reunir el manifiesto, hashes, colectores y verificador sin habilitar escritura sobre discos de origen.
 
 Se propone un módulo `continuitypack` en Go con:
 - modelo de manifiesto portable y versionado;

@@ -169,7 +169,7 @@ El PR #142 agrega inspección read-only FAT16/FAT32 y un lector Windows que abre
 
 ### Continuidad de equipo antes de reinstalar
 
-El objetivo propuesto para una siguiente fase es crear un paquete que reúna drivers exportados con PnPUtil (Windows operativo) o DISM (instalación offline), inventario y recetas de aplicaciones, instaladores seleccionados y datos/configuraciones autorizados. Es una especificación, no una función disponible todavía. Un respaldo en otra partición del mismo disco solo protege frente a un formateo limitado de la partición del sistema; para reparticionar o recuperar un disco completo se exige otro dispositivo físico. [Diseño de continuidad de equipo](docs/product/field-continuity-pack.md).
+El paquete completo aún no se genera. Esta rama ya incorpora el resolvedor nativo del volumen que contiene el Windows en ejecución y su correlación con una huella física estable; si no puede probar un único disco fuente, bloquea el uso como origen del preflight. Todavía no ejecuta PnPUtil/DISM ni exporta drivers, aplicaciones o datos. Un respaldo en otra partición del mismo disco solo protege frente a un formateo limitado de la partición del sistema; para reparticionar o recuperar un disco completo se exige otro dispositivo físico. [Diseño de continuidad de equipo](docs/product/field-continuity-pack.md).
 
 SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.
 
