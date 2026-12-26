@@ -483,17 +483,16 @@ func fieldRescueCorrelatedWindowsVolume(
 	var backing diskinventory.WindowsVolumeBackingReport
 	if err := diskinventoryStrictUnmarshal(volume.PhysicalBacking, &backing); err != nil ||
 		diskinventory.ValidateWindowsVolumeBackingReport(backing, volume.Ref) != nil ||
-		backing.Status != diskinventory.WindowsVolumeBackingCorrelated {
+		backing.Status != diskinventory.WindowsVolumeBackingCorrelated ||
+		len(backing.Extents) != 1 {
 		return nil
 	}
-	targetExtents := make([]diskinventory.WindowsVolumeBackingExtent, 0)
-	for _, extent := range backing.Extents {
-		if extent.DiskFingerprint == selected.Device.StableID &&
-			fieldRescueExtentMatchesPartition(extent, inventory) {
-			targetExtents = append(targetExtents, extent)
-		}
+	extent := backing.Extents[0]
+	if extent.DiskFingerprint != selected.Device.StableID ||
+		!fieldRescueExtentMatchesPartition(extent, inventory) {
+		return nil
 	}
-	return targetExtents
+	return []diskinventory.WindowsVolumeBackingExtent{extent}
 }
 
 func diskinventoryStrictUnmarshal(raw []byte, target *diskinventory.WindowsVolumeBackingReport) error {
