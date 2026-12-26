@@ -33,6 +33,7 @@ var schemaFiles = map[string]string{
 	"tool-pack":                     "schemas/tool-pack-manifest.schema.json",
 	"disk-inventory-report":         "schemas/disk-inventory-report.schema.json",
 	"disk-partitions-inventory":     "schemas/disk-partitions-inventory.schema.json",
+	"partition-plan":                "schemas/partition-plan.schema.json",
 	"disk-enumeration":              "schemas/disk-enumeration.schema.json",
 	"efi-filesystem-inspection":     "schemas/efi-filesystem-inspection.schema.json",
 	"bcd-boot-partition-map":        "schemas/bcd-boot-partition-map.schema.json",
@@ -108,7 +109,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, disk-partitions-inventory, disk-enumeration, ntfs-partition-inspection, ntfs-stream-copy, organization-security-profile)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, disk-partitions-inventory, disk-enumeration, partition-plan, ntfs-partition-inspection, ntfs-stream-copy, organization-security-profile)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)
