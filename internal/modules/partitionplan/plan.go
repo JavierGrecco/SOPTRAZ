@@ -21,15 +21,15 @@ const (
 	OperationDelete = "delete"
 	OperationFormat = "format"
 
-	TypeWindowsData    = "windows-data"
+	TypeWindowsData     = "windows-data"
 	TypeLinuxFilesystem = "linux-filesystem"
 
 	WindowsBasicDataGUID = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
 	LinuxFilesystemGUID  = "0fc63daf-8483-4772-8e79-3d69d8477de4"
 
 	MinimumAlignmentBytes = uint64(1 << 20)
-	MaxFindings            = 24
-	MaxPartitions          = 4096
+	MaxFindings           = 24
+	MaxPartitions         = 4096
 )
 
 var guidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -39,12 +39,12 @@ var guidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 type Request struct {
 	Operation                  string `json:"operation"`
 	TargetStableID             string `json:"target_stable_id"`
-	ExpectedDiskGUID            string `json:"expected_disk_guid"`
-	ExpectedDiskSizeBytes       uint64 `json:"expected_disk_size_bytes"`
-	ExpectedLogicalSectorBytes  uint32 `json:"expected_logical_sector_size_bytes"`
-	StartLBA                    uint64 `json:"start_lba"`
-	SizeBytes                   uint64 `json:"size_bytes"`
-	PartitionType               string `json:"partition_type"`
+	ExpectedDiskGUID           string `json:"expected_disk_guid"`
+	ExpectedDiskSizeBytes      uint64 `json:"expected_disk_size_bytes"`
+	ExpectedLogicalSectorBytes uint32 `json:"expected_logical_sector_size_bytes"`
+	StartLBA                   uint64 `json:"start_lba"`
+	SizeBytes                  uint64 `json:"size_bytes"`
+	PartitionType              string `json:"partition_type"`
 }
 
 type Finding struct {
@@ -54,13 +54,13 @@ type Finding struct {
 }
 
 type PartitionRange struct {
-	Number     uint32 `json:"number,omitempty"`
-	FirstLBA   uint64 `json:"first_lba"`
-	LastLBA    uint64 `json:"last_lba"`
-	SizeBytes  uint64 `json:"size_bytes"`
-	TypeGUID   string `json:"type_guid,omitempty"`
-	RoleHint   string `json:"role_hint,omitempty"`
-	IsNew      bool   `json:"is_new"`
+	Number    uint32 `json:"number,omitempty"`
+	FirstLBA  uint64 `json:"first_lba"`
+	LastLBA   uint64 `json:"last_lba"`
+	SizeBytes uint64 `json:"size_bytes"`
+	TypeGUID  string `json:"type_guid,omitempty"`
+	RoleHint  string `json:"role_hint,omitempty"`
+	IsNew     bool   `json:"is_new"`
 }
 
 type FreeGap struct {
@@ -81,27 +81,27 @@ type PlannedPartition struct {
 }
 
 type Plan struct {
-	SchemaVersion             string            `json:"schema_version"`
-	GeneratedAt               time.Time         `json:"generated_at"`
-	Status                    string            `json:"status"`
-	Operation                 string            `json:"operation"`
-	TargetStableID            string            `json:"target_stable_id,omitempty"`
-	DiskGUID                  string            `json:"disk_guid,omitempty"`
-	DiskSizeBytes             uint64            `json:"disk_size_bytes,omitempty"`
-	LogicalSectorSizeBytes    uint32            `json:"logical_sector_size_bytes,omitempty"`
-	AlignmentBytes            uint64            `json:"alignment_bytes"`
-	FreeGap                   *FreeGap          `json:"free_gap,omitempty"`
-	PlannedPartition          *PlannedPartition `json:"planned_partition,omitempty"`
-	Before                    []PartitionRange  `json:"before"`
-	After                     []PartitionRange  `json:"after"`
-	IdentityVerified          bool              `json:"identity_verified"`
-	InventoryFresh            bool              `json:"inventory_fresh"`
-	ExclusiveAccessProven     bool              `json:"exclusive_access_proven"`
-	ExecutionEnabled          bool              `json:"execution_enabled"`
-	DiskWritesEnabled         bool              `json:"disk_writes_enabled"`
-	MutationsApplied          bool              `json:"mutations_applied"`
-	Findings                  []Finding         `json:"findings"`
-	ScopeNote                 string            `json:"scope_note"`
+	SchemaVersion          string            `json:"schema_version"`
+	GeneratedAt            time.Time         `json:"generated_at"`
+	Status                 string            `json:"status"`
+	Operation              string            `json:"operation"`
+	TargetStableID         string            `json:"target_stable_id,omitempty"`
+	DiskGUID               string            `json:"disk_guid,omitempty"`
+	DiskSizeBytes          uint64            `json:"disk_size_bytes,omitempty"`
+	LogicalSectorSizeBytes uint32            `json:"logical_sector_size_bytes,omitempty"`
+	AlignmentBytes         uint64            `json:"alignment_bytes"`
+	FreeGap                *FreeGap          `json:"free_gap,omitempty"`
+	PlannedPartition       *PlannedPartition `json:"planned_partition,omitempty"`
+	Before                 []PartitionRange  `json:"before"`
+	After                  []PartitionRange  `json:"after"`
+	IdentityVerified       bool              `json:"identity_verified"`
+	InventoryFresh         bool              `json:"inventory_fresh"`
+	ExclusiveAccessProven  bool              `json:"exclusive_access_proven"`
+	ExecutionEnabled       bool              `json:"execution_enabled"`
+	DiskWritesEnabled      bool              `json:"disk_writes_enabled"`
+	MutationsApplied       bool              `json:"mutations_applied"`
+	Findings               []Finding         `json:"findings"`
+	ScopeNote              string            `json:"scope_note"`
 }
 
 func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInventory, inventoryFresh bool) Plan {
