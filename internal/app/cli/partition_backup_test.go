@@ -55,9 +55,13 @@ func cliMBRBackupFixture(t *testing.T) diskinventory.MBRMetadataBackup {
 }
 
 func partitionBackupArgs(destination string) []string {
+	return partitionBackupArgsForScheme(destination, "mbr")
+}
+
+func partitionBackupArgsForScheme(destination, scheme string) []string {
 	return []string{
 		"partition-backup",
-		"--scheme", "mbr",
+		"--scheme", scheme,
 		"--select", cliMBRBackupStableID,
 		"--destination", destination,
 		"--json",
@@ -86,6 +90,7 @@ func TestPartitionBackupCommandExportsVerifiedMBREBRArchive(t *testing.T) {
 			}
 			return backup, nil
 		},
+		nil,
 		func(_ context.Context, sourceID, directory string) error {
 			verifyCalls++
 			if sourceID != cliMBRBackupStableID || directory != filepath.Dir(destination) {
@@ -100,7 +105,7 @@ func TestPartitionBackupCommandExportsVerifiedMBREBRArchive(t *testing.T) {
 	if enumerationCalls != 1 || captureCalls != 1 || verifyCalls != 2 {
 		t.Fatalf("unexpected provider calls: enumerate=%d capture=%d verify=%d", enumerationCalls, captureCalls, verifyCalls)
 	}
-	var report partitionMBRBackupExportReport
+	var report partitionMetadataBackupExportReport
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("decode export report: %v; output=%q", err, stdout.String())
 	}
@@ -132,6 +137,7 @@ func TestPartitionBackupCommandRefusesExistingDestination(t *testing.T) {
 		partitionBackupArgs(destination), &stdout, &stderr,
 		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return cliTestDiskEnumeration(), nil },
 		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) { return backup, nil },
+		nil,
 		func(context.Context, string, string) error { verifyCalls++; return nil },
 	)
 	if code != 1 || verifyCalls != 1 {
@@ -151,6 +157,7 @@ func TestPartitionBackupCommandBlocksSamePhysicalDisk(t *testing.T) {
 		partitionBackupArgs(destination), &stdout, &stderr,
 		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return cliTestDiskEnumeration(), nil },
 		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) { return backup, nil },
+		nil,
 		func(context.Context, string, string) error { return diskinventory.ErrExportDestinationSameDisk },
 	)
 	if code != 1 || !strings.Contains(stderr.String(), diskinventory.ErrExportDestinationSameDisk.Error()) {
@@ -177,7 +184,7 @@ func TestPartitionBackupCommandRejectsInvalidArgumentsBeforeEnumeration(t *testi
 	}
 	cases := [][]string{
 		{"partition-backup"},
-		{"partition-backup", "--scheme", "gpt", "--select", cliMBRBackupStableID, "--destination", "/tmp/out.zip"},
+		{"partition-backup", "--scheme", "raw", "--select", cliMBRBackupStableID, "--destination", "/tmp/out.zip"},
 		{"partition-backup", "--scheme", "mbr", "--select", "PhysicalDrive0", "--destination", "/tmp/out.zip"},
 		{"partition-backup", "--scheme", "mbr", "--select", cliMBRBackupStableID, "--destination", "relative.zip"},
 		{"partition-backup", "--scheme", "mbr", "--select", cliMBRBackupStableID, "--destination", "/tmp/out.zip", "--force"},
@@ -185,7 +192,7 @@ func TestPartitionBackupCommandRejectsInvalidArgumentsBeforeEnumeration(t *testi
 	for _, args := range cases {
 		called = false
 		var stdout, stderr bytes.Buffer
-		if code := runPartitionBackupWithProviders(args, &stdout, &stderr, enumerate, capture, verify); code != 2 {
+		if code := runPartitionBackupWithProviders(args, &stdout, &stderr, enumerate, capture, nil, verify); code != 2 {
 			t.Errorf("args=%v code=%d, want 2; stderr=%q", args, code, stderr.String())
 		}
 		if called {
