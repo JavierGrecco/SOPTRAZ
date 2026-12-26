@@ -14,6 +14,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/partitionplan"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -68,6 +69,24 @@ func physicalDiskTestInventory() diskinventory.PhysicalDiskPartitionInventory {
 	}
 }
 
+func physicalDiskPartitionPlanTestInventory() diskinventory.PhysicalDiskPartitionInventory {
+	inventory := physicalDiskTestInventory()
+	inventory.PartitionTable.DiskGUID = "11111111-2222-3333-4444-555555555555"
+	inventory.PartitionTable.TotalSectors = inventory.DiskSizeBytes / uint64(inventory.LogicalSectorSizeBytes)
+	inventory.PartitionTable.BackupEntriesChecked = true
+	inventory.PartitionTable.BackupEntriesMatch = true
+	inventory.PartitionTable.Partitions[0].FirstLBA = 2048
+	inventory.PartitionTable.Partitions[0].LastLBA = 534527
+	inventory.PartitionTable.Partitions[0].SizeBytes = (534527 - 2048 + 1) * uint64(inventory.LogicalSectorSizeBytes)
+	inventory.PartitionTable.Partitions = append(inventory.PartitionTable.Partitions, diskinventory.PartitionTableEntry{
+		Number: 2, TypeGUID: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+		UniqueGUID: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+		FirstLBA: 600000, LastLBA: 700000,
+		SizeBytes: (700000 - 600000 + 1) * uint64(inventory.LogicalSectorSizeBytes),
+	})
+	return inventory
+}
+
 func startPhysicalDiskBinding(t *testing.T,
 	enumerate func(context.Context) (diskinventory.PhysicalDiskEnumeration, error),
 	inspect func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error),
@@ -113,6 +132,102 @@ func TestDiskInventoryBindingEnumeratesAndInspectsReadOnly(t *testing.T) {
 		partitionReport.ExclusiveAccessProven {
 		t.Fatalf("unexpected partition result: number=%d report=%+v", inspectedNumber, partitionReport)
 	}
+}
+
+func TestDiskInventoryBindingPartitionPlanRequiresStartup(t *testing.T) {
+	binding := NewDiskInventoryBinding()
+	if _, err := binding.PreviewPhysicalDiskPartitionPlan(
+		"sha256:"+strings.Repeat("a", 64), 536576, 16<<20, partitionplan.TypeWindowsData,
+	); err != ErrBindingNotStarted {
+		t.Fatalf("partition plan error = %v", err)
+	}
+}
+
+func TestDiskInventoryBindingBuildsReadOnlyPartitionPlan(t *testing.T) {
+	inspectedNumber := uint32(0)
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(_ context.Context, number uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			inspectedNumber = number
+			return physicalDiskPartitionPlanTestInventory(), nil
+		},
+	)
+	plan, err := binding.PreviewPhysicalDiskPartitionPlan(
+		"sha256:"+strings.Repeat("a", 64), 536576, 16<<20, partitionplan.TypeWindowsData,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspectedNumber != 2 || plan.Status != partitionplan.StatusReview ||
+		plan.PlannedPartition == nil || plan.FreeGap == nil ||
+		plan.PlannedPartition.FirstLBA != 536576 ||
+		plan.PlannedPartition.LastLBA != 569343 ||
+		plan.PlannedPartition.EntrySlotAssigned ||
+		plan.PlannedPartition.FilesystemState != "not_created" ||
+		plan.ExecutionEnabled || plan.DiskWritesEnabled || plan.MutationsApplied ||
+		plan.ExclusiveAccessProven {
+		t.Fatalf("unexpected partition preview: inspected=%d plan=%+v", inspectedNumber, plan)
+	}
+}
+
+func TestDiskInventoryBindingPartitionPlanBlocksRevalidationMismatch(t *testing.T) {
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			inventory := physicalDiskPartitionPlanTestInventory()
+			inventory.Device.StableID = "sha256:" + strings.Repeat("b", 64)
+			return inventory, nil
+		},
+	)
+	plan, err := binding.PreviewPhysicalDiskPartitionPlan(
+		"sha256:"+strings.Repeat("a", 64), 536576, 16<<20, partitionplan.TypeWindowsData,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Status != partitionplan.StatusBlocked || plan.IdentityVerified ||
+		plan.PlannedPartition != nil || plan.FreeGap != nil ||
+		!hasPartitionPlanBindingFinding(plan, "disk_selection_revalidation_failed") {
+		t.Fatalf("identity mismatch was not blocked: %+v", plan)
+	}
+}
+
+func TestDiskInventoryBindingPartitionPlanRejectsInvalidRequestBeforeEnumeration(t *testing.T) {
+	enumerated := false
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			enumerated = true
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			t.Fatal("invalid plan request reached partition inspection")
+			return diskinventory.PhysicalDiskPartitionInventory{}, nil
+		},
+	)
+	if _, err := binding.PreviewPhysicalDiskPartitionPlan(
+		"PhysicalDrive2", 536576, 16<<20, partitionplan.TypeWindowsData,
+	); err == nil {
+		t.Fatal("unstable disk identifier was accepted")
+	}
+	if enumerated {
+		t.Fatal("invalid request reached physical enumeration")
+	}
+}
+
+func hasPartitionPlanBindingFinding(plan partitionplan.Plan, code string) bool {
+	for _, finding := range plan.Findings {
+		if finding.Code == code {
+			return true
+		}
+	}
+	return false
 }
 
 func TestDiskInventoryBindingBlocksPartialOrAmbiguousEnumeration(t *testing.T) {
