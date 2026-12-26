@@ -2,6 +2,14 @@
 
 **Estado:** implementación inicial en Toolbox Desktop, en la rama `feat/macos-nvme-controller-identify`. No está integrada en `main` ni sustituye el expediente/flujo CLI.
 
+## CLI (primera entrega)
+
+La CLI incorpora `soptraz field-rescue-case --select sha256:<huella> [--json]` para Windows/WinPE. La selección usa la identidad física pseudonimizada, no `PhysicalDriveN`, y rechaza inventarios incompletos o identidades ambiguas antes de abrir la tabla del disco.
+
+La captura reúne el inventario del objetivo, firmware UEFI y referencias de partición que tengan coincidencia global única, inspecciones EFI/BCD con rango físico exacto y descubrimiento Windows offline vinculado solo cuando todos los extents del volumen están resueltos. Los metadatos de Registro/EVTX y la evidencia NTFS/USN/`$LogFile` todavía no se recolectan desde este comando: se exportan como `not_collected`, no como resultados limpios.
+
+A diferencia del constructor Desktop que ensambla una sesión ya recolectada, este comando hace la recolección física durante su ejecución. El expediente lo declara con `case_collection_performed_disk_io=true`; no afirma exclusividad ni protección física read-only y no autoriza reparaciones ni cambios de particiones.
+
 ## Objetivo
 
 Exportar una única captura de caso para que el técnico pueda revisar y compartir, como JSON versionado, el inventario del disco seleccionado y las evidencias ya reunidas por Field Rescue: mapa de particiones, referencias de arranque UEFI, inspecciones FAT/EFI, correlación BCD, inspección NTFS, MFT/$I30, USN, `$LogFile`, descubrimiento Windows offline, metadatos de Registro allowlisted, prueba EVTX y orientación Rescue Readiness.

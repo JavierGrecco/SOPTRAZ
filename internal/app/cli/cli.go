@@ -121,6 +121,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runNTFSPhysicalScan(args, stdout, stderr)
 	case "ntfs-copy-partition":
 		return runNTFSPhysicalCopy(args, stdout, stderr)
+	case "field-rescue-case":
+		return runFieldRescueCase(args, stdout, stderr)
 	case "uefi-boot-report":
 		return runUEFIBootReport(args, stdout, stderr)
 	case "dns-test":
@@ -352,6 +354,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz ntfs-copy --source <imagen|dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]")
 	fmt.Fprintln(w, "  soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]  (Windows/WinPE)")
 	fmt.Fprintln(w, "  soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]  (Windows/WinPE)")
+	fmt.Fprintln(w, "  soptraz field-rescue-case --select sha256:<huella> [--json]  (Windows/WinPE, expediente unificado de diagnóstico)")
 	fmt.Fprintln(w, "  soptraz uefi-boot-report [--json]  (Windows/WinPE UEFI, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
 	fmt.Fprintln(w, "  soptraz network-test --target host:puerto [--timeout 500ms..10s] [--json]")
