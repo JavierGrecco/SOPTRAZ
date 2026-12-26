@@ -215,7 +215,7 @@ func TestVerifyMBRMetadataRestoreReportsUnverifiedRollbackFailure(t *testing.T) 
 		t.Fatalf("rollback failure was not reported fail-closed: %#v error=%v", result, err)
 	}
 }
- 
+
 func TestBuildAndValidateMBRMetadataBackupOn4KnDisk(t *testing.T) {
 	const sectorSize = uint32(4096)
 	disk := makeMBRWithEBRBackupFixtureSector(int(sectorSize))
@@ -280,4 +280,3 @@ func TestBuildMBRMetadataBackupHonorsCancellationBeforeCapture(t *testing.T) {
 		t.Fatal("cancelled metadata capture was accepted")
 	}
 }
-

@@ -180,15 +180,15 @@ func runPartitionBackupWithProviders(
 		return 1
 	}
 	report := partitionMetadataBackupExportReport{
-		Status: "completed",
-		Scheme: scheme,
-		Manifest: manifest,
-		ArchiveBytes: archiveBytes,
-		ArchiveSHA256: archiveSHA256,
-		DestinationPath: absPath,
+		Status:                           "completed",
+		Scheme:                           scheme,
+		Manifest:                         manifest,
+		ArchiveBytes:                     archiveBytes,
+		ArchiveSHA256:                    archiveSHA256,
+		DestinationPath:                  absPath,
 		DestinationVerifiedDifferentDisk: true,
-		RestoreEnabled: false,
-		DiskWritesEnabled: false,
+		RestoreEnabled:                   false,
+		DiskWritesEnabled:                false,
 	}
 	if jsonOutput {
 		return writeJSON(stdout, report)

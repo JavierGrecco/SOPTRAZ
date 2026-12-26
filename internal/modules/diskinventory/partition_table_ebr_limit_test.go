@@ -61,4 +61,3 @@ func TestPartitionTableMBREBRChainLimitIsExplicit(t *testing.T) {
 		}
 	})
 }
-

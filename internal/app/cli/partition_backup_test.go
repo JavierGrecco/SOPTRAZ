@@ -109,15 +109,15 @@ func TestPartitionBackupCommandExportsVerifiedMBREBRArchive(t *testing.T) {
 		t.Fatalf("unexpected provider calls: enumerate=%d capture=%d verify=%d", enumerationCalls, captureCalls, verifyCalls)
 	}
 	var report struct {
-		Status                           string                               `json:"status"`
-		Scheme                           string                               `json:"scheme"`
+		Status                           string                                  `json:"status"`
+		Scheme                           string                                  `json:"scheme"`
 		Manifest                         diskinventory.MBRMetadataBackupManifest `json:"manifest"`
-		ArchiveBytes                     uint64                               `json:"archive_bytes"`
-		ArchiveSHA256                    string                               `json:"archive_sha256"`
-		DestinationPath                  string                               `json:"destination_path"`
-		DestinationVerifiedDifferentDisk bool                                 `json:"destination_verified_different_disk"`
-		RestoreEnabled                   bool                                 `json:"restore_enabled"`
-		DiskWritesEnabled                bool                                 `json:"disk_writes_enabled"`
+		ArchiveBytes                     uint64                                  `json:"archive_bytes"`
+		ArchiveSHA256                    string                                  `json:"archive_sha256"`
+		DestinationPath                  string                                  `json:"destination_path"`
+		DestinationVerifiedDifferentDisk bool                                    `json:"destination_verified_different_disk"`
+		RestoreEnabled                   bool                                    `json:"restore_enabled"`
+		DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("decode export report: %v; output=%q", err, stdout.String())
@@ -148,8 +148,12 @@ func TestPartitionBackupCommandRefusesExistingDestination(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runPartitionBackupWithProviders(
 		partitionBackupArgs(destination), &stdout, &stderr,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return cliTestDiskEnumeration(), nil },
-		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) { return backup, nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return cliTestDiskEnumeration(), nil
+		},
+		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+			return backup, nil
+		},
 		nil,
 		func(context.Context, string, string) error { verifyCalls++; return nil },
 	)
@@ -363,15 +367,15 @@ func TestPartitionBackupCommandExportsVerifiedGPTArchive(t *testing.T) {
 		t.Fatalf("unexpected GPT provider calls: capture=%d verify=%d", captureCalls, verifyCalls)
 	}
 	var report struct {
-		Status string `json:"status"`
-		Scheme string `json:"scheme"`
-		Manifest diskinventory.GPTMetadataBackupManifest `json:"manifest"`
-		ArchiveBytes uint64 `json:"archive_bytes"`
-		ArchiveSHA256 string `json:"archive_sha256"`
-		DestinationPath string `json:"destination_path"`
-		DestinationVerifiedDifferentDisk bool `json:"destination_verified_different_disk"`
-		RestoreEnabled bool `json:"restore_enabled"`
-		DiskWritesEnabled bool `json:"disk_writes_enabled"`
+		Status                           string                                  `json:"status"`
+		Scheme                           string                                  `json:"scheme"`
+		Manifest                         diskinventory.GPTMetadataBackupManifest `json:"manifest"`
+		ArchiveBytes                     uint64                                  `json:"archive_bytes"`
+		ArchiveSHA256                    string                                  `json:"archive_sha256"`
+		DestinationPath                  string                                  `json:"destination_path"`
+		DestinationVerifiedDifferentDisk bool                                    `json:"destination_verified_different_disk"`
+		RestoreEnabled                   bool                                    `json:"restore_enabled"`
+		DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("decode GPT export report: %v; output=%q", err, stdout.String())
