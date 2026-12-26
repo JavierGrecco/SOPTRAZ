@@ -8,6 +8,6 @@ import (
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
 
-func verifyNTFSExportDestinationNative(context.Context, string, string) error {
-	return diskinventory.ErrSourceUnsupported
+func verifyNTFSExportDestinationNative(ctx context.Context, sourceStableID, destinationDirectory string) error {
+	return diskinventory.VerifyPhysicalDiskExportDestinationNative(ctx, sourceStableID, destinationDirectory)
 }
