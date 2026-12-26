@@ -517,82 +517,10 @@ func exportVerifiedMetadataArchiveToDifferentDisk(
 	verifyDestination func(context.Context, string, string) error,
 	label string,
 ) (string, error) {
-	if ctx == nil || verifyDestination == nil ||
-		!diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
-		len(archive) == 0 || uint64(len(archive)) != archiveBytes {
-		return "", errors.New("el archivo o el contexto de exportación no cumplen el contrato")
-	}
-	archiveDigest := sha256.Sum256(archive)
-	if hex.EncodeToString(archiveDigest[:]) != archiveSHA256 {
-		return "", fmt.Errorf("el SHA-256 en memoria del %s no coincide", label)
-	}
-	absPath, err := filepath.Abs(destinationPath)
-	if err != nil || filepath.Base(absPath) == "." || filepath.Base(absPath) == string(filepath.Separator) {
-		return "", fmt.Errorf("la ruta elegida para el %s no es válida", label)
-	}
-	destinationDirectory := filepath.Dir(absPath)
-	directoryInfo, err := os.Lstat(destinationDirectory)
-	if err != nil || !directoryInfo.IsDir() || directoryInfo.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("la carpeta de destino no es un directorio local verificable")
-	}
-	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
-		return "", err
-	}
-	destination, err := os.OpenFile(absPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return "", fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir el %s: %w", label, err)
-	}
-	createdInfo, statErr := destination.Stat()
-	if statErr != nil {
-		_ = destination.Close()
-		_ = os.Remove(absPath)
-		return "", errors.New("no se pudieron consultar los metadatos del archivo recién creado")
-	}
-	removePartial := true
-	defer func() {
-		_ = destination.Close()
-		if removePartial {
-			if currentInfo, currentErr := os.Stat(absPath); currentErr == nil && os.SameFile(createdInfo, currentInfo) {
-				_ = os.Remove(absPath)
-			}
-		}
-	}()
-	if !createdInfo.Mode().IsRegular() {
-		return "", errors.New("el archivo de destino creado no es regular y verificable")
-	}
-	written, err := io.Copy(destination, bytes.NewReader(archive))
-	if err != nil || written < 0 || uint64(written) != archiveBytes {
-		return "", fmt.Errorf("no se pudo escribir completo el %s", label)
-	}
-	if err := destination.Sync(); err != nil {
-		return "", fmt.Errorf("no se pudo sincronizar el %s: %w", label, err)
-	}
-	fileInfo, err := destination.Stat()
-	if err != nil || !fileInfo.Mode().IsRegular() || fileInfo.Size() < 0 ||
-		uint64(fileInfo.Size()) != archiveBytes {
-		return "", fmt.Errorf("el tamaño del archivo del %s no coincide", label)
-	}
-	if _, err := destination.Seek(0, io.SeekStart); err != nil {
-		return "", fmt.Errorf("no se pudo verificar el archivo del %s: %w", label, err)
-	}
-	digest := sha256.New()
-	readBackBytes, err := io.Copy(digest, destination)
-	if err != nil || readBackBytes < 0 || uint64(readBackBytes) != archiveBytes ||
-		hex.EncodeToString(digest.Sum(nil)) != archiveSHA256 {
-		return "", fmt.Errorf("la verificación SHA-256 de lectura posterior del %s no coincide", label)
-	}
-	if err := destination.Close(); err != nil {
-		return "", fmt.Errorf("no se pudo cerrar el archivo del %s: %w", label, err)
-	}
-	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
-		return "", fmt.Errorf("la verificación posterior del disco de destino falló: %w", err)
-	}
-	pathInfo, err := os.Stat(absPath)
-	if err != nil || !os.SameFile(createdInfo, pathInfo) {
-		return "", errors.New("el archivo de destino cambió de identidad durante la exportación")
-	}
-	removePartial = false
-	return absPath, nil
+	return diskinventory.ExportVerifiedMetadataArchiveToDifferentDisk(
+		ctx, stableID, archive, archiveBytes, archiveSHA256,
+		destinationPath, verifyDestination, label,
+	)
 }
 
 // PreviewPhysicalDiskPartitionPlan builds the same read-only GPT preview used
