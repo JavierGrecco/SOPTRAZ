@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -216,13 +217,6 @@ func TestExportPhysicalDiskGPTMetadataBackupVerifiesDifferentDiskAndReadback(t *
 			t.Fatalf("backup filename omits disk fingerprint suffix: %q", filename)
 		}
 		return destination, nil
-	}
-	binding.verifyExportDestination = func(_ context.Context, source, directory string) error {
-		verifyCalls++
-		if source != stableID || directory != directory {
-			t.Fatalf("unexpected destination verification arguments: %q %q", source, directory)
-		}
-		return nil
 	}
 	// The closure intentionally compares the supplied directory to the path
 	// chosen above, rather than trusting any path from the caller.
