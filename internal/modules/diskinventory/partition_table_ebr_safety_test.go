@@ -173,3 +173,59 @@ func FuzzPartitionTableMBREBRChainNeverPanics(f *testing.F) {
 		_, _ = ParsePartitionTable(bytes.NewReader(image), 512, uint64(len(image)))
 	})
 }
+
+func TestPartitionTableMBRRejectsEmptyEBRSlotsWithResidualFields(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func([]byte)
+	}{
+		{
+			name: "empty data slot retains a relative start",
+			mutate: func(disk []byte) {
+				entry := disk[10*512+partitionMBRPartitionOffset : 10*512+partitionMBRPartitionOffset+partitionMBRPartitionBytes]
+				entry[4] = 0
+			},
+		},
+		{
+			name: "empty link slot retains a range",
+			mutate: func(disk []byte) {
+				entry := disk[10*512+partitionMBRPartitionOffset+partitionMBRPartitionBytes : 10*512+partitionMBRPartitionOffset+2*partitionMBRPartitionBytes]
+				entry[4] = 0
+			},
+		},
+		{
+			name: "fourth reserved slot is nonzero",
+			mutate: func(disk []byte) {
+				entry := disk[10*512+partitionMBRPartitionOffset+3*partitionMBRPartitionBytes:]
+				entry[4] = 0x83
+			},
+		},
+		{
+			name: "zero relative logical data offset",
+			mutate: func(disk []byte) {
+				entry := disk[10*512+partitionMBRPartitionOffset : 10*512+partitionMBRPartitionOffset+partitionMBRPartitionBytes]
+				binary.LittleEndian.PutUint32(entry[8:12], 0)
+			},
+		},
+		{
+			name: "zero relative EBR link offset",
+			mutate: func(disk []byte) {
+				entry := disk[10*512+partitionMBRPartitionOffset+partitionMBRPartitionBytes : 10*512+partitionMBRPartitionOffset+2*partitionMBRPartitionBytes]
+				binary.LittleEndian.PutUint32(entry[8:12], 0)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			disk := buildEBRValidationDisk(0x0F, 0x0F)
+			tc.mutate(disk)
+			table := parseEBRValidationDisk(t, disk)
+			if table.Status != PartitionTablePartial || len(table.MBRLogicalSectorLBAs()) != 0 ||
+				len(table.Partitions) != 1 || len(table.Findings) != 1 ||
+				table.Findings[0].Code != "mbr_ebr_chain_invalid" {
+				t.Fatalf("malformed empty/reserved EBR slot was accepted: %#v", table)
+			}
+		})
+	}
+}
