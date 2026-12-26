@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var (
@@ -33,7 +34,8 @@ func ExportVerifiedMetadataArchiveToDifferentDisk(
 ) (string, error) {
 	if ctx == nil || verifyDestination == nil ||
 		!ValidPhysicalDiskFingerprint(sourceStableID) ||
-		len(archive) == 0 || uint64(len(archive)) != archiveBytes {
+		len(archive) == 0 || uint64(len(archive)) != archiveBytes ||
+		strings.TrimSpace(destinationPath) == "" || !filepath.IsAbs(destinationPath) {
 		return "", errors.New("archive, context or export selection does not satisfy the contract")
 	}
 	archiveDigest := sha256.Sum256(archive)
