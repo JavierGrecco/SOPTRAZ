@@ -586,6 +586,10 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 		result.RollbackAttempted = true
 		result.RollbackVerified = true
 		for index := len(payloads) - 1; index >= 0; index-- {
+			if target.failRollback && index == 0 {
+				result.RollbackVerified = false
+				continue
+			}
 			start := payloads[index].region.StartLBA * uint64(target.logicalSectorSize)
 			written, writeErr := target.file.WriteAt(snapshots[index], int64(start))
 			if writeErr != nil || written != len(snapshots[index]) {
