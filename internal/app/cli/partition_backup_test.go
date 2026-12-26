@@ -172,8 +172,12 @@ func TestPartitionBackupCommandBlocksSamePhysicalDisk(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runPartitionBackupWithProviders(
 		partitionBackupArgs(destination), &stdout, &stderr,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return cliTestDiskEnumeration(), nil },
-		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) { return backup, nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return cliTestDiskEnumeration(), nil
+		},
+		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+			return backup, nil
+		},
 		nil,
 		func(context.Context, string, string) error { return diskinventory.ErrExportDestinationSameDisk },
 	)
@@ -226,8 +230,12 @@ func TestPartitionBackupCommandRejectsCapturedArchiveForDifferentSource(t *testi
 	verifyCalls := 0
 	code := runPartitionBackupWithProviders(
 		partitionBackupArgs(destination), &stdout, &stderr,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return cliTestDiskEnumeration(), nil },
-		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) { return backup, nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return cliTestDiskEnumeration(), nil
+		},
+		func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error) {
+			return backup, nil
+		},
 		nil,
 		func(context.Context, string, string) error { verifyCalls++; return nil },
 	)
