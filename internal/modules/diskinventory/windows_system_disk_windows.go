@@ -202,10 +202,7 @@ func windowsVolumeNameForMountPoint(mountPath string) (string, error) {
 	if returned == 0 {
 		return "", windowsSystemCallError(callErr)
 	}
-	if returned >= uintptr(len(buffer)) {
-		return "", errors.New("GetVolumeNameForVolumeMountPointW result exceeds the bounded buffer")
-	}
-	return windows.UTF16ToString(buffer[:returned]), nil
+	return windows.UTF16ToString(buffer), nil
 }
 
 func windowsSystemCallError(callErr error) error {

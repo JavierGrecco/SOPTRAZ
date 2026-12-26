@@ -30,6 +30,22 @@ type WindowsRunningSystemDiskReport struct {
 	ScopeNote                       string                       `json:"scope_note"`
 }
 
+func newWindowsRunningSystemDiskBaseReport() WindowsRunningSystemDiskReport {
+	return WindowsRunningSystemDiskReport{
+		SchemaVersion: WindowsRunningSystemDiskSchemaVersion,
+		Status:        WindowsRunningSystemDiskBlocked,
+		Extents:       []WindowsVolumeBackingExtent{},
+		Findings:      []Finding{},
+		MutationsApplied: false,
+		DiskWritesEnabled: false,
+		PhysicalReadOnlyProven: false,
+		ExclusiveAccessProven: false,
+		ScopeNote: "Identifica el volumen que contiene el directorio Windows en ejecución y su topología física exacta. Solo habilita la preparación de exportación hacia otro disco cuando todas las extensiones están correlacionadas con particiones completas de una única huella física. No identifica por sí solo la ESP, partición de arranque, WinRE ni todos los discos de los que depende el arranque; no demuestra exclusividad frente a otros escritores, no exporta drivers y no escribe.",
+	}
+}
+
+
+
 // EvaluateWindowsRunningSystemDisk accepts a Volume GUID backing report only
 // when every extent is correlated to one exact partition and all extents
 // belong to one stable physical disk. This deliberately blocks multi-disk
