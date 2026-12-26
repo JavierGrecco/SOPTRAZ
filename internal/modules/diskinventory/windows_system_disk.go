@@ -14,37 +14,35 @@ const (
 )
 
 type WindowsRunningSystemDiskReport struct {
-	SchemaVersion                   string                       `json:"schema_version"`
-	VolumeRef                       string                       `json:"volume_ref,omitempty"`
-	Status                          string                       `json:"status"`
-	SourcePhysicalDiskStableID      string                       `json:"source_physical_disk_stable_id,omitempty"`
-	PhysicalDiskCount               uint32                       `json:"physical_disk_count"`
-	ExtentCount                     uint32                       `json:"extent_count"`
-	Extents                         []WindowsVolumeBackingExtent `json:"extents"`
-	ReadyForSeparatePhysicalDiskExport bool                      `json:"ready_for_separate_physical_disk_export"`
-	MutationsApplied                bool                         `json:"mutations_applied"`
-	DiskWritesEnabled               bool                         `json:"disk_writes_enabled"`
-	PhysicalReadOnlyProven          bool                         `json:"physical_read_only_proven"`
-	ExclusiveAccessProven           bool                         `json:"exclusive_access_proven"`
-	Findings                        []Finding                    `json:"findings"`
-	ScopeNote                       string                       `json:"scope_note"`
+	SchemaVersion                      string                       `json:"schema_version"`
+	VolumeRef                          string                       `json:"volume_ref,omitempty"`
+	Status                             string                       `json:"status"`
+	SourcePhysicalDiskStableID         string                       `json:"source_physical_disk_stable_id,omitempty"`
+	PhysicalDiskCount                  uint32                       `json:"physical_disk_count"`
+	ExtentCount                        uint32                       `json:"extent_count"`
+	Extents                            []WindowsVolumeBackingExtent `json:"extents"`
+	ReadyForSeparatePhysicalDiskExport bool                         `json:"ready_for_separate_physical_disk_export"`
+	MutationsApplied                   bool                         `json:"mutations_applied"`
+	DiskWritesEnabled                  bool                         `json:"disk_writes_enabled"`
+	PhysicalReadOnlyProven             bool                         `json:"physical_read_only_proven"`
+	ExclusiveAccessProven              bool                         `json:"exclusive_access_proven"`
+	Findings                           []Finding                    `json:"findings"`
+	ScopeNote                          string                       `json:"scope_note"`
 }
 
 func newWindowsRunningSystemDiskBaseReport() WindowsRunningSystemDiskReport {
 	return WindowsRunningSystemDiskReport{
-		SchemaVersion: WindowsRunningSystemDiskSchemaVersion,
-		Status:        WindowsRunningSystemDiskBlocked,
-		Extents:       []WindowsVolumeBackingExtent{},
-		Findings:      []Finding{},
-		MutationsApplied: false,
-		DiskWritesEnabled: false,
+		SchemaVersion:          WindowsRunningSystemDiskSchemaVersion,
+		Status:                 WindowsRunningSystemDiskBlocked,
+		Extents:                []WindowsVolumeBackingExtent{},
+		Findings:               []Finding{},
+		MutationsApplied:       false,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		ExclusiveAccessProven: false,
-		ScopeNote: "Identifica el volumen que contiene el directorio Windows en ejecución y su topología física exacta. Solo habilita la preparación de exportación hacia otro disco cuando todas las extensiones están correlacionadas con particiones completas de una única huella física. No identifica por sí solo la ESP, partición de arranque, WinRE ni todos los discos de los que depende el arranque; no demuestra exclusividad frente a otros escritores, no exporta drivers y no escribe.",
+		ExclusiveAccessProven:  false,
+		ScopeNote:              "Identifica el volumen que contiene el directorio Windows en ejecución y su topología física exacta. Solo habilita la preparación de exportación hacia otro disco cuando todas las extensiones están correlacionadas con particiones completas de una única huella física. No identifica por sí solo la ESP, partición de arranque, WinRE ni todos los discos de los que depende el arranque; no demuestra exclusividad frente a otros escritores, no exporta drivers y no escribe.",
 	}
 }
-
-
 
 // EvaluateWindowsRunningSystemDisk accepts a Volume GUID backing report only
 // when every extent is correlated to one exact partition and all extents
@@ -56,16 +54,16 @@ func EvaluateWindowsRunningSystemDisk(
 	backing WindowsVolumeBackingReport,
 ) WindowsRunningSystemDiskReport {
 	report := WindowsRunningSystemDiskReport{
-		SchemaVersion: WindowsRunningSystemDiskSchemaVersion,
-		VolumeRef:     volumeRef,
-		Status:        WindowsRunningSystemDiskBlocked,
-		Extents:       []WindowsVolumeBackingExtent{},
-		Findings:      []Finding{},
-		MutationsApplied: false,
-		DiskWritesEnabled: false,
+		SchemaVersion:          WindowsRunningSystemDiskSchemaVersion,
+		VolumeRef:              volumeRef,
+		Status:                 WindowsRunningSystemDiskBlocked,
+		Extents:                []WindowsVolumeBackingExtent{},
+		Findings:               []Finding{},
+		MutationsApplied:       false,
+		DiskWritesEnabled:      false,
 		PhysicalReadOnlyProven: false,
-		ExclusiveAccessProven: false,
-		ScopeNote: "Identifica el volumen que contiene el directorio Windows en ejecución y su topología física exacta. Solo habilita la preparación de exportación hacia otro disco cuando todas las extensiones están correlacionadas con particiones completas de una única huella física. No identifica por sí solo la ESP, partición de arranque, WinRE ni todos los discos de los que depende el arranque; no demuestra exclusividad frente a otros escritores, no exporta drivers y no escribe.",
+		ExclusiveAccessProven:  false,
+		ScopeNote:              "Identifica el volumen que contiene el directorio Windows en ejecución y su topología física exacta. Solo habilita la preparación de exportación hacia otro disco cuando todas las extensiones están correlacionadas con particiones completas de una única huella física. No identifica por sí solo la ESP, partición de arranque, WinRE ni todos los discos de los que depende el arranque; no demuestra exclusividad frente a otros escritores, no exporta drivers y no escribe.",
 	}
 	if volumeRef == "" || backing.VolumeRef != volumeRef {
 		report.Status = WindowsRunningSystemDiskUnavailable
