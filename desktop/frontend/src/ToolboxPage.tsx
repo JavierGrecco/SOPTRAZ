@@ -712,6 +712,38 @@ export default function ToolboxPage({
     }
   }
 
+  async function exportPhysicalGPTMetadataBackup() {
+    const selected = physicalDiskPartitionReport;
+    const stableID = selected?.device.stable_id;
+    if (!selected || !stableID || !selected.identity_verified ||
+      !selected.physical_bus_supported || selected.collection_status !== "ok" ||
+      selected.partition_table.scheme !== "gpt" ||
+      selected.partition_table.status !== "valid" ||
+      selected.partition_table.integrity !== "gpt_primary_and_backup_crc_verified" ||
+      !selected.partition_table.backup_entries_checked ||
+      !selected.partition_table.backup_entries_match) {
+      setGPTMetadataBackupError("El respaldo requiere identidad verificada e integridad comprobada de ambas copias GPT.");
+      return;
+    }
+
+    setGPTMetadataBackupBusy(true);
+    setGPTMetadataBackupError(null);
+    setGPTMetadataBackupResult(null);
+    try {
+      const report = await diskInventoryAPI.ExportPhysicalDiskGPTMetadataBackup(stableID);
+      setGPTMetadataBackupResult(report);
+      if (report.status === "cancelled") {
+        setGPTMetadataBackupError("Se canceló la selección del destino; no se creó ningún archivo.");
+      }
+    } catch (cause) {
+      setGPTMetadataBackupError(cause instanceof Error
+        ? cause.message
+        : "No se pudo crear y verificar el respaldo de metadatos GPT.");
+    } finally {
+      setGPTMetadataBackupBusy(false);
+    }
+  }
+
   async function inspectPhysicalNTFSPartition(partition: PhysicalPartitionEntry) {
     clearPhysicalNTFSTimelineEvidence();
     const stableID = physicalDiskPartitionReport?.device.stable_id;
