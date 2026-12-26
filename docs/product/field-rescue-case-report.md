@@ -21,11 +21,11 @@ El mapa UEFI y el mapa BCD conservan solo las referencias cuya coincidencia fís
 
 No se usa `PhysicalDrive0`, `/dev/sda`, letras, etiquetas, nombres de volumen, rutas ni orden de enumeración como identidad.
 
-## Fuentes que todavía quedan separadas
+## Fuentes que todavía pueden quedar sin correlación
 
-Windows offline discovery/selection utiliza actualmente `volume_ref` y `selection_id`, pero el contrato que consume esta pantalla no aporta una relación física completa de extents + huella + rango LBA. Por eso el expediente incluye los informes de descubrimiento, selección, Registro y EVTX bajo `windows_offline.relation = not_correlated_to_physical_partition`. No intenta resolverlos por letra de unidad o ruta.
+Windows offline ahora consulta `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` por Volume GUID y revalida las tablas físicas de los discos implicados. Un vínculo solo queda `correlated` cuando todos los extents coinciden exactamente con una partición completa: huella SHA-256 estable, esquema, número y límites LBA, más equivalencia byte/LBA con el sector lógico registrado. Se admiten volúmenes compuestos por varios discos y se conservan todos sus miembros. Si un extent no puede resolverse, hay inventario incompleto, solapamientos, identidad ambigua o la extensión no coincide exactamente con una partición completa, el caso queda `captured_unlinked`/`partial`; nunca se usa una letra o ruta como sustituto. La selección, el Registro y EVTX solo se adjuntan cuando la selección revalidada corresponde a un candidato con relación física verificada.
 
-Las entradas UEFI que no tienen una coincidencia exacta con el disco elegido no se copian como si pertenecieran a él. Los informes EFI/BCD de otro disco, de una partición ambigua o de una muestra obsoleta se excluyen del conjunto correlacionado y quedan contabilizados como no coincidentes.
+Las entradas UEFI que no tienen una coincidencia exacta con el disco elegido no se copian como si pertenecieran a él. Los informes EFI/BCD de otro disco, de una partición ambigua o de una muestra obsoleta se excluyen del conjunto correlacionado y quedan contabilizados como no coincidentes. Windows offline exige además equivalencia de bytes y LBA para todos los extents; un volumen distribuido conserva la lista íntegra de discos que lo respaldan.
 
 ## Estados y seguridad
 
@@ -44,7 +44,7 @@ La suite `npm test` comprueba que:
 
 1. las evidencias UEFI/EFI/BCD y NTFS se adjuntan solo ante coincidencias exactas;
 2. los LBA discordantes, las particiones duplicadas y las identidades de otro disco no se correlacionan;
-3. Windows offline permanece separado cuando no hay vínculo físico por extents;
+3. Windows offline solo se vincula al disco objetivo con cobertura completa de extents exactos, incluidos volúmenes multi-disco; los demás quedan separados;
 4. las capturas ausentes aparecen como `not_collected`;
 5. el expediente nunca afirma protección física read-only ni exclusividad.
 

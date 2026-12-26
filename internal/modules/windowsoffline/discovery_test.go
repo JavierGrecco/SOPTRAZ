@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
 
 const testVolumeRef = "\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"
@@ -268,5 +270,63 @@ func TestSelectInstallationHandlesMissingVolumeAndUnavailableSource(t *testing.T
 	unavailable := SelectInstallation(context.Background(), nil, id)
 	if unavailable.Selected || unavailable.Status != StatusUnavailable || len(unavailable.Warnings) == 0 {
 		t.Fatalf("unavailable discovery source was hidden: %#v", unavailable)
+	}
+}
+
+
+func TestCollectPreservesUnavailablePhysicalBackingReport(t *testing.T) {
+	backing := &diskinventory.WindowsVolumeBackingReport{
+		SchemaVersion: diskinventory.WindowsVolumeBackingSchemaVersion,
+		VolumeRef: testVolumeRef,
+		Status: diskinventory.WindowsVolumeBackingUnavailable,
+		EnumerationStatus: diskinventory.CollectionUnavailable,
+		Extents: []diskinventory.WindowsVolumeBackingExtent{},
+		Findings: []diskinventory.Finding{},
+	}
+	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: StatusPartial,
+		Volumes: []Volume{{
+			Ref: testVolumeRef,
+			FileSystem: "NTFS",
+			InspectionStatus: VolumeAvailable,
+			PhysicalBacking: backing,
+		}},
+	}})
+	if report.VolumeCount != 1 || report.Volumes[0].PhysicalBacking == nil {
+		t.Fatalf("bounded unavailable backing evidence was lost: %#v", report.Volumes)
+	}
+	if report.Volumes[0].PhysicalBacking.Status != diskinventory.WindowsVolumeBackingUnavailable {
+		t.Fatalf("backing status changed: %#v", report.Volumes[0].PhysicalBacking)
+	}
+}
+
+func TestCollectRejectsPhysicalBackingForDifferentVolumeReference(t *testing.T) {
+	backing := &diskinventory.WindowsVolumeBackingReport{
+		SchemaVersion: diskinventory.WindowsVolumeBackingSchemaVersion,
+		VolumeRef: "\\\\?\\Volume{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}\\",
+		Status: diskinventory.WindowsVolumeBackingUnavailable,
+		EnumerationStatus: diskinventory.CollectionUnavailable,
+		Extents: []diskinventory.WindowsVolumeBackingExtent{},
+	}
+	report := Collect(context.Background(), &fakeSource{snapshot: Snapshot{
+		CollectionStatus: StatusAvailable,
+		Volumes: []Volume{{
+			Ref: testVolumeRef,
+			FileSystem: "NTFS",
+			InspectionStatus: VolumeAvailable,
+			PhysicalBacking: backing,
+		}},
+	}})
+	if report.Volumes[0].PhysicalBacking != nil {
+		t.Fatalf("backing from another volume was retained: %#v", report.Volumes[0].PhysicalBacking)
+	}
+	found := false
+	for _, warning := range report.Warnings {
+		if warning.Code == "windows_volume_backing_report_rejected" {
+			found = true
+		}
+	}
+	if !found || report.Status != StatusPartial {
+		t.Fatalf("discarded physical backing must be visible as partial coverage: %#v", report)
 	}
 }

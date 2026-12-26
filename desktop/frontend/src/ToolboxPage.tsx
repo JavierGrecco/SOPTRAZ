@@ -1651,6 +1651,17 @@ export default function ToolboxPage({
               </div>
               <div className="tb-offline-volume-meta">{volume.file_system} · {volume.root_entries_inspected} entradas raíz inspeccionadas{volume.root_entries_truncated ? " · Límite alcanzado" : ""}</div>
               <code>{volume.volume_ref}</code>
+              {volume.physical_backing && <div className="tb-offline-evidence">
+                <span>Relación física: {volume.physical_backing.status}</span>
+                <span>Extents exactos: {volume.physical_backing.extents.filter((extent) => extent.status === "matched_unique").length} / {volume.physical_backing.extents.length}</span>
+                {volume.physical_backing.extents.map((extent) => <span key={extent.index}>
+                  {extent.status === "matched_unique"
+                    ? "PhysicalDrive" + extent.disk_number + " · " + extent.disk_fingerprint?.slice(-12) + " · " + extent.partition_scheme?.toUpperCase() + " P" + extent.partition_number + " · LBA " + extent.partition_first_lba + "–" + extent.partition_last_lba
+                    : "Extent " + (extent.index + 1) + " · sin correlación física"}
+                </span>)}
+                {volume.physical_backing.findings.map((finding, index) =>
+                  <small key={finding.code + index}>[{finding.severity}] {finding.message}</small>)}
+              </div>}
             </article>)}
           </div>}
           {windowsOfflineReport.installations.length > 0 ? <div className="tb-offline-list">

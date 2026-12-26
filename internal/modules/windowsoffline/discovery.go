@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
 
 const (
@@ -41,12 +43,13 @@ var (
 )
 
 type Volume struct {
-	Ref                  string   "json:\"volume_ref\""
-	FileSystem           string   "json:\"file_system\""
-	DriveLetters         []string "json:\"drive_letters\""
-	InspectionStatus     string   "json:\"inspection_status\""
-	RootEntriesInspected int      "json:\"root_entries_inspected\""
-	RootEntriesTruncated bool     "json:\"root_entries_truncated\""
+	Ref                  string                                      "json:\"volume_ref\""
+	FileSystem           string                                      "json:\"file_system\""
+	DriveLetters         []string                                    "json:\"drive_letters\""
+	InspectionStatus     string                                      "json:\"inspection_status\""
+	RootEntriesInspected int                                         "json:\"root_entries_inspected\""
+	RootEntriesTruncated bool                                        "json:\"root_entries_truncated\""
+	PhysicalBacking      *diskinventory.WindowsVolumeBackingReport "json:\"physical_backing,omitempty\""
 }
 
 type Installation struct {
@@ -109,8 +112,8 @@ func Collect(ctx context.Context, source Source) Report {
 		MutationsApplied:  false,
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
-		PrivacyNotice:     "No se leen ni exportan nombres de usuario, etiquetas de volumen, números de serie, claves BitLocker, contenido de archivos, hives del Registro ni mensajes de eventos. Se muestran referencias técnicas de volumen, letras de unidad y nombres de carpetas raíz que parecen contener Windows; revisar el informe antes de compartirlo.",
-		ScopeNote:         "Descubrimiento local de solo lectura. Se enumeran volúmenes GUID visibles y se inspeccionan únicamente entradas de primer nivel y la presencia de cuatro archivos indicadores (SYSTEM, SOFTWARE, ntoskrnl.exe y kernel32.dll). No se leen contenidos, no se desbloquean volúmenes, no se inspeccionan EVTX, no se determina build/edición/arquitectura y no se afirma que una instalación pueda arrancar. El descubrimiento depende de que el volumen esté accesible desde el entorno actual; una unidad bloqueada por cifrado o no expuesta por el controlador puede permanecer desconocida. No se asume que Windows esté en C:.",
+		PrivacyNotice:     "No se leen ni exportan nombres de usuario, etiquetas de volumen, números de serie, claves BitLocker, contenido de archivos, hives del Registro ni mensajes de eventos. Se muestran referencias Volume GUID, letras de unidad, nombres de carpetas raíz y huellas físicas SHA-256 pseudonimizadas; estas últimas son correlacionables entre informes y deben tratarse como dato técnico sensible.",
+		ScopeNote:         "Descubrimiento local de solo lectura. Se enumeran volúmenes GUID visibles, se consultan sus extents físicos y se revalidan las tablas GPT/MBR asociadas antes de declarar una relación con particiones completas. También se inspeccionan únicamente entradas de primer nivel y la presencia de cuatro archivos indicadores (SYSTEM, SOFTWARE, ntoskrnl.exe y kernel32.dll). No se leen contenidos, no se desbloquean volúmenes, no se inspeccionan EVTX, no se determina build/edición/arquitectura y no se afirma que una instalación pueda arrancar. El descubrimiento depende de que el volumen esté accesible desde el entorno actual; una unidad bloqueada por cifrado o no expuesta por el controlador puede permanecer desconocida. No se asume que Windows esté en C:.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -177,6 +180,15 @@ func Collect(ctx context.Context, source Source) Report {
 		if candidate.InspectionStatus != VolumeAvailable || candidate.FileSystem == "unknown" {
 			if report.Status == StatusAvailable {
 				report.Status = StatusPartial
+			}
+		}
+		if candidate.PhysicalBacking != nil {
+			if err := diskinventory.ValidateWindowsVolumeBackingReport(*candidate.PhysicalBacking, candidate.Ref); err != nil {
+				candidate.PhysicalBacking = nil
+				report.addWarning("windows_volume_backing_report_rejected", "Se descartó una relación de extents físicos que no satisface el contrato de identidad y solo lectura.")
+				if report.Status == StatusAvailable {
+					report.Status = StatusPartial
+				}
 			}
 		}
 		volumeRefs[key] = struct{}{}

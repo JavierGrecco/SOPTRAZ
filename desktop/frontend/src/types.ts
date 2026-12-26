@@ -917,6 +917,38 @@ export interface RescueReadinessReport {
 }
 
 
+export interface WindowsVolumeBackingExtent {
+  index: number;
+  disk_number: number;
+  starting_offset_bytes: number;
+  extent_length_bytes: number;
+  status: string;
+  disk_fingerprint?: string;
+  partition_scheme?: string;
+  logical_sector_size_bytes?: number;
+  partition_number?: number;
+  partition_first_lba?: number;
+  partition_last_lba?: number;
+}
+
+export interface WindowsVolumeBackingReport {
+  schema_version: string;
+  generated_at: Date | string;
+  volume_ref: string;
+  status: string;
+  disk_enumeration_status: string;
+  disks_inspected: number;
+  extents: WindowsVolumeBackingExtent[];
+  coverage_complete: boolean;
+  mutations_applied: boolean;
+  disk_writes_enabled: boolean;
+  physical_read_only_proven: boolean;
+  exclusive_access_proven: boolean;
+  tools_invoked: boolean;
+  findings: DiskInventoryFinding[];
+  scope_note: string;
+}
+
 export interface WindowsOfflineDiscoveryVolume {
   volume_ref: string;
   file_system: string;
@@ -924,6 +956,7 @@ export interface WindowsOfflineDiscoveryVolume {
   inspection_status: string;
   root_entries_inspected: number;
   root_entries_truncated: boolean;
+  physical_backing?: WindowsVolumeBackingReport;
 }
 
 export interface WindowsOfflineInstallation {

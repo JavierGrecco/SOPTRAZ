@@ -6,7 +6,9 @@
 
 **Expediente unificado:** [Field Rescue — expediente de diagnóstico JSON](field-rescue-case-report.md). Reúne las capturas actuales con vínculos por huella/rango exactos y conserva separadas las fuentes que aún no exponen identidad física verificable.
 
-**Investigación ampliada:** [Capacidades offline, mantenimiento y reparación de Windows](../research/field-rescue-offline-capabilities.md). Es un diseño técnico; no declara WinPE, lectura EVTX offline ni reparaciones como implementadas.
+**Investigación ampliada:** [Capacidades offline, mantenimiento y reparación de Windows](../research/field-rescue-offline-capabilities.md).
+
+**Relación volumen→partición física (R4a-1 ampliada):** Windows/WinPE reutiliza el resolvedor nativo de `diskinventory` para consultar Volume GUID extents y correlacionarlos con particiones completas GPT/MBR. Un volumen puede declarar extents en más de un disco; todos deben validarse por identidad SHA-256, tabla física revalidada y límites exactos byte/LBA. Las asociaciones parciales, virtuales o no verificables permanecen sin correlación. El inventario no monta ni escribe los volúmenes. Es un diseño técnico; no declara WinPE, lectura EVTX offline ni reparaciones como implementadas.
 
 ## 1. Propósito
 

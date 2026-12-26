@@ -68,6 +68,70 @@ function isSafeEFIInspection(report) {
   );
 }
 
+function volumeExtentsHaveNoOverlaps(extents) {
+  for (let index = 0; index < extents.length; index++) {
+    const current = extents[index];
+    const currentEnd = current.starting_offset_bytes + current.extent_length_bytes;
+    for (let previousIndex = 0; previousIndex < index; previousIndex++) {
+      const previous = extents[previousIndex];
+      const previousEnd = previous.starting_offset_bytes + previous.extent_length_bytes;
+      if (
+        previous.disk_number === current.disk_number &&
+        previous.starting_offset_bytes < currentEnd &&
+        current.starting_offset_bytes < previousEnd
+      ) return false;
+    }
+  }
+  return true;
+}
+
+function volumeExtentByteRangeIsExact(extent) {
+  const sector = extent?.logical_sector_size_bytes;
+  const first = extent?.partition_first_lba;
+  const last = extent?.partition_last_lba;
+  if (
+    (sector !== 512 && sector !== 4096) ||
+    !Number.isSafeInteger(first) || first < 0 ||
+    !Number.isSafeInteger(last) || last < first
+  ) return false;
+  const sectorCount = last - first + 1;
+  const expectedStart = first * sector;
+  const expectedLength = sectorCount * sector;
+  return Number.isSafeInteger(expectedStart) &&
+    Number.isSafeInteger(expectedLength) &&
+    Number.isSafeInteger(expectedStart + expectedLength) &&
+    extent.starting_offset_bytes === expectedStart &&
+    extent.extent_length_bytes === expectedLength;
+}
+
+function exactVolumeExtentForTarget(disk, extent) {
+  const partition = exactPartitionFor(disk, {
+    disk_fingerprint: extent?.disk_fingerprint,
+    partition_scheme: extent?.partition_scheme,
+    partition_number: extent?.partition_number,
+    partition_first_lba: extent?.partition_first_lba,
+    partition_last_lba: extent?.partition_last_lba,
+  });
+  const sector = disk?.logical_sector_size_bytes;
+  if (
+    !partition ||
+    !Number.isSafeInteger(sector) ||
+    sector <= 0 ||
+    extent.logical_sector_size_bytes !== sector
+  ) return null;
+  const sectorCount = partition.last_lba - partition.first_lba + 1;
+  const expectedStart = partition.first_lba * sector;
+  const expectedLength = sectorCount * sector;
+  if (
+    !Number.isSafeInteger(expectedStart) ||
+    !Number.isSafeInteger(expectedLength) ||
+    !Number.isSafeInteger(expectedStart + expectedLength) ||
+    extent.starting_offset_bytes !== expectedStart ||
+    extent.extent_length_bytes !== expectedLength
+  ) return null;
+  return partition;
+}
+
 function matchesSelection(left, right) {
   return Boolean(
     left && right &&
@@ -162,6 +226,137 @@ export function buildPhysicalRescueCase(input = {}) {
     input.windowsOfflineEVTX
   );
 
+  function correlatedVolumeBacking(volume) {
+    const backing = volume?.physical_backing;
+    if (
+      !volume ||
+      !backing ||
+      backing.status !== "correlated" ||
+      backing.coverage_complete !== true ||
+      backing.volume_ref !== volume.volume_ref ||
+      backing.disk_enumeration_status !== "ok" ||
+      !Number.isSafeInteger(backing.disks_inspected) ||
+      backing.disks_inspected <= 0 ||
+      backing.mutations_applied !== false ||
+      backing.disk_writes_enabled !== false ||
+      backing.physical_read_only_proven !== false ||
+      backing.exclusive_access_proven !== false ||
+      backing.tools_invoked !== false ||
+      !Array.isArray(backing.extents) ||
+      backing.extents.length === 0 ||
+      !volumeExtentsHaveNoOverlaps(backing.extents) ||
+      backing.extents.some((extent, index) =>
+        extent.index !== index ||
+        extent.status !== "matched_unique" ||
+        !Number.isSafeInteger(extent.disk_number) ||
+        extent.disk_number < 0 ||
+        !Number.isSafeInteger(extent.starting_offset_bytes) ||
+        extent.starting_offset_bytes < 0 ||
+        !Number.isSafeInteger(extent.extent_length_bytes) ||
+        extent.extent_length_bytes <= 0 ||
+        typeof extent.disk_fingerprint !== "string" ||
+        !/^sha256:[0-9a-f]{64}$/.test(extent.disk_fingerprint) ||
+        (extent.partition_scheme !== "gpt" && extent.partition_scheme !== "mbr") ||
+        (extent.logical_sector_size_bytes !== 512 && extent.logical_sector_size_bytes !== 4096) ||
+        !Number.isSafeInteger(extent.partition_number) ||
+        extent.partition_number <= 0 ||
+        !Number.isSafeInteger(extent.partition_first_lba) ||
+        extent.partition_first_lba < 0 ||
+        !Number.isSafeInteger(extent.partition_last_lba) ||
+        extent.partition_last_lba < extent.partition_first_lba ||
+        !volumeExtentByteRangeIsExact(extent)
+      )
+    ) return null;
+
+    const targetExtents = backing.extents.filter((extent) =>
+      extent.disk_fingerprint === disk?.device?.stable_id &&
+      exactVolumeExtentForTarget(disk, extent) !== null
+    );
+    return targetExtents.length > 0 ? { backing, targetExtents } : null;
+  }
+
+  const discoveryInstallations = input.windowsOfflineDiscovery?.installations ?? [];
+  const discoveryVolumes = input.windowsOfflineDiscovery?.volumes ?? [];
+  const correlatedWindowsInstallations = [];
+  for (const installation of discoveryInstallations) {
+    const volume = discoveryVolumes.find((candidate) =>
+      candidate.volume_ref === installation.volume_ref
+    );
+    const correlated = correlatedVolumeBacking(volume);
+    if (correlated) {
+      correlatedWindowsInstallations.push({
+        installation,
+        volume,
+        backing: correlated.backing,
+        target_extents: correlated.targetExtents,
+      });
+    }
+  }
+
+  const selectedOfflineWasReported = input.windowsOfflineSelection?.selected === true;
+  const selectedOffline = selectedOfflineWasReported &&
+    (input.windowsOfflineSelection.status === "available" || input.windowsOfflineSelection.status === "partial") &&
+    input.windowsOfflineSelection.mutations_applied === false &&
+    input.windowsOfflineSelection.disk_writes_enabled === false &&
+    input.windowsOfflineSelection.tools_invoked === false
+    ? input.windowsOfflineSelection
+    : null;
+  const selectedBacking = selectedOffline
+    ? correlatedVolumeBacking(selectedOffline.volume)
+    : null;
+  const selectedWindowsLink = selectedOffline &&
+    selectedBacking &&
+    selectedOffline.selection_id === selectedOffline.installation?.id &&
+    selectedOffline.installation?.volume_ref === selectedOffline.volume?.volume_ref
+    ? {
+        installation: selectedOffline.installation,
+        volume: selectedOffline.volume,
+        backing: selectedBacking.backing,
+        target_extents: selectedBacking.targetExtents,
+      }
+    : null;
+
+  // A freshly revalidated selection is authoritative. Do not let an older
+  // discovery snapshot keep a link alive when the current selection failed.
+  const effectiveWindowsInstallations = selectedOfflineWasReported
+    ? (selectedWindowsLink ? [selectedWindowsLink] : [])
+    : correlatedWindowsInstallations;
+  const windowsOfflineCorrelated = canCorrelateDisk && effectiveWindowsInstallations.length > 0;
+  const windowsLinkedExtentKeys = new Set();
+  for (const item of effectiveWindowsInstallations) {
+    for (const extent of item.target_extents) {
+      windowsLinkedExtentKeys.add([
+        item.volume.volume_ref,
+        extent.disk_fingerprint,
+        extent.partition_scheme,
+        extent.partition_number,
+        extent.partition_first_lba,
+        extent.partition_last_lba,
+      ].join(":"));
+    }
+  }
+  const selectedRegistryCapture = input.windowsOfflineMetadata?.selection;
+  const selectedEVTXCapture = input.windowsOfflineEVTX?.selection;
+  const safeWindowsMetadata = selectedWindowsLink &&
+    selectedRegistryCapture?.selected === true &&
+    selectedRegistryCapture.selection_id === selectedOffline.selection_id &&
+    selectedRegistryCapture.installation?.id === selectedOffline.installation?.id &&
+    selectedRegistryCapture.volume?.volume_ref === selectedOffline.volume?.volume_ref &&
+    input.windowsOfflineMetadata.mutations_applied === false &&
+    input.windowsOfflineMetadata.disk_writes_enabled === false &&
+    input.windowsOfflineMetadata.tools_invoked === false
+    ? input.windowsOfflineMetadata
+    : null;
+  const safeWindowsEVTX = selectedWindowsLink &&
+    selectedEVTXCapture?.selected === true &&
+    selectedEVTXCapture.selection_id === selectedOffline.selection_id &&
+    selectedEVTXCapture.installation?.id === selectedOffline.installation?.id &&
+    selectedEVTXCapture.volume?.volume_ref === selectedOffline.volume?.volume_ref &&
+    input.windowsOfflineEVTX.mutations_applied === false &&
+    input.windowsOfflineEVTX.disk_writes_enabled === false &&
+    input.windowsOfflineEVTX.source_volume_writes_enabled === false
+    ? input.windowsOfflineEVTX
+    : null;
   const sourceCoverage = [
     {
       source: "physical_disk_inventory",
@@ -198,8 +393,10 @@ export function buildPhysicalRescueCase(input = {}) {
     },
     {
       source: "windows_offline_discovery",
-      status: windowsOfflineCaptured ? "captured_unlinked" : NOT_COLLECTED,
-      relation: "not_correlated_to_physical_partition",
+      status: !windowsOfflineCaptured ? NOT_COLLECTED : windowsOfflineCorrelated ? "correlated" : "captured_unlinked",
+      relation: windowsOfflineCorrelated ? "exact_volume_extents_to_selected_physical_partitions" : "not_correlated_to_physical_partition",
+      matched_installations: effectiveWindowsInstallations.length,
+      matched_target_extents: windowsLinkedExtentKeys.size,
     },
     {
       source: "rescue_readiness_guidance",
@@ -216,7 +413,8 @@ export function buildPhysicalRescueCase(input = {}) {
     uefiReferences.length +
     exactEFI.length +
     exactBCD.length +
-    (ntfsExact ? 1 : 0);
+    (ntfsExact ? 1 : 0) +
+    windowsLinkedExtentKeys.size;
 
   const reportsForFlags = [
     disk,
@@ -326,13 +524,23 @@ export function buildPhysicalRescueCase(input = {}) {
         unlinked_capture: ntfsUnlinkedCapture,
       },
       windows_offline: {
-        status: windowsOfflineCaptured ? "captured_unlinked" : NOT_COLLECTED,
-        relation: "not_correlated_to_physical_partition",
-        reason: "La captura actual identifica el volumen mediante volume_ref/letras y selection_id, pero no entrega aquí un vínculo físico exacto de extents + huella + rango LBA. No se correlaciona por letra, etiqueta ni ruta.",
+        status: !windowsOfflineCaptured ? NOT_COLLECTED : windowsOfflineCorrelated ? "correlated" : "captured_unlinked",
+        relation: windowsOfflineCorrelated
+          ? "exact_volume_extents_to_selected_physical_partitions"
+          : "not_correlated_to_physical_partition",
+        reason: windowsOfflineCorrelated
+          ? "La instalación seleccionada está vinculada a una o más particiones del disco objetivo mediante extents exactos, identidad SHA-256 y límites LBA revalidados. Se conservan todos los discos que respaldan el volumen."
+          : "La captura Windows offline permanece separada: no se encontró una relación completa y exacta entre todos los extents del volumen y las particiones físicas del disco objetivo. No se correlaciona por letra, etiqueta ni ruta.",
+        correlated_installations: effectiveWindowsInstallations.map((item) => ({
+          installation: item.installation,
+          volume: item.volume,
+          backing: item.backing,
+          target_extents: item.target_extents,
+        })),
         discovery: input.windowsOfflineDiscovery ?? null,
-        selection: input.windowsOfflineSelection ?? null,
-        registry_metadata: input.windowsOfflineMetadata ?? null,
-        evtx_probe: input.windowsOfflineEVTX ?? null,
+        selection: selectedWindowsLink ? selectedOffline : null,
+        registry_metadata: safeWindowsMetadata,
+        evtx_probe: safeWindowsEVTX,
       },
       rescue_readiness: section(
         input.rescueGuidance ? (input.rescueGuidance.status || "captured") : NOT_COLLECTED,
