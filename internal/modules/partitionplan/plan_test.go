@@ -220,6 +220,49 @@ func TestBuildRejectsOverlappingOrOutOfBoundsExistingLayout(t *testing.T) {
 	}
 }
 
+func TestBuildRejectsInvalidGPTIdentityMetadata(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*diskinventory.PartitionTableEntry, *diskinventory.PartitionTableEntry)
+	}{
+		{
+			name: "duplicate partition number",
+			edit: func(first, second *diskinventory.PartitionTableEntry) { second.Number = first.Number },
+		},
+		{
+			name: "zero partition number",
+			edit: func(first, _ *diskinventory.PartitionTableEntry) { first.Number = 0 },
+		},
+		{
+			name: "partition number exceeds GPT parser limit",
+			edit: func(first, _ *diskinventory.PartitionTableEntry) { first.Number = MaxPartitions + 1 },
+		},
+		{
+			name: "invalid type GUID",
+			edit: func(first, _ *diskinventory.PartitionTableEntry) { first.TypeGUID = "not-a-guid" },
+		},
+		{
+			name: "zero unique GUID",
+			edit: func(first, _ *diskinventory.PartitionTableEntry) { first.UniqueGUID = "00000000-0000-0000-0000-000000000000" },
+		},
+		{
+			name: "duplicate unique GUID",
+			edit: func(first, second *diskinventory.PartitionTableEntry) { second.UniqueGUID = first.UniqueGUID },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inventory := validInventory(512)
+			tc.edit(&inventory.PartitionTable.Partitions[0], &inventory.PartitionTable.Partitions[1])
+			plan := Build(validRequest(inventory), inventory, true)
+			if plan.Status != StatusBlocked || !hasFinding(plan, "partition_layout_invalid") ||
+				plan.PlannedPartition != nil || plan.FreeGap != nil {
+				t.Fatalf("invalid GPT identity metadata was accepted: %#v", plan)
+			}
+		})
+	}
+}
+
 func TestBuildKeepsDeleteAndFormatBlocked(t *testing.T) {
 	inventory := validInventory(512)
 	for _, operation := range []string{OperationDelete, OperationFormat} {
