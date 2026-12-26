@@ -65,7 +65,7 @@ El motor `BuildMBRMetadataBackup` conserva únicamente el sector lógico LBA 0 c
 
 El verificador `VerifyMBRMetadataBackupRestoreOnVirtualDisk` trabaja exclusivamente sobre una imagen desechable en memoria, sin ruta de archivo ni handle de dispositivo. Comprueba geometría, restaura en esa imagen los sectores preservados, vuelve a parsear el mapa y compara los bytes. La prueba de fallo inyecta una escritura parcial y exige rollback de las regiones modificadas, además de comparar el estado resultante con la instantánea anterior. Es una simulación acotada de lógica y rollback, no una prueba de fiabilidad de escritura de un SSD real.
 
-**Estado de exposición:** el lector/archivo/verificador MBR/EBR ya está en el núcleo de esta rama y tiene pruebas automatizadas; el botón de exportación MBR en Toolbox y el comando CLI todavía no están conectados. La exportación de Desktop que aparece arriba continúa siendo solo GPT. El capturador físico MBR/EBR es Windows-only en esta entrega; Linux y macOS devuelven no soportado.
+**Estado de exposición:** el lector, el archivo y el verificador MBR/EBR están conectados al backend de Field Desktop. Toolbox ofrece un panel MBR/EBR para exportar el ZIP a otro disco físico, con revalidación del destino antes/después, creación exclusiva, read-back y SHA-256. El comando CLI todavía no está conectado. El capturador físico MBR/EBR es Windows-only en esta entrega; Linux y macOS devuelven no soportado.
 
 **Límites:** MBR es evidencia estructural, no cuenta con CRC como GPT. El archivo MBR/EBR no conserva datos de particiones, filesystem, sectores ajenos a LBA 0/cadena EBR ni garantiza arranque; aunque guarda los bytes del código MBR/EBR, no repara el bootloader. No hay restauración sobre discos físicos, ni escritura habilitada en CLI, Desktop o API pública. El manifiesto conserva `restore_enabled=false` y `disk_writes_enabled=false`.
 
@@ -91,8 +91,8 @@ El handle de lectura compartido no demuestra exclusividad: Windows u otro proces
 
 ## Siguiente secuencia
 
-1. Exponer el exportador MBR/EBR en Toolbox y CLI, reutilizando la validación de destino en otro disco físico y el mismo mecanismo de read-back/hash que usa GPT.
-2. Ampliar el laboratorio con fallos de lectura/escritura, cancelación, sectores 4Kn, MBR con EBR vacío, enlaces múltiples, cadenas largas y rollback posterior a una verificación fallida.
+1. Exponer el exportador MBR/EBR en CLI, reutilizando el empaquetado y el verificador de destino de Desktop.
+2. Ampliar el laboratorio con fallos de lectura/escritura, cancelación, sectores 4Kn, EBR vacío, enlaces múltiples, cadenas largas y rollback posterior a una verificación fallida.
 3. Incorporar topología de volúmenes, cifrado y grafo de arranque antes de planificar eliminación o formato.
 4. Ampliar el simulador a imágenes virtuales respaldadas por archivo temporal con identidad de laboratorio explícita, manteniendo el API separado de dispositivos físicos; después ejecutar pruebas destructivas solo contra imágenes desechables.
 5. Mantener la restauración física bloqueada hasta demostrar rollback robusto, comparación posterior de cada región, revalidación de identidad justo antes de escribir, exclusión de escritores, autorización humana independiente y revisión de seguridad. Nunca aceptar scripts DiskPart libres ni invocar herramientas desde la IA.
