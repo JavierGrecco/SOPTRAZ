@@ -69,6 +69,14 @@ El verificador `VerifyMBRMetadataBackupRestoreOnVirtualDisk` trabaja exclusivame
 
 **Límites:** MBR es evidencia estructural, no cuenta con CRC como GPT. El archivo MBR/EBR no conserva datos de particiones, filesystem, sectores ajenos a LBA 0/cadena EBR ni garantiza arranque; aunque guarda los bytes del código MBR/EBR, no repara el bootloader. No hay restauración sobre discos físicos, ni escritura habilitada en CLI, Desktop o API pública. El manifiesto conserva `restore_enabled=false` y `disk_writes_enabled=false`.
 
+### Comparación de capturas MBR/EBR y GPT
+
+El núcleo incorpora `ComparePartitionMetadataBackups`: valida ambos ZIP, exige la misma huella física estable, capacidad y tamaño de sector lógico, y reconstruye los mapas desde las regiones preservadas, sin leer el disco actual. Excluye el contenedor extendido MBR del conteo de volúmenes y compara rangos LBA inclusivos entre particiones primarias/lógicas y entradas GPT. El resultado lista rangos coincidentes, exclusivos de MBR y exclusivos de GPT; conserva los tipos de partición de ambos formatos y registra qué captura fue cronológicamente anterior según sus marcas de tiempo.
+
+`layout_ranges_identical` significa que todas las particiones de datos tienen exactamente los mismos límites LBA en ambas capturas; no significa que los tipos, filesystem, contenido o arranque sean equivalentes. La cronología solo ordena las capturas: no prueba que haya ocurrido una conversión correcta ni que no existan escrituras intermedias.
+
+**Estado de exposición:** la API de comparación y sus pruebas están en el módulo de almacenamiento. Todavía no hay una pantalla ni un comando CLI para cargar dos ZIP y presentar el diff; la próxima conexión será en el expediente Field Rescue Case para que el técnico pueda revisar las diferencias antes de cualquier intervención. La comparación no habilita restauración, no modifica archivos de respaldo ni escribe sobre discos.
+
 ## Bloqueos deliberados
 
 Esta entrega no permite borrar, formatear, redimensionar, mover, copiar ni inicializar discos. El planificador de nuevas particiones continúa siendo GPT-only y solo propone un hueco interior; que el parser pueda leer MBR/EBR no habilita un plan ni una operación sobre ese formato.
@@ -92,7 +100,7 @@ El handle de lectura compartido no demuestra exclusividad: Windows u otro proces
 ## Siguiente secuencia
 
 1. Completar la matriz de laboratorio: fallos de lectura/escritura, cancelación durante la captura, enlaces EBR múltiples, cadenas al límite de 128 entradas, sectores 4Kn y restauración/rollback sobre imágenes raw temporales.
-2. Añadir verificación diferencial entre los manifiestos GPT y MBR exportados para permitir informes de recuperación que comparen ambas versiones antes de una futura restauración de laboratorio.
+2. Conectar `ComparePartitionMetadataBackups` al expediente Field Rescue Case y a Toolbox para cargar dos ZIP ya validados y presentar rangos coincidentes/exclusivos; la API de comparación ya existe en el núcleo.
 3. Incorporar topología de volúmenes, BitLocker/cifrado y grafo de arranque antes de planificar eliminación o formato.
 4. Evaluar una siguiente capa de integración de VHD/VHDX o loop devices dentro de una VM de laboratorio para comprobar interacción con los drivers del sistema operativo. Mantener el ejecutor de laboratorio separado de dispositivos físicos y usar únicamente imágenes desechables.
 5. Mantener la restauración física bloqueada hasta demostrar rollback robusto, comparación posterior de cada región, revalidación de identidad justo antes de escribir, exclusión de escritores, autorización humana independiente y revisión de seguridad. Nunca aceptar scripts DiskPart libres ni invocar herramientas desde la IA.
