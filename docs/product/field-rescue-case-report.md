@@ -1,14 +1,14 @@
 # Field Rescue — expediente de diagnóstico JSON
 
-**Estado:** implementación inicial en Toolbox Desktop, en la rama `feat/macos-nvme-controller-identify`. No está integrada en `main` ni sustituye el expediente/flujo CLI.
+**Estado:** implementación inicial de expediente unificado en CLI y Toolbox Desktop, en la rama `feat/macos-nvme-controller-identify`. Aún no está integrada en `main`.
 
 ## CLI (primera entrega)
 
 La CLI incorpora `soptraz field-rescue-case --select sha256:<huella> [--json]` para Windows/WinPE. La selección usa la identidad física pseudonimizada, no `PhysicalDriveN`, y rechaza inventarios incompletos o identidades ambiguas antes de abrir la tabla del disco.
 
-La captura reúne el inventario del objetivo, firmware UEFI y referencias de partición que tengan coincidencia global única, inspecciones EFI/BCD con rango físico exacto y descubrimiento Windows offline vinculado solo cuando todos los extents del volumen están resueltos. Los metadatos de Registro/EVTX y la evidencia NTFS/USN/`$LogFile` todavía no se recolectan desde este comando: se exportan como `not_collected`, no como resultados limpios.
+La captura reúne el inventario del objetivo, firmware UEFI, referencias UEFI con coincidencia global única, inspecciones EFI/BCD exactas y descubrimiento Windows offline vinculado solo cuando todos los extents del volumen están resueltos. Para las instalaciones que vuelven a seleccionarse y cuyo volumen completo pertenece a un único extent exacto del disco objetivo, obtiene nueve campos allowlisted de SOFTWARE/SYSTEM. En volúmenes NTFS del mismo tipo, recorre MFT y `$I30` con topes de 300 entradas cada uno, y USN/`$LogFile` con topes de 8 MiB y 1.000 registros por diario. Los volúmenes que abarcan varios extents se conservan como topología, pero no se analizan como particiones NTFS independientes. EVTX queda fuera por defecto porque su staging crea una copia temporal y requiere escrituras explícitas en el entorno de rescate.
 
-A diferencia del constructor Desktop que ensambla una sesión ya recolectada, este comando hace la recolección física durante su ejecución. El expediente lo declara con `case_collection_performed_disk_io=true`; no afirma exclusividad ni protección física read-only y no autoriza reparaciones ni cambios de particiones.
+A diferencia del constructor Desktop que ensambla una sesión ya recolectada, este comando hace la recolección física durante su ejecución. El expediente lo declara con `case_collection_performed_disk_io=true`, se limita a 64 MiB y no exporta silenciosamente un JSON truncado. No afirma exclusividad ni protección física read-only y no autoriza reparaciones ni cambios de particiones.
 
 ## Objetivo
 

@@ -265,3 +265,41 @@ func TestValidateEFIFileSystemInspectionReportEnforcesBCDReadOnlyContract(t *tes
 		t.Fatalf("BCD write-enabled report error = %v, want invalid report", err)
 	}
 }
+
+
+func TestPartitionSignatureSHA256UsesExactGPTAndMBRPartitions(t *testing.T) {
+	gptDisk := makeGPTFixture(512, 10000, []partitionFixture{{first: 2048, last: 4095, unique: 0x44, name: "Windows"}})
+	gptTable, err := ParsePartitionTable(bytes.NewReader(gptDisk), 512, uint64(len(gptDisk)))
+	if err != nil {
+		t.Fatalf("ParsePartitionTable(GPT) error: %v", err)
+	}
+	gptPartition := gptTable.Partitions[0]
+	gptSignature, err := PartitionSignatureSHA256(gptTable, gptPartition)
+	if err != nil || gptSignature != gptUniquePartitionGUIDSHA256(gptPartition.UniqueGUID) {
+		t.Fatalf("GPT partition signature = %q err=%v", gptSignature, err)
+	}
+	if _, err := PartitionSignatureSHA256(gptTable, PartitionTableEntry{
+		Number: gptPartition.Number, FirstLBA: gptPartition.FirstLBA + 1,
+		LastLBA: gptPartition.LastLBA, UniqueGUID: gptPartition.UniqueGUID,
+	}); err == nil {
+		t.Fatal("GPT signature helper accepted a partition range absent from the validated table")
+	}
+
+	const diskSize = 100 * 512
+	mbrDisk := make([]byte, diskSize)
+	copy(mbrDisk[440:444], []byte{0x12, 0x34, 0x56, 0x78})
+	entry := mbrDisk[446:462]
+	entry[4] = 0x07
+	binary.LittleEndian.PutUint32(entry[8:12], 1)
+	binary.LittleEndian.PutUint32(entry[12:16], 20)
+	mbrDisk[510], mbrDisk[511] = 0x55, 0xAA
+	mbrTable, err := ParsePartitionTable(bytes.NewReader(mbrDisk), 512, diskSize)
+	if err != nil {
+		t.Fatalf("ParsePartitionTable(MBR) error: %v", err)
+	}
+	mbrPartition := mbrTable.Partitions[0]
+	mbrSignature, err := PartitionSignatureSHA256(mbrTable, mbrPartition)
+	if err != nil || mbrSignature != mbrTable.MBRDiskSignatureSHA256() {
+		t.Fatalf("MBR partition signature = %q err=%v", mbrSignature, err)
+	}
+}
