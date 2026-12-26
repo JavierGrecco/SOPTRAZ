@@ -5,7 +5,6 @@ package bindings
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
