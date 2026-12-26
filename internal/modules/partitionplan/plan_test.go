@@ -37,7 +37,7 @@ func validInventory(sector uint32) diskinventory.PhysicalDiskPartitionInventory 
 			TotalSectors:           diskSectors,
 			DiskGUID:               testDiskGUID,
 			PrimaryHeaderStatus:    "valid",
-			BackupHeaderStatus:    "valid",
+			BackupHeaderStatus:     "valid",
 			BackupEntriesChecked:   true,
 			BackupEntriesMatch:     true,
 			Partitions: []diskinventory.PartitionTableEntry{
