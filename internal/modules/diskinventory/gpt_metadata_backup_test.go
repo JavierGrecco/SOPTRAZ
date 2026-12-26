@@ -151,6 +151,15 @@ func TestValidateGPTMetadataBackupRejectsTamperedManifestRangesAndRawHeaders(t *
 		}
 	})
 
+	t.Run("partition count in manifest disagrees with parsed GPT", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		backup.Manifest.PartitionCount++
+		backup = rewriteGPTMetadataBackupArchiveForTest(t, backup)
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("manifest partition count mismatch error = %v, want rejected", err)
+		}
+	})
+
 	t.Run("entry array altered and manifest hashes recomputed", func(t *testing.T) {
 		backup := cloneGPTMetadataBackup(original)
 		backup = mutateGPTMetadataBackupRegionForTest(t, backup, "primary_entries", func(raw []byte) {
