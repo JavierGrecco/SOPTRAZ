@@ -1,3 +1,11 @@
+package diskinventory
+
+import (
+	"bytes"
+	"encoding/binary"
+	"testing"
+)
+
 func TestPartitionTableMBREBRChainLimitIsExplicit(t *testing.T) {
 	build := func(count int) []byte {
 		disk := make([]byte, 300*512)
