@@ -27,5 +27,10 @@ Las decisiones aceptadas se mantienen aquí. Una ADR registra contexto, alternat
 | ADR-0022 | Materialización privada de artefactos TUF | Propuesta en PR #109; puertas Windows y revisión independiente pendientes |
 | ADR-0023 | Paquetes de herramientas completamente offline para Field | Aceptada como dirección; importación y uso last-known-good pendientes (Issue #121) |
 | ADR-0024 | Captura nativa por plataforma y análisis portable con contratos versionados | Criterio arquitectónico adoptado; implementación gradual por capacidad |
+| ADR-0025 | Inventario de inicio de aplicaciones empaquetadas Windows | Aceptada como límite de arquitectura; parser de manifiestos parcial; descubrimiento y estado efectivo pendientes |
+| ADR-0026 | Postura de auditoría y recomendaciones organizacionales | Aceptada; primera consulta read-only de política Windows en PR #142 |
+| ADR-0027 | Evidencia histórica del canal Security de Windows | Implementación inicial read-only en PR #142; validación real e integración pendientes |
+| ADR-0028 | Diagnóstico gráfico/GPU multiplataforma de solo lectura | Propuesta; investigación documentada, sin implementación |
+| ADR-0029 | Targets TUF no ejecutables para medios de rescate | Propuesta técnica; implementación bloqueada hasta aceptar M1.4 (#5) |\n| ADR-0030 | Lectura segura de metadatos del Registro Windows offline | Propuesta; spike Offreg/parser Go, sin lectura de valores implementada |
 
 Pendiente: licencia de distribución, cifrado local, firmas de releases, packaging Python, sincronización e identidad antes de implementar esas funciones.

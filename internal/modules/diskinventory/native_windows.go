@@ -65,11 +65,7 @@ const (
 
 type windowsSource struct{}
 
-type windowsDiskExtent struct {
-	DiskNumber     uint32
-	StartingOffset uint64
-	ExtentLength   uint64
-}
+type windowsDiskExtent = WindowsVolumeDiskExtent
 
 type windowsStorageDescriptor struct {
 	Vendor  string

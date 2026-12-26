@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soptraz.dev/schemas/organization-security-profile.schema.json",
+  "title": "SOPTRAZ reusable organization security profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "name", "version", "base_profile", "context"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 80
+    },
+    "name": {"type": "string", "minLength": 3, "maxLength": 80},
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "maxLength": 32
+    },
+    "base_profile": {
+      "enum": ["workstation-standard", "workstation-shared", "workstation-privileged", "server", "high-value"]
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data_sensitivity",
+        "removable_media_policy",
+        "shared_resource_role",
+        "central_log_strategy",
+        "target_central_retention_days"
+      ],
+      "properties": {
+        "data_sensitivity": {"enum": ["unknown", "internal", "confidential", "regulated"]},
+        "removable_media_policy": {"enum": ["unknown", "allowed", "restricted", "blocked"]},
+        "shared_resource_role": {"enum": ["unknown", "none", "client", "host", "both"]},
+        "central_log_strategy": {"enum": ["unknown", "local_only", "centralized"]},
+        "target_central_retention_days": {"type": "integer", "minimum": 0, "maximum": 3650}
+      }
+    },
+    "controls": {
+      "type": "array",
+      "maxItems": 13,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["control_id", "intent", "rationale"],
+        "properties": {
+          "control_id": {
+            "enum": [
+              "logon", "logoff", "account-lockout", "special-logon", "other-logon",
+              "user-account-management", "security-group-management", "audit-policy-change",
+              "process-creation", "file-system", "removable-storage", "wfp-connection",
+              "detailed-file-share"
+            ]
+          },
+          "intent": {"enum": ["required", "preferred", "optional", "not_required", "review"]},
+          "rationale": {"type": "string", "minLength": 10, "maxLength": 400},
+          "scope_reference": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+            "minLength": 3,
+            "maxLength": 80
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "control_id": {"enum": ["file-system", "removable-storage", "wfp-connection", "detailed-file-share"]},
+                "intent": {"enum": ["required", "preferred"]}
+              },
+              "required": ["control_id", "intent"]
+            },
+            "then": {"required": ["scope_reference"]}
+          }
+        ]
+      }
+    }
+  }
+}

@@ -25,6 +25,9 @@ type fakeDarwinIOKitClassGraphReader struct {
 	mediaProperties              map[uint32]darwinIOKitMediaProperties
 	mediaPropertiesErr           map[uint32]error
 	mediaPropertiesReads         map[uint32]int
+	raidProperties               map[uint32]darwinIOKitRAIDProperties
+	raidPropertiesErr            map[uint32]error
+	raidPropertiesReads          map[uint32]int
 	characteristics              map[uint32]darwinIOKitStorageCharacteristics
 	characteristicsErr           map[uint32]error
 	characteristicsReads         map[uint32]int
@@ -75,6 +78,14 @@ func (reader *fakeDarwinIOKitClassGraphReader) MediaProperties(entry uint32) (da
 	return reader.mediaProperties[entry], nil
 }
 
+func (reader *fakeDarwinIOKitClassGraphReader) RAIDProperties(entry uint32, _ string) (darwinIOKitRAIDProperties, error) {
+	reader.raidPropertiesReads[entry]++
+	if err := reader.raidPropertiesErr[entry]; err != nil {
+		return darwinIOKitRAIDProperties{}, err
+	}
+	return reader.raidProperties[entry], nil
+}
+
 func (reader *fakeDarwinIOKitClassGraphReader) StorageCharacteristics(entry uint32) (darwinIOKitStorageCharacteristics, error) {
 	reader.characteristicsReads[entry]++
 	if err := reader.characteristicsErr[entry]; err != nil {
@@ -122,11 +133,69 @@ func validFakeDarwinIOKitClassGraphReader() *fakeDarwinIOKitClassGraphReader {
 		mediaProperties:              map[uint32]darwinIOKitMediaProperties{},
 		mediaPropertiesErr:           map[uint32]error{},
 		mediaPropertiesReads:         map[uint32]int{},
+		raidProperties:               map[uint32]darwinIOKitRAIDProperties{},
+		raidPropertiesErr:            map[uint32]error{},
+		raidPropertiesReads:          map[uint32]int{},
 		characteristics:              map[uint32]darwinIOKitStorageCharacteristics{},
 		characteristicsErr:           map[uint32]error{},
 		characteristicsReads:         map[uint32]int{},
 		releaseErr:                   map[uint32]error{},
 		releases:                     map[uint32]int{},
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphReadsPublishedRAIDPropertiesOnlyOnRAIDServices(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.classes[4] = "AppleRAIDMember"
+	reader.conformsToBlockStorageDevice[4] = false
+	reader.raidProperties[2] = darwinIOKitRAIDProperties{
+		SetUUID: darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
+		ExpectedMemberUUIDs: darwinIOKitStringArrayField{
+			Present: true, Valid: true, Values: []string{
+				"00000000-0000-4000-8000-000000000002",
+				"00000000-0000-4000-8000-000000000003",
+			},
+		},
+	}
+	reader.raidProperties[4] = darwinIOKitRAIDProperties{
+		MemberUUID:   darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000002"},
+		SetUUID:      darwinIOKitStringField{Present: true, Valid: true, Value: "00000000-0000-4000-8000-000000000001"},
+		MemberStatus: darwinIOKitStringField{Present: true, Valid: true, Value: "Online"},
+	}
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[uint64]darwinIOKitClassNode, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		byID[node.RegistryID] = node
+	}
+	set := byID[20]
+	member := byID[40]
+	if !set.RAIDProperties.ExpectedMemberUUIDs.Present ||
+		!set.RAIDProperties.ExpectedMemberUUIDs.Valid ||
+		len(set.RAIDProperties.ExpectedMemberUUIDs.Values) != 2 {
+		t.Fatalf("set member roster was not retained: %#v", set.RAIDProperties.ExpectedMemberUUIDs)
+	}
+	if !member.RAIDProperties.MemberUUID.Valid ||
+		member.RAIDProperties.MemberStatus.Value != "Online" {
+		t.Fatalf("member properties were not retained: %#v", member.RAIDProperties)
+	}
+	if reader.raidPropertiesReads[2] != 1 || reader.raidPropertiesReads[4] != 1 ||
+		reader.raidPropertiesReads[1] != 0 || reader.raidPropertiesReads[3] != 0 {
+		t.Fatalf("RAID properties were read outside the AppleRAID service family: %#v", reader.raidPropertiesReads)
+	}
+}
+
+func TestCollectDarwinIOKitClassGraphFailsClosedWhenRAIDPropertyReadFails(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	wantErr := errors.New("IOKit RAID property read failed")
+	reader.raidPropertiesErr[2] = wantErr
+	if _, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1); !errors.Is(err, wantErr) {
+		t.Fatalf("RAID property read error was ignored: %v", err)
+	}
+	if reader.releases[2] != 1 {
+		t.Fatalf("RAID service reference was not released after read failure: %#v", reader.releases)
 	}
 }
 
@@ -184,6 +253,33 @@ func TestNearestDarwinIOKitBlockStorageProviderRejectsAmbiguousAndIncompletePath
 			t.Fatalf("cyclic provider graph was accepted: %v", err)
 		}
 	})
+}
+
+func TestCollectDarwinIOKitClassGraphRecognizesAppleLVMVolumeAsIOMedia(t *testing.T) {
+	reader := validFakeDarwinIOKitClassGraphReader()
+	reader.classes[1] = "AppleLVMVolume"
+	reader.conformsToIOMedia[1] = true
+
+	graph, err := collectDarwinIOKitClassGraph(context.Background(), reader, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Nodes) == 0 {
+		t.Fatal("AppleLVMVolume did not enter the captured IOMedia graph")
+	}
+	root := graph.Nodes[0]
+	for _, node := range graph.Nodes {
+		if node.RegistryID == 10 {
+			root = node
+			break
+		}
+	}
+	if root.Class != "AppleLVMVolume" || !root.IsMedia {
+		t.Fatalf("AppleLVMVolume was not retained through IOMedia conformance: %#v", root)
+	}
+	if reader.mediaPropertiesReads[1] != 1 {
+		t.Fatalf("AppleLVMVolume direct media properties were not read once: %#v", reader.mediaPropertiesReads)
+	}
 }
 
 func TestCollectDarwinIOKitClassGraphRecognizesEmbeddedNVMeBlockProviderByConformance(t *testing.T) {
@@ -497,10 +593,18 @@ func TestDarwinNativeAPFSProviderClassGraphSmoke(t *testing.T) {
 		if !rootExists || !rootNode.IsMedia {
 			t.Fatalf("root Store %s was not retained as IOMedia", storeName)
 		}
+		for _, node := range graph.Nodes {
+			if node.Class == "IOEmbeddedNVMeBlockDevice" {
+				namespaceID := observeDarwinNVMeNamespaceID(node)
+				t.Logf("Embedded NVMe provider NamespaceID: present=%t valid=%t; numeric value withheld",
+					namespaceID.Present, namespaceID.Valid)
+			}
+		}
 		rootMedia := rootNode.MediaProperties
-		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
+		t.Logf("Physical Store IOMedia properties: bsd_name_present=%t bsd_name_valid=%t content_present=%t content_valid=%t uuid_present=%t uuid_valid=%t whole_present=%t whole_valid=%t size_present=%t size_valid=%t; raw property values redacted",
 			rootMedia.BSDName.Present, rootMedia.BSDName.Valid,
 			rootMedia.Content.Present, rootMedia.Content.Valid,
+			rootMedia.UUID.Present, rootMedia.UUID.Valid,
 			rootMedia.Whole.Present, rootMedia.Whole.Valid,
 			rootMedia.Size.Present, rootMedia.Size.Valid)
 

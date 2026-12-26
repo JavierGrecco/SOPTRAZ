@@ -7,20 +7,24 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 )
 
 const pcCheckJobHistoryLimit = 10
 
 var (
-	ErrPCCheckRunnerRequired = errors.New("se requiere un ejecutor de diagnóstico PC")
-	ErrPCCheckServiceClosed  = errors.New("el servicio de diagnóstico de escritorio está cerrado")
-	ErrPCCheckAlreadyRunning = errors.New("ya hay un diagnóstico PC en ejecución")
-	ErrPCCheckJobNotFound    = errors.New("no se encontró la ejecución de diagnóstico PC")
-	ErrPCCheckJobNotRunning  = errors.New("la ejecución de diagnóstico PC ya no está en curso")
+	ErrPCCheckRunnerRequired         = errors.New("se requiere un ejecutor de diagnóstico PC")
+	ErrPCCheckServiceClosed          = errors.New("el servicio de diagnóstico de escritorio está cerrado")
+	ErrPCCheckAlreadyRunning         = errors.New("ya hay un diagnóstico PC en ejecución")
+	ErrPCCheckJobNotFound            = errors.New("no se encontró la ejecución de diagnóstico PC")
+	ErrPCCheckJobNotRunning          = errors.New("la ejecución de diagnóstico PC ya no está en curso")
+	ErrPCCheckStorageCaptureTooLarge = errors.New("la captura SMART supera el tamaño máximo permitido")
 )
 
 // PCCheckRunner is implemented by the shared pccheck use case. The interface
@@ -91,6 +95,23 @@ func NewPCCheckServiceWithContext(parent context.Context, runner PCCheckRunner) 
 // StartPCCheck starts a local, read-only capture and immediately returns its
 // job ID. The frontend can poll GetPCCheckJob and cancel with CancelPCCheck.
 func (service *PCCheckService) StartPCCheck() (PCCheckJob, error) {
+	return service.startPCCheck(nil)
+}
+
+// StartPCCheckWithStorageCapture validates and normalizes a technician-selected
+// smartctl JSON capture. Raw capture bytes are never stored in the job history.
+func (service *PCCheckService) StartPCCheckWithStorageCapture(rawJSON string) (PCCheckJob, error) {
+	if len(rawJSON) > limits.MaxDocumentBytes {
+		return PCCheckJob{}, fmt.Errorf("%w: máximo %d bytes", ErrPCCheckStorageCaptureTooLarge, limits.MaxDocumentBytes)
+	}
+	storage, err := smartreport.Parse([]byte(rawJSON))
+	if err != nil {
+		return PCCheckJob{}, fmt.Errorf("no se pudo analizar la captura SMART: %w", err)
+	}
+	return service.startPCCheck(&storage)
+}
+
+func (service *PCCheckService) startPCCheck(storage *smartreport.Report) (PCCheckJob, error) {
 	if service == nil {
 		return PCCheckJob{}, ErrPCCheckServiceClosed
 	}
@@ -123,7 +144,7 @@ func (service *PCCheckService) StartPCCheck() (PCCheckJob, error) {
 	service.pruneHistoryLocked()
 	service.mu.Unlock()
 
-	go service.collect(ctx, id, cancel)
+	go service.collect(ctx, id, cancel, storage)
 	return job, nil
 }
 
@@ -185,8 +206,11 @@ func (service *PCCheckService) Close() error {
 	return nil
 }
 
-func (service *PCCheckService) collect(ctx context.Context, id string, cancel context.CancelFunc) {
+func (service *PCCheckService) collect(ctx context.Context, id string, cancel context.CancelFunc, storage *smartreport.Report) {
 	report := service.runner.Collect(ctx)
+	if storage != nil {
+		report = pccheck.WithStorageReport(report, *storage)
+	}
 	wasCancelled := ctx.Err() != nil
 	cancel()
 	finished := time.Now().UTC()

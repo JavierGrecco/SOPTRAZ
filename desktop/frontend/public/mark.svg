@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">SOPTRAZ — símbolo</title>
+  <desc id="desc">Una S geométrica formada por una pista de circuito dentro de un marco técnico hexagonal redondeado.</desc>
+  <defs>
+    <linearGradient id="signal" x1="56" y1="42" x2="205" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#2586E8"/>
+      <stop offset="1" stop-color="#22D3C5"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="42" y1="26" x2="220" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B7FA6"/>
+      <stop offset="1" stop-color="#294B6C"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.56  0 0 0 0 0.88  0 0 0 .26 0"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="#14243A"/>
+  <path d="M82 29h92l53 53v92l-53 53H82l-53-53V82z" fill="none" stroke="url(#frame)" stroke-width="5" opacity=".78" stroke-linejoin="round"/>
+  <path d="M173 77h-57c-20 0-32 12-32 29 0 15 10 23 28 30l35 13c19 7 29 17 29 34 0 20-14 33-35 33H83" fill="none" stroke="url(#signal)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" filter="url(#softGlow)"/>
+  <path d="M128 149h53" fill="none" stroke="#8BDDF5" stroke-width="5" stroke-linecap="round" opacity=".92"/>
+  <circle cx="187" cy="149" r="8" fill="#22D3C5" stroke="#14243A" stroke-width="4"/>
+  <circle cx="173" cy="77" r="9" fill="#38BDF8" stroke="#14243A" stroke-width="4"/>
+  <circle cx="83" cy="216" r="9" fill="#22D3C5" stroke="#14243A" stroke-width="4"/>
+</svg>

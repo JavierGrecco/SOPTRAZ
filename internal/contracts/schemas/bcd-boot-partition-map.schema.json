@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:bcd-boot-partition-map",
+  "title": "SOPTRAZ read-only BCD boot partition map",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "status",
+    "bcd_configuration_status",
+    "disk_enumeration_status",
+    "disks_inspected",
+    "references",
+    "findings",
+    "mutations_applied",
+    "scope_note"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "partial",
+        "unsupported"
+      ]
+    },
+    "bcd_configuration_status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "partial",
+        "unsupported",
+        "unavailable"
+      ]
+    },
+    "disk_enumeration_status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "partial",
+        "unavailable",
+        "unsupported",
+        "timed_out"
+      ]
+    },
+    "disks_inspected": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16
+    },
+    "references": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/reference"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "mutations_applied": {
+      "type": "boolean",
+      "const": false
+    },
+    "scope_note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_guid",
+        "element_id",
+        "role",
+        "bcd_state",
+        "status",
+        "matches"
+      ],
+      "properties": {
+        "object_guid": {
+          "$ref": "#/$defs/guid"
+        },
+        "object_description": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "application_path": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "element_id": {
+          "type": "string",
+          "enum": [
+            "11000001",
+            "21000001"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "boot_application_partition",
+            "windows_root_partition"
+          ]
+        },
+        "bcd_state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "missing",
+            "partial",
+            "unsupported"
+          ]
+        },
+        "disk_guid": {
+          "$ref": "#/$defs/guid"
+        },
+        "partition_guid": {
+          "$ref": "#/$defs/guid"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "matched_unique",
+            "matched_observed_incomplete",
+            "ambiguous",
+            "not_found",
+            "unresolvable",
+            "metadata_mismatch",
+            "unresolved_incomplete"
+          ]
+        },
+        "matches": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/match"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "element_id": {
+                "const": "11000001"
+              }
+            },
+            "required": [
+              "element_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "boot_application_partition"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "element_id": {
+                "const": "21000001"
+              }
+            },
+            "required": [
+              "element_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "windows_root_partition"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bcd_state": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "bcd_state"
+            ]
+          },
+          "then": {
+            "required": [
+              "disk_guid",
+              "partition_guid"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bcd_state": {
+                "enum": [
+                  "missing",
+                  "partial",
+                  "unsupported"
+                ]
+              }
+            },
+            "required": [
+              "bcd_state"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "disk_guid"
+                  ]
+                },
+                {
+                  "required": [
+                    "partition_guid"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "matched_unique",
+                  "matched_observed_incomplete",
+                  "ambiguous",
+                  "not_found",
+                  "metadata_mismatch"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "bcd_state": {
+                "const": "available"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "matched_unique"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "matches": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "matched_observed_incomplete"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "matches": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "ambiguous"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "matches": {
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_found",
+                  "unresolvable",
+                  "metadata_mismatch",
+                  "unresolved_incomplete"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "matches": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "disk_number",
+        "disk_fingerprint",
+        "partition_scheme",
+        "partition_number",
+        "partition_first_lba",
+        "partition_last_lba"
+      ],
+      "properties": {
+        "disk_number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "disk_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "disk_model": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "partition_scheme": {
+          "type": "string",
+          "const": "gpt"
+        },
+        "partition_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "partition_first_lba": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "partition_last_lba": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "partition_name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "partition_type_label": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "partition_role_hint": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-26T14:00:00Z",
+  "status": "review_required",
+  "operation": "create",
+  "target_stable_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "disk_guid": "11111111-2222-3333-4444-555555555555",
+  "disk_size_bytes": 536870912,
+  "logical_sector_size_bytes": 512,
+  "alignment_bytes": 1048576,
+  "free_gap": {
+    "first_lba": 534528,
+    "last_lba": 599999,
+    "size_bytes": 33521664
+  },
+  "planned_partition": {
+    "first_lba": 536576,
+    "last_lba": 569343,
+    "size_bytes": 16777216,
+    "type_guid": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+    "partition_type": "windows-data",
+    "role_hint": "microsoft_basic_data_candidate",
+    "entry_slot_assigned": false,
+    "filesystem_state": "not_created"
+  },
+  "before": [
+    {
+      "number": 1,
+      "first_lba": 2048,
+      "last_lba": 534527,
+      "size_bytes": 272629760,
+      "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+      "role_hint": "efi_system_partition_candidate",
+      "is_new": false
+    },
+    {
+      "number": 2,
+      "first_lba": 600000,
+      "last_lba": 700000,
+      "size_bytes": 51200512,
+      "type_guid": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+      "role_hint": "microsoft_basic_data_candidate",
+      "is_new": false
+    }
+  ],
+  "after": [
+    {
+      "number": 1,
+      "first_lba": 2048,
+      "last_lba": 534527,
+      "size_bytes": 272629760,
+      "type_guid": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+      "role_hint": "efi_system_partition_candidate",
+      "is_new": false
+    },
+    {
+      "first_lba": 536576,
+      "last_lba": 569343,
+      "size_bytes": 16777216,
+      "type_guid": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+      "role_hint": "microsoft_basic_data_candidate",
+      "is_new": true
+    },
+    {
+      "number": 2,
+      "first_lba": 600000,
+      "last_lba": 700000,
+      "size_bytes": 51200512,
+      "type_guid": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+      "role_hint": "microsoft_basic_data_candidate",
+      "is_new": false
+    }
+  ],
+  "identity_verified": true,
+  "inventory_fresh": true,
+  "exclusive_access_proven": false,
+  "execution_enabled": false,
+  "disk_writes_enabled": false,
+  "mutations_applied": false,
+  "findings": [
+    {
+      "code": "partition_entry_slot_unassigned",
+      "severity": "review",
+      "message": "El número de entrada GPT y el GUID único de la nueva partición se asignarán solo en una futura fase de ejecución, tras revalidar el disco."
+    },
+    {
+      "code": "filesystem_not_created",
+      "severity": "review",
+      "message": "La vista previa crea únicamente una entrada de partición hipotética; no crea un filesystem ni toca los datos."
+    },
+    {
+      "code": "execution_disabled",
+      "severity": "review",
+      "message": "El executor de particiones no está implementado ni habilitado; este plan no es una autorización de escritura."
+    },
+    {
+      "code": "boot_dependencies_not_resolved",
+      "severity": "review",
+      "message": "Esta etapa no certifica relaciones EFI/BCD/GRUB ni permite borrar, formatear o redimensionar particiones existentes."
+    },
+    {
+      "code": "exclusive_access_not_proven",
+      "severity": "review",
+      "message": "La lectura compartida no impide que Windows u otro proceso cambie el disco después de la captura."
+    }
+  ],
+  "scope_note": "Previsualización de particionado GPT sin ejecución. El inventario físico se vuelve a obtener al crear el plan, pero la identidad, geometría y espacio deben revalidarse inmediatamente antes de cualquier futuro executor. El handle compartido de lectura no demuestra exclusividad. No se crea, elimina ni formatea ninguna partición; la partición propuesta queda sin número de entrada asignado y sin filesystem."
+}

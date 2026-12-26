@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/securityposture"
 )
 
 func readExample(t *testing.T, name string) []byte {
@@ -30,7 +32,16 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"artifact", "artifact-descriptor.example.json"},
 		{"process-profile", "process-profile.example.json"},
 		{"tool-pack", "tool-pack-manifest.example.json"},
+		{"rescue-media", "rescue-media-manifest.example.json"},
+		{"rescue-media-target-binding", "rescue-media-target-binding.example.json"},
 		{"disk-inventory-report", "disk-inventory-report.example.json"},
+		{"efi-filesystem-inspection", "efi-filesystem-inspection.example.json"},
+		{"bcd-boot-partition-map", "bcd-boot-partition-map.example.json"},
+		{"ntfs-partition-inspection", "ntfs-partition-inspection.example.json"},
+		{"ntfs-stream-copy", "ntfs-stream-copy.example.json"},
+		{"ntfs-evidence-report", "ntfs-evidence-report.example.json"},
+		{"partition-plan", "partition-plan.example.json"},
+		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -349,5 +360,82 @@ func TestDiskInventorySchemaRejectsReviewRequiredWithSharedPhysicalMedia(t *test
 	raw = strings.Replace(raw, "\"media_independence_confirmed\": false", "\"media_independence_confirmed\": true", 1)
 	if err := ValidateDocument("disk-inventory-report", []byte(raw)); err == nil {
 		t.Fatal("review_required report with shared physical media was accepted")
+	}
+}
+
+func TestOrganizationSecurityProfileRejectsDuplicateControlsAndMissingScope(t *testing.T) {
+	raw := string(readExample(t, "organization-security-profile.example.json"))
+	duplicateID := strings.Replace(raw, `"control_id": "removable-storage"`, `"control_id": "file-system"`, 1)
+	if err := ValidateDocument("organization-security-profile", []byte(duplicateID)); err == nil || !strings.Contains(err.Error(), "duplicado") {
+		t.Fatalf("duplicate control ID error = %v", err)
+	}
+
+	missingScope := strings.Replace(
+		raw,
+		`"rationale": "La empresa necesita revisar accesos a carpetas de datos críticos mediante SACL selectivas.",
+      "scope_reference": "critical-business-folders"`,
+		`"rationale": "La empresa necesita revisar accesos a carpetas de datos críticos mediante SACL selectivas."`,
+		1,
+	)
+	if missingScope == raw {
+		t.Fatal("test fixture did not remove the required logical scope")
+	}
+	if err := ValidateDocument("organization-security-profile", []byte(missingScope)); err == nil {
+		t.Fatal("required file-system intent without logical scope must be rejected")
+	}
+}
+
+func TestOrganizationSecurityProfileRejectsUnknownFieldsAndOversizedInput(t *testing.T) {
+	raw := string(readExample(t, "organization-security-profile.example.json"))
+	unknown := strings.Replace(raw, "{\n", "{\n  \"unknown_property\": true,\n", 1)
+	if err := ValidateDocument("organization-security-profile", []byte(unknown)); err == nil {
+		t.Fatal("organization profile with an unknown property must be rejected")
+	}
+	if err := ValidateDocument("organization-security-profile", make([]byte, securityposture.MaxOrganizationProfileBytes+1)); err == nil ||
+		!strings.Contains(err.Error(), "límite") {
+		t.Fatalf("oversized organization profile error = %v", err)
+	}
+}
+
+func TestEFIFileSystemInspectionContractRejectsForbiddenEffects(t *testing.T) {
+	raw := string(readExample(t, "efi-filesystem-inspection.example.json"))
+	for _, test := range []struct {
+		name string
+		from string
+		to   string
+	}{
+		{name: "filesystem mounted", from: `"volume_mounted": false`, to: `"volume_mounted": true`},
+		{name: "EFI executed", from: `"files_executed": false`, to: `"files_executed": true`},
+		{name: "filesystem mutated", from: `"mutations_applied": false`, to: `"mutations_applied": true`},
+		{name: "exclusive access claimed", from: `"exclusive_access_proven": false`, to: `"exclusive_access_proven": true`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := strings.Replace(raw, test.from, test.to, 1)
+			if candidate == raw {
+				t.Fatal("test fixture did not replace the target field")
+			}
+			if err := ValidateDocument("efi-filesystem-inspection", []byte(candidate)); err == nil {
+				t.Fatal("contract accepted a forbidden effect or false exclusivity claim")
+			}
+		})
+	}
+}
+
+func TestBCDBootPartitionMapRejectsRoleElementMismatch(t *testing.T) {
+	raw := string(readExample(t, "bcd-boot-partition-map.example.json"))
+	invalid := strings.Replace(raw, `"element_id": "11000001"`, `"element_id": "21000001"`, 1)
+	if invalid == raw {
+		t.Fatal("fixture did not contain Device element identifier")
+	}
+	if err := ValidateDocument("bcd-boot-partition-map", []byte(invalid)); err == nil {
+		t.Fatal("BCD partition map must reject a role and element identifier mismatch")
+	}
+}
+
+func TestBCDBootPartitionMapRejectsMutatingReports(t *testing.T) {
+	raw := string(readExample(t, "bcd-boot-partition-map.example.json"))
+	invalid := strings.Replace(raw, `"mutations_applied": false`, `"mutations_applied": true`, 1)
+	if err := ValidateDocument("bcd-boot-partition-map", []byte(invalid)); err == nil {
+		t.Fatal("BCD partition map must reject a report that claims mutations")
 	}
 }

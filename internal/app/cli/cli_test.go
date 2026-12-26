@@ -48,7 +48,10 @@ func TestHelpIsReadOnlyAndSuccessful(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Run() code = %d, want 0; stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "device-errors-report") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "battery-report") || !strings.Contains(stdout.String(), "thermal-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") || !strings.Contains(stdout.String(), "disk-inventory-report") {
+	if !strings.Contains(stdout.String(), "process-activity-report") || !strings.Contains(stdout.String(), "system-activity-report") {
+		t.Fatal("help output does not list activity report commands")
+	}
+	if !strings.Contains(stdout.String(), "No modifica el equipo") || !strings.Contains(stdout.String(), "checkpoint") || !strings.Contains(stdout.String(), "artifact") || !strings.Contains(stdout.String(), "device-profile") || !strings.Contains(stdout.String(), "device-errors-report") || !strings.Contains(stdout.String(), "time-status") || !strings.Contains(stdout.String(), "process-profile") || !strings.Contains(stdout.String(), "tool-pack") || !strings.Contains(stdout.String(), "system-report") || !strings.Contains(stdout.String(), "network-test") || !strings.Contains(stdout.String(), "process-report") || !strings.Contains(stdout.String(), "service-report") || !strings.Contains(stdout.String(), "windows-optimization-report") || !strings.Contains(stdout.String(), "windows-startup-report") || !strings.Contains(stdout.String(), "windows-offline-discovery") || !strings.Contains(stdout.String(), "windows-offline-evtx-probe") || !strings.Contains(stdout.String(), "windows-offline-evtx --select") || !strings.Contains(stdout.String(), "security-evidence-report") || !strings.Contains(stdout.String(), "battery-report") || !strings.Contains(stdout.String(), "thermal-report") || !strings.Contains(stdout.String(), "dns-test") || !strings.Contains(stdout.String(), "pc-check") || !strings.Contains(stdout.String(), "storage-report") || !strings.Contains(stdout.String(), "disk-inventory-report") || !strings.Contains(stdout.String(), "disk-partitions") || !strings.Contains(stdout.String(), "ntfs-scan") || !strings.Contains(stdout.String(), "ntfs-copy") || !strings.Contains(stdout.String(), "ntfs-scan-partition") || !strings.Contains(stdout.String(), "ntfs-copy-partition") {
 		t.Fatalf("unexpected help output: %q", stdout.String())
 	}
 }
@@ -637,6 +640,145 @@ func TestServiceReportRejectsInvalidArguments(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		if code := Run(args, &stdout, &stderr); code != 2 {
 			t.Errorf("Run(%v) code = %d, want 2; stderr=%q", args, code, stderr.String())
+		}
+	}
+}
+
+func TestNTFSScanRequiresExplicitSourceAndPartitionSize(t *testing.T) {
+	for _, args := range [][]string{
+		{"ntfs-scan"},
+		{"ntfs-scan", "--source", "/tmp/disk.img"},
+		{"ntfs-scan", "--size", "4096"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "0"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--offset", "-1"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-entries", "0"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-entries", "20000001"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--no-streams", "--no-streams"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--active-indexes-only"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-index-entries", "100"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-residual-index-bytes", "4096"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-index-entries", "2000001", "--include-indexes"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--max-residual-index-bytes", "33554433", "--include-indexes"},
+		{"ntfs-scan", "--source", "/tmp/disk.img", "--size", "4096", "--include-indexes", "--include-indexes"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code = %d, want 2; stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestNTFSScanHelpIsAvailableWithoutOpeningAnOrigin(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"ntfs-scan", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("ntfs-scan --help code = %d, stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"--source", "--size", "--offset", "--include-deleted", "--no-streams", "--include-indexes", "--active-indexes-only", "--max-index-entries", "--max-residual-index-bytes", "--ndjson"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("NTFS scan help omits %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+func TestNTFSCopyRequiresIdentityBoundsAndNewDestination(t *testing.T) {
+	for _, args := range [][]string{
+		{"ntfs-copy"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6", "--sequence", "2"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6", "--sequence", "2", "--destination", "/tmp/out"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6", "--sequence", "2", "--destination", "/tmp/out", "--max-bytes", "0"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6", "--sequence", "65536", "--destination", "/tmp/out", "--max-bytes", "4096"},
+		{"ntfs-copy", "--source", "/tmp/disk.img", "--size", "4096", "--record", "6", "--sequence", "2", "--destination", "/tmp/out", "--max-bytes", "4096", "--stream", ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code = %d, want 2; stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestNTFSCopyHelpIsAvailableWithoutOpeningSourceOrDestination(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"ntfs-copy", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("ntfs-copy --help code = %d, stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"--record", "--sequence", "--destination", "--max-bytes", "--stream"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("NTFS copy help omits %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+func TestNTFSPhysicalScanRequiresCompleteStablePartitionSelection(t *testing.T) {
+	for _, args := range [][]string{
+		{"ntfs-scan-partition"},
+		{"ntfs-scan-partition", "--select", "PhysicalDrive0"},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64)},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt"},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "0"},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "1", "--first-lba", "200"},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "1", "--first-lba", "200", "--last-lba", "100"},
+		{"ntfs-scan-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "1", "--first-lba", "200", "--last-lba", "300", "--partition-signature-sha256", "bad"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code=%d want=2 stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestNTFSPhysicalScanHelpIsAvailableWithoutOpeningDisk(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"ntfs-scan-partition", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("help code=%d stderr=%q", code, stderr.String())
+	}
+	for _, expected := range []string{"--select", "--partition-number", "--first-lba", "--last-lba", "--partition-signature-sha256"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("physical NTFS help omits %q: %s", expected, stdout.String())
+		}
+	}
+}
+
+func TestNTFSPhysicalCopyRequiresFullSelectionAndIdentity(t *testing.T) {
+	base := []string{
+		"ntfs-copy-partition",
+		"--select", "sha256:" + strings.Repeat("a", 64),
+		"--partition-scheme", "gpt",
+		"--partition-number", "1",
+		"--first-lba", "2048",
+		"--last-lba", "4095",
+		"--partition-signature-sha256", strings.Repeat("b", 64),
+		"--record", "6",
+		"--sequence", "4",
+		"--destination", filepath.Join(t.TempDir(), "restored.bin"),
+		"--max-bytes", "4096",
+	}
+	for _, args := range [][]string{
+		{"ntfs-copy-partition"},
+		{"ntfs-copy-partition", "--select", "PhysicalDrive0"},
+		append(append([]string{}, base...), "--max-bytes", "8192"),
+		{"ntfs-copy-partition", "--select", "sha256:" + strings.Repeat("a", 64), "--partition-scheme", "gpt", "--partition-number", "1", "--first-lba", "2048", "--last-lba", "4095", "--partition-signature-sha256", strings.Repeat("b", 64), "--record", "6", "--sequence", "4", "--destination", "/tmp/out", "--max-bytes", "4096", "--stream", ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Errorf("Run(%v) code=%d want=2 stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestNTFSPhysicalCopyHelpIsAvailableWithoutCreatingDestination(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "must-not-exist.bin")
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"ntfs-copy-partition", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("help code=%d stderr=%q", code, stderr.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("help must not create destination files")
+	}
+	for _, expected := range []string{"--select", "--record", "--sequence", "--destination", "--max-bytes"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("physical NTFS copy help omits %q: %s", expected, stdout.String())
 		}
 	}
 }

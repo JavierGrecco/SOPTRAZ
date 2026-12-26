@@ -1,0 +1,684 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:ntfs-partition-inspection",
+  "title": "SOPTRAZ read-only physical NTFS partition inspection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "scan_report",
+    "read_only_handle",
+    "exclusive_access_proven",
+    "mutations_applied",
+    "physical_read_only_proven",
+    "findings"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "partial",
+        "unsupported",
+        "corrupt",
+        "unavailable"
+      ]
+    },
+    "disk_fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "partition_scheme": {
+      "type": "string",
+      "enum": [
+        "gpt",
+        "mbr"
+      ]
+    },
+    "partition_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "partition_first_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "partition_last_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scan_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "status",
+        "filesystem",
+        "volume_bytes",
+        "bytes_per_sector",
+        "bytes_per_cluster",
+        "mft_records_advertised",
+        "mft_records_addressable",
+        "entries_visited",
+        "entries_parsed",
+        "mft_records_unparsed",
+        "mft_records_unreported",
+        "mft_data_runs_valid",
+        "files_observed",
+        "directories_observed",
+        "inactive_mft_records_observed",
+        "deleted_entries_observed",
+        "orphaned_entries_observed",
+        "alternate_streams_observed",
+        "unreadable_streams_observed",
+        "errors_observed",
+        "max_entries",
+        "include_deleted",
+        "include_streams",
+        "library_read_only",
+        "disk_writes_enabled",
+        "physical_read_only_proven",
+        "warnings",
+        "scope_note",
+        "capabilities",
+        "change_journal_status",
+        "strict_validation",
+        "include_linux_metadata",
+        "wsl_linux_metadata_entries_observed"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.2.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "unsupported",
+            "corrupt",
+            "unavailable"
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "const": "NTFS"
+        },
+        "volume_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes_per_sector": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        "bytes_per_cluster": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2097152
+        },
+        "mft_records_advertised": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "files_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "directories_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "deleted_entries_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "orphaned_entries_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "alternate_streams_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "unreadable_streams_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "errors_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "max_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "include_deleted": {
+          "type": "boolean"
+        },
+        "include_streams": {
+          "type": "boolean"
+        },
+        "library_read_only": {
+          "type": "boolean",
+          "const": true
+        },
+        "disk_writes_enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "physical_read_only_proven": {
+          "type": "boolean",
+          "const": false
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "entries_parsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "mft_records_unparsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "mft_records_unreported": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_data_runs_valid": {
+          "type": "boolean"
+        },
+        "inactive_mft_records_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        },
+        "mft_records_addressable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unicode_names",
+            "case_sensitive",
+            "creation_times",
+            "modification_times",
+            "access_times",
+            "metadata_change_times",
+            "sub_second_timestamps",
+            "timezone_offsets",
+            "posix_permissions",
+            "security_descriptors",
+            "hard_links",
+            "symbolic_links",
+            "extended_attributes",
+            "alternate_data_streams",
+            "sparse_files",
+            "compression",
+            "encryption",
+            "stable_file_identity",
+            "identity_reuse_counter",
+            "deleted_entries_survive",
+            "journaled",
+            "change_journal"
+          ],
+          "properties": {
+            "unicode_names": {
+              "type": "boolean"
+            },
+            "case_sensitive": {
+              "type": "boolean"
+            },
+            "creation_times": {
+              "type": "boolean"
+            },
+            "modification_times": {
+              "type": "boolean"
+            },
+            "access_times": {
+              "type": "boolean"
+            },
+            "metadata_change_times": {
+              "type": "boolean"
+            },
+            "sub_second_timestamps": {
+              "type": "boolean"
+            },
+            "timezone_offsets": {
+              "type": "boolean"
+            },
+            "posix_permissions": {
+              "type": "boolean"
+            },
+            "security_descriptors": {
+              "type": "boolean"
+            },
+            "hard_links": {
+              "type": "boolean"
+            },
+            "symbolic_links": {
+              "type": "boolean"
+            },
+            "extended_attributes": {
+              "type": "boolean"
+            },
+            "alternate_data_streams": {
+              "type": "boolean"
+            },
+            "sparse_files": {
+              "type": "boolean"
+            },
+            "compression": {
+              "type": "boolean"
+            },
+            "encryption": {
+              "type": "boolean"
+            },
+            "stable_file_identity": {
+              "type": "boolean"
+            },
+            "identity_reuse_counter": {
+              "type": "boolean"
+            },
+            "deleted_entries_survive": {
+              "type": "boolean"
+            },
+            "journaled": {
+              "type": "boolean"
+            },
+            "change_journal": {
+              "type": "boolean"
+            }
+          }
+        },
+        "change_journal_status": {
+          "type": "string",
+          "enum": [
+            "present",
+            "absent",
+            "empty_or_sparse",
+            "unknown"
+          ]
+        },
+        "strict_validation": {
+          "type": "boolean"
+        },
+        "include_linux_metadata": {
+          "type": "boolean"
+        },
+        "wsl_linux_metadata_entries_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        }
+      }
+    },
+    "read_only_handle": {
+      "type": "boolean"
+    },
+    "exclusive_access_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "mutations_applied": {
+      "type": "boolean",
+      "const": false
+    },
+    "physical_read_only_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "blocker",
+              "critical"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "index_scan_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "status",
+        "filesystem",
+        "volume_bytes",
+        "mft_records_advertised",
+        "mft_records_addressable",
+        "mft_records_visited",
+        "mft_records_unparsed",
+        "mft_records_unreported",
+        "directories_discovered",
+        "directories_visited",
+        "directories_unavailable",
+        "directories_partial",
+        "index_entries_visited",
+        "index_entries_emitted",
+        "index_entries_from_root",
+        "index_entries_from_blocks",
+        "index_entries_from_residual",
+        "index_entries_without_name",
+        "residual_directories_visited",
+        "residual_directories_skipped",
+        "residual_entries_visited",
+        "residual_entries_emitted",
+        "residual_allocation_bytes_visited",
+        "residual_enabled",
+        "mft_references_active",
+        "mft_references_inactive",
+        "mft_references_sequence_mismatch",
+        "mft_references_unavailable",
+        "mft_references_outside_logical_mft",
+        "parent_references_mismatch",
+        "max_mft_entries",
+        "max_index_entries",
+        "max_residual_index_allocation_bytes",
+        "library_read_only",
+        "disk_writes_enabled",
+        "physical_read_only_proven",
+        "warnings",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "unsupported",
+            "corrupt",
+            "unavailable"
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "const": "NTFS"
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "residual_enabled": {
+          "type": "boolean"
+        },
+        "library_read_only": {
+          "type": "boolean",
+          "const": true
+        },
+        "disk_writes_enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "physical_read_only_proven": {
+          "type": "boolean",
+          "const": false
+        },
+        "volume_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_advertised": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_addressable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_unparsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_records_unreported": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_discovered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directories_partial": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_emitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_root": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_blocks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_from_residual": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "index_entries_without_name": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_directories_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_directories_skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_entries_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_entries_emitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "residual_allocation_bytes_visited": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_active": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_inactive": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_sequence_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mft_references_outside_logical_mft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "parent_references_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_mft_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_index_entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_residual_index_allocation_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    }
+  }
+}
