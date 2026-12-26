@@ -8,10 +8,12 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"hash/crc32"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +105,48 @@ func startPhysicalDiskBinding(t *testing.T,
 	return binding
 }
 
+
+// testEncodeGPTGUID converts the canonical GUID fields to GPT's on-disk
+// little-endian representation.
+func testEncodeGPTGUID(value string) []byte {
+	parts := strings.Split(value, "-")
+	if len(parts) != 5 {
+		panic("invalid GPT fixture GUID")
+	}
+	first, err := strconv.ParseUint(parts[0], 16, 32)
+	if err != nil { panic(err) }
+	second, err := strconv.ParseUint(parts[1], 16, 16)
+	if err != nil { panic(err) }
+	third, err := strconv.ParseUint(parts[2], 16, 16)
+	if err != nil { panic(err) }
+	tail, err := hex.DecodeString(parts[3] + parts[4])
+	if err != nil || len(tail) != 8 { panic("invalid GPT fixture GUID tail") }
+	encoded := make([]byte, 16)
+	binary.LittleEndian.PutUint32(encoded[0:4], uint32(first))
+	binary.LittleEndian.PutUint16(encoded[4:6], uint16(second))
+	binary.LittleEndian.PutUint16(encoded[6:8], uint16(third))
+	copy(encoded[8:16], tail)
+	return encoded
+}
+
+func testBuildGPTHeader(current, backup, entries, firstUsable, lastUsable uint64, entriesCRC uint32) []byte {
+	header := make([]byte, 512)
+	copy(header[:8], []byte("EFI PART"))
+	binary.LittleEndian.PutUint32(header[8:12], 0x00010000)
+	binary.LittleEndian.PutUint32(header[12:16], 92)
+	binary.LittleEndian.PutUint64(header[24:32], current)
+	binary.LittleEndian.PutUint64(header[32:40], backup)
+	binary.LittleEndian.PutUint64(header[40:48], firstUsable)
+	binary.LittleEndian.PutUint64(header[48:56], lastUsable)
+	copy(header[56:72], testEncodeGPTGUID("11111111-2222-3333-4444-555555555555"))
+	binary.LittleEndian.PutUint64(header[72:80], entries)
+	binary.LittleEndian.PutUint32(header[80:84], 8)
+	binary.LittleEndian.PutUint32(header[84:88], 128)
+	binary.LittleEndian.PutUint32(header[88:92], entriesCRC)
+	binary.LittleEndian.PutUint32(header[16:20], crc32.ChecksumIEEE(header[:92]))
+	return header
+}
+
 func testGPTMetadataBackupArchive(t *testing.T, stableID string) diskinventory.GPTMetadataBackup {
 	t.Helper()
 	manifest := diskinventory.GPTMetadataBackupManifest{
@@ -145,8 +189,30 @@ func testGPTMetadataBackupArchive(t *testing.T, stableID string) diskinventory.G
 		{"backup_header", "raw/gpt-backup-header.bin", 99, 1, 512, 5},
 	}
 	payloads := make(map[string][]byte, len(regionSpec))
+	protectiveMBR := make([]byte, 512)
+	protectiveMBR[446+4] = 0xEE
+	binary.LittleEndian.PutUint32(protectiveMBR[446+8:446+12], 1)
+	binary.LittleEndian.PutUint32(protectiveMBR[446+12:446+16], 99)
+	protectiveMBR[510], protectiveMBR[511] = 0x55, 0xAA
+
+	entries := make([]byte, 8*128)
+	copy(entries[0:16], testEncodeGPTGUID("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"))
+	copy(entries[16:32], testEncodeGPTGUID("bbbbbbbb-cccc-dddd-eeee-ffffffffffff"))
+	binary.LittleEndian.PutUint64(entries[32:40], 34)
+	binary.LittleEndian.PutUint64(entries[40:48], 40)
+	entriesCRC := crc32.ChecksumIEEE(entries)
+
+	primaryHeader := testBuildGPTHeader(1, 99, 2, 34, 96, entriesCRC)
+	backupHeader := testBuildGPTHeader(99, 1, 97, 34, 96, entriesCRC)
+	rawRegions := map[string][]byte{
+		"protective_mbr":  protectiveMBR,
+		"primary_header":  primaryHeader,
+		"primary_entries": append([]byte(nil), entries...),
+		"backup_entries":  append([]byte(nil), entries...),
+		"backup_header":   backupHeader,
+	}
 	for _, spec := range regionSpec {
-		raw := bytes.Repeat([]byte{spec.seed}, int(spec.sectors*512))
+		raw := rawRegions[spec.name]
 		digest := sha256.Sum256(raw)
 		manifest.Regions = append(manifest.Regions, diskinventory.GPTMetadataBackupRegion{
 			Name: spec.name, ArchivePath: spec.path, StartLBA: spec.start,
