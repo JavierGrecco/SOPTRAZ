@@ -1156,6 +1156,54 @@ export interface PhysicalPartitionTable {
   findings: DiskInventoryFinding[];
 }
 
+export interface PhysicalGPTMetadataBackupRegion {
+  name: string;
+  archive_path: string;
+  start_lba: number;
+  sector_count: number;
+  valid_bytes: number;
+  captured_bytes: number;
+  sha256: string;
+}
+
+export interface PhysicalGPTMetadataBackupManifest {
+  schema_version: string;
+  captured_at: string;
+  purpose: string;
+  source_stable_id: string;
+  disk_guid: string;
+  disk_size_bytes: number;
+  logical_sector_size_bytes: number;
+  physical_sector_size_bytes: number;
+  bus_type: number;
+  partition_count: number;
+  gpt_integrity: string;
+  first_usable_lba: number;
+  last_usable_lba: number;
+  primary_entries_lba: number;
+  backup_entries_lba: number;
+  gpt_entry_count: number;
+  gpt_entry_size_bytes: number;
+  read_only_source: boolean;
+  exclusive_access_proven: boolean;
+  mutations_applied: boolean;
+  restore_enabled: boolean;
+  disk_writes_enabled: boolean;
+  regions: PhysicalGPTMetadataBackupRegion[];
+  scope_note: string;
+}
+
+export interface PhysicalGPTMetadataBackupResult {
+  status: string;
+  manifest: PhysicalGPTMetadataBackupManifest;
+  archive_bytes: number;
+  archive_sha256: string;
+  destination_path?: string;
+  destination_verified_different_disk: boolean;
+  restore_enabled: boolean;
+  disk_writes_enabled: boolean;
+}
+
 export interface PhysicalPartitionPlanFinding {
   code: string;
   severity: string;
