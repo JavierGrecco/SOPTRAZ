@@ -39,6 +39,22 @@ El resultado muestra el hueco que verificó el backend, el rango propuesto, el l
 
 El panel solo permite **calcular una vista previa**. No ofrece botón de aplicar, borrar, formatear, mover, inicializar ni reparar el arranque. El estado de ejecución y escrituras permanece en `false`; tampoco demuestra exclusividad ni reserva un número de entrada GPT.
 
+## Respaldo verificable de metadatos GPT (Windows/WinPE)
+
+La Toolbox permite generar un archivo ZIP de preservación a partir del disco seleccionado por su huella estable. El capturador vuelve a abrir el disco con acceso de solo lectura, valida identidad, capacidad, bus y ambas copias GPT, y conserva estos cinco rangos originales:
+
+1. Sector MBR protector completo (LBA 0).
+2. Sector del encabezado GPT primario (LBA 1).
+3. Array de entradas GPT primario, incluyendo el padding hasta el sector lógico.
+4. Array de entradas GPT de respaldo, incluyendo el padding hasta el sector lógico.
+5. Sector del encabezado GPT de respaldo (último LBA).
+
+El manifiesto `manifest.json` registra huella pseudonimizada, Disk GUID, geometría, rangos LBA, tamaños válidos/capturados y SHA-256 de cada región. El ZIP también tiene un SHA-256 global. Antes de entregar el archivo, SOPTRAZ vuelve a parsear la tabla, relee los cinco rangos y rechaza la captura si detecta cambios durante el proceso.
+
+El selector de destino exige un directorio local verificable en otro disco físico. El archivo se crea con permisos restrictivos, usando creación exclusiva (no sobrescribe), se sincroniza y se vuelve a leer para comprobar tamaño y SHA-256. Si falla la verificación posterior del destino o del archivo, el parcial que creó SOPTRAZ se elimina.
+
+**Alcance actual:** Windows/WinPE y GPT con ambas copias completas y coincidentes. No hace backup MBR, no restaura, no modifica el origen y no demuestra exclusividad del handle compartido. El manifiesto declara `restore_enabled=false` y `disk_writes_enabled=false`. El ZIP es una captura de preservación, no un botón ni una instrucción de recuperación automática.
+
 ## Bloqueos deliberados
 
 Esta entrega no permite borrar, formatear, redimensionar, mover, copiar ni inicializar discos. Tampoco propone una partición si el inventario o la geometría tienen blockers.
@@ -61,7 +77,7 @@ El handle de lectura compartido no demuestra exclusividad: Windows u otro proces
 
 ## Siguiente secuencia
 
-1. Completar este planificador con backup/restore verificable de metadatos GPT/MBR y huella del snapshot.
+1. Extender el respaldo de preservación a MBR/EBR y construir un verificador de restauración en memoria/simulador; la restauración real seguirá bloqueada hasta probar rollback.
 2. Incorporar topología de volúmenes, cifrado y grafo de arranque antes de planificar eliminación o formato.
 3. Agregar MBR solo después de interpretar EBR y cubrir todos los slots/extents.
 4. Implementar operaciones sobre discos virtuales desechables y laboratorio físico antes de abrir el executor.
