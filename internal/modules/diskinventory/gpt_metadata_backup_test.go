@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -43,7 +44,7 @@ func gptMetadataBackupFixtureInventory(t *testing.T, disk []byte, sector uint32)
 
 func TestBuildGPTMetadataBackupCapturesBothCopiesAndVerifiesArchive(t *testing.T) {
 	for _, sector := range []uint32{512, 4096} {
-		t.Run(string(rune(sector)), func(t *testing.T) {
+		t.Run(strconv.FormatUint(uint64(sector), 10)+"-byte-sectors", func(t *testing.T) {
 			disk := makeGPTFixture(sector, 100, []partitionFixture{{first: 34, last: 40, unique: 0x31, name: "Datos"}})
 			inventory := gptMetadataBackupFixtureInventory(t, disk, sector)
 			backup, err := BuildGPTMetadataBackup(context.Background(), bytes.NewReader(disk), inventory)
