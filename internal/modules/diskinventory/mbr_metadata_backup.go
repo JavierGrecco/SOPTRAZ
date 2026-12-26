@@ -172,7 +172,7 @@ func BuildMBRMetadataBackup(
 		RestoreEnabled:         false,
 		DiskWritesEnabled:      false,
 		Regions:                make([]MBRMetadataBackupRegion, 0, len(payloads)),
-		ScopeNote:              "Preservación read-only del sector MBR y de cada EBR alcanzable desde la partición extendida. No incluye código de arranque genérico, sectores no referenciados, datos de volúmenes ni permite restauración física. La validación de restauración se limita a imágenes virtuales desechables en memoria.",
+		ScopeNote:              "Preservación read-only del sector MBR y de cada EBR alcanzable desde la partición extendida. No incluye código de arranque genérico, sectores no referenciados, datos de volúmenes ni permite restauración física. La validación de restauración se limita a archivos de imagen raw temporales desechables, no montados y sin dispositivo físico asociado.",
 	}
 	for _, payload := range payloads {
 		manifest.Regions = append(manifest.Regions, payload.region)
