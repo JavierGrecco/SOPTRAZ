@@ -442,6 +442,22 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 	if err := json.Unmarshal(manifestBytes, &embedded); err != nil || !reflect.DeepEqual(embedded, manifest) {
 		return fmt.Errorf("%w: embedded manifest differs from the reported manifest", ErrGPTMetadataBackupRejected)
 	}
+	if len(manifest.Regions) != len(expectedPaths) {
+		return fmt.Errorf("%w: manifest does not describe the five required GPT metadata regions", ErrGPTMetadataBackupRejected)
+	}
+	sectorSize := uint64(manifest.LogicalSectorSize)
+	totalSectors := manifest.DiskSizeBytes / sectorSize
+	if manifest.DiskSizeBytes%sectorSize != 0 || totalSectors < 3 ||
+		manifest.FirstUsableLBA < 2 || manifest.FirstUsableLBA > manifest.LastUsableLBA ||
+		manifest.LastUsableLBA >= totalSectors-1 ||
+		manifest.GPTEntryCount == 0 || manifest.GPTEntryCount > partitionMaxGPTEntries ||
+		manifest.GPTEntrySize < partitionMinGPTEntryBytes ||
+		manifest.GPTEntrySize > partitionMaxGPTEntryBytes ||
+		manifest.GPTEntrySize%8 != 0 ||
+		uint64(manifest.GPTEntryCount)*uint64(manifest.GPTEntrySize) > partitionMaxGPTArrayBytes {
+		return fmt.Errorf("%w: manifest GPT geometry is invalid", ErrGPTMetadataBackupRejected)
+	}
+
 	arrayBytes := uint64(manifest.GPTEntryCount) * uint64(manifest.GPTEntrySize)
 	arraySectors := (arrayBytes + sectorSize - 1) / sectorSize
 	if arrayBytes == 0 || arraySectors == 0 ||
@@ -479,25 +495,9 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 			ValidBytes: sectorSize, CapturedBytes: sectorSize,
 		},
 	}
-	if len(manifest.Regions) != len(expectedPaths) {
-		return fmt.Errorf("%w: manifest does not describe the five required GPT metadata regions", ErrGPTMetadataBackupRejected)
-	}
-
 	seenNames := make(map[string]struct{}, len(manifest.Regions))
 	rawRegions := make(map[string][]byte, len(manifest.Regions))
 	seenPaths := make(map[string]struct{}, len(manifest.Regions))
-	sectorSize := uint64(manifest.LogicalSectorSize)
-	totalSectors := manifest.DiskSizeBytes / sectorSize
-	if manifest.DiskSizeBytes%sectorSize != 0 || totalSectors < 3 ||
-		manifest.FirstUsableLBA < 2 || manifest.FirstUsableLBA > manifest.LastUsableLBA ||
-		manifest.LastUsableLBA >= totalSectors-1 ||
-		manifest.GPTEntryCount == 0 || manifest.GPTEntryCount > partitionMaxGPTEntries ||
-		manifest.GPTEntrySize < partitionMinGPTEntryBytes ||
-		manifest.GPTEntrySize > partitionMaxGPTEntryBytes ||
-		manifest.GPTEntrySize%8 != 0 ||
-		uint64(manifest.GPTEntryCount)*uint64(manifest.GPTEntrySize) > partitionMaxGPTArrayBytes {
-		return fmt.Errorf("%w: manifest GPT geometry is invalid", ErrGPTMetadataBackupRejected)
-	}
 	for _, region := range manifest.Regions {
 		expectedPath, known := expectedPaths[region.Name]
 		if !known || region.ArchivePath != expectedPath || region.SectorCount == 0 ||
