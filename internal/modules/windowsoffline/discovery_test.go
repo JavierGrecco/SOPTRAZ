@@ -271,7 +271,6 @@ func TestSelectInstallationHandlesMissingVolumeAndUnavailableSource(t *testing.T
 	}
 }
 
-
 func backingJSONForTest(volumeRef, status string, mutations bool) []byte {
 	value := struct {
 		SchemaVersion          string `json:"schema_version"`
@@ -329,7 +328,7 @@ func TestCollectRejectsInvalidOrMismatchedPhysicalBackingJSON(t *testing.T) {
 					Ref:              testVolumeRef,
 					FileSystem:       "NTFS",
 					InspectionStatus: VolumeAvailable,
-					PhysicalBacking:  tc.backing,
+					PhysicalBacking: tc.backing,
 				}},
 			}})
 			if len(report.Volumes) != 1 || len(report.Volumes[0].PhysicalBacking) != 0 {
