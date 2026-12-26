@@ -193,6 +193,7 @@ func TestDiskInventoryBindingPartitionPlanBlocksRevalidationMismatch(t *testing.
 	}
 	if plan.Status != partitionplan.StatusBlocked || plan.IdentityVerified ||
 		plan.PlannedPartition != nil || plan.FreeGap != nil ||
+		len(plan.After) != len(plan.Before) ||
 		!hasPartitionPlanBindingFinding(plan, "disk_selection_revalidation_failed") {
 		t.Fatalf("identity mismatch was not blocked: %+v", plan)
 	}
