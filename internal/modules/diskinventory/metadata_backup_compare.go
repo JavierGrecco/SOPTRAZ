@@ -32,6 +32,7 @@ type PartitionMetadataBackupRangeMatch struct {
 }
 
 type PartitionMetadataBackupComparison struct {
+	Status                    string                                `json:"status"`
 	SchemaVersion             string                                `json:"schema_version"`
 	SourceStableID            string                                `json:"source_stable_id"`
 	DiskSizeBytes             uint64                                `json:"disk_size_bytes"`
