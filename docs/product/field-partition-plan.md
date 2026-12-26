@@ -75,7 +75,13 @@ El núcleo incorpora `ComparePartitionMetadataBackups`: valida ambos ZIP, exige 
 
 `layout_ranges_identical` significa que todas las particiones de datos tienen exactamente los mismos límites LBA en ambas capturas; no significa que los tipos, filesystem, contenido o arranque sean equivalentes. La cronología solo ordena las capturas: no prueba que haya ocurrido una conversión correcta ni que no existan escrituras intermedias.
 
-**Estado de exposición:** la API de comparación y sus pruebas están en el módulo de almacenamiento. Todavía no hay una pantalla ni un comando CLI para cargar dos ZIP y presentar el diff; la próxima conexión será en el expediente Field Rescue Case para que el técnico pueda revisar las diferencias antes de cualquier intervención. La comparación no habilita restauración, no modifica archivos de respaldo ni escribe sobre discos.
+**Estado de exposición:** la API está conectada al comando CLI `partition-compare`; la pantalla/expediente Field Rescue Case todavía está pendiente. Ejemplo:
+
+```sh
+soptraz partition-compare --mbr-backup antes-mbr.zip --gpt-backup despues-gpt.zip --json
+```
+
+El comando lee dos ZIP locales acotados, exige rutas distintas y valida ambos archivos completos sin extraer contenido a carpetas. Compara la misma huella, capacidad, sector lógico, rangos y marcas de tiempo. La comparación no habilita restauración, no modifica archivos de respaldo ni escribe sobre discos.
 
 ## Bloqueos deliberados
 
@@ -100,7 +106,7 @@ El handle de lectura compartido no demuestra exclusividad: Windows u otro proces
 ## Siguiente secuencia
 
 1. Completar la matriz de laboratorio: fallos de lectura/escritura, cancelación durante la captura, enlaces EBR múltiples, cadenas al límite de 128 entradas, sectores 4Kn y restauración/rollback sobre imágenes raw temporales.
-2. Conectar `ComparePartitionMetadataBackups` al expediente Field Rescue Case y a Toolbox para cargar dos ZIP ya validados y presentar rangos coincidentes/exclusivos; la API de comparación ya existe en el núcleo.
+2. Conectar `partition-compare` al expediente Field Rescue Case y a Toolbox para cargar dos ZIP ya validados y presentar rangos coincidentes/exclusivos sin depender de la terminal.
 3. Incorporar topología de volúmenes, BitLocker/cifrado y grafo de arranque antes de planificar eliminación o formato.
 4. Evaluar una siguiente capa de integración de VHD/VHDX o loop devices dentro de una VM de laboratorio para comprobar interacción con los drivers del sistema operativo. Mantener el ejecutor de laboratorio separado de dispositivos físicos y usar únicamente imágenes desechables.
 5. Mantener la restauración física bloqueada hasta demostrar rollback robusto, comparación posterior de cada región, revalidación de identidad justo antes de escribir, exclusión de escritores, autorización humana independiente y revisión de seguridad. Nunca aceptar scripts DiskPart libres ni invocar herramientas desde la IA.
