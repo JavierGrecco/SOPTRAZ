@@ -615,6 +615,8 @@ export default function ToolboxPage({
     setPhysicalDiskEnumeration(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalDiskPartitionError(null);
+    setPartitionPlanReport(null);
+    setPartitionPlanError(null);
     setPhysicalNTFSPreview(null);
     setPhysicalNTFSError(null);
     setPhysicalNTFSBusy(null);
@@ -1202,7 +1204,7 @@ export default function ToolboxPage({
             <h3>Discos físicos y mapa de particiones</h3>
             <p>Enumera los discos físicos en Windows/WinPE y permite consultar su tabla GPT o MBR desde Field. Antes de abrir la tabla, SOPTRAZ vuelve a enumerar y verifica la misma huella; los discos ambiguos o con inventario parcial quedan bloqueados.</p>
           </div>
-          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null}>
+          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null || partitionPlanBusy}>
             {physicalDiskBusy ? "Enumerando discos…" : "Examinar discos"}
           </button>
         </div>
@@ -1230,7 +1232,7 @@ export default function ToolboxPage({
                 type="button"
                 className="tb-offline-select-button"
                 onClick={() => disk.device.stable_id && inspectPhysicalDiskPartitions(disk.device.stable_id)}
-                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null}
+                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null || partitionPlanBusy}
               >
                 {physicalDiskPartitionBusy === disk.device.stable_id ? "Revalidando e inspeccionando…" : "Ver tabla de particiones"}
               </button>
@@ -1360,7 +1362,7 @@ export default function ToolboxPage({
                   type="button"
                   className="tb-offline-select-button"
                   onClick={() => inspectPhysicalNTFSPartition(partition)}
-                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null}
+                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null || partitionPlanBusy}
                 >
                   {physicalNTFSBusy === String(partition.number) ? "Analizando NTFS…" : "Analizar NTFS y directorios"}
                 </button>
