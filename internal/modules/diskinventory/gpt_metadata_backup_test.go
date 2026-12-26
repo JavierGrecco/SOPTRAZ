@@ -159,6 +159,29 @@ func TestValidateGPTMetadataBackupRejectsTamperedManifestRangesAndRawHeaders(t *
 			t.Fatalf("tampered entry array error = %v, want rejected", err)
 		}
 	})
+
+	t.Run("unsupported GPT revision with hashes recomputed", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		backup = mutateGPTMetadataBackupRegionForTest(t, backup, "primary_header", func(raw []byte) {
+			binary.LittleEndian.PutUint32(raw[8:12], 0x00020000)
+		})
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("unsupported GPT revision error = %v, want rejected", err)
+		}
+	})
+
+	t.Run("hybrid protective MBR with hashes recomputed", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		backup = mutateGPTMetadataBackupRegionForTest(t, backup, "protective_mbr", func(raw []byte) {
+			entry := raw[partitionMBRPartitionOffset+partitionMBRPartitionBytes : partitionMBRPartitionOffset+2*partitionMBRPartitionBytes]
+			entry[4] = 0x07
+			binary.LittleEndian.PutUint32(entry[8:12], 34)
+			binary.LittleEndian.PutUint32(entry[12:16], 10)
+		})
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("hybrid protective MBR error = %v, want rejected", err)
+		}
+	})
 }
 
 func cloneGPTMetadataBackup(source GPTMetadataBackup) GPTMetadataBackup {
