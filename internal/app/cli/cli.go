@@ -107,6 +107,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDiskList(args, stdout, stderr)
 	case "disk-partitions":
 		return runDiskPartitions(args, stdout, stderr)
+	case "partition-plan":
+		return runPartitionPlan(args, stdout, stderr)
 	case "ntfs-scan":
 		return runNTFSScan(args, stdout, stderr)
 	case "ntfs-evidence-report":
@@ -145,7 +147,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|ntfs-evidence-report|organization-security-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|partition-plan|ntfs-evidence-report|organization-security-profile> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])
@@ -348,6 +350,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz disk-inventory --source /dev/disco --destination /ruta/destino [--json]")
 	fmt.Fprintln(w, "  soptraz disk-list [--json]  (Windows, solo lectura; números temporales)")
 	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
+	fmt.Fprintln(w, "  soptraz partition-plan --select sha256:<huella> --start-lba N --size-bytes N --type windows-data|linux-filesystem [--json]  (Windows, dry-run GPT)")
 	fmt.Fprintln(w, "  soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
 	fmt.Fprintln(w, "  soptraz ntfs-usn-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]")
 	fmt.Fprintln(w, "  soptraz ntfs-log-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-bytes N] [--max-records N] [--ndjson]")
@@ -373,5 +376,5 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "ntfs-log-scan inspecciona $LogFile, decodifica redo/undo como metadatos y agrupa transacciones sin reproducirlas. Los LSN no son fechas y la ventana es circular.")
 	fmt.Fprintln(w, "ntfs-scan-partition toma una partición por identidad estable + firma + rango LBA, revalida el disco antes y después y solo está soportado desde el proveedor físico Windows/WinPE.")
 	fmt.Fprintln(w, "ntfs-copy-partition exporta un stream MFT de la partición física revalidada, exige destino nuevo y SHA-256, y elimina el archivo parcial cuando la operación no queda validada.")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. partition-plan vuelve a leer una unidad por huella, calcula solo un nuevo hueco interior entre particiones GPT verificadas y deja bloqueados borrado/formateo/escrituras. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }
