@@ -1,6 +1,6 @@
 # Informe de tabla de particiones (base de solo lectura)
 
-**Estado:** parser GPT/MBR, clasificación de tipos y primer adaptador nativo Windows agregados en la rama de trabajo. `InspectWindowsPhysicalDiskPartitions` consulta un dispositivo `PhysicalDriveN` real. Todavía no existe un comando CLI ni una pantalla Desktop para esta capacidad.
+**Estado:** parser GPT/MBR, clasificación de tipos, adaptador nativo Windows y comando CLI `disk-partitions` agregados en la rama de trabajo. `InspectWindowsPhysicalDiskPartitions` consulta un dispositivo `PhysicalDriveN` real; la GUI Desktop para inventario y el executor de particiones siguen pendientes. La vista previa GPT read-only está documentada en [planificador de particiones](field-partition-plan.md).
 
 ## Parser y clasificación
 
