@@ -117,9 +117,13 @@ func testEncodeGPTGUID(value string) []byte {
 		panic(err)
 	}
 	second, err := strconv.ParseUint(parts[1], 16, 16)
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	third, err := strconv.ParseUint(parts[2], 16, 16)
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	tail, err := hex.DecodeString(parts[3] + parts[4])
 	if err != nil || len(tail) != 8 {
 		panic("invalid GPT fixture GUID tail")
