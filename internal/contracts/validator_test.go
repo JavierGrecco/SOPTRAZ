@@ -40,6 +40,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"ntfs-partition-inspection", "ntfs-partition-inspection.example.json"},
 		{"ntfs-stream-copy", "ntfs-stream-copy.example.json"},
 		{"ntfs-evidence-report", "ntfs-evidence-report.example.json"},
+		{"partition-plan", "partition-plan.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
 	}
 	for _, tc := range cases {
