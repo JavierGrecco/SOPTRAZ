@@ -187,7 +187,7 @@ func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInvento
 	if !validLayout {
 		plan.block("partition_layout_invalid", "Las entradas existentes contienen geometría inconsistente, rangos fuera del disco o solapamientos.")
 	}
-	if request.Operation == OperationCreate {
+	if request.Operation == OperationCreate && !hasBlocker(plan.Findings) {
 		planned, gap, ok := buildCreatePartition(request, inventory, ordered)
 		if !ok {
 			plan.block("requested_region_not_in_verified_gap", "El rango solicitado no cabe íntegramente en un hueco interior libre, acotado por dos particiones GPT existentes.")
@@ -314,6 +314,15 @@ func toRange(entry diskinventory.PartitionTableEntry) PartitionRange {
 
 func validGUID(value string) bool {
 	return guidPattern.MatchString(value) && !strings.EqualFold(value, "00000000-0000-0000-0000-000000000000")
+}
+
+func hasBlocker(findings []Finding) bool {
+	for _, finding := range findings {
+		if finding.Severity == "blocker" {
+			return true
+		}
+	}
+	return false
 }
 
 func (plan *Plan) block(code, message string) {
