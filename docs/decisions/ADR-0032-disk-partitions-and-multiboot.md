@@ -1,6 +1,6 @@
 # ADR-0032 — Administración segura de particiones y arranque multi-OS
 
-- **Estado:** decisión de arquitectura aceptada; diseño y requisitos documentados. No hay motor de particionado ni reparación multi-OS implementados.
+- **Estado:** decisión de arquitectura aceptada. Inventario GPT/MBR read-only y primera vista previa GPT de creación en hueco interior están implementados en la rama de trabajo; no hay executor de particiones ni reparación multi-OS habilitados.
 - **Fecha:** 2026-12-18
 - **Ámbito:** Field Rescue / Disk & Boot Management.
 - **Relacionado:** ADR-0030 (Registry offline), ADR-0031 (EVTX offline), Issue #148, Issue #5/M1.4, Issue #4/M1.5, #121 y #136.
@@ -138,7 +138,7 @@ Bloquear cambios y ofrecer solo diagnóstico/orientación cuando:
 ### 10. Entrega por etapas
 
 - **P0 — inventario de disco y grafo de arranque, solo lectura:** resolver identidad física (#136), GPT/MBR, roles y ESPs; detectar OS/volúmenes/cifrado; capturar BCD/UEFI/GRUB de forma limitada.
-- **P1 — backup de metadatos y planificador:** exportar tabla y sectores GPT/MBR a un destino aparte; snapshot del mapa antes/después; cálculo de espacio, alineación y dependencias; dry-run y simulación.
+- **P1 — backup de metadatos y planificador:** la vista previa GPT read-only de creación en un hueco interior está implementada en `partition-plan`; el backup verificable de metadatos, el snapshot persistente y el grafo de dependencias siguen pendientes.
 - **P2 — preparación de discos vacíos/nuevos:** GPT/MBR y particiones con templates explícitos para destino limpio; formato de particiones recién creadas. Nunca borrar un disco interno para instalar sin confirmación.
 - **P3 — gestión simple de particiones de datos:** crear/eliminar/formatear particiones no-SO y no-boot; crecimiento/reducción solo para combinaciones filesystem/plataforma probadas.
 - **P4 — reparación de arranque de un solo SO:** Windows BCD/EFI y Linux GRUB/systemd-boot, preservando las otras entradas y probando la cadena completa.
