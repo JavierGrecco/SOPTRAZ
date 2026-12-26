@@ -107,7 +107,7 @@ func TestPartitionCompareCommandRejectsInvalidArgumentsBeforeOpeningFiles(t *tes
 }
 
 func TestPartitionCompareCommandRejectsSamePathAndCorruptArchive(t *testing.T) {
-	mbrPath, gptPath := writePartitionComparisonFixtures(t)
+	mbrPath, _ := writePartitionComparisonFixtures(t)
 
 	t.Run("same file path", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
