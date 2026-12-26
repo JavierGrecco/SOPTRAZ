@@ -178,3 +178,32 @@ func TestVerifyMBRMetadataRestoreRollsBackPartialVirtualWrite(t *testing.T) {
 		t.Fatal("rollback did not restore the original disposable image bytes")
 	}
 }
+
+func TestVerifyMBRMetadataRestoreReportsUnverifiedRollbackFailure(t *testing.T) {
+	source := makeMBRWithEBRBackupFixture()
+	backup, err := BuildMBRMetadataBackup(context.Background(), bytes.NewReader(source), mbrBackupFixtureInventory(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetBytes := bytes.Repeat([]byte{0x5A}, len(source))
+	target, err := NewDisposableVirtualDiskImage(targetBytes, 512)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := target.Close(); err != nil {
+			t.Errorf("close disposable image: %v", err)
+		}
+	}()
+	target.failWriteNumber = 2
+	target.failRollback = true
+	result, err := VerifyMBRMetadataBackupRestoreOnVirtualDisk(backup, target)
+	if err == nil {
+		t.Fatal("injected restore and rollback failures were accepted")
+	}
+	if result.Status != "rollback_unverified" || !result.RollbackAttempted ||
+		result.RollbackVerified || result.RestoreVerified ||
+		result.PhysicalDiskWritesEnabled {
+		t.Fatalf("rollback failure was not reported fail-closed: %#v error=%v", result, err)
+	}
+}
