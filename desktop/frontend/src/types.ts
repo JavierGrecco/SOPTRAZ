@@ -1156,6 +1156,55 @@ export interface PhysicalPartitionTable {
   findings: DiskInventoryFinding[];
 }
 
+export interface PhysicalPartitionPlanFinding {
+  code: string;
+  severity: string;
+  message: string;
+}
+
+export interface PhysicalPartitionPlanRange {
+  number?: number;
+  first_lba: number;
+  last_lba: number;
+  size_bytes: number;
+  type_guid?: string;
+  role_hint?: string;
+  is_new: boolean;
+}
+
+export interface PhysicalPartitionPlan {
+  schema_version: string;
+  generated_at: string;
+  status: string;
+  operation: string;
+  target_stable_id?: string;
+  disk_guid?: string;
+  disk_size_bytes?: number;
+  logical_sector_size_bytes?: number;
+  alignment_bytes: number;
+  free_gap?: { first_lba: number; last_lba: number; size_bytes: number };
+  planned_partition?: {
+    first_lba: number;
+    last_lba: number;
+    size_bytes: number;
+    type_guid: string;
+    partition_type: string;
+    role_hint: string;
+    entry_slot_assigned: boolean;
+    filesystem_state: string;
+  };
+  before: PhysicalPartitionPlanRange[];
+  after: PhysicalPartitionPlanRange[];
+  identity_verified: boolean;
+  inventory_fresh: boolean;
+  exclusive_access_proven: boolean;
+  execution_enabled: boolean;
+  disk_writes_enabled: boolean;
+  mutations_applied: boolean;
+  findings: PhysicalPartitionPlanFinding[];
+  scope_note: string;
+}
+
 export interface PhysicalDiskPartitionInventory {
   device: PhysicalDiskDevice;
   bus_type: number;
