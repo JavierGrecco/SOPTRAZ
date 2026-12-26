@@ -103,6 +103,13 @@ func TestPartitionPlanCommandBlocksPartialAndChangedInventory(t *testing.T) {
 			},
 			code: "target_identity_mismatch",
 		},
+		{
+			name: "physical bus changed after disk selection",
+			edit: func(inventory *diskinventory.PhysicalDiskPartitionInventory) {
+				inventory.BusType++
+			},
+			code: "disk_selection_revalidation_failed",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,6 +132,10 @@ func TestPartitionPlanCommandBlocksPartialAndChangedInventory(t *testing.T) {
 			}
 			if !found || plan.ExecutionEnabled || plan.MutationsApplied {
 				t.Fatalf("expected blocker %q: %#v", tc.code, plan)
+			}
+			if tc.code == "disk_selection_revalidation_failed" &&
+				(plan.PlannedPartition != nil || plan.FreeGap != nil || len(plan.After) != len(plan.Before)) {
+				t.Fatalf("revalidation failure retained a proposed partition: %#v", plan)
 			}
 		})
 	}
