@@ -29,59 +29,59 @@ func validInventory(sector uint32) diskinventory.PhysicalDiskPartitionInventory 
 		PhysicalSectorSizeBytes: 4096,
 		DiskSizeBytes:           diskSize,
 		PartitionTable: diskinventory.PartitionTable{
-			Scheme: diskinventory.PartitionSchemeGPT,
-			Status: diskinventory.PartitionTableValid,
-			Integrity: diskinventory.PartitionIntegrityGPTBothCopies,
+			Scheme:                 diskinventory.PartitionSchemeGPT,
+			Status:                 diskinventory.PartitionTableValid,
+			Integrity:              diskinventory.PartitionIntegrityGPTBothCopies,
 			LogicalSectorSizeBytes: sector,
-			DiskSizeBytes: diskSize,
-			TotalSectors: diskSectors,
-			DiskGUID: testDiskGUID,
-			PrimaryHeaderStatus: "valid",
-			BackupHeaderStatus: "valid",
-			BackupEntriesChecked: true,
-			BackupEntriesMatch: true,
+			DiskSizeBytes:          diskSize,
+			TotalSectors:           diskSectors,
+			DiskGUID:               testDiskGUID,
+			PrimaryHeaderStatus:    "valid",
+			BackupHeaderStatus:    "valid",
+			BackupEntriesChecked:   true,
+			BackupEntriesMatch:     true,
 			Partitions: []diskinventory.PartitionTableEntry{
 				{
-					Number: 1,
-					TypeGUID: "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+					Number:     1,
+					TypeGUID:   "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
 					UniqueGUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-					FirstLBA: 2048, LastLBA: firstEnd,
+					FirstLBA:   2048, LastLBA: firstEnd,
 					SizeBytes: (firstEnd - 2048 + 1) * uint64(sector),
 					TypeLabel: "EFI System Partition",
-					RoleHint: "efi_system_partition_candidate",
+					RoleHint:  "efi_system_partition_candidate",
 				},
 				{
-					Number: 2,
-					TypeGUID: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+					Number:     2,
+					TypeGUID:   "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
 					UniqueGUID: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
-					FirstLBA: secondStart, LastLBA: secondEnd,
+					FirstLBA:   secondStart, LastLBA: secondEnd,
 					SizeBytes: (secondEnd - secondStart + 1) * uint64(sector),
 					TypeLabel: "Microsoft Basic Data",
-					RoleHint: "microsoft_basic_data_candidate",
+					RoleHint:  "microsoft_basic_data_candidate",
 				},
 			},
 			Findings: []diskinventory.Finding{},
 		},
-		CollectionStatus: diskinventory.CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
+		CollectionStatus:      diskinventory.CollectionOK,
+		IdentityVerified:      true,
+		PhysicalBusSupported:  true,
+		ReadOnlyHandle:        true,
 		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []diskinventory.Finding{},
+		MutationsApplied:      false,
+		Findings:              []diskinventory.Finding{},
 	}
 }
 
 func validRequest(inventory diskinventory.PhysicalDiskPartitionInventory) Request {
 	return Request{
-		Operation: OperationCreate,
-		TargetStableID: inventory.Device.StableID,
-		ExpectedDiskGUID: inventory.PartitionTable.DiskGUID,
-		ExpectedDiskSizeBytes: inventory.DiskSizeBytes,
+		Operation:                  OperationCreate,
+		TargetStableID:             inventory.Device.StableID,
+		ExpectedDiskGUID:           inventory.PartitionTable.DiskGUID,
+		ExpectedDiskSizeBytes:      inventory.DiskSizeBytes,
 		ExpectedLogicalSectorBytes: inventory.LogicalSectorSizeBytes,
-		StartLBA: 536576,
-		SizeBytes: 16 << 20,
-		PartitionType: TypeWindowsData,
+		StartLBA:                   536576,
+		SizeBytes:                  16 << 20,
+		PartitionType:              TypeWindowsData,
 	}
 }
 
@@ -175,15 +175,25 @@ func TestBuildRejectsStaleIdentityGeometryAndIncompleteGPT(t *testing.T) {
 		edit func(*Request, *diskinventory.PhysicalDiskPartitionInventory)
 		want string
 	}{
-		{"target fingerprint mismatch", func(r *Request, _ *diskinventory.PhysicalDiskPartitionInventory) { r.TargetStableID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }, "target_identity_mismatch"},
-		{"disk guid changed", func(r *Request, _ *diskinventory.PhysicalDiskPartitionInventory) { r.ExpectedDiskGUID = "22222222-3333-4444-5555-666666666666" }, "disk_guid_changed"},
+		{"target fingerprint mismatch", func(r *Request, _ *diskinventory.PhysicalDiskPartitionInventory) {
+			r.TargetStableID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		}, "target_identity_mismatch"},
+		{"disk guid changed", func(r *Request, _ *diskinventory.PhysicalDiskPartitionInventory) {
+			r.ExpectedDiskGUID = "22222222-3333-4444-5555-666666666666"
+		}, "disk_guid_changed"},
 		{"capacity changed", func(r *Request, _ *diskinventory.PhysicalDiskPartitionInventory) { r.ExpectedDiskSizeBytes-- }, "disk_capacity_changed"},
 		{"identity not verified", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) { i.IdentityVerified = false }, "physical_identity_unverified"},
 		{"shared or unsafe read handle", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) { i.ReadOnlyHandle = false }, "read_only_handle_missing"},
-		{"GPT backup copies differ", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) { i.PartitionTable.BackupEntriesMatch = false }, "gpt_dual_copy_verification_required"},
-		{"GPT status partial", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) { i.PartitionTable.Status = diskinventory.PartitionTablePartial }, "inventory_incomplete"},
+		{"GPT backup copies differ", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) {
+			i.PartitionTable.BackupEntriesMatch = false
+		}, "gpt_dual_copy_verification_required"},
+		{"GPT status partial", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) {
+			i.PartitionTable.Status = diskinventory.PartitionTablePartial
+		}, "inventory_incomplete"},
 		{"not fresh", func(_ *Request, _ *diskinventory.PhysicalDiskPartitionInventory) {}, "inventory_not_fresh"},
-		{"MBR is out of scope", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) { i.PartitionTable.Scheme = diskinventory.PartitionSchemeMBR }, "gpt_dual_copy_verification_required"},
+		{"MBR is out of scope", func(_ *Request, i *diskinventory.PhysicalDiskPartitionInventory) {
+			i.PartitionTable.Scheme = diskinventory.PartitionSchemeMBR
+		}, "gpt_dual_copy_verification_required"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,7 +213,7 @@ func TestBuildRejectsOverlappingOrOutOfBoundsExistingLayout(t *testing.T) {
 	inventory := validInventory(512)
 	inventory.PartitionTable.Partitions[1].FirstLBA = inventory.PartitionTable.Partitions[0].LastLBA
 	inventory.PartitionTable.Partitions[1].SizeBytes =
-		(inventory.PartitionTable.Partitions[1].LastLBA-inventory.PartitionTable.Partitions[1].FirstLBA+1)*512
+		(inventory.PartitionTable.Partitions[1].LastLBA - inventory.PartitionTable.Partitions[1].FirstLBA + 1) * 512
 	plan := Build(validRequest(inventory), inventory, true)
 	if plan.Status != StatusBlocked || !hasFinding(plan, "partition_layout_invalid") {
 		t.Fatalf("overlapping source layout was accepted: %#v", plan)
