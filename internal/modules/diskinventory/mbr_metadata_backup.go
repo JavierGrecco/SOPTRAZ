@@ -418,6 +418,7 @@ type DisposableVirtualDiskImage struct {
 	writes             int
 	failWriteNumber    int
 	writeFailureUsed   bool
+	failRollback        bool
 	closed             bool
 }
 
