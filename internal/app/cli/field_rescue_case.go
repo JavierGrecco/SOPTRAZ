@@ -21,14 +21,14 @@ import (
 )
 
 const (
-	fieldRescueCaseTimeout            = 4 * time.Minute
-	fieldRescueMaxNTFSPartitions      = 8
+	fieldRescueCaseTimeout             = 4 * time.Minute
+	fieldRescueMaxNTFSPartitions       = 8
 	fieldRescueMaxWindowsInstallations = 4
-	fieldRescueNTFSMaxEntries         = uint64(300)
-	fieldRescueNTFSMaxIndexEntries    = uint64(300)
-	fieldRescueNTFSMaxJournalBytes    = uint64(8 << 20)
-	fieldRescueNTFSMaxJournalRecords  = uint64(1000)
-	fieldRescueMaxCaseJSONBytes       = 64 << 20
+	fieldRescueNTFSMaxEntries          = uint64(300)
+	fieldRescueNTFSMaxIndexEntries     = uint64(300)
+	fieldRescueNTFSMaxJournalBytes     = uint64(8 << 20)
+	fieldRescueNTFSMaxJournalRecords   = uint64(1000)
+	fieldRescueMaxCaseJSONBytes        = 64 << 20
 )
 
 type fieldRescueCaseDiskEnumerator func(context.Context) (diskinventory.PhysicalDiskEnumeration, error)
@@ -376,9 +376,9 @@ func runFieldRescueCaseWithProviders(
 				"evtx_status":              "not_collected",
 			},
 			"ntfs": map[string]any{
-				"status": ntfsStatus,
-				"relation": "exact_disk_partition_signature_and_LBA_range",
-				"reason": "MFT, $I30, USN y $LogFile se consultan solo para particiones NTFS que coinciden con extents completos del volumen Windows y una firma física exacta; las lecturas son acotadas y de solo lectura.",
+				"status":      ntfsStatus,
+				"relation":    "exact_disk_partition_signature_and_LBA_range",
+				"reason":      "MFT, $I30, USN y $LogFile se consultan solo para particiones NTFS que coinciden con extents completos del volumen Windows y una firma física exacta; las lecturas son acotadas y de solo lectura.",
 				"inspections": ntfsInspections,
 			},
 			"rescue_readiness": map[string]any{"status": "not_collected", "relation": "not_collected"},
@@ -394,7 +394,7 @@ func runFieldRescueCaseWithProviders(
 			"mutations_reported_by_any_source":           mutationsReported,
 			"disk_writes_enabled_reported_by_any_source": diskWritesReported,
 			"tools_invoked_reported_by_any_source":       toolsInvokedReported,
-			"scope_note": "La recolección consulta el inventario físico, referencias UEFI, particiones EFI/BCD y volúmenes Windows offline mediante handles de consulta compartidos. No demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y la tabla GPT/MBR no son atómicas frente a hotplug o cambios externos; cualquier acción posterior debe volver a enumerar y revalidar el objetivo. No se ejecutan reparaciones, formateos, borrados ni cambios de particiones o arranque.",
+			"scope_note":                                 "La recolección consulta el inventario físico, referencias UEFI, particiones EFI/BCD y volúmenes Windows offline mediante handles de consulta compartidos. No demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y la tabla GPT/MBR no son atómicas frente a hotplug o cambios externos; cualquier acción posterior debe volver a enumerar y revalidar el objetivo. No se ejecutan reparaciones, formateos, borrados ni cambios de particiones o arranque.",
 		},
 		"privacy_notice": "La huella estable SHA-256 es pseudónima y correlacionable entre informes; las referencias Volume GUID, rutas EFI, nombres y rutas de archivos NTFS, nombres de directorios e identificadores de MFT/USN/LSN son evidencia técnica sensible. El Registro incluido se limita a una allowlist de nueve campos. Revisá el expediente antes de compartirlo.",
 		"scope_note":     "Captura de Field Rescue CLI. Reúne inventario físico, firmware UEFI, mapa de particiones UEFI, inspecciones EFI/BCD y volúmenes Windows offline. El Registro allowlisted y NTFS se incorporan solo cuando la instalación y el volumen completo quedan vinculados a un único extent físico exacto del disco objetivo. Para NTFS se obtienen muestras acotadas de MFT, $I30, USN y $LogFile. EVTX no se copia por defecto porque su staging escribe en el entorno temporal; requiere un paso explícito separado. La cobertura se declara parcial.",
@@ -450,6 +450,12 @@ func fieldRescueCorrelatedWindowsInstallations(
 	for _, installation := range report.Installations {
 		volume, ok := volumes[strings.ToUpper(installation.VolumeRef)]
 		if !ok || len(volume.PhysicalBacking) == 0 {
+			continue
+		}
+		var backing diskinventory.WindowsVolumeBackingReport
+		if err := diskinventoryStrictUnmarshal(volume.PhysicalBacking, &backing); err != nil ||
+			diskinventory.ValidateWindowsVolumeBackingReport(backing, volume.Ref) != nil ||
+			backing.Status != diskinventory.WindowsVolumeBackingCorrelated {
 			continue
 		}
 		targetExtents := fieldRescueCorrelatedWindowsVolume(volume, selected, inventory)
@@ -618,8 +624,8 @@ func fieldRescueCollectRegistryMetadata(
 			len(backing.Extents) != 1 || len(targetExtents) != 1 {
 			reports = append(reports, map[string]any{
 				"installation_id": installation.ID,
-				"status": "not_collected",
-				"reason": "la captura de Registro requiere un único extent completo, perteneciente al disco seleccionado",
+				"status":          "not_collected",
+				"reason":          "la captura de Registro requiere un único extent completo, perteneciente al disco seleccionado",
 			})
 			notCollected++
 			continue
@@ -627,8 +633,8 @@ func fieldRescueCollectRegistryMetadata(
 		if err := ctx.Err(); err != nil {
 			reports = append(reports, map[string]any{
 				"installation_id": installation.ID,
-				"status": "partial",
-				"reason": "la captura se interrumpió antes de adquirir las hives",
+				"status":          "partial",
+				"reason":          "la captura se interrumpió antes de adquirir las hives",
 			})
 			notCollected++
 			break
@@ -636,8 +642,8 @@ func fieldRescueCollectRegistryMetadata(
 		bundle := windowsoffline.ReadSelectedRegistryMetadataBundle(
 			ctx, discovery, snapshotSource, installation.ID,
 		)
-		targetExtents := fieldRescueCorrelatedWindowsSelection(bundle.Selection, selected, inventory)
-		linked := bundle.Selection.Selected && len(targetExtents) > 0
+		freshTargetExtents := fieldRescueCorrelatedWindowsSelection(bundle.Selection, selected, inventory)
+		linked := bundle.Selection.Selected && len(freshTargetExtents) > 0
 		status := bundle.Status
 		relation := "fresh_installation_selection_and_exact_physical_volume_extents"
 		if linked {
@@ -655,11 +661,11 @@ func fieldRescueCollectRegistryMetadata(
 			notCollected++
 		}
 		reports = append(reports, map[string]any{
-			"installation_id": installation.ID,
-			"status": status,
-			"relation": relation,
-			"matched_target_extents": len(targetExtents),
-			"report": bundle,
+			"installation_id":        installation.ID,
+			"status":                 status,
+			"relation":               relation,
+			"matched_target_extents": len(freshTargetExtents),
+			"report":                 bundle,
 		})
 		mutations = mutations || bundle.MutationsApplied
 		diskWrites = diskWrites || bundle.DiskWritesEnabled
@@ -735,9 +741,9 @@ func fieldRescueCollectNTFSEvidence(
 			backing.Status != diskinventory.WindowsVolumeBackingCorrelated ||
 			len(backing.Extents) != 1 || len(extents) != 1 {
 			reports = append(reports, map[string]any{
-				"status": "not_collected",
-				"reason": "el volumen tiene varios extents físicos; no se trata cada partición como un NTFS independiente",
-				"volume_ref": volume.Ref,
+				"status":           "not_collected",
+				"reason":           "el volumen tiene varios extents físicos; no se trata cada partición como un NTFS independiente",
+				"volume_ref":       volume.Ref,
 				"physical_extents": len(backing.Extents),
 			})
 			unlinked++
@@ -789,11 +795,11 @@ func fieldRescueCollectNTFSEvidence(
 				continue
 			}
 			selection := diskinventory.NTFSPartitionSelection{
-				DiskFingerprint: selected.Device.StableID,
-				PartitionScheme: extent.PartitionScheme,
-				PartitionNumber: extent.PartitionNumber,
-				PartitionFirstLBA: extent.PartitionFirstLBA,
-				PartitionLastLBA: extent.PartitionLastLBA,
+				DiskFingerprint:          selected.Device.StableID,
+				PartitionScheme:          extent.PartitionScheme,
+				PartitionNumber:          extent.PartitionNumber,
+				PartitionFirstLBA:        extent.PartitionFirstLBA,
+				PartitionLastLBA:         extent.PartitionLastLBA,
 				PartitionSignatureSHA256: signature,
 			}
 			if !diskinventory.ValidNTFSPartitionSelection(selection) {
@@ -809,11 +815,11 @@ func fieldRescueCollectNTFSEvidence(
 			entries := make([]ntfsread.Entry, 0, fieldRescueNTFSMaxEntries)
 			indexEvidence := make([]ntfsread.DirectoryIndexEvidence, 0, fieldRescueNTFSMaxIndexEntries)
 			options := ntfsread.ScanOptions{
-				MaxEntries: fieldRescueNTFSMaxEntries,
-				IncludeDeleted: true,
-				IncludeStreams: true,
-				IncludeIndexes: true,
-				MaxIndexEntries: fieldRescueNTFSMaxIndexEntries,
+				MaxEntries:                      fieldRescueNTFSMaxEntries,
+				IncludeDeleted:                  true,
+				IncludeStreams:                  true,
+				IncludeIndexes:                  true,
+				MaxIndexEntries:                 fieldRescueNTFSMaxIndexEntries,
 				MaxResidualIndexAllocationBytes: 8 << 20,
 			}
 			inspection, scanErr := diskinventory.InspectPhysicalPartitionNTFS(
@@ -919,15 +925,15 @@ func fieldRescueCollectNTFSEvidence(
 				partialEvidence = true
 			}
 			reports = append(reports, map[string]any{
-				"status": status,
-				"relation": "exact_disk_fingerprint_partition_signature_and_LBA_range",
-				"selection": selection,
-				"inspection": inspection,
-				"mft_entries": entries,
+				"status":         status,
+				"relation":       "exact_disk_fingerprint_partition_signature_and_LBA_range",
+				"selection":      selection,
+				"inspection":     inspection,
+				"mft_entries":    entries,
 				"index_evidence": indexEvidence,
-				"usn": usnEvidence,
-				"usn_error": usnErr != nil,
-				"log_file": logEvidence,
+				"usn":            usnEvidence,
+				"usn_error":      usnErr != nil,
+				"log_file":       logEvidence,
 				"log_file_error": logErr != nil,
 			})
 			correlated++

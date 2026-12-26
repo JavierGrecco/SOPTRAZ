@@ -156,14 +156,14 @@ func TestFieldRescuePartitionForExtentRequiresExactByteAndLBARange(t *testing.T)
 	inventory := validPhysicalDiskPartitionInventory()
 	partition := inventory.PartitionTable.Partitions[0]
 	extent := diskinventory.WindowsVolumeBackingExtent{
-		DiskFingerprint: inventory.Device.StableID,
-		PartitionScheme: inventory.PartitionTable.Scheme,
+		DiskFingerprint:        inventory.Device.StableID,
+		PartitionScheme:        inventory.PartitionTable.Scheme,
 		LogicalSectorSizeBytes: inventory.LogicalSectorSizeBytes,
-		PartitionNumber: partition.Number,
-		PartitionFirstLBA: partition.FirstLBA,
-		PartitionLastLBA: partition.LastLBA,
-		StartingOffset: partition.FirstLBA * uint64(inventory.LogicalSectorSizeBytes),
-		ExtentLength: partition.SizeBytes,
+		PartitionNumber:        partition.Number,
+		PartitionFirstLBA:      partition.FirstLBA,
+		PartitionLastLBA:       partition.LastLBA,
+		StartingOffset:         partition.FirstLBA * uint64(inventory.LogicalSectorSizeBytes),
+		ExtentLength:           partition.SizeBytes,
 	}
 	if found, ok := fieldRescuePartitionForExtent(extent, inventory); !ok || found.Number != partition.Number {
 		t.Fatalf("exact partition extent did not resolve: found=%#v ok=%t", found, ok)
@@ -185,39 +185,42 @@ func TestFieldRescueDoesNotScanSpannedNTFSVolumeAsStandalonePartitions(t *testin
 	inventory := validPhysicalDiskPartitionInventory()
 	partition := inventory.PartitionTable.Partitions[0]
 	extent := diskinventory.WindowsVolumeBackingExtent{
-		Index: 0,
-		DiskNumber: selected.DiskNumber,
-		StartingOffset: partition.FirstLBA * uint64(inventory.LogicalSectorSizeBytes),
-		ExtentLength: partition.SizeBytes,
-		Status: diskinventory.WindowsVolumeExtentMatchedUnique,
-		DiskFingerprint: selected.Device.StableID,
-		PartitionScheme: inventory.PartitionTable.Scheme,
+		Index:                  0,
+		DiskNumber:             selected.DiskNumber,
+		StartingOffset:         partition.FirstLBA * uint64(inventory.LogicalSectorSizeBytes),
+		ExtentLength:           partition.SizeBytes,
+		Status:                 diskinventory.WindowsVolumeExtentMatchedUnique,
+		DiskFingerprint:        selected.Device.StableID,
+		PartitionScheme:        inventory.PartitionTable.Scheme,
 		LogicalSectorSizeBytes: inventory.LogicalSectorSizeBytes,
-		PartitionNumber: partition.Number,
-		PartitionFirstLBA: partition.FirstLBA,
-		PartitionLastLBA: partition.LastLBA,
+		PartitionNumber:        partition.Number,
+		PartitionFirstLBA:      partition.FirstLBA,
+		PartitionLastLBA:       partition.LastLBA,
 	}
 	volumeRef := "Volume{test}"
 	secondExtent := diskinventory.WindowsVolumeBackingExtent{
 		Index: 1, DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20,
-		Status: diskinventory.WindowsVolumeExtentMatchedUnique,
-		DiskFingerprint: fieldRescueOtherFingerprint,
-		PartitionScheme: diskinventory.PartitionSchemeGPT,
+		Status:                 diskinventory.WindowsVolumeExtentMatchedUnique,
+		DiskFingerprint:        fieldRescueOtherFingerprint,
+		PartitionScheme:        diskinventory.PartitionSchemeGPT,
 		LogicalSectorSizeBytes: 512,
-		PartitionNumber: 1, PartitionFirstLBA: 2048, PartitionLastLBA: 4095,
+		PartitionNumber:        1, PartitionFirstLBA: 2048, PartitionLastLBA: 4095,
 	}
 	backing := diskinventory.WindowsVolumeBackingReport{
-		SchemaVersion: diskinventory.WindowsVolumeBackingSchemaVersion,
-		GeneratedAt: time.Unix(1, 0).UTC(),
-		VolumeRef: volumeRef,
-		Status: diskinventory.WindowsVolumeBackingCorrelated,
-		EnumerationStatus: diskinventory.CollectionOK,
-		DisksInspected: 2,
-		Extents: []diskinventory.WindowsVolumeBackingExtent{extent, secondExtent},
-		CoverageComplete: true,
-		MutationsApplied: false, DiskWritesEnabled: false,
-		PhysicalReadOnlyProven: false, ExclusiveAccessProven: false,
-		ToolsInvoked: false, Findings: []diskinventory.Finding{},
+		SchemaVersion:          diskinventory.WindowsVolumeBackingSchemaVersion,
+		GeneratedAt:            time.Unix(1, 0).UTC(),
+		VolumeRef:              volumeRef,
+		Status:                 diskinventory.WindowsVolumeBackingCorrelated,
+		EnumerationStatus:      diskinventory.CollectionOK,
+		DisksInspected:         2,
+		Extents:                []diskinventory.WindowsVolumeBackingExtent{extent, secondExtent},
+		CoverageComplete:       true,
+		MutationsApplied:       false,
+		DiskWritesEnabled:      false,
+		PhysicalReadOnlyProven: false,
+		ExclusiveAccessProven:  false,
+		ToolsInvoked:           false,
+		Findings:               []diskinventory.Finding{},
 	}
 	rawBacking, err := json.Marshal(backing)
 	if err != nil {
@@ -226,9 +229,9 @@ func TestFieldRescueDoesNotScanSpannedNTFSVolumeAsStandalonePartitions(t *testin
 	volume := windowsoffline.Volume{Ref: volumeRef, FileSystem: "NTFS", PhysicalBacking: rawBacking}
 	installation := windowsoffline.Installation{ID: "win-test", VolumeRef: volumeRef}
 	installations := []map[string]any{{
-		"installation": installation,
-		"volume": volume,
-		"backing": backing,
+		"installation":   installation,
+		"volume":         volume,
+		"backing":        backing,
 		"target_extents": []diskinventory.WindowsVolumeBackingExtent{extent},
 	}}
 	reports, status, correlated, mutations, diskWrites := fieldRescueCollectNTFSEvidence(

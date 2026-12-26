@@ -266,7 +266,6 @@ func TestValidateEFIFileSystemInspectionReportEnforcesBCDReadOnlyContract(t *tes
 	}
 }
 
-
 func TestPartitionSignatureSHA256UsesExactGPTAndMBRPartitions(t *testing.T) {
 	gptDisk := makeGPTFixture(512, 10000, []partitionFixture{{first: 2048, last: 4095, unique: 0x44, name: "Windows"}})
 	gptTable, err := ParsePartitionTable(bytes.NewReader(gptDisk), 512, uint64(len(gptDisk)))
