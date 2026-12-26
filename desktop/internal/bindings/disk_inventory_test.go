@@ -132,10 +132,10 @@ func testGPTMetadataBackupArchive(t *testing.T, stableID string) diskinventory.G
 	}
 	regionSpec := []struct {
 		name, path string
-		start   uint64
-		sectors uint64
-		valid   uint64
-		seed    byte
+		start      uint64
+		sectors    uint64
+		valid      uint64
+		seed       byte
 	}{
 		{"protective_mbr", "raw/protective-mbr.bin", 0, 1, 512, 1},
 		{"primary_header", "raw/gpt-primary-header.bin", 1, 1, 512, 2},
