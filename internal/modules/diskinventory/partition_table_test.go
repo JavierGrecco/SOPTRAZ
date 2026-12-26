@@ -228,6 +228,12 @@ func TestPartitionTableMBRMarksInvalidEBRChainsPartial(t *testing.T) {
 	binary.LittleEndian.PutUint32(link[8:12], 10)
 	binary.LittleEndian.PutUint32(link[12:16], 50)
 	ebr[510], ebr[511] = 0x55, 0xAA
+	secondEBR := disk[20*512 : 21*512]
+	secondLink := secondEBR[462:478]
+	secondLink[4] = 0x0F
+	binary.LittleEndian.PutUint32(secondLink[8:12], 10)
+	binary.LittleEndian.PutUint32(secondLink[12:16], 50)
+	secondEBR[510], secondEBR[511] = 0x55, 0xAA
 
 	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
 	if err != nil {
