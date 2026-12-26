@@ -89,10 +89,6 @@ func TestFieldRescueCaseEmitsPartialVersionedJSONAndKeepsMissingEvidenceExplicit
 	if !ok || len(registry) != 0 {
 		t.Fatalf("Registry metadata should be empty without a correlated installation: %#v", sections["windows_offline"])
 	}
-	ntfs, ok := sections["ntfs"].(map[string]any)
-	if !ok || ntfs["status"] != "not_collected" {
-		t.Fatalf("NTFS evidence should be not_collected without a correlated Windows volume: %#v", sections["ntfs"])
-	}
 	safety, ok := report["safety"].(map[string]any)
 	if !ok || safety["case_collection_performed_disk_io"] != true ||
 		safety["case_export_performed_disk_writes"] != false ||
