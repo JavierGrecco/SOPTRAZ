@@ -478,7 +478,7 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	for index, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
 		end := start + uint64(len(payload.data))
-		if end > uint64(len(target.data)) || start > math.MaxInt {
+		if end > uint64(len(target.data)) || start > uint64(^uint(0)>>1) {
 			return result, fmt.Errorf("%w: target metadata range is outside the disposable image", ErrMBRMetadataBackupRejected)
 		}
 		snapshots[index] = append([]byte(nil), target.data[int(start):int(end)]...)
