@@ -15,14 +15,14 @@ import (
 func partitionPlanTestInventory() diskinventory.PhysicalDiskPartitionInventory {
 	inventory := validPhysicalDiskPartitionInventory()
 	inventory.PartitionTable.Partitions = append(inventory.PartitionTable.Partitions, diskinventory.PartitionTableEntry{
-		Number: 2,
-		TypeGUID: "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
-		UniqueGUID: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
-		FirstLBA: 600000,
-		LastLBA: 700000,
-		SizeBytes: 100001 * 512,
-		TypeLabel: "Microsoft Basic Data",
-		RoleHint: "microsoft_basic_data_candidate",
+		Number:       2,
+		TypeGUID:     "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+		UniqueGUID:   "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+		FirstLBA:     600000,
+		LastLBA:      700000,
+		SizeBytes:    100001 * 512,
+		TypeLabel:    "Microsoft Basic Data",
+		RoleHint:     "microsoft_basic_data_candidate",
 		RoleEvidence: "gpt_type_guid",
 	})
 	return inventory
@@ -161,12 +161,12 @@ func TestPartitionPlanCommandRejectsMalformedArgumentsBeforeEnumeration(t *testi
 
 func TestPartitionPlanTextOutputExplainsDisabledExecution(t *testing.T) {
 	plan := partitionplan.Build(partitionplan.Request{
-		Operation: partitionplan.OperationCreate,
-		TargetStableID: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		ExpectedDiskGUID: "11111111-2222-3333-4444-555555555555",
-		ExpectedDiskSizeBytes: 1 << 40,
+		Operation:                  partitionplan.OperationCreate,
+		TargetStableID:             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ExpectedDiskGUID:           "11111111-2222-3333-4444-555555555555",
+		ExpectedDiskSizeBytes:      1 << 40,
 		ExpectedLogicalSectorBytes: 512,
-		StartLBA: 536576, SizeBytes: 16 << 20,
+		StartLBA:                   536576, SizeBytes: 16 << 20,
 		PartitionType: partitionplan.TypeWindowsData,
 	}, partitionPlanTestInventory(), true)
 	var stdout bytes.Buffer
