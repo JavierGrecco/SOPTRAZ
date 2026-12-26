@@ -442,11 +442,49 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 	if err := json.Unmarshal(manifestBytes, &embedded); err != nil || !reflect.DeepEqual(embedded, manifest) {
 		return fmt.Errorf("%w: embedded manifest differs from the reported manifest", ErrGPTMetadataBackupRejected)
 	}
+	arrayBytes := uint64(manifest.GPTEntryCount) * uint64(manifest.GPTEntrySize)
+	arraySectors := (arrayBytes + sectorSize - 1) / sectorSize
+	if arrayBytes == 0 || arraySectors == 0 ||
+		manifest.PrimaryEntriesLBA < 2 ||
+		manifest.PrimaryEntriesLBA > manifest.FirstUsableLBA ||
+		arraySectors > manifest.FirstUsableLBA-manifest.PrimaryEntriesLBA ||
+		manifest.BackupEntriesLBA <= manifest.LastUsableLBA ||
+		manifest.BackupEntriesLBA >= totalSectors-1 ||
+		arraySectors > totalSectors-1-manifest.BackupEntriesLBA ||
+		rangesOverlap(manifest.PrimaryEntriesLBA, arraySectors, manifest.BackupEntriesLBA, arraySectors) {
+		return fmt.Errorf("%w: GPT entry array ranges overlap or escape the usable bounds", ErrGPTMetadataBackupRejected)
+	}
+	expectedRegions := map[string]GPTMetadataBackupRegion{
+		"protective_mbr": {
+			Name: "protective_mbr", ArchivePath: expectedPaths["protective_mbr"],
+			StartLBA: 0, SectorCount: 1, ValidBytes: sectorSize, CapturedBytes: sectorSize,
+		},
+		"primary_header": {
+			Name: "primary_header", ArchivePath: expectedPaths["primary_header"],
+			StartLBA: 1, SectorCount: 1, ValidBytes: sectorSize, CapturedBytes: sectorSize,
+		},
+		"primary_entries": {
+			Name: "primary_entries", ArchivePath: expectedPaths["primary_entries"],
+			StartLBA: manifest.PrimaryEntriesLBA, SectorCount: arraySectors,
+			ValidBytes: arrayBytes, CapturedBytes: arraySectors * sectorSize,
+		},
+		"backup_entries": {
+			Name: "backup_entries", ArchivePath: expectedPaths["backup_entries"],
+			StartLBA: manifest.BackupEntriesLBA, SectorCount: arraySectors,
+			ValidBytes: arrayBytes, CapturedBytes: arraySectors * sectorSize,
+		},
+		"backup_header": {
+			Name: "backup_header", ArchivePath: expectedPaths["backup_header"],
+			StartLBA: totalSectors - 1, SectorCount: 1,
+			ValidBytes: sectorSize, CapturedBytes: sectorSize,
+		},
+	}
 	if len(manifest.Regions) != len(expectedPaths) {
 		return fmt.Errorf("%w: manifest does not describe the five required GPT metadata regions", ErrGPTMetadataBackupRejected)
 	}
 
 	seenNames := make(map[string]struct{}, len(manifest.Regions))
+	rawRegions := make(map[string][]byte, len(manifest.Regions))
 	seenPaths := make(map[string]struct{}, len(manifest.Regions))
 	sectorSize := uint64(manifest.LogicalSectorSize)
 	totalSectors := manifest.DiskSizeBytes / sectorSize
@@ -471,6 +509,13 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 			region.SectorCount > totalSectors-region.StartLBA {
 			return fmt.Errorf("%w: metadata region range or file path is invalid", ErrGPTMetadataBackupRejected)
 		}
+		expected, expectedOK := expectedRegions[region.Name]
+		if !expectedOK || region.StartLBA != expected.StartLBA ||
+			region.SectorCount != expected.SectorCount ||
+			region.ValidBytes != expected.ValidBytes ||
+			region.CapturedBytes != expected.CapturedBytes {
+			return fmt.Errorf("%w: metadata region does not match its exact GPT LBA range", ErrGPTMetadataBackupRejected)
+		}
 		if _, exists := seenNames[region.Name]; exists {
 			return fmt.Errorf("%w: manifest contains duplicate region names", ErrGPTMetadataBackupRejected)
 		}
@@ -487,9 +532,94 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 		if region.SHA256 != hex.EncodeToString(digest[:]) {
 			return fmt.Errorf("%w: raw region SHA-256 does not match", ErrGPTMetadataBackupRejected)
 		}
+		rawRegions[region.Name] = data
 	}
 	if len(files) != 6 {
 		return fmt.Errorf("%w: archive contains unreferenced files", ErrGPTMetadataBackupRejected)
+	}
+	if err := validateGPTMetadataBackupRawRegions(manifest, rawRegions); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateGPTMetadataBackupRawRegions(
+	manifest GPTMetadataBackupManifest,
+	regions map[string][]byte,
+) error {
+	sectorSize := uint64(manifest.LogicalSectorSize)
+	totalSectors := manifest.DiskSizeBytes / sectorSize
+	primaryMBR := regions["protective_mbr"]
+	if len(primaryMBR) < 512 || primaryMBR[partitionMBRSignatureOffset] != 0x55 ||
+		primaryMBR[partitionMBRSignatureOffset+1] != 0xAA {
+		return fmt.Errorf("%w: protective MBR signature is invalid", ErrGPTMetadataBackupRejected)
+	}
+	protective := primaryMBR[partitionMBRPartitionOffset : partitionMBRPartitionOffset+partitionMBRPartitionBytes]
+	if protective[0] != 0 || protective[4] != 0xEE ||
+		binary.LittleEndian.Uint32(protective[8:12]) != 1 ||
+		uint64(binary.LittleEndian.Uint32(protective[12:16])) != protectiveMBRSize(totalSectors) {
+		return fmt.Errorf("%w: protective MBR entry is invalid", ErrGPTMetadataBackupRejected)
+	}
+
+	primaryHeader := regions["primary_header"]
+	backupHeader := regions["backup_header"]
+	primaryEntries := regions["primary_entries"]
+	backupEntries := regions["backup_entries"]
+	if err := validateGPTMetadataBackupHeader(primaryHeader, sectorSize, 1, totalSectors-1, manifest); err != nil {
+		return err
+	}
+	if err := validateGPTMetadataBackupHeader(backupHeader, sectorSize, totalSectors-1, 1, manifest); err != nil {
+		return err
+	}
+	validArrayBytes := uint64(manifest.GPTEntryCount) * uint64(manifest.GPTEntrySize)
+	if uint64(len(primaryEntries)) < validArrayBytes || uint64(len(backupEntries)) < validArrayBytes ||
+		!bytes.Equal(primaryEntries[:validArrayBytes], backupEntries[:validArrayBytes]) {
+		return fmt.Errorf("%w: primary and backup GPT entry arrays do not match", ErrGPTMetadataBackupRejected)
+	}
+	primaryCRC := binary.LittleEndian.Uint32(primaryHeader[88:92])
+	backupCRC := binary.LittleEndian.Uint32(backupHeader[88:92])
+	if crc32.ChecksumIEEE(primaryEntries[:validArrayBytes]) != primaryCRC ||
+		crc32.ChecksumIEEE(backupEntries[:validArrayBytes]) != backupCRC ||
+		primaryCRC != backupCRC {
+		return fmt.Errorf("%w: GPT entry array CRC does not match both headers", ErrGPTMetadataBackupRejected)
+	}
+	return nil
+}
+
+func validateGPTMetadataBackupHeader(
+	sector []byte,
+	sectorSize uint64,
+	expectedCurrentLBA, expectedBackupLBA uint64,
+	manifest GPTMetadataBackupManifest,
+) error {
+	if uint64(len(sector)) != sectorSize || len(sector) < int(partitionGPTHeaderMinBytes) ||
+		string(sector[:8]) != partitionGPTSignature {
+		return fmt.Errorf("%w: GPT header signature or sector length is invalid", ErrGPTMetadataBackupRejected)
+	}
+	headerSize := binary.LittleEndian.Uint32(sector[12:16])
+	if headerSize < partitionGPTHeaderMinBytes || uint64(headerSize) > sectorSize ||
+		binary.LittleEndian.Uint32(sector[20:24]) != 0 {
+		return fmt.Errorf("%w: GPT header size or reserved field is invalid", ErrGPTMetadataBackupRejected)
+	}
+	storedCRC := binary.LittleEndian.Uint32(sector[16:20])
+	checksum := append([]byte(nil), sector[:headerSize]...)
+	clear(checksum[16:20])
+	if crc32.ChecksumIEEE(checksum) != storedCRC {
+		return fmt.Errorf("%w: GPT header CRC does not match", ErrGPTMetadataBackupRejected)
+	}
+	if binary.LittleEndian.Uint64(sector[24:32]) != expectedCurrentLBA ||
+		binary.LittleEndian.Uint64(sector[32:40]) != expectedBackupLBA ||
+		binary.LittleEndian.Uint64(sector[40:48]) != manifest.FirstUsableLBA ||
+		binary.LittleEndian.Uint64(sector[48:56]) != manifest.LastUsableLBA ||
+		formatGPTGUID(sector[56:72]) != manifest.DiskGUID ||
+		binary.LittleEndian.Uint32(sector[80:84]) != manifest.GPTEntryCount ||
+		binary.LittleEndian.Uint32(sector[84:88]) != manifest.GPTEntrySize {
+		return fmt.Errorf("%w: GPT header fields do not match the manifest", ErrGPTMetadataBackupRejected)
+	}
+	entriesLBA := binary.LittleEndian.Uint64(sector[72:80])
+	if expectedCurrentLBA == 1 && entriesLBA != manifest.PrimaryEntriesLBA ||
+		expectedCurrentLBA != 1 && entriesLBA != manifest.BackupEntriesLBA {
+		return fmt.Errorf("%w: GPT header entry array LBA differs from the manifest", ErrGPTMetadataBackupRejected)
 	}
 	return nil
 }
