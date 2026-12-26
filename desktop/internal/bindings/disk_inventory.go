@@ -360,8 +360,8 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskGPTMetadataBackup(
 }
 
 // ExportPhysicalDiskMBRMetadataBackup preserves the MBR sector and validated
- // EBR chain in an archive on a separately verified physical disk.
- // The source remains read-only; no physical restore path is exposed.
+// EBR chain in an archive on a separately verified physical disk.
+// The source remains read-only; no physical restore path is exposed.
 func (binding *DiskInventoryBinding) ExportPhysicalDiskMBRMetadataBackup(
 	stableID string,
 ) (PhysicalMBRMetadataBackupResult, error) {
