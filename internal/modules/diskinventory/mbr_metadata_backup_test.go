@@ -3,6 +3,7 @@ package diskinventory
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"strings"
 	"testing"
 )
