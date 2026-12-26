@@ -317,6 +317,9 @@ func (binding *DiskInventoryBinding) PreviewPhysicalDiskPartitionPlan(
 	if !diskinventory.DiskSelectionMatchesInventory(candidate, inventory) {
 		plan.Status = partitionplan.StatusBlocked
 		plan.IdentityVerified = false
+		plan.FreeGap = nil
+		plan.PlannedPartition = nil
+		plan.After = append(plan.After[:0], plan.Before...)
 		if len(plan.Findings) < partitionplan.MaxFindings {
 			plan.Findings = append(plan.Findings, partitionplan.Finding{
 				Code: "disk_selection_revalidation_failed", Severity: "blocker",
