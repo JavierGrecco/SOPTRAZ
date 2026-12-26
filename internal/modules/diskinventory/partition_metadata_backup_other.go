@@ -9,3 +9,9 @@ import "context"
 func CapturePhysicalDiskGPTMetadataBackup(context.Context, PhysicalDiskCandidate) (GPTMetadataBackup, error) {
 	return GPTMetadataBackup{}, ErrSourceUnsupported
 }
+
+// CapturePhysicalDiskMBRMetadataBackup is intentionally unsupported outside
+// the Windows raw-disk reader in this first delivery.
+func CapturePhysicalDiskMBRMetadataBackup(context.Context, PhysicalDiskCandidate) (MBRMetadataBackup, error) {
+	return MBRMetadataBackup{}, ErrSourceUnsupported
+}
