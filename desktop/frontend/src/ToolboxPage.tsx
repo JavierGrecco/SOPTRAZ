@@ -1243,7 +1243,7 @@ export default function ToolboxPage({
             <h3>Discos físicos y mapa de particiones</h3>
             <p>Enumera los discos físicos en Windows/WinPE y permite consultar su tabla GPT o MBR desde Field. Antes de abrir la tabla, SOPTRAZ vuelve a enumerar y verifica la misma huella; los discos ambiguos o con inventario parcial quedan bloqueados.</p>
           </div>
-          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null || partitionPlanBusy}>
+          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}>
             {physicalDiskBusy ? "Enumerando discos…" : "Examinar discos"}
           </button>
         </div>
@@ -1271,7 +1271,7 @@ export default function ToolboxPage({
                 type="button"
                 className="tb-offline-select-button"
                 onClick={() => disk.device.stable_id && inspectPhysicalDiskPartitions(disk.device.stable_id)}
-                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null || partitionPlanBusy}
+                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}
               >
                 {physicalDiskPartitionBusy === disk.device.stable_id ? "Revalidando e inspeccionando…" : "Ver tabla de particiones"}
               </button>
@@ -1356,6 +1356,47 @@ export default function ToolboxPage({
                 Esta acción no crea, elimina, formatea ni modifica particiones. No asigna slot GPT ni crea filesystem. El acceso exclusivo no está demostrado.
               </p>
               {partitionPlanError && <div className="tb-cleanup-warning" role="alert">{partitionPlanError}</div>}
+
+              <div className="tb-partition-plan-backup">
+                <div className="tb-cleanup-list-head">
+                  <strong>Resguardo de metadatos GPT</strong>
+                  <span>Captura original · solo lectura</span>
+                </div>
+                <p className="tb-cleanup-note">
+                  Preserva el MBR protector, ambos encabezados GPT y los dos arrays originales. SOPTRAZ verifica que el destino corresponda a otro disco físico, no sobrescribe archivos y comprueba el SHA-256 del archivo guardado.
+                </p>
+                <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={exportPhysicalGPTMetadataBackup}
+                  disabled={gptMetadataBackupBusy || partitionPlanBusy || physicalDiskPartitionBusy !== null ||
+                    !physicalDiskPartitionReport.identity_verified ||
+                    physicalDiskPartitionReport.collection_status !== "ok" ||
+                    physicalDiskPartitionReport.partition_table.scheme !== "gpt" ||
+                    physicalDiskPartitionReport.partition_table.status !== "valid" ||
+                    physicalDiskPartitionReport.partition_table.integrity !== "gpt_primary_and_backup_crc_verified"}
+                >
+                  {gptMetadataBackupBusy ? "Capturando y verificando…" : "Crear respaldo en otro disco"}
+                </button>
+                <p className="tb-partition-plan-guardrail">
+                  La captura no modifica el origen. No es una restauración: las escrituras y la restauración siguen deshabilitadas. El handle compartido no demuestra exclusividad frente a otros procesos.
+                </p>
+                {gptMetadataBackupError && <div className="tb-cleanup-warning" role="alert">{gptMetadataBackupError}</div>}
+                {gptMetadataBackupResult?.status === "completed" && <div className="tb-partition-plan-proposal">
+                  <strong>Respaldo GPT verificado</strong>
+                  <span>{bytesLabel(gptMetadataBackupResult.archive_bytes)} · SHA-256 {gptMetadataBackupResult.archive_sha256}</span>
+                  <code>{gptMetadataBackupResult.destination_path}</code>
+                  <small>Destino en otro disco: {gptMetadataBackupResult.destination_verified_different_disk ? "verificado" : "no verificado"} · restauración: deshabilitada · escrituras de origen: deshabilitadas</small>
+                  <div className="tb-partition-plan-layout">
+                    <strong>Bloques conservados</strong>
+                    {gptMetadataBackupResult.manifest.regions.map((region) => <div key={region.name}>
+                      <span>{region.name}</span>
+                      <span>LBA {region.start_lba} · {region.sector_count} sectores</span>
+                      <span>{bytesLabel(region.captured_bytes)}</span>
+                    </div>)}
+                  </div>
+                </div>}
+              </div>
               {partitionPlanReport && <>
                 <div className="tb-offline-evidence">
                   <span>Estado: <strong>{partitionPlanReport.status === "review_required" ? "Requiere revisión" : "Bloqueado"}</strong></span>
@@ -1405,7 +1446,7 @@ export default function ToolboxPage({
                   type="button"
                   className="tb-offline-select-button"
                   onClick={() => inspectPhysicalNTFSPartition(partition)}
-                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null || partitionPlanBusy}
+                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}
                 >
                   {physicalNTFSBusy === String(partition.number) ? "Analizando NTFS…" : "Analizar NTFS y directorios"}
                 </button>
