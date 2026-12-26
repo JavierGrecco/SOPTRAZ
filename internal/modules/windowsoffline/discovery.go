@@ -4,13 +4,12 @@ package windowsoffline
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 )
 
 const (
@@ -49,7 +48,7 @@ type Volume struct {
 	InspectionStatus     string                                      "json:\"inspection_status\""
 	RootEntriesInspected int                                         "json:\"root_entries_inspected\""
 	RootEntriesTruncated bool                                        "json:\"root_entries_truncated\""
-	PhysicalBacking      *diskinventory.WindowsVolumeBackingReport "json:\"physical_backing,omitempty\""
+	PhysicalBacking      json.RawMessage "json:\"physical_backing,omitempty\""
 }
 
 type Installation struct {
@@ -113,7 +112,7 @@ func Collect(ctx context.Context, source Source) Report {
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
 		PrivacyNotice:     "No se leen ni exportan nombres de usuario, etiquetas de volumen, números de serie, claves BitLocker, contenido de archivos, hives del Registro ni mensajes de eventos. Se muestran referencias Volume GUID, letras de unidad, nombres de carpetas raíz y huellas físicas SHA-256 pseudonimizadas; estas últimas son correlacionables entre informes y deben tratarse como dato técnico sensible.",
-		ScopeNote:         "Descubrimiento local de solo lectura. Se enumeran volúmenes GUID visibles, se consultan sus extents físicos y se revalidan las tablas GPT/MBR asociadas antes de declarar una relación con particiones completas. También se inspeccionan únicamente entradas de primer nivel y la presencia de cuatro archivos indicadores (SYSTEM, SOFTWARE, ntoskrnl.exe y kernel32.dll). No se leen contenidos, no se desbloquean volúmenes, no se inspeccionan EVTX, no se determina build/edición/arquitectura y no se afirma que una instalación pueda arrancar. El descubrimiento depende de que el volumen esté accesible desde el entorno actual; una unidad bloqueada por cifrado o no expuesta por el controlador puede permanecer desconocida. No se asume que Windows esté en C:.",
+		ScopeNote:         "Descubrimiento local de solo lectura. Field Rescue complementa la enumeración de volúmenes GUID con una captura independiente de extents físicos y revalidación de tablas GPT/MBR antes de declarar una relación con particiones completas. También se inspeccionan únicamente entradas de primer nivel y la presencia de cuatro archivos indicadores (SYSTEM, SOFTWARE, ntoskrnl.exe y kernel32.dll). No se leen contenidos, no se desbloquean volúmenes, no se inspeccionan EVTX, no se determina build/edición/arquitectura y no se afirma que una instalación pueda arrancar. El descubrimiento depende de que el volumen esté accesible desde el entorno actual; una unidad bloqueada por cifrado o no expuesta por el controlador puede permanecer desconocida. No se asume que Windows esté en C:.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -182,12 +181,40 @@ func Collect(ctx context.Context, source Source) Report {
 				report.Status = StatusPartial
 			}
 		}
-		if candidate.PhysicalBacking != nil {
-			if err := diskinventory.ValidateWindowsVolumeBackingReport(*candidate.PhysicalBacking, candidate.Ref); err != nil {
+		if len(candidate.PhysicalBacking) > 0 {
+			if len(candidate.PhysicalBacking) > 1<<20 {
 				candidate.PhysicalBacking = nil
-				report.addWarning("windows_volume_backing_report_rejected", "Se descartó una relación de extents físicos que no satisface el contrato de identidad y solo lectura.")
+				report.addWarning("windows_volume_backing_report_rejected", "Se descartó una relación de extents físicos fuera del límite de tamaño.")
 				if report.Status == StatusAvailable {
 					report.Status = StatusPartial
+				}
+			} else {
+				var backing struct {
+					SchemaVersion          string `json:"schema_version"`
+					VolumeRef              string `json:"volume_ref"`
+					Status                 string `json:"status"`
+					CoverageComplete       bool   `json:"coverage_complete"`
+					MutationsApplied       bool   `json:"mutations_applied"`
+					DiskWritesEnabled      bool   `json:"disk_writes_enabled"`
+					PhysicalReadOnlyProven bool   `json:"physical_read_only_proven"`
+					ExclusiveAccessProven  bool   `json:"exclusive_access_proven"`
+					ToolsInvoked           bool   `json:"tools_invoked"`
+				}
+				err := json.Unmarshal(candidate.PhysicalBacking, &backing)
+				statusValid := backing.Status == "correlated" || backing.Status == "partial" ||
+					backing.Status == "not_correlated" || backing.Status == "unavailable" ||
+					backing.Status == "unsupported"
+				if !json.Valid(candidate.PhysicalBacking) || err != nil ||
+					backing.SchemaVersion != "1.0.0" || backing.VolumeRef != candidate.Ref ||
+					!statusValid || (backing.Status == "correlated" && !backing.CoverageComplete) ||
+					(backing.Status != "correlated" && backing.CoverageComplete) ||
+					backing.MutationsApplied || backing.DiskWritesEnabled ||
+					backing.PhysicalReadOnlyProven || backing.ExclusiveAccessProven || backing.ToolsInvoked {
+					candidate.PhysicalBacking = nil
+					report.addWarning("windows_volume_backing_report_rejected", "Se descartó una relación de extents físicos inválida, vinculada a otro volumen o que contradice el contrato de solo lectura.")
+					if report.Status == StatusAvailable {
+						report.Status = StatusPartial
+					}
 				}
 			}
 		}

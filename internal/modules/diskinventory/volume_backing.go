@@ -84,7 +84,7 @@ func newWindowsVolumeBackingReport(volumeRef string) WindowsVolumeBackingReport 
 		PhysicalReadOnlyProven: false,
 		ExclusiveAccessProven:  false,
 		ToolsInvoked:           false,
-		ScopeNote: "Relación de solo lectura entre IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS y tablas GPT/MBR físicas revalidadas. Solo se declara correlación cuando cada extensión coincide exactamente con una partición completa, por huella estable, esquema y límites LBA. Los números de disco son localizadores temporales, no identidades. No monta, desbloquea, escribe, repara ni cambia particiones. Un handle compartido de consulta no demuestra exclusividad ni protección física frente a otros escritores.",
+		ScopeNote: "Relación de solo lectura entre IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS y tablas GPT/MBR físicas revalidadas. Solo se declara correlación cuando cada extensión coincide exactamente con una partición completa, por huella estable, esquema y límites LBA. Los números de disco son localizadores temporales, no identidades. No monta, desbloquea, escribe, repara ni cambia particiones. Un handle compartido de consulta no demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y las tablas de particiones no forman una transacción atómica frente a hotplug o cambios externos; cualquier operación posterior debe volver a enumerar y revalidar el objetivo.",
 	}
 }
 
@@ -174,7 +174,11 @@ func CorrelateWindowsVolumeDiskExtents(
 		}
 		overlaps := false
 		for previousIndex, previous := range extents[:index] {
+			// Previous entries are checked as the loop advances, but an invalid
+			// prior extent must never overflow while evaluating this overlap.
 			if previous.DiskNumber == extent.DiskNumber &&
+				previous.ExtentLength > 0 &&
+				previous.StartingOffset <= math.MaxUint64-previous.ExtentLength &&
 				previous.StartingOffset < extent.StartingOffset+extent.ExtentLength &&
 				extent.StartingOffset < previous.StartingOffset+previous.ExtentLength {
 				allMatched = false
@@ -234,7 +238,10 @@ func CorrelateWindowsVolumeDiskExtents(
 			inventory.PartitionTable.Status != PartitionTableValid ||
 			(inventory.PartitionTable.Scheme != PartitionSchemeGPT && inventory.PartitionTable.Scheme != PartitionSchemeMBR) ||
 			inventory.LogicalSectorSizeBytes != 512 && inventory.LogicalSectorSizeBytes != 4096 ||
-			inventory.DiskSizeBytes == 0 {
+			inventory.DiskSizeBytes == 0 ||
+			inventory.PartitionTable.DiskSizeBytes != inventory.DiskSizeBytes ||
+			inventory.PartitionTable.LogicalSectorSizeBytes != inventory.LogicalSectorSizeBytes ||
+			inventory.PartitionTable.TotalSectors != inventory.DiskSizeBytes/uint64(inventory.LogicalSectorSizeBytes) {
 			allMatched = false
 			report.addFinding("windows_volume_backing_partition_revalidation_failed", "blocker", "La identidad, el handle de consulta o la tabla física no superaron la revalidación.")
 			continue
@@ -297,6 +304,10 @@ func CorrelateWindowsVolumeDiskExtents(
 		current.PartitionNumber = partition.Number
 		current.PartitionFirstLBA = partition.FirstLBA
 		current.PartitionLastLBA = partition.LastLBA
+	}
+	if err := ctx.Err(); err != nil {
+		allMatched = false
+		report.addFinding("windows_volume_backing_cancelled", "blocker", "La correlación se canceló antes de confirmar que todas las extensiones fueron inspeccionadas.")
 	}
 	report.CoverageComplete = allMatched && len(report.Extents) == len(extents)
 	if report.CoverageComplete {

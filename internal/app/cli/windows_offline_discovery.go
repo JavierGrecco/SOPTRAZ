@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsofflinephysical"
 )
 
 const windowsOfflineDiscoveryTimeout = 20 * time.Second
@@ -50,7 +51,7 @@ func runWindowsOfflineDiscovery(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), windowsOfflineDiscoveryTimeout)
 	defer cancel()
-	source := windowsoffline.NewNativeSource()
+	source := windowsofflinephysical.NewNativeSource()
 	if selectionRequested {
 		report := windowsoffline.SelectInstallation(ctx, source, selectionID)
 		if jsonOutput {

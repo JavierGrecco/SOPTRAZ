@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"golang.org/x/sys/windows"
 )
 
@@ -51,7 +50,7 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		Installations:    []Installation{},
 		Warnings:         []Warning{},
 	}
-	volumeRefs := make([]string, 0, 32)
+	remainingRootEntries := MaxRootEntriesTotal
 	for index := 0; index < MaxVolumes; index++ {
 		if err := ctx.Err(); err != nil {
 			snapshot.CollectionStatus = StatusPartial
@@ -69,7 +68,26 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 				Message: "Windows devolvió una referencia de volumen con formato inesperado; se omitió.",
 			})
 		} else {
-			volumeRefs = append(volumeRefs, volumeRef)
+			volume, installations, inspectedRoots := inspectWindowsVolume(ctx, volumeRef, remainingRootEntries, MaxInstallations-len(snapshot.Installations))
+			remainingRootEntries -= inspectedRoots
+			if remainingRootEntries < 0 {
+				remainingRootEntries = 0
+			}
+			snapshot.Volumes = append(snapshot.Volumes, volume)
+			snapshot.Installations = append(snapshot.Installations, installations...)
+			if volume.InspectionStatus != VolumeAvailable || volume.FileSystem == "unknown" ||
+				volume.RootEntriesTruncated {
+				snapshot.CollectionStatus = StatusPartial
+			}
+			if len(snapshot.Installations) >= MaxInstallations {
+				snapshot.Truncated = true
+				snapshot.CollectionStatus = StatusPartial
+				snapshot.Warnings = append(snapshot.Warnings, Warning{
+					Code:    "windows_discovery_installation_limit",
+					Message: "Se alcanzó el límite de instalaciones candidatas; puede haber más resultados.",
+				})
+				break
+			}
 		}
 		for position := range buffer {
 			buffer[position] = 0
@@ -87,30 +105,6 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			})
 			break
 		}
-		if index == MaxVolumes-1 {
-			snapshot.Truncated = true
-			snapshot.CollectionStatus = StatusPartial
-			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code:    "windows_volume_limit_reached",
-				Message: "Se alcanzó el límite de volúmenes inspeccionados; puede haber más volúmenes.",
-			})
-		}
-	}
-
-	// Reuse one physical-disk enumeration for the volume set. Each volume is
-	// correlated from its own extent snapshot and one partition-table read per
-	// unique physical disk, with those table snapshots shared across volumes.
-	backingReports := diskinventory.InspectWindowsVolumeBackings(ctx, volumeRefs)
-	remainingRootEntries := MaxRootEntriesTotal
-	for index, volumeRef := range volumeRefs {
-		if err := ctx.Err(); err != nil {
-			snapshot.CollectionStatus = StatusPartial
-			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code:    "windows_volume_inspection_interrupted",
-				Message: "La inspección de volúmenes se interrumpió; los restantes no se completaron.",
-			})
-			break
-		}
 		if remainingRootEntries == 0 {
 			snapshot.Truncated = true
 			snapshot.CollectionStatus = StatusPartial
@@ -120,47 +114,13 @@ func (nativeSource) Snapshot(ctx context.Context) (Snapshot, error) {
 			})
 			break
 		}
-		volume, installations, inspectedRoots := inspectWindowsVolume(
-			ctx, volumeRef, remainingRootEntries, MaxInstallations-len(snapshot.Installations),
-		)
-		remainingRootEntries -= inspectedRoots
-		if remainingRootEntries < 0 {
-			remainingRootEntries = 0
-		}
-		if index < len(backingReports) {
-			backing := backingReports[index]
-			volume.PhysicalBacking = &backing
-			if backing.Status != diskinventory.WindowsVolumeBackingCorrelated {
-				if snapshot.CollectionStatus == StatusAvailable {
-					snapshot.CollectionStatus = StatusPartial
-				}
-				snapshot.Warnings = append(snapshot.Warnings, Warning{
-					Code: "windows_volume_physical_backing_incomplete",
-					Message: "Uno o más volúmenes no pudieron vincularse de forma concluyente con particiones físicas; las instalaciones asociadas permanecen sin correlación física completa.",
-				})
-			}
-		} else {
-			volume.InspectionStatus = VolumePartial
-			snapshot.CollectionStatus = StatusPartial
-			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code: "windows_volume_physical_backing_missing",
-				Message: "No se obtuvo un informe de extents físicos para uno de los volúmenes enumerados.",
-			})
-		}
-		snapshot.Volumes = append(snapshot.Volumes, volume)
-		snapshot.Installations = append(snapshot.Installations, installations...)
-		if volume.InspectionStatus != VolumeAvailable || volume.FileSystem == "unknown" ||
-			volume.RootEntriesTruncated {
-			snapshot.CollectionStatus = StatusPartial
-		}
-		if len(snapshot.Installations) >= MaxInstallations {
+		if index == MaxVolumes-1 {
 			snapshot.Truncated = true
 			snapshot.CollectionStatus = StatusPartial
 			snapshot.Warnings = append(snapshot.Warnings, Warning{
-				Code:    "windows_discovery_installation_limit",
-				Message: "Se alcanzó el límite de instalaciones candidatas; puede haber más resultados.",
+				Code:    "windows_volume_limit_reached",
+				Message: "Se alcanzó el límite de volúmenes inspeccionados; puede haber más volúmenes.",
 			})
-			break
 		}
 	}
 	snapshot.InspectedVolumes = len(snapshot.Volumes)

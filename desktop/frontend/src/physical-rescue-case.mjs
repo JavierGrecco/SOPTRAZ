@@ -244,12 +244,14 @@ export function buildPhysicalRescueCase(input = {}) {
       backing.tools_invoked !== false ||
       !Array.isArray(backing.extents) ||
       backing.extents.length === 0 ||
+      backing.extents.length > 128 ||
       !volumeExtentsHaveNoOverlaps(backing.extents) ||
       backing.extents.some((extent, index) =>
         extent.index !== index ||
         extent.status !== "matched_unique" ||
         !Number.isSafeInteger(extent.disk_number) ||
         extent.disk_number < 0 ||
+        extent.disk_number > 4095 ||
         !Number.isSafeInteger(extent.starting_offset_bytes) ||
         extent.starting_offset_bytes < 0 ||
         !Number.isSafeInteger(extent.extent_length_bytes) ||
@@ -559,7 +561,7 @@ export function buildPhysicalRescueCase(input = {}) {
       ...mutationReporting,
       scope_note: "Este expediente ensambla capturas existentes; no vuelve a leer discos ni ejecuta herramientas. Los handles read-only de los parsers no prueban protección física frente a otros escritores ni exclusividad. La exportación no autoriza reparaciones, formateo, borrado ni cambios de arranque.",
     },
-    privacy_notice: "La huella estable del disco es un identificador pseudónimo correlacionable. Trate el expediente como evidencia técnica sensible; las capturas Windows offline incluidas se conservan separadas del disco físico mientras no exista una relación de extents verificada.",
+    privacy_notice: "El expediente incluye referencias Volume GUID, letras de unidad y huellas SHA-256 pseudonimizadas que permiten correlacionar capturas. Trátelo como evidencia técnica sensible. Windows offline solo se atribuye al disco seleccionado cuando todos los extents del volumen tienen una relación física exacta y revalidada.",
     scope_note: "El expediente reúne evidencia disponible en esta sesión de Field Desktop. Una sección ausente significa no recolectada, no que la condición no exista. Los estados parciales y las relaciones no verificadas se conservan explícitamente. No equivale a un diagnóstico final ni demuestra que el equipo pueda iniciar.",
   };
 }

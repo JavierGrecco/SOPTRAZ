@@ -28,6 +28,8 @@ export interface PhysicalRescueCaseCoverage {
     matched_references?: number;
     matched_inspections?: number;
     matched_maps?: number;
+    matched_installations?: number;
+    matched_target_extents?: number;
   }>;
 }
 

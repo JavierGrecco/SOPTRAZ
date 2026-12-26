@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsofflinephysical"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -28,7 +29,7 @@ type WindowsOfflineDiscoveryBinding struct {
 
 func NewWindowsOfflineDiscoveryBinding() *WindowsOfflineDiscoveryBinding {
 	return NewWindowsOfflineDiscoveryBindingWithEVTXSources(
-		windowsoffline.NewNativeSource(),
+		windowsofflinephysical.NewNativeSource(),
 		windowsoffline.NewNativeRegistryHiveSnapshotSource(),
 		windowsoffline.NewNativeEVTXStagingSource(),
 		windowsoffline.NewNativeEVTXProbeSource(),

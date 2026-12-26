@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsofflinephysical"
 )
 
 const windowsOfflineMetadataTimeout = 2 * time.Minute
@@ -55,7 +56,7 @@ func runWindowsOfflineMetadata(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	report := windowsoffline.ReadSelectedRegistryMetadataBundle(
 		ctx,
-		windowsoffline.NewNativeSource(),
+		windowsofflinephysical.NewNativeSource(),
 		windowsoffline.NewNativeRegistryHiveSnapshotSource(),
 		selectionID,
 	)

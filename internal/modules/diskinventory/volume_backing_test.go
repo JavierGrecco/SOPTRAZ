@@ -234,3 +234,24 @@ func TestValidateWindowsVolumeBackingReportRejectsOverlappingCorrelatedRanges(t 
 		t.Fatal("overlapping physical extent ranges were accepted as correlated")
 	}
 }
+
+
+func TestCorrelateWindowsVolumeDiskExtentsIgnoresOverflowingPreviousRangeDuringOverlapCheck(t *testing.T) {
+	enumeration, inventories, volumeRef := volumeBackingFixture()
+	extents := []WindowsVolumeDiskExtent{
+		{DiskNumber: 3, StartingOffset: math.MaxUint64 - 10, ExtentLength: 20},
+		{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20},
+	}
+	report := CorrelateWindowsVolumeDiskExtents(context.Background(), volumeRef, extents, enumeration, backingInspector(inventories))
+	if report.Status != WindowsVolumeBackingPartial || report.CoverageComplete {
+		t.Fatalf("invalid previous extent must keep the report partial: %#v", report)
+	}
+	if report.Extents[0].Status != WindowsVolumeExtentUnresolved ||
+		report.Extents[0].DiskFingerprint != "" {
+		t.Fatalf("overflowing extent retained a physical match: %#v", report.Extents[0])
+	}
+	if report.Extents[1].Status != WindowsVolumeExtentMatchedUnique ||
+		report.Extents[1].PartitionNumber != 1 {
+		t.Fatalf("valid later extent did not retain its exact partition match: %#v", report.Extents[1])
+	}
+}

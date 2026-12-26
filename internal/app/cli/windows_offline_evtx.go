@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsofflinephysical"
 )
 
 const windowsOfflineEVTXTimeout = 2 * time.Minute
@@ -63,7 +64,7 @@ func runWindowsOfflineEVTX(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	report := windowsoffline.ProbeSelectedOfflineEVTX(
 		ctx,
-		windowsoffline.NewNativeSource(),
+		windowsofflinephysical.NewNativeSource(),
 		windowsoffline.NewNativeEVTXStagingSource(),
 		windowsoffline.NewNativeEVTXProbeSource(),
 		selectionID,
