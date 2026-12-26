@@ -20,7 +20,7 @@ func metadataBackupComparisonPair(t *testing.T) (MBRMetadataBackup, GPTMetadataB
 	})
 	gptInventory := gptMetadataBackupFixtureInventory(t, gptDisk, 512)
 	gptInventory.Device.StableID = mbrInventory.Device.StableID
-	gptBackup, err := BuildGPTMetadataBackup(t.Context(), bytes.NewReader(gptDisk), gptInventory)
+	gptBackup, err := BuildGPTMetadataBackup(context.Background(), bytes.NewReader(gptDisk), gptInventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestComparePartitionMetadataBackupsRejectsDifferentPhysicalIdentity(t *test
 func TestComparePartitionMetadataBackupsRejectsDifferentDiskGeometry(t *testing.T) {
 	mbrDisk := makeMBRWithEBRBackupFixture()
 	mbrInventory := mbrBackupFixtureInventory(mbrDisk)
-	mbrBackup, err := BuildMBRMetadataBackup(t.Context(), bytes.NewReader(mbrDisk), mbrInventory)
+	mbrBackup, err := BuildMBRMetadataBackup(context.Background(), bytes.NewReader(mbrDisk), mbrInventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestComparePartitionMetadataBackupsRejectsDifferentDiskGeometry(t *testing.
 	})
 	gptInventory := gptMetadataBackupFixtureInventory(t, gptDisk, 512)
 	gptInventory.Device.StableID = mbrInventory.Device.StableID
-	gptBackup, err := BuildGPTMetadataBackup(t.Context(), bytes.NewReader(gptDisk), gptInventory)
+	gptBackup, err := BuildGPTMetadataBackup(context.Background(), bytes.NewReader(gptDisk), gptInventory)
 	if err != nil {
 		t.Fatal(err)
 	}
