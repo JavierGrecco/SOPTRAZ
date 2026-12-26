@@ -383,16 +383,21 @@ func exportGPTMetadataBackupArchiveToPath(
 		return result, fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir: %w", err)
 	}
 	createdInfo, statErr := destination.Stat()
+	if statErr != nil {
+		_ = destination.Close()
+		_ = os.Remove(absPath)
+		return result, errors.New("no se pudieron consultar los metadatos del archivo de respaldo recién creado")
+	}
 	removePartial := true
 	defer func() {
 		_ = destination.Close()
-		if removePartial && statErr == nil {
+		if removePartial {
 			if currentInfo, currentErr := os.Stat(absPath); currentErr == nil && os.SameFile(createdInfo, currentInfo) {
 				_ = os.Remove(absPath)
 			}
 		}
 	}()
-	if statErr != nil || !createdInfo.Mode().IsRegular() {
+	if !createdInfo.Mode().IsRegular() {
 		return result, errors.New("el archivo de destino creado no es regular y verificable")
 	}
 	written, err := io.Copy(destination, bytes.NewReader(backup.Archive))
