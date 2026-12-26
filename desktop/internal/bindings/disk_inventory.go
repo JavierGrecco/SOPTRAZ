@@ -16,6 +16,7 @@ import (
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/ntfsread"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/partitionplan"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -255,6 +256,75 @@ func (binding *DiskInventoryBinding) InspectPhysicalDiskPartitionsByIdentity(
 		})
 	}
 	return report, nil
+}
+
+// PreviewPhysicalDiskPartitionPlan builds the same read-only GPT preview used
+// by the CLI. It re-enumerates by stable fingerprint, inspects the selected disk,
+// and fails closed if identity changes between those two observations.
+func (binding *DiskInventoryBinding) PreviewPhysicalDiskPartitionPlan(
+	stableID string,
+	startLBA uint64,
+	sizeBytes uint64,
+	partitionType string,
+) (partitionplan.Plan, error) {
+	if binding == nil {
+		return partitionplan.Plan{}, ErrBindingNotStarted
+	}
+	binding.mu.RLock()
+	ctx, enumerate, inspect := binding.ctx, binding.enumerate, binding.inspect
+	binding.mu.RUnlock()
+	if ctx == nil {
+		return partitionplan.Plan{}, ErrBindingNotStarted
+	}
+	if enumerate == nil || inspect == nil {
+		return partitionplan.Plan{}, diskinventory.ErrSourceUnsupported
+	}
+	if !diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
+		startLBA == 0 || sizeBytes == 0 ||
+		(partitionType != partitionplan.TypeWindowsData && partitionType != partitionplan.TypeLinuxFilesystem) {
+		return partitionplan.Plan{}, errors.New("la selección o geometría del plan de particionado no es válida")
+	}
+
+	scanCtx, cancel := context.WithTimeout(ctx, physicalDiskInventoryTimeout)
+	defer cancel()
+
+	enumeration, err := enumerate(scanCtx)
+	if err != nil {
+		return partitionplan.Plan{}, err
+	}
+	candidate, err := diskinventory.SelectPhysicalDiskCandidate(enumeration, stableID)
+	if err != nil {
+		return partitionplan.Plan{}, err
+	}
+	inventory, err := inspect(scanCtx, candidate.DiskNumber)
+	if err != nil {
+		return partitionplan.Plan{}, err
+	}
+	if err := scanCtx.Err(); err != nil {
+		return partitionplan.Plan{}, err
+	}
+
+	plan := partitionplan.Build(partitionplan.Request{
+		Operation:                  partitionplan.OperationCreate,
+		TargetStableID:             stableID,
+		ExpectedDiskGUID:           inventory.PartitionTable.DiskGUID,
+		ExpectedDiskSizeBytes:      candidate.Device.CapacityBytes,
+		ExpectedLogicalSectorBytes: inventory.LogicalSectorSizeBytes,
+		StartLBA:                   startLBA,
+		SizeBytes:                  sizeBytes,
+		PartitionType:              partitionType,
+	}, inventory, true)
+	if !diskinventory.DiskSelectionMatchesInventory(candidate, inventory) {
+		plan.Status = partitionplan.StatusBlocked
+		plan.IdentityVerified = false
+		if len(plan.Findings) < partitionplan.MaxFindings {
+			plan.Findings = append(plan.Findings, partitionplan.Finding{
+				Code: "disk_selection_revalidation_failed", Severity: "blocker",
+				Message: "La identidad, capacidad o bus cambió entre la enumeración y la inspección; la vista previa queda bloqueada.",
+			})
+		}
+	}
+	return plan, nil
 }
 
 // PhysicalNTFSScanPreview is a bounded Desktop view over the physical NTFS
