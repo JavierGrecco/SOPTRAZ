@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -356,8 +357,21 @@ func rangesOverlap(firstStart, firstCount, secondStart, secondCount uint64) bool
 }
 
 func validGPTMetadataBackupGUID(value string) bool {
-	return len(value) == 36 && value != "00000000-0000-0000-0000-000000000000" &&
-		guidPattern.MatchString(value)
+	if len(value) != 36 || value == "00000000-0000-0000-0000-000000000000" {
+		return false
+	}
+	for index, character := range value {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if character != '-' {
+				return false
+			}
+			continue
+		}
+		if !((character >= '0' && character <= '9') ||
+			(character >= 'a' && character <= 'f') ||
+			(character >= 'A' && character <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
-
-var _ = hex.EncodeToString
