@@ -8,8 +8,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"hash/crc32"
 	"errors"
+	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
@@ -105,7 +105,6 @@ func startPhysicalDiskBinding(t *testing.T,
 	return binding
 }
 
-
 // testEncodeGPTGUID converts the canonical GUID fields to GPT's on-disk
 // little-endian representation.
 func testEncodeGPTGUID(value string) []byte {
@@ -114,13 +113,17 @@ func testEncodeGPTGUID(value string) []byte {
 		panic("invalid GPT fixture GUID")
 	}
 	first, err := strconv.ParseUint(parts[0], 16, 32)
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	second, err := strconv.ParseUint(parts[1], 16, 16)
 	if err != nil { panic(err) }
 	third, err := strconv.ParseUint(parts[2], 16, 16)
 	if err != nil { panic(err) }
 	tail, err := hex.DecodeString(parts[3] + parts[4])
-	if err != nil || len(tail) != 8 { panic("invalid GPT fixture GUID tail") }
+	if err != nil || len(tail) != 8 {
+		panic("invalid GPT fixture GUID tail")
+	}
 	encoded := make([]byte, 16)
 	binary.LittleEndian.PutUint32(encoded[0:4], uint32(first))
 	binary.LittleEndian.PutUint16(encoded[4:6], uint16(second))
