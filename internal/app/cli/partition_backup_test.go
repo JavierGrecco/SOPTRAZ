@@ -108,11 +108,21 @@ func TestPartitionBackupCommandExportsVerifiedMBREBRArchive(t *testing.T) {
 	if enumerationCalls != 1 || captureCalls != 1 || verifyCalls != 2 {
 		t.Fatalf("unexpected provider calls: enumerate=%d capture=%d verify=%d", enumerationCalls, captureCalls, verifyCalls)
 	}
-	var report partitionMetadataBackupExportReport
+	var report struct {
+		Status                           string                               `json:"status"`
+		Scheme                           string                               `json:"scheme"`
+		Manifest                         diskinventory.MBRMetadataBackupManifest `json:"manifest"`
+		ArchiveBytes                     uint64                               `json:"archive_bytes"`
+		ArchiveSHA256                    string                               `json:"archive_sha256"`
+		DestinationPath                  string                               `json:"destination_path"`
+		DestinationVerifiedDifferentDisk bool                                 `json:"destination_verified_different_disk"`
+		RestoreEnabled                   bool                                 `json:"restore_enabled"`
+		DiskWritesEnabled                bool                                 `json:"disk_writes_enabled"`
+	}
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("decode export report: %v; output=%q", err, stdout.String())
 	}
-	if report.Status != "completed" || report.DestinationPath != destination ||
+	if report.Status != "completed" || report.Scheme != "mbr" || report.DestinationPath != destination ||
 		!report.DestinationVerifiedDifferentDisk || report.RestoreEnabled || report.DiskWritesEnabled ||
 		report.ArchiveSHA256 != backup.ArchiveSHA256 || report.ArchiveBytes != backup.ArchiveBytes ||
 		report.Manifest.EBRCount != 1 || report.Manifest.LogicalPartitionCount != 1 {
