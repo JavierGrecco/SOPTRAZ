@@ -554,11 +554,25 @@ func validateGPTMetadataBackupRawRegions(
 		primaryMBR[partitionMBRSignatureOffset+1] != 0xAA {
 		return fmt.Errorf("%w: protective MBR signature is invalid", ErrGPTMetadataBackupRejected)
 	}
-	protective := primaryMBR[partitionMBRPartitionOffset : partitionMBRPartitionOffset+partitionMBRPartitionBytes]
-	if protective[0] != 0 || protective[4] != 0xEE ||
-		binary.LittleEndian.Uint32(protective[8:12]) != 1 ||
-		uint64(binary.LittleEndian.Uint32(protective[12:16])) != protectiveMBRSize(totalSectors) {
-		return fmt.Errorf("%w: protective MBR entry is invalid", ErrGPTMetadataBackupRejected)
+	protectiveCount := 0
+	for slot := 0; slot < partitionMBRPartitionCount; slot++ {
+		start := partitionMBRPartitionOffset + slot*partitionMBRPartitionBytes
+		entry := primaryMBR[start : start+partitionMBRPartitionBytes]
+		if entry[4] == 0 {
+			if !bytes.Equal(entry, make([]byte, partitionMBRPartitionBytes)) {
+				return fmt.Errorf("%w: unused protective MBR slot contains nonzero fields", ErrGPTMetadataBackupRejected)
+			}
+			continue
+		}
+		if slot != 0 || entry[0] != 0 || entry[4] != 0xEE ||
+			binary.LittleEndian.Uint32(entry[8:12]) != 1 ||
+			uint64(binary.LittleEndian.Uint32(entry[12:16])) != protectiveMBRSize(totalSectors) {
+			return fmt.Errorf("%w: protective MBR entry is invalid or hybrid", ErrGPTMetadataBackupRejected)
+		}
+		protectiveCount++
+	}
+	if protectiveCount != 1 {
+		return fmt.Errorf("%w: protective MBR must contain exactly one GPT marker entry", ErrGPTMetadataBackupRejected)
 	}
 
 	primaryHeader := regions["primary_header"]
@@ -596,8 +610,10 @@ func validateGPTMetadataBackupHeader(
 		string(sector[:8]) != partitionGPTSignature {
 		return fmt.Errorf("%w: GPT header signature or sector length is invalid", ErrGPTMetadataBackupRejected)
 	}
+	revision := binary.LittleEndian.Uint32(sector[8:12])
 	headerSize := binary.LittleEndian.Uint32(sector[12:16])
-	if headerSize < partitionGPTHeaderMinBytes || uint64(headerSize) > sectorSize ||
+	if revision&0xFFFF0000 != 0x00010000 ||
+		headerSize < partitionGPTHeaderMinBytes || uint64(headerSize) > sectorSize ||
 		binary.LittleEndian.Uint32(sector[20:24]) != 0 {
 		return fmt.Errorf("%w: GPT header size or reserved field is invalid", ErrGPTMetadataBackupRejected)
 	}
