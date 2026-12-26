@@ -113,26 +113,26 @@ func inspectWindowsPhysicalDiskMetadataOnHandle(
 	}
 	busSupported := windowsPhysicalBusSupported(descriptor.BusType, identitySource)
 	inventory := PhysicalDiskPartitionInventory{
-		Device: device,
-		BusType: descriptor.BusType,
-		LogicalSectorSizeBytes: logicalSector,
+		Device:                  device,
+		BusType:                 descriptor.BusType,
+		LogicalSectorSizeBytes:  logicalSector,
 		PhysicalSectorSizeBytes: physicalSector,
-		DiskSizeBytes: capacity,
-		PartitionTable: table,
-		CollectionStatus: CollectionOK,
-		IdentityVerified: identityOK,
-		PhysicalBusSupported: busSupported,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []Finding{},
+		DiskSizeBytes:           capacity,
+		PartitionTable:          table,
+		CollectionStatus:        CollectionOK,
+		IdentityVerified:        identityOK,
+		PhysicalBusSupported:    busSupported,
+		ReadOnlyHandle:          true,
+		ExclusiveAccessProven:   false,
+		MutationsApplied:        false,
+		Findings:                []Finding{},
 	}
 	if !identityOK || !busSupported || table.Status != PartitionTableValid {
 		inventory.CollectionStatus = CollectionPartial
 		inventory.Findings = append(inventory.Findings, Finding{
-			Code: "gpt_metadata_backup_source_not_actionable",
+			Code:     "gpt_metadata_backup_source_not_actionable",
 			Severity: "blocker",
-			Message: "La identidad, el transporte o la integridad GPT no permiten crear el respaldo.",
+			Message:  "La identidad, el transporte o la integridad GPT no permiten crear el respaldo.",
 		})
 	}
 	return inventory, reader, nil
