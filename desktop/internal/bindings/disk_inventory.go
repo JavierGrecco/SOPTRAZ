@@ -76,6 +76,17 @@ type PhysicalGPTMetadataBackupResult struct {
 	DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
 }
 
+type PhysicalMBRMetadataBackupResult struct {
+	Status                           string                                  `json:"status"`
+	Manifest                         diskinventory.MBRMetadataBackupManifest `json:"manifest"`
+	ArchiveBytes                     uint64                                  `json:"archive_bytes"`
+	ArchiveSHA256                    string                                  `json:"archive_sha256"`
+	DestinationPath                  string                                  `json:"destination_path,omitempty"`
+	DestinationVerifiedDifferentDisk bool                                    `json:"destination_verified_different_disk"`
+	RestoreEnabled                   bool                                    `json:"restore_enabled"`
+	DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
+}
+
 type PhysicalNTFSExportResult struct {
 	CopyReport      diskinventory.NTFSStreamCopyReport `json:"copy_report"`
 	DestinationPath string                             `json:"destination_path"`
@@ -118,6 +129,7 @@ type DiskInventoryBinding struct {
 	chooseNTFSExportPath      func(string) (string, error)
 	chooseNTFSExportDirectory func() (string, error)
 	captureGPTBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error)
+	captureMBRBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error)
 	exportBusy                bool
 	batchExportBusy           bool
 	batchExportCancel         context.CancelFunc
@@ -153,6 +165,7 @@ func NewDiskInventoryBindingWithProviders(
 		chooseNTFSExportPath:      choosePhysicalNTFSExportPath,
 		chooseNTFSExportDirectory: choosePhysicalNTFSExportDirectory,
 		captureGPTBackup:          diskinventory.CapturePhysicalDiskGPTMetadataBackup,
+		captureMBRBackup:          diskinventory.CapturePhysicalDiskMBRMetadataBackup,
 		scanPhysicalUSN:           diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
 		scanPhysicalLogFile:       diskinventory.ScanPhysicalPartitionNTFSLogFile,
 		scanPhysicalDirectory:     diskinventory.ScanPhysicalPartitionNTFSDirectory,
@@ -346,6 +359,80 @@ func (binding *DiskInventoryBinding) ExportPhysicalDiskGPTMetadataBackup(
 	)
 }
 
+
+ // ExportPhysicalDiskMBRMetadataBackup preserves the MBR sector and validated
+ // EBR chain in an archive on a separately verified physical disk.
+ // The source remains read-only; no physical restore path is exposed.
+func (binding *DiskInventoryBinding) ExportPhysicalDiskMBRMetadataBackup(
+	stableID string,
+) (PhysicalMBRMetadataBackupResult, error) {
+	result := PhysicalMBRMetadataBackupResult{Status: "rejected"}
+	if binding == nil {
+		return result, ErrBindingNotStarted
+	}
+	binding.mu.Lock()
+	ctx, enumerate := binding.ctx, binding.enumerate
+	verifyDestination, choosePath, capture := binding.verifyExportDestination, binding.chooseNTFSExportPath, binding.captureMBRBackup
+	if ctx == nil {
+		binding.mu.Unlock()
+		return result, ErrBindingNotStarted
+	}
+	if binding.exportBusy || binding.batchExportBusy {
+		binding.mu.Unlock()
+		return result, errors.New("ya hay una exportación de almacenamiento en ejecución")
+	}
+	if enumerate == nil || verifyDestination == nil || choosePath == nil || capture == nil {
+		binding.mu.Unlock()
+		return result, diskinventory.ErrSourceUnsupported
+	}
+	if !diskinventory.ValidPhysicalDiskFingerprint(stableID) {
+		binding.mu.Unlock()
+		return result, diskinventory.ErrInvalidPhysicalDiskFingerprint
+	}
+	binding.exportBusy = true
+	binding.mu.Unlock()
+	defer func() {
+		binding.mu.Lock()
+		binding.exportBusy = false
+		binding.mu.Unlock()
+	}()
+
+	backupCtx, cancel := context.WithTimeout(ctx, physicalGPTMetadataBackupTimeout)
+	defer cancel()
+	enumeration, err := enumerate(backupCtx)
+	if err != nil {
+		return result, err
+	}
+	candidate, err := diskinventory.SelectPhysicalDiskCandidate(enumeration, stableID)
+	if err != nil {
+		return result, err
+	}
+	filename := "SOPTRAZ-MBR-EBR-METADATA-" + stableID[len("sha256:"):len("sha256:")+12] + ".zip"
+	destinationPath, err := choosePath(filename)
+	if err != nil {
+		return result, err
+	}
+	if strings.TrimSpace(destinationPath) == "" {
+		result.Status = "cancelled"
+		return result, nil
+	}
+	destinationPath, err = filepath.Abs(destinationPath)
+	if err != nil || filepath.Base(destinationPath) == "." || filepath.Base(destinationPath) == string(filepath.Separator) {
+		return result, errors.New("la ruta elegida para el respaldo MBR/EBR no es válida")
+	}
+	backup, err := capture(backupCtx, candidate)
+	if err != nil {
+		return result, err
+	}
+	if err := diskinventory.ValidateMBRMetadataBackup(backup); err != nil {
+		return result, err
+	}
+	return exportMBRMetadataBackupArchiveToPath(
+		backupCtx, stableID, backup, destinationPath, verifyDestination,
+	)
+}
+
+
 // exportGPTMetadataBackupArchiveToPath writes only a validated archive, refuses
 // overwrite and symlink destinations, confirms a different physical disk both
 // before and after the copy, and hashes the read-back bytes.
@@ -357,8 +444,7 @@ func exportGPTMetadataBackupArchiveToPath(
 	verifyDestination func(context.Context, string, string) error,
 ) (PhysicalGPTMetadataBackupResult, error) {
 	result := PhysicalGPTMetadataBackupResult{Status: "rejected"}
-	if ctx == nil || verifyDestination == nil ||
-		!diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
+	if ctx == nil || !diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
 		backup.Manifest.SourceStableID != stableID ||
 		backup.Manifest.RestoreEnabled || backup.Manifest.DiskWritesEnabled {
 		return result, errors.New("el respaldo GPT o su selección de origen no cumplen el contrato")
@@ -366,27 +452,103 @@ func exportGPTMetadataBackupArchiveToPath(
 	if err := diskinventory.ValidateGPTMetadataBackup(backup); err != nil {
 		return result, err
 	}
+	absPath, err := exportVerifiedMetadataArchiveToDifferentDisk(
+		ctx, stableID, backup.Archive, backup.ArchiveBytes, backup.ArchiveSHA256,
+		destinationPath, verifyDestination, "respaldo GPT",
+	)
+	if err != nil {
+		return result, err
+	}
+	result.Status = "completed"
+	result.Manifest = backup.Manifest
+	result.ArchiveBytes = backup.ArchiveBytes
+	result.ArchiveSHA256 = backup.ArchiveSHA256
+	result.DestinationPath = absPath
+	result.DestinationVerifiedDifferentDisk = true
+	result.RestoreEnabled = false
+	result.DiskWritesEnabled = false
+	return result, nil
+}
+
+func exportMBRMetadataBackupArchiveToPath(
+	ctx context.Context,
+	stableID string,
+	backup diskinventory.MBRMetadataBackup,
+	destinationPath string,
+	verifyDestination func(context.Context, string, string) error,
+) (PhysicalMBRMetadataBackupResult, error) {
+	result := PhysicalMBRMetadataBackupResult{Status: "rejected"}
+	manifest := backup.Manifest
+	if ctx == nil || !diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
+		manifest.SourceStableID != stableID || !manifest.ReadOnlySource ||
+		manifest.ExclusiveAccessProven || manifest.MutationsApplied ||
+		manifest.RestoreEnabled || manifest.DiskWritesEnabled {
+		return result, errors.New("el respaldo MBR/EBR o su selección de origen no cumplen el contrato")
+	}
+	if err := diskinventory.ValidateMBRMetadataBackup(backup); err != nil {
+		return result, err
+	}
+	absPath, err := exportVerifiedMetadataArchiveToDifferentDisk(
+		ctx, stableID, backup.Archive, backup.ArchiveBytes, backup.ArchiveSHA256,
+		destinationPath, verifyDestination, "respaldo MBR/EBR",
+	)
+	if err != nil {
+		return result, err
+	}
+	result.Status = "completed"
+	result.Manifest = backup.Manifest
+	result.ArchiveBytes = backup.ArchiveBytes
+	result.ArchiveSHA256 = backup.ArchiveSHA256
+	result.DestinationPath = absPath
+	result.DestinationVerifiedDifferentDisk = true
+	result.RestoreEnabled = false
+	result.DiskWritesEnabled = false
+	return result, nil
+}
+
+// exportVerifiedMetadataArchiveToDifferentDisk creates a new regular file,
+// refuses overwrite, verifies the destination is another physical disk both
+// before and after writing, and hashes the bytes read back from the file.
+func exportVerifiedMetadataArchiveToDifferentDisk(
+	ctx context.Context,
+	stableID string,
+	archive []byte,
+	archiveBytes uint64,
+	archiveSHA256 string,
+	destinationPath string,
+	verifyDestination func(context.Context, string, string) error,
+	label string,
+) (string, error) {
+	if ctx == nil || verifyDestination == nil ||
+		!diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
+		len(archive) == 0 || uint64(len(archive)) != archiveBytes {
+		return "", errors.New("el archivo o el contexto de exportación no cumplen el contrato")
+	}
+	archiveDigest := sha256.Sum256(archive)
+	if hex.EncodeToString(archiveDigest[:]) != archiveSHA256 {
+		return "", fmt.Errorf("el SHA-256 en memoria del %s no coincide", label)
+	}
 	absPath, err := filepath.Abs(destinationPath)
 	if err != nil || filepath.Base(absPath) == "." || filepath.Base(absPath) == string(filepath.Separator) {
-		return result, errors.New("la ruta elegida para el respaldo GPT no es válida")
+		return "", fmt.Errorf("la ruta elegida para el %s no es válida", label)
 	}
 	destinationDirectory := filepath.Dir(absPath)
 	directoryInfo, err := os.Lstat(destinationDirectory)
 	if err != nil || !directoryInfo.IsDir() || directoryInfo.Mode()&os.ModeSymlink != 0 {
-		return result, errors.New("la carpeta de destino no es un directorio local verificable")
+		return "", errors.New("la carpeta de destino no es un directorio local verificable")
 	}
 	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
-		return result, err
+		return "", err
 	}
 	destination, err := os.OpenFile(absPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return result, fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir: %w", err)
+		return "", fmt.Errorf("no se pudo crear un archivo nuevo sin sobrescribir el %s: %w", label, err)
 	}
 	createdInfo, statErr := destination.Stat()
 	if statErr != nil {
 		_ = destination.Close()
 		_ = os.Remove(absPath)
-		return result, errors.New("no se pudieron consultar los metadatos del archivo de respaldo recién creado")
+		return "", errors.New("no se pudieron consultar los metadatos del archivo recién creado")
 	}
 	removePartial := true
 	defer func() {
@@ -398,49 +560,41 @@ func exportGPTMetadataBackupArchiveToPath(
 		}
 	}()
 	if !createdInfo.Mode().IsRegular() {
-		return result, errors.New("el archivo de destino creado no es regular y verificable")
+		return "", errors.New("el archivo de destino creado no es regular y verificable")
 	}
-	written, err := io.Copy(destination, bytes.NewReader(backup.Archive))
-	if err != nil || written < 0 || uint64(written) != backup.ArchiveBytes {
-		return result, errors.New("no se pudo escribir completo el archivo de respaldo GPT")
+	written, err := io.Copy(destination, bytes.NewReader(archive))
+	if err != nil || written < 0 || uint64(written) != archiveBytes {
+		return "", fmt.Errorf("no se pudo escribir completo el %s", label)
 	}
 	if err := destination.Sync(); err != nil {
-		return result, fmt.Errorf("no se pudo sincronizar el respaldo GPT: %w", err)
+		return "", fmt.Errorf("no se pudo sincronizar el %s: %w", label, err)
 	}
 	fileInfo, err := destination.Stat()
 	if err != nil || !fileInfo.Mode().IsRegular() || fileInfo.Size() < 0 ||
-		uint64(fileInfo.Size()) != backup.ArchiveBytes {
-		return result, errors.New("el tamaño del archivo de respaldo GPT no coincide con el archivo validado")
+		uint64(fileInfo.Size()) != archiveBytes {
+		return "", fmt.Errorf("el tamaño del archivo del %s no coincide", label)
 	}
 	if _, err := destination.Seek(0, io.SeekStart); err != nil {
-		return result, fmt.Errorf("no se pudo verificar el archivo de respaldo GPT: %w", err)
+		return "", fmt.Errorf("no se pudo verificar el archivo del %s: %w", label, err)
 	}
 	digest := sha256.New()
 	readBackBytes, err := io.Copy(digest, destination)
-	if err != nil || readBackBytes < 0 || uint64(readBackBytes) != backup.ArchiveBytes ||
-		hex.EncodeToString(digest.Sum(nil)) != backup.ArchiveSHA256 {
-		return result, errors.New("la verificación SHA-256 de lectura posterior del respaldo GPT no coincide")
+	if err != nil || readBackBytes < 0 || uint64(readBackBytes) != archiveBytes ||
+		hex.EncodeToString(digest.Sum(nil)) != archiveSHA256 {
+		return "", fmt.Errorf("la verificación SHA-256 de lectura posterior del %s no coincide", label)
 	}
 	if err := destination.Close(); err != nil {
-		return result, fmt.Errorf("no se pudo cerrar el archivo de respaldo GPT: %w", err)
+		return "", fmt.Errorf("no se pudo cerrar el archivo del %s: %w", label, err)
 	}
 	if err := verifyDestination(ctx, stableID, destinationDirectory); err != nil {
-		return result, fmt.Errorf("la verificación posterior del disco de destino falló: %w", err)
+		return "", fmt.Errorf("la verificación posterior del disco de destino falló: %w", err)
 	}
 	pathInfo, err := os.Stat(absPath)
 	if err != nil || !os.SameFile(createdInfo, pathInfo) {
-		return result, errors.New("el archivo de destino cambió de identidad durante el respaldo")
+		return "", errors.New("el archivo de destino cambió de identidad durante la exportación")
 	}
 	removePartial = false
-	result.Status = "completed"
-	result.Manifest = backup.Manifest
-	result.ArchiveBytes = backup.ArchiveBytes
-	result.ArchiveSHA256 = backup.ArchiveSHA256
-	result.DestinationPath = absPath
-	result.DestinationVerifiedDifferentDisk = true
-	result.RestoreEnabled = false
-	result.DiskWritesEnabled = false
-	return result, nil
+	return absPath, nil
 }
 
 // PreviewPhysicalDiskPartitionPlan builds the same read-only GPT preview used
