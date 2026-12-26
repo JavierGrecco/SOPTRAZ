@@ -105,37 +105,37 @@ func startPhysicalDiskBinding(t *testing.T,
 func testGPTMetadataBackupArchive(t *testing.T, stableID string) diskinventory.GPTMetadataBackup {
 	t.Helper()
 	manifest := diskinventory.GPTMetadataBackupManifest{
-		SchemaVersion: diskinventory.GPTMetadataBackupSchemaVersion,
-		CapturedAt: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
-		Purpose: "gpt_metadata_preservation",
-		SourceStableID: stableID,
-		DiskGUID: "11111111-2222-3333-4444-555555555555",
-		DiskSizeBytes: 100 * 512,
-		LogicalSectorSize: 512,
-		PhysicalSectorSize: 4096,
-		BusType: 17,
-		PartitionCount: 1,
-		GPTIntegrity: diskinventory.PartitionIntegrityGPTBothCopies,
-		FirstUsableLBA: 34,
-		LastUsableLBA: 96,
-		PrimaryEntriesLBA: 2,
-		BackupEntriesLBA: 97,
-		GPTEntryCount: 8,
-		GPTEntrySize: 128,
-		ReadOnlySource: true,
+		SchemaVersion:         diskinventory.GPTMetadataBackupSchemaVersion,
+		CapturedAt:            time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
+		Purpose:               "gpt_metadata_preservation",
+		SourceStableID:        stableID,
+		DiskGUID:              "11111111-2222-3333-4444-555555555555",
+		DiskSizeBytes:         100 * 512,
+		LogicalSectorSize:     512,
+		PhysicalSectorSize:    4096,
+		BusType:               17,
+		PartitionCount:        1,
+		GPTIntegrity:          diskinventory.PartitionIntegrityGPTBothCopies,
+		FirstUsableLBA:        34,
+		LastUsableLBA:         96,
+		PrimaryEntriesLBA:     2,
+		BackupEntriesLBA:      97,
+		GPTEntryCount:         8,
+		GPTEntrySize:          128,
+		ReadOnlySource:        true,
 		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		RestoreEnabled: false,
-		DiskWritesEnabled: false,
-		ScopeNote: "Test backup only. No restore or disk writes.",
-		Regions: []diskinventory.GPTMetadataBackupRegion{},
+		MutationsApplied:      false,
+		RestoreEnabled:        false,
+		DiskWritesEnabled:     false,
+		ScopeNote:             "Test backup only. No restore or disk writes.",
+		Regions:               []diskinventory.GPTMetadataBackupRegion{},
 	}
 	regionSpec := []struct {
 		name, path string
-		start uint64
+		start   uint64
 		sectors uint64
-		valid uint64
-		seed byte
+		valid   uint64
+		seed    byte
 	}{
 		{"protective_mbr", "raw/protective-mbr.bin", 0, 1, 512, 1},
 		{"primary_header", "raw/gpt-primary-header.bin", 1, 1, 512, 2},
@@ -262,8 +262,12 @@ func TestExportPhysicalDiskGPTMetadataBackupRemovesFileWhenPostCheckFails(t *tes
 	verifyCalls := 0
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	binding.captureGPTBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error) {
 		return backup, nil
@@ -295,8 +299,12 @@ func TestExportPhysicalDiskGPTMetadataBackupNeverOverwritesExistingFile(t *testi
 	}
 	binding := startPhysicalDiskBinding(
 		t,
-		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
-		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
 	)
 	binding.captureGPTBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error) {
 		return backup, nil
