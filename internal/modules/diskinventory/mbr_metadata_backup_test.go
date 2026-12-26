@@ -125,11 +125,16 @@ func TestVerifyMBRMetadataRestoreOnDisposableVirtualDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if err := target.Close(); err != nil {
+			t.Errorf("close disposable image: %v", err)
+		}
+	}()
 	result, err := VerifyMBRMetadataBackupRestoreOnVirtualDisk(backup, target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Status != "verified" || !result.DisposableMemoryImage ||
+	if result.Status != "verified" || !result.DisposableRawImageFile ||
 		!result.BackupValidated || !result.RestoreAttempted ||
 		result.RestoredRegionCount != 3 || result.RestoredPartitionCount != 4 ||
 		!result.RestoredPartitionTableValid || !result.RestoreVerified ||
@@ -153,6 +158,11 @@ func TestVerifyMBRMetadataRestoreRollsBackPartialVirtualWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if err := target.Close(); err != nil {
+			t.Errorf("close disposable image: %v", err)
+		}
+	}()
 	before := target.Snapshot()
 	target.failWriteNumber = 2 // MBR sector succeeds; first EBR write fails halfway.
 	result, err := VerifyMBRMetadataBackupRestoreOnVirtualDisk(backup, target)
