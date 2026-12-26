@@ -144,8 +144,8 @@ func runPartitionPlanWithProviders(
 	}
 
 	plan := partitionplan.Build(partitionplan.Request{
-		Operation:                 partitionplan.OperationCreate,
-		TargetStableID:            stableID,
+		Operation:                  partitionplan.OperationCreate,
+		TargetStableID:             stableID,
 		ExpectedDiskGUID:           inventory.PartitionTable.DiskGUID,
 		ExpectedDiskSizeBytes:      candidate.Device.CapacityBytes,
 		ExpectedLogicalSectorBytes: inventory.LogicalSectorSizeBytes,
