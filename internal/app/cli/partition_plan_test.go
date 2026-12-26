@@ -109,7 +109,7 @@ func TestPartitionPlanCommandBlocksPartialAndChangedInventory(t *testing.T) {
 			inventory := partitionPlanTestInventory()
 			tc.edit(&inventory)
 			var stdout, stderr bytes.Buffer
-			code := runPartitionPlanTest(partitionPlanArgs(), inventory, validSelectionEnumeration(), &stdout, &stderr)
+			code := runPartitionPlanTest(t, partitionPlanArgs(), inventory, validSelectionEnumeration(), &stdout, &stderr)
 			if code != 1 {
 				t.Fatalf("unsafe inventory should return failure, got %d; stderr=%q", code, stderr.String())
 			}
