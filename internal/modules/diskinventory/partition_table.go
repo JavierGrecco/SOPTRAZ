@@ -396,15 +396,6 @@ func parseMBREBRChain(
 	return nil, nil, errors.New("EBR chain exceeds the configured logical partition limit")
 }
 
-func allZeroBytes(value []byte) bool {
-	for _, b := range value {
-		if b != 0 {
-			return false
-		}
-	}
-	return true
-}
-
 func parseGPT(reader io.ReaderAt, base PartitionTable) (PartitionTable, error) {
 	lastLBA := base.TotalSectors - 1
 	primary, primaryErr := parseGPTCopy(reader, base, 1, true)
