@@ -1,6 +1,8 @@
 package bindings
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -99,6 +101,225 @@ func startPhysicalDiskBinding(t *testing.T,
 	return binding
 }
 
+func testGPTMetadataBackupArchive(t *testing.T, stableID string) diskinventory.GPTMetadataBackup {
+	t.Helper()
+	manifest := diskinventory.GPTMetadataBackupManifest{
+		SchemaVersion: diskinventory.GPTMetadataBackupSchemaVersion,
+		CapturedAt: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
+		Purpose: "gpt_metadata_preservation",
+		SourceStableID: stableID,
+		DiskGUID: "11111111-2222-3333-4444-555555555555",
+		DiskSizeBytes: 100 * 512,
+		LogicalSectorSize: 512,
+		PhysicalSectorSize: 4096,
+		BusType: 17,
+		PartitionCount: 1,
+		GPTIntegrity: diskinventory.PartitionIntegrityGPTBothCopies,
+		FirstUsableLBA: 34,
+		LastUsableLBA: 96,
+		PrimaryEntriesLBA: 2,
+		BackupEntriesLBA: 97,
+		GPTEntryCount: 8,
+		GPTEntrySize: 128,
+		ReadOnlySource: true,
+		ExclusiveAccessProven: false,
+		MutationsApplied: false,
+		RestoreEnabled: false,
+		DiskWritesEnabled: false,
+		ScopeNote: "Test backup only. No restore or disk writes.",
+		Regions: []diskinventory.GPTMetadataBackupRegion{},
+	}
+	regionSpec := []struct {
+		name, path string
+		start uint64
+		sectors uint64
+		valid uint64
+		seed byte
+	}{
+		{"protective_mbr", "raw/protective-mbr.bin", 0, 1, 512, 1},
+		{"primary_header", "raw/gpt-primary-header.bin", 1, 1, 512, 2},
+		{"primary_entries", "raw/gpt-primary-entries.bin", 2, 2, 1024, 3},
+		{"backup_entries", "raw/gpt-backup-entries.bin", 97, 2, 1024, 4},
+		{"backup_header", "raw/gpt-backup-header.bin", 99, 1, 512, 5},
+	}
+	payloads := make(map[string][]byte, len(regionSpec))
+	for _, spec := range regionSpec {
+		raw := bytes.Repeat([]byte{spec.seed}, int(spec.sectors*512))
+		digest := sha256.Sum256(raw)
+		manifest.Regions = append(manifest.Regions, diskinventory.GPTMetadataBackupRegion{
+			Name: spec.name, ArchivePath: spec.path, StartLBA: spec.start,
+			SectorCount: spec.sectors, ValidBytes: spec.valid,
+			CapturedBytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:]),
+		})
+		payloads[spec.path] = raw
+	}
+	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	add := func(name string, raw []byte) {
+		t.Helper()
+		entry, err := writer.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("manifest.json", manifestBytes)
+	for _, spec := range regionSpec {
+		add(spec.path, payloads[spec.path])
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := append([]byte(nil), buffer.Bytes()...)
+	digest := sha256.Sum256(archive)
+	backup := diskinventory.GPTMetadataBackup{
+		Manifest: manifest, Archive: archive,
+		ArchiveBytes: uint64(len(archive)), ArchiveSHA256: hex.EncodeToString(digest[:]),
+	}
+	if err := diskinventory.ValidateGPTMetadataBackup(backup); err != nil {
+		t.Fatalf("test GPT archive is invalid: %v", err)
+	}
+	return backup
+}
+
+func TestExportPhysicalDiskGPTMetadataBackupVerifiesDifferentDiskAndReadback(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testGPTMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "SOPTRAZ-GPT-METADATA.zip")
+	verifyCalls := 0
+	captureCalls := 0
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) {
+			return physicalDiskTestEnumeration(), nil
+		},
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) {
+			return physicalDiskTestInventory(), nil
+		},
+	)
+	binding.captureGPTBackup = func(_ context.Context, candidate diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error) {
+		captureCalls++
+		if candidate.Device.StableID != stableID || candidate.DiskNumber != 2 {
+			t.Fatalf("unexpected source candidate: %#v", candidate)
+		}
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(filename string) (string, error) {
+		if !strings.Contains(filename, stableID[len(stableID)-12:]) {
+			t.Fatalf("backup filename omits disk fingerprint suffix: %q", filename)
+		}
+		return destination, nil
+	}
+	binding.verifyExportDestination = func(_ context.Context, source, directory string) error {
+		verifyCalls++
+		if source != stableID || directory != directory {
+			t.Fatalf("unexpected destination verification arguments: %q %q", source, directory)
+		}
+		return nil
+	}
+	// The closure intentionally compares the supplied directory to the path
+	// chosen above, rather than trusting any path from the caller.
+	binding.verifyExportDestination = func(_ context.Context, source, suppliedDirectory string) error {
+		verifyCalls++
+		if source != stableID || suppliedDirectory != directory {
+			t.Fatalf("unexpected destination verification arguments: %q %q", source, suppliedDirectory)
+		}
+		return nil
+	}
+
+	result, err := binding.ExportPhysicalDiskGPTMetadataBackup(stableID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "completed" || result.DestinationPath != destination ||
+		!result.DestinationVerifiedDifferentDisk || result.RestoreEnabled || result.DiskWritesEnabled ||
+		result.ArchiveSHA256 != backup.ArchiveSHA256 || result.ArchiveBytes != backup.ArchiveBytes ||
+		verifyCalls != 2 || captureCalls != 1 {
+		t.Fatalf("unexpected GPT backup export result: %#v verify=%d capture=%d", result, verifyCalls, captureCalls)
+	}
+	readBack, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(readBack, backup.Archive) {
+		t.Fatal("exported file does not match the validated archive bytes")
+	}
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("backup file permissions are too broad: %o", info.Mode().Perm())
+	}
+}
+
+func TestExportPhysicalDiskGPTMetadataBackupRemovesFileWhenPostCheckFails(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testGPTMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "backup.zip")
+	verifyCalls := 0
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	binding.captureGPTBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error) {
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destination, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error {
+		verifyCalls++
+		if verifyCalls == 2 {
+			return ErrNTFSExportDestinationUnverified
+		}
+		return nil
+	}
+	if _, err := binding.ExportPhysicalDiskGPTMetadataBackup(stableID); err == nil {
+		t.Fatal("post-write destination verification failure was accepted")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("partial file was not removed after destination verification failure: %v", err)
+	}
+}
+
+func TestExportPhysicalDiskGPTMetadataBackupNeverOverwritesExistingFile(t *testing.T) {
+	stableID := "sha256:" + strings.Repeat("a", 64)
+	backup := testGPTMetadataBackupArchive(t, stableID)
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "backup.zip")
+	original := []byte("existing technician data")
+	if err := os.WriteFile(destination, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binding := startPhysicalDiskBinding(
+		t,
+		func(context.Context) (diskinventory.PhysicalDiskEnumeration, error) { return physicalDiskTestEnumeration(), nil },
+		func(context.Context, uint32) (diskinventory.PhysicalDiskPartitionInventory, error) { return physicalDiskTestInventory(), nil },
+	)
+	binding.captureGPTBackup = func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error) {
+		return backup, nil
+	}
+	binding.chooseNTFSExportPath = func(string) (string, error) { return destination, nil }
+	binding.verifyExportDestination = func(context.Context, string, string) error { return nil }
+	if _, err := binding.ExportPhysicalDiskGPTMetadataBackup(stableID); err == nil {
+		t.Fatal("existing destination was overwritten")
+	}
+	readBack, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(readBack, original) {
+		t.Fatal("preexisting destination contents changed")
+	}
+}
 func TestDiskInventoryBindingRequiresStartup(t *testing.T) {
 	binding := NewDiskInventoryBinding()
 	if _, err := binding.GetPhysicalDiskEnumeration(); err != ErrBindingNotStarted {
