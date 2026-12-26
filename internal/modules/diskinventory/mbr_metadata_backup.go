@@ -27,34 +27,34 @@ const (
 var ErrMBRMetadataBackupRejected = errors.New("MBR/EBR metadata backup rejected")
 
 type MBRMetadataBackupRegion struct {
-	Name         string `json:"name"`
-	ArchivePath  string `json:"archive_path"`
-	StartLBA     uint64 `json:"start_lba"`
-	SectorCount  uint64 `json:"sector_count"`
+	Name          string `json:"name"`
+	ArchivePath   string `json:"archive_path"`
+	StartLBA      uint64 `json:"start_lba"`
+	SectorCount   uint64 `json:"sector_count"`
 	CapturedBytes uint64 `json:"captured_bytes"`
-	SHA256       string `json:"sha256"`
+	SHA256        string `json:"sha256"`
 }
 
 type MBRMetadataBackupManifest struct {
-	SchemaVersion         string                     `json:"schema_version"`
-	CapturedAt            time.Time                  `json:"captured_at"`
-	Purpose               string                     `json:"purpose"`
-	SourceStableID        string                     `json:"source_stable_id"`
-	DiskSizeBytes         uint64                     `json:"disk_size_bytes"`
-	LogicalSectorSize     uint32                     `json:"logical_sector_size_bytes"`
-	PhysicalSectorSize    uint32                     `json:"physical_sector_size_bytes"`
-	BusType               uint32                     `json:"bus_type"`
+	SchemaVersion          string                    `json:"schema_version"`
+	CapturedAt             time.Time                 `json:"captured_at"`
+	Purpose                string                    `json:"purpose"`
+	SourceStableID         string                    `json:"source_stable_id"`
+	DiskSizeBytes          uint64                    `json:"disk_size_bytes"`
+	LogicalSectorSize      uint32                    `json:"logical_sector_size_bytes"`
+	PhysicalSectorSize     uint32                    `json:"physical_sector_size_bytes"`
+	BusType                uint32                    `json:"bus_type"`
 	MBRDiskSignatureSHA256 string                    `json:"mbr_disk_signature_sha256,omitempty"`
-	PartitionCount        uint32                     `json:"partition_count"`
-	LogicalPartitionCount uint32                     `json:"logical_partition_count"`
-	EBRCount              uint32                     `json:"ebr_count"`
-	ReadOnlySource        bool                       `json:"read_only_source"`
-	ExclusiveAccessProven bool                       `json:"exclusive_access_proven"`
-	MutationsApplied      bool                       `json:"mutations_applied"`
-	RestoreEnabled        bool                       `json:"restore_enabled"`
-	DiskWritesEnabled     bool                       `json:"disk_writes_enabled"`
-	Regions               []MBRMetadataBackupRegion `json:"regions"`
-	ScopeNote             string                     `json:"scope_note"`
+	PartitionCount         uint32                    `json:"partition_count"`
+	LogicalPartitionCount  uint32                    `json:"logical_partition_count"`
+	EBRCount               uint32                    `json:"ebr_count"`
+	ReadOnlySource         bool                      `json:"read_only_source"`
+	ExclusiveAccessProven  bool                      `json:"exclusive_access_proven"`
+	MutationsApplied       bool                      `json:"mutations_applied"`
+	RestoreEnabled         bool                      `json:"restore_enabled"`
+	DiskWritesEnabled      bool                      `json:"disk_writes_enabled"`
+	Regions                []MBRMetadataBackupRegion `json:"regions"`
+	ScopeNote              string                    `json:"scope_note"`
 }
 
 type MBRMetadataBackup struct {
@@ -411,11 +411,11 @@ func (reader *mbrMetadataSparseReader) ReadAt(destination []byte, offset int64) 
 // DisposableVirtualDiskImage is an in-memory disk image. It cannot refer to a
 // physical device, file path, or OS block handle.
 type DisposableVirtualDiskImage struct {
-	data               []byte
-	logicalSectorSize  uint32
-	writes             int
-	failWriteNumber    int
-	writeFailureUsed   bool
+	data              []byte
+	logicalSectorSize uint32
+	writes            int
+	failWriteNumber   int
+	writeFailureUsed  bool
 }
 
 func NewDisposableVirtualDiskImage(image []byte, logicalSectorSize uint32) (*DisposableVirtualDiskImage, error) {
@@ -437,17 +437,17 @@ func (disk *DisposableVirtualDiskImage) Snapshot() []byte {
 }
 
 type MBRRestoreVerification struct {
-	Status                       string `json:"status"`
-	DisposableMemoryImage        bool   `json:"disposable_memory_image"`
-	BackupValidated              bool   `json:"backup_validated"`
-	RestoreAttempted             bool   `json:"restore_attempted"`
-	RestoredRegionCount          uint32 `json:"restored_region_count"`
-	RestoredPartitionCount       uint32 `json:"restored_partition_count"`
-	RestoredPartitionTableValid  bool   `json:"restored_partition_table_valid"`
-	RestoreVerified              bool   `json:"restore_verified"`
-	RollbackAttempted            bool   `json:"rollback_attempted"`
-	RollbackVerified             bool   `json:"rollback_verified"`
-	PhysicalDiskWritesEnabled    bool   `json:"physical_disk_writes_enabled"`
+	Status                      string `json:"status"`
+	DisposableMemoryImage       bool   `json:"disposable_memory_image"`
+	BackupValidated             bool   `json:"backup_validated"`
+	RestoreAttempted            bool   `json:"restore_attempted"`
+	RestoredRegionCount         uint32 `json:"restored_region_count"`
+	RestoredPartitionCount      uint32 `json:"restored_partition_count"`
+	RestoredPartitionTableValid bool   `json:"restored_partition_table_valid"`
+	RestoreVerified             bool   `json:"restore_verified"`
+	RollbackAttempted           bool   `json:"rollback_attempted"`
+	RollbackVerified            bool   `json:"rollback_verified"`
+	PhysicalDiskWritesEnabled   bool   `json:"physical_disk_writes_enabled"`
 }
 
 // VerifyMBRMetadataBackupRestoreOnVirtualDisk applies preserved sectors only
@@ -458,8 +458,8 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	target *DisposableVirtualDiskImage,
 ) (MBRRestoreVerification, error) {
 	result := MBRRestoreVerification{
-		Status: "blocked",
-		DisposableMemoryImage: target != nil,
+		Status:                    "blocked",
+		DisposableMemoryImage:     target != nil,
 		PhysicalDiskWritesEnabled: false,
 	}
 	if target == nil || len(target.data) == 0 {
