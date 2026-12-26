@@ -23,23 +23,23 @@ func gptMetadataBackupFixtureInventory(t *testing.T, disk []byte, sector uint32)
 	}
 	return PhysicalDiskPartitionInventory{
 		Device: PhysicalDevice{
-			Name: "PhysicalDriveTest",
-			StableID: "sha256:" + strings.Repeat("a", 64),
+			Name:           "PhysicalDriveTest",
+			StableID:       "sha256:" + strings.Repeat("a", 64),
 			IdentitySource: "serial",
-			CapacityBytes: uint64(len(disk)),
+			CapacityBytes:  uint64(len(disk)),
 		},
-		BusType: 17,
-		LogicalSectorSizeBytes: sector,
+		BusType:                 17,
+		LogicalSectorSizeBytes:  sector,
 		PhysicalSectorSizeBytes: sector,
-		DiskSizeBytes: uint64(len(disk)),
-		PartitionTable: table,
-		CollectionStatus: CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []Finding{},
+		DiskSizeBytes:           uint64(len(disk)),
+		PartitionTable:          table,
+		CollectionStatus:        CollectionOK,
+		IdentityVerified:        true,
+		PhysicalBusSupported:    true,
+		ReadOnlyHandle:          true,
+		ExclusiveAccessProven:   false,
+		MutationsApplied:        false,
+		Findings:                []Finding{},
 	}
 }
 
