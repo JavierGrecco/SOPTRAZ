@@ -31,6 +31,14 @@ La herramienta vuelve a enumerar el almacenamiento, selecciona por huella SHA-25
 
 El informe muestra el layout actual, el hueco comprobado, la partición hipotética y el layout posterior ordenado. Los números de entrada GPT y el GUID único todavía no se asignan. El filesystem se informa como `not_created`.
 
+## Integración en Field Desktop
+
+La Toolbox de Field incorpora un panel de vista previa de nueva partición GPT debajo del inventario del disco seleccionado. El técnico indica el LBA inicial, el tamaño en MiB y el tipo de datos. Al solicitar el cálculo, Desktop vuelve a enumerar el almacenamiento mediante la huella estable y relee la tabla; reutiliza el mismo `partitionplan.Build` que la CLI, sin implementar un segundo algoritmo.
+
+El resultado muestra el hueco que verificó el backend, el rango propuesto, el layout posterior y los findings. Si cambia la identidad física, capacidad o bus durante la revalidación, el estado queda bloqueado y se elimina también la propuesta visual; no se conserva un hueco ni una partición hipotética basada en una captura discrepante.
+
+El panel solo permite **calcular una vista previa**. No ofrece botón de aplicar, borrar, formatear, mover, inicializar ni reparar el arranque. El estado de ejecución y escrituras permanece en `false`; tampoco demuestra exclusividad ni reserva un número de entrada GPT.
+
 ## Bloqueos deliberados
 
 Esta entrega no permite borrar, formatear, redimensionar, mover, copiar ni inicializar discos. Tampoco propone una partición si el inventario o la geometría tienen blockers.
