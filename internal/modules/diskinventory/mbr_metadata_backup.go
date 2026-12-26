@@ -475,7 +475,7 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 		return result, fmt.Errorf("%w: disposable image geometry does not match the backup", ErrMBRMetadataBackupRejected)
 	}
 	snapshots := make([][]byte, len(payloads))
-	for _, payload := range payloads {
+	for index, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
 		end := start + uint64(len(payload.data))
 		if end > uint64(len(target.data)) || start > uint64(^uint(0)>>1) {
@@ -522,7 +522,7 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	if parseErr != nil || !reflect.DeepEqual(actualTable, expectedTable) {
 		return rollback(errors.New("restored partition table did not match the preserved metadata"))
 	}
-	for index, payload := range payloads {
+	for _, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
 		end := start + uint64(len(payload.data))
 		if !bytes.Equal(target.data[int(start):int(end)], payload.data) {
