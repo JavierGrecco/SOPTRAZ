@@ -383,7 +383,7 @@ func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
 		!validGPTMetadataBackupGUID(manifest.DiskGUID) ||
 		manifest.SchemaVersion != GPTMetadataBackupSchemaVersion ||
 		manifest.Purpose != "gpt_metadata_preservation" ||
-		manifest.DiskSizeBytes == 0 ||
+		manifest.DiskSizeBytes == 0 || manifest.DiskSizeBytes > math.MaxInt64 ||
 		(manifest.LogicalSectorSize != 512 && manifest.LogicalSectorSize != 4096) ||
 		manifest.GPTIntegrity != PartitionIntegrityGPTBothCopies ||
 		!manifest.ReadOnlySource || manifest.MutationsApplied ||
@@ -596,6 +596,15 @@ func validateGPTMetadataBackupRawRegions(
 		crc32.ChecksumIEEE(backupEntries[:validArrayBytes]) != backupCRC ||
 		primaryCRC != backupCRC {
 		return fmt.Errorf("%w: GPT entry array CRC does not match both headers", ErrGPTMetadataBackupRejected)
+	}
+	partitions, _, err := parseGPTEntries(primaryEntries[:validArrayBytes], gptHeader{
+		firstUsableLBA: manifest.FirstUsableLBA,
+		lastUsableLBA: manifest.LastUsableLBA,
+		entryCount: manifest.GPTEntryCount,
+		entrySize: manifest.GPTEntrySize,
+	}, manifest.LogicalSectorSize)
+	if err != nil || len(partitions) != int(manifest.PartitionCount) {
+		return fmt.Errorf("%w: GPT entry array partition count or structure does not match the manifest", ErrGPTMetadataBackupRejected)
 	}
 	return nil
 }
