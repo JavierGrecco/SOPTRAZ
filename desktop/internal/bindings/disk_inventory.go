@@ -1,7 +1,6 @@
 package bindings
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
