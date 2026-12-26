@@ -328,7 +328,7 @@ func TestCollectRejectsInvalidOrMismatchedPhysicalBackingJSON(t *testing.T) {
 					Ref:              testVolumeRef,
 					FileSystem:       "NTFS",
 					InspectionStatus: VolumeAvailable,
-					PhysicalBacking: tc.backing,
+					PhysicalBacking:  tc.backing,
 				}},
 			}})
 			if len(report.Volumes) != 1 || len(report.Volumes[0].PhysicalBacking) != 0 {

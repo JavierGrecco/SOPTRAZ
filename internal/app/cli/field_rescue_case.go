@@ -217,9 +217,9 @@ func runFieldRescueCaseWithProviders(
 			continue
 		}
 		bcdMaps = append(bcdMaps, map[string]any{
-			"boot_option": reference.BootOption,
+			"boot_option":       reference.BootOption,
 			"target_references": fieldRescueTargetBCDBootReferences(bcdReport, selected.Device.StableID),
-			"report": bcdReport,
+			"report":            bcdReport,
 		})
 	}
 
@@ -313,64 +313,64 @@ func runFieldRescueCaseWithProviders(
 	}
 
 	report := map[string]any{
-		"schema_version": "1.0.0",
-		"report_type":    "soptraz-field-rescue-case",
-		"generated_at":   time.Now().UTC().Format(time.RFC3339Nano),
-		"case_status":    "diagnostic_snapshot",
+		"schema_version":  "1.0.0",
+		"report_type":     "soptraz-field-rescue-case",
+		"generated_at":    time.Now().UTC().Format(time.RFC3339Nano),
+		"case_status":     "diagnostic_snapshot",
 		"coverage_status": "partial",
 		"target": map[string]any{
-			"stable_id":            selected.Device.StableID,
-			"name":                 selected.Device.Name,
-			"capacity_bytes":       selected.Device.CapacityBytes,
-			"partition_scheme":     selectedInventory.PartitionTable.Scheme,
+			"stable_id":              selected.Device.StableID,
+			"name":                   selected.Device.Name,
+			"capacity_bytes":         selected.Device.CapacityBytes,
+			"partition_scheme":       selectedInventory.PartitionTable.Scheme,
 			"partition_table_status": selectedInventory.PartitionTable.Status,
-			"collection_status":    selectedInventory.CollectionStatus,
-			"identity_verified":    selectedInventory.IdentityVerified,
+			"collection_status":      selectedInventory.CollectionStatus,
+			"identity_verified":      selectedInventory.IdentityVerified,
 			"physical_bus_supported": selectedInventory.PhysicalBusSupported,
-			"selected_partition":   nil,
+			"selected_partition":     nil,
 		},
 		"coverage": map[string]any{
 			"captured_sections": capturedSections,
-			"exact_disk_links": len(targetReferences) + efiCorrelatedInspections + targetBCDReferences + fieldRescueWindowsExtentCount(correlatedWindows),
+			"exact_disk_links":  len(targetReferences) + efiCorrelatedInspections + targetBCDReferences + fieldRescueWindowsExtentCount(correlatedWindows),
 			"unlinked_sections": unlinkedSections,
-			"sources": sourceCoverage,
+			"sources":           sourceCoverage,
 		},
 		"sections": map[string]any{
 			"physical_disk_inventory": map[string]any{"status": "correlated", "relation": "selected_target_disk", "report": selectedInventory},
-			"uefi_firmware": map[string]any{"status": firmware.Status, "relation": "firmware_global_state", "report": firmware},
+			"uefi_firmware":           map[string]any{"status": firmware.Status, "relation": "firmware_global_state", "report": firmware},
 			"uefi_partition_map": map[string]any{
 				"status": uefiMapStatus, "relation": "exact_disk_fingerprint_and_partition_range",
 				"matched_references": targetReferences, "global_status": bootMap.Status, "findings": bootMap.Findings,
 			},
 			"efi_filesystem_inspections": map[string]any{"status": efiStatus, "relation": "exact_disk_fingerprint_scheme_partition_and_lba_range", "reports": efiInspections},
-			"bcd_partition_maps": map[string]any{"status": bcdStatus, "relation": "exact_efi_inspection_then_exact_gpt_partition_match", "matched_target_references": targetBCDReferences, "reports": bcdMaps},
+			"bcd_partition_maps":         map[string]any{"status": bcdStatus, "relation": "exact_efi_inspection_then_exact_gpt_partition_match", "matched_target_references": targetBCDReferences, "reports": bcdMaps},
 			"windows_offline": map[string]any{
-				"status": offlineStatus,
-				"relation": "exact_volume_extents_to_selected_physical_partitions",
-				"reason": "Solo se vinculan instalaciones cuyos extents completos coinciden con particiones físicas exactas y revalidadas; los demás volúmenes se conservan como evidencia sin atribución.",
+				"status":                   offlineStatus,
+				"relation":                 "exact_volume_extents_to_selected_physical_partitions",
+				"reason":                   "Solo se vinculan instalaciones cuyos extents completos coinciden con particiones físicas exactas y revalidadas; los demás volúmenes se conservan como evidencia sin atribución.",
 				"correlated_installations": correlatedWindows,
-				"discovery": offlineReport,
-				"selection": nil,
-				"registry_metadata": nil,
-				"evtx_probe": nil,
+				"discovery":                offlineReport,
+				"selection":                nil,
+				"registry_metadata":        nil,
+				"evtx_probe":               nil,
 			},
-			"ntfs": map[string]any{"status": "not_collected", "relation": "not_collected", "reason": "Esta primera versión CLI no ejecuta una inspección NTFS física; no interpreta la ausencia como un resultado limpio."},
+			"ntfs":             map[string]any{"status": "not_collected", "relation": "not_collected", "reason": "Esta primera versión CLI no ejecuta una inspección NTFS física; no interpreta la ausencia como un resultado limpio."},
 			"rescue_readiness": map[string]any{"status": "not_collected", "relation": "not_collected"},
 		},
 		"safety": map[string]any{
-			"case_collection_performed_disk_io": true,
-			"case_export_performed_disk_io": false,
-			"case_export_performed_disk_writes": false,
-			"repairs_authorized": false,
-			"partition_changes_authorized": false,
-			"physical_read_only_proven": false,
-			"exclusive_access_proven": false,
-			"mutations_reported_by_any_source": mutationsReported,
+			"case_collection_performed_disk_io":          true,
+			"case_export_performed_disk_io":              false,
+			"case_export_performed_disk_writes":          false,
+			"repairs_authorized":                         false,
+			"partition_changes_authorized":               false,
+			"physical_read_only_proven":                  false,
+			"exclusive_access_proven":                    false,
+			"mutations_reported_by_any_source":           mutationsReported,
 			"disk_writes_enabled_reported_by_any_source": diskWritesReported,
 			"scope_note": "La recolección consulta el inventario físico, referencias UEFI, particiones EFI/BCD y volúmenes Windows offline mediante handles de consulta compartidos. No demuestra exclusividad ni protección física frente a otros escritores. La captura de extents y la tabla GPT/MBR no son atómicas frente a hotplug o cambios externos; cualquier acción posterior debe volver a enumerar y revalidar el objetivo. No se ejecutan reparaciones, formateos, borrados ni cambios de particiones o arranque.",
 		},
 		"privacy_notice": "La huella estable SHA-256 es pseudónima y correlacionable entre informes; las referencias Volume GUID, rutas EFI y metadatos de topología son evidencia técnica sensible. Revisá el expediente antes de compartirlo.",
-		"scope_note": "Primera captura de Field Rescue CLI. Reúne inventario físico, firmware UEFI, mapa de particiones UEFI, inspecciones EFI/BCD y descubrimiento Windows offline cuando están disponibles. NTFS/USN/$LogFile, Registro offline y EVTX todavía no se recolectan desde este comando y quedan explícitamente not_collected. La cobertura se declara parcial.",
+		"scope_note":     "Primera captura de Field Rescue CLI. Reúne inventario físico, firmware UEFI, mapa de particiones UEFI, inspecciones EFI/BCD y descubrimiento Windows offline cuando están disponibles. NTFS/USN/$LogFile, Registro offline y EVTX todavía no se recolectan desde este comando y quedan explícitamente not_collected. La cobertura se declara parcial.",
 	}
 
 	if jsonOutput {
@@ -441,9 +441,9 @@ func fieldRescueCorrelatedWindowsInstallations(
 			continue
 		}
 		result = append(result, map[string]any{
-			"installation": installation,
-			"volume": volume,
-			"backing": backing,
+			"installation":   installation,
+			"volume":         volume,
+			"backing":        backing,
 			"target_extents": targetExtents,
 		})
 	}
