@@ -2,6 +2,7 @@ package diskinventory
 
 import (
 	"bytes"
+	"context"
 	"testing"
 )
 
@@ -9,7 +10,7 @@ func metadataBackupComparisonPair(t *testing.T) (MBRMetadataBackup, GPTMetadataB
 	t.Helper()
 	mbrDisk := makeMBRWithEBRBackupFixture()
 	mbrInventory := mbrBackupFixtureInventory(mbrDisk)
-	mbrBackup, err := BuildMBRMetadataBackup(t.Context(), bytes.NewReader(mbrDisk), mbrInventory)
+	mbrBackup, err := BuildMBRMetadataBackup(context.Background(), bytes.NewReader(mbrDisk), mbrInventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +64,7 @@ func TestComparePartitionMetadataBackupsReportsMatchingAndChangedRanges(t *testi
 func TestComparePartitionMetadataBackupsRejectsDifferentPhysicalIdentity(t *testing.T) {
 	mbrBackup, gptBackup := metadataBackupComparisonPair(t)
 	gptBackup.Manifest.SourceStableID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	gptBackup.Manifest.ExclusiveAccessProven = false
-	gptBackup.Archive = nil
-	gptBackup.ArchiveBytes = 0
-	gptBackup.ArchiveSHA256 = ""
+	gptBackup = rewriteGPTMetadataBackupArchiveForTest(t, gptBackup)
 	comparison, err := ComparePartitionMetadataBackups(mbrBackup, gptBackup)
 	if err == nil || comparison.Status != "rejected" || comparison.RestoreEnabled || comparison.DiskWritesEnabled {
 		t.Fatalf("different source identities were not rejected: comparison=%#v err=%v", comparison, err)
