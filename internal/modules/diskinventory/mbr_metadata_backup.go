@@ -475,7 +475,7 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 		return result, fmt.Errorf("%w: disposable image geometry does not match the backup", ErrMBRMetadataBackupRejected)
 	}
 	snapshots := make([][]byte, len(payloads))
-	for index, payload := range payloads {
+	for _, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
 		end := start + uint64(len(payload.data))
 		if end > uint64(len(target.data)) || start > uint64(^uint(0)>>1) {
@@ -506,7 +506,7 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 		return result, fmt.Errorf("%w: restoration verification failed (%v); rollback verified=%t", ErrMBRMetadataBackupRejected, cause, result.RollbackVerified)
 	}
 
-	for index, payload := range payloads {
+	for _, payload := range payloads {
 		target.writes++
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
 		end := start + uint64(len(payload.data))
