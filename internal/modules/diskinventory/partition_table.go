@@ -36,6 +36,7 @@ const (
 	partitionMBRPartitionOffset = 446
 	partitionMBRPartitionBytes  = 16
 	partitionMBRPartitionCount  = 4
+	partitionMBRMaxEBRCount     = 128
 )
 
 var (
@@ -59,6 +60,7 @@ type PartitionTable struct {
 	BackupEntriesChecked   bool   `json:"backup_entries_checked,omitempty"`
 	BackupEntriesMatch     bool   `json:"backup_entries_match,omitempty"`
 	mbrDiskSignatureSHA256 string
+	mbrEBRLBAs             []uint64
 	Partitions             []PartitionTableEntry `json:"partitions"`
 	Findings               []Finding             `json:"findings"`
 }
@@ -89,6 +91,8 @@ type PartitionTableEntry struct {
 	RoleHint     string `json:"role_hint,omitempty"`
 	RoleEvidence string `json:"role_evidence,omitempty"`
 	IsExtended   bool   `json:"is_extended,omitempty"`
+	IsLogical    bool   `json:"is_logical,omitempty"`
+	ParentNumber uint32 `json:"parent_number,omitempty"`
 }
 
 type gptHeader struct {
@@ -112,9 +116,8 @@ type gptCopy struct {
 // The caller must open a real device with a read-only native handle.
 //
 // Reads are bounded to two GPT entry arrays of at most 16 MiB each plus fixed
-// headers. Only 512-byte and 4096-byte logical sectors are accepted. Extended
-// MBR partitions are partial because EBR chains are not yet parsed; hybrid
-// MBR/GPT layouts are rejected.
+// headers and at most 128 EBR sectors. Only 512-byte and 4096-byte logical
+// sectors are accepted. Hybrid MBR/GPT layouts are rejected.
 func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeBytes uint64) (PartitionTable, error) {
 	if reader == nil {
 		return PartitionTable{}, fmt.Errorf("%w: reader is nil", ErrInvalidPartitionTable)
@@ -201,23 +204,205 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 		}
 		return parseGPT(reader, base)
 	}
-	if err := validatePartitionTableRanges(mbrEntries); err != nil {
-		return PartitionTable{}, fmt.Errorf("%w: %v", ErrInvalidPartitionTable, err)
-	}
-	base.Scheme = PartitionSchemeMBR
-	base.Integrity = PartitionIntegrityMBRStructural
-	base.Partitions = mbrEntries
-	for _, p := range mbrEntries {
-		if p.IsExtended {
-			base.Status = PartitionTablePartial
-			base.Findings = append(base.Findings, Finding{
-				Code: "mbr_extended_partitions_not_enumerated", Severity: "blocker",
-				Message: "La tabla MBR contiene una partición extendida; las particiones lógicas EBR todavía no se enumeran, por lo que el mapa está incompleto.",
-			})
-			break
+	primaryPartitions := make([]PartitionTableEntry, 0, len(mbrEntries))
+	extendedPartitions := make([]PartitionTableEntry, 0, 1)
+	for _, partition := range mbrEntries {
+		if partition.IsExtended {
+			extendedPartitions = append(extendedPartitions, partition)
+		} else {
+			primaryPartitions = append(primaryPartitions, partition)
 		}
 	}
+	if err := validatePartitionTableRanges(primaryPartitions); err != nil {
+		return PartitionTable{}, fmt.Errorf("%w: %v", ErrInvalidPartitionTable, err)
+	}
+	for _, extended := range extendedPartitions {
+		for _, primary := range primaryPartitions {
+			if mbrRangesOverlap(extended.FirstLBA, extended.LastLBA, primary.FirstLBA, primary.LastLBA) {
+				return PartitionTable{}, fmt.Errorf("%w: primary and extended MBR partitions overlap", ErrInvalidPartitionTable)
+			}
+		}
+	}
+
+	base.Scheme = PartitionSchemeMBR
+	base.Integrity = PartitionIntegrityMBRStructural
+	base.Partitions = append([]PartitionTableEntry(nil), mbrEntries...)
+	if len(extendedPartitions) > 1 {
+		base.Status = PartitionTablePartial
+		base.Findings = append(base.Findings, Finding{
+			Code: "mbr_multiple_extended_partitions_not_enumerated", Severity: "blocker",
+			Message: "La tabla MBR declara más de una partición extendida; SOPTRAZ conserva la evidencia primaria pero bloquea la interpretación de cadenas EBR múltiples.",
+		})
+		return base, nil
+	}
+	if len(extendedPartitions) == 1 {
+		logical, ebrLBAs, chainErr := parseMBREBRChain(reader, base, extendedPartitions[0])
+		if chainErr != nil {
+			base.Status = PartitionTablePartial
+			base.Findings = append(base.Findings, Finding{
+				Code: "mbr_ebr_chain_invalid", Severity: "blocker",
+				Message: "La cadena EBR contiene una referencia, firma, geometría o ciclo inválido; las particiones lógicas no se incorporan al mapa ni se habilita su preservación.",
+			})
+			return base, nil
+		}
+		if err := validatePartitionTableRanges(logical); err != nil {
+			base.Status = PartitionTablePartial
+			base.Findings = append(base.Findings, Finding{
+				Code: "mbr_ebr_logical_ranges_overlap", Severity: "blocker",
+				Message: "Las particiones lógicas EBR se superponen; el mapa queda incompleto y no se habilita su preservación.",
+			})
+			return base, nil
+		}
+		for _, partition := range logical {
+			for _, primary := range primaryPartitions {
+				if mbrRangesOverlap(partition.FirstLBA, partition.LastLBA, primary.FirstLBA, primary.LastLBA) {
+					base.Status = PartitionTablePartial
+					base.Findings = append(base.Findings, Finding{
+						Code: "mbr_ebr_logical_overlaps_primary", Severity: "blocker",
+						Message: "Una partición lógica EBR se superpone con una partición primaria; no se incorpora al mapa.",
+					})
+					return base, nil
+				}
+			}
+			for _, ebrLBA := range ebrLBAs {
+				if ebrLBA >= partition.FirstLBA && ebrLBA <= partition.LastLBA {
+					base.Status = PartitionTablePartial
+					base.Findings = append(base.Findings, Finding{
+						Code: "mbr_ebr_sector_inside_logical_partition", Severity: "blocker",
+						Message: "Un sector EBR cae dentro del rango de datos de una partición lógica; la cadena no se considera segura para preservar.",
+					})
+					return base, nil
+				}
+			}
+		}
+		base.Partitions = append(base.Partitions, logical...)
+		base.mbrEBRLBAs = append([]uint64(nil), ebrLBAs...)
+	}
 	return base, nil
+}
+
+// MBRLogicalSectorLBAs returns the exact EBR sectors reached by the validated
+// chain. The returned slice is detached from the parsed table.
+func (table PartitionTable) MBRLogicalSectorLBAs() []uint64 {
+	if table.Scheme != PartitionSchemeMBR {
+		return nil
+	}
+	return append([]uint64(nil), table.mbrEBRLBAs...)
+}
+
+func mbrRangesOverlap(firstStart, firstLast, secondStart, secondLast uint64) bool {
+	return firstStart <= secondLast && secondStart <= firstLast
+}
+
+func parseMBREBRChain(
+	reader io.ReaderAt,
+	disk PartitionTable,
+	extended PartitionTableEntry,
+) ([]PartitionTableEntry, []uint64, error) {
+	sectorSize := uint64(disk.LogicalSectorSizeBytes)
+	containerStart := extended.FirstLBA
+	containerEnd := extended.LastLBA + 1
+	current := containerStart
+	visited := make(map[uint64]struct{}, partitionMBRMaxEBRCount)
+	logical := make([]PartitionTableEntry, 0)
+	ebrLBAs := make([]uint64, 0)
+
+	for len(ebrLBAs) < partitionMBRMaxEBRCount {
+		if current < containerStart || current >= containerEnd {
+			return nil, nil, errors.New("EBR pointer escapes the extended partition")
+		}
+		if _, exists := visited[current]; exists {
+			return nil, nil, errors.New("EBR chain contains a cycle")
+		}
+		visited[current] = struct{}{}
+		if current > math.MaxInt64/sectorSize {
+			return nil, nil, errors.New("EBR sector offset overflows")
+		}
+		ebr, err := partitionReadExactAt(reader, disk.DiskSizeBytes, current*sectorSize, int(sectorSize))
+		if err != nil {
+			return nil, nil, errors.New("EBR sector is unreadable")
+		}
+		if len(ebr) >= 512 && allZeroBytes(ebr[:512]) {
+			if current == containerStart && len(ebrLBAs) == 0 {
+				return []PartitionTableEntry{}, []uint64{}, nil
+			}
+			return nil, nil, errors.New("linked EBR sector is empty")
+		}
+		if ebr[partitionMBRSignatureOffset] != 0x55 || ebr[partitionMBRSignatureOffset+1] != 0xAA {
+			return nil, nil, errors.New("EBR signature is invalid")
+		}
+		for slot := 2; slot < partitionMBRPartitionCount; slot++ {
+			start := partitionMBRPartitionOffset + slot*partitionMBRPartitionBytes
+			if !allZeroBytes(ebr[start : start+partitionMBRPartitionBytes]) {
+				return nil, nil, errors.New("reserved EBR entry is nonzero")
+			}
+		}
+
+		dataEntry := ebr[partitionMBRPartitionOffset : partitionMBRPartitionOffset+partitionMBRPartitionBytes]
+		linkEntry := ebr[partitionMBRPartitionOffset+partitionMBRPartitionBytes : partitionMBRPartitionOffset+2*partitionMBRPartitionBytes]
+		dataType := dataEntry[4]
+		if dataType == 0 {
+			if !allZeroBytes(dataEntry) {
+				return nil, nil, errors.New("empty EBR data entry contains nonzero fields")
+			}
+		} else {
+			status := dataEntry[0]
+			relativeStart := uint64(binary.LittleEndian.Uint32(dataEntry[8:12]))
+			size := uint64(binary.LittleEndian.Uint32(dataEntry[12:16]))
+			if (status != 0 && status != 0x80) || isExtendedMBRType(dataType) || dataType == 0xEE ||
+				relativeStart == 0 || size == 0 || current > math.MaxUint64-relativeStart {
+				return nil, nil, errors.New("EBR logical partition entry is malformed")
+			}
+			first := current + relativeStart
+			if first > math.MaxUint64-size {
+				return nil, nil, errors.New("EBR logical partition range overflows")
+			}
+			endExclusive := first + size
+			if first < containerStart || first <= current || endExclusive > containerEnd ||
+				endExclusive > disk.TotalSectors || size > math.MaxUint64/sectorSize {
+				return nil, nil, errors.New("EBR logical partition escapes its extended container")
+			}
+			partition := PartitionTableEntry{
+				Number: uint32(5 + len(logical)), ParentNumber: extended.Number,
+				MBRType: dataType, FirstLBA: first, LastLBA: endExclusive - 1,
+				SizeBytes: size * sectorSize, IsLogical: true,
+			}
+			applyPartitionTypeClassification(&partition)
+			logical = append(logical, partition)
+		}
+
+		ebrLBAs = append(ebrLBAs, current)
+		linkType := linkEntry[4]
+		if linkType == 0 {
+			if !allZeroBytes(linkEntry) {
+				return nil, nil, errors.New("empty EBR link entry contains nonzero fields")
+			}
+			return logical, ebrLBAs, nil
+		}
+		linkStatus := linkEntry[0]
+		relativeLink := uint64(binary.LittleEndian.Uint32(linkEntry[8:12]))
+		linkSize := uint64(binary.LittleEndian.Uint32(linkEntry[12:16]))
+		if linkStatus != 0 || !isExtendedMBRType(linkType) || relativeLink == 0 ||
+			linkSize == 0 || containerStart > math.MaxUint64-relativeLink {
+			return nil, nil, errors.New("EBR chain link is malformed")
+		}
+		next := containerStart + relativeLink
+		if next > math.MaxUint64-linkSize || next < containerStart ||
+			next+linkSize > containerEnd || next == current {
+			return nil, nil, errors.New("EBR chain link escapes or repeats its container")
+		}
+		current = next
+	}
+	return nil, nil, errors.New("EBR chain exceeds the configured logical partition limit")
+}
+
+func allZeroBytes(value []byte) bool {
+	for _, b := range value {
+		if b != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func parseGPT(reader io.ReaderAt, base PartitionTable) (PartitionTable, error) {

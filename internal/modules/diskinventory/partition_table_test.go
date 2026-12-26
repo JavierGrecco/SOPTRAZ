@@ -149,16 +149,40 @@ func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 	mbr := disk[:512]
 	mbrDiskSignature := []byte{0x12, 0x34, 0x56, 0x78}
 	copy(mbr[440:444], mbrDiskSignature)
-	first := mbr[446:462]
-	first[4] = 0x07
-	binary.LittleEndian.PutUint32(first[8:12], 1)
-	binary.LittleEndian.PutUint32(first[12:16], 10)
+	primary := mbr[446:462]
+	primary[4] = 0x07
+	binary.LittleEndian.PutUint32(primary[8:12], 1)
+	binary.LittleEndian.PutUint32(primary[12:16], 10)
+	extended := mbr[462:478]
+	extended[4] = 0x0F
+	binary.LittleEndian.PutUint32(extended[8:12], 20)
+	binary.LittleEndian.PutUint32(extended[12:16], 61)
 	mbr[510], mbr[511] = 0x55, 0xAA
+
+	firstEBR := disk[20*512 : 21*512]
+	firstData := firstEBR[446:462]
+	firstData[4] = 0x07
+	binary.LittleEndian.PutUint32(firstData[8:12], 1)
+	binary.LittleEndian.PutUint32(firstData[12:16], 8)
+	firstLink := firstEBR[462:478]
+	firstLink[4] = 0x0F
+	binary.LittleEndian.PutUint32(firstLink[8:12], 20)
+	binary.LittleEndian.PutUint32(firstLink[12:16], 41)
+	firstEBR[510], firstEBR[511] = 0x55, 0xAA
+
+	secondEBR := disk[40*512 : 41*512]
+	secondData := secondEBR[446:462]
+	secondData[4] = 0x83
+	binary.LittleEndian.PutUint32(secondData[8:12], 1)
+	binary.LittleEndian.PutUint32(secondData[12:16], 8)
+	secondEBR[510], secondEBR[511] = 0x55, 0xAA
+
 	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if table.Scheme != PartitionSchemeMBR || table.Integrity != PartitionIntegrityMBRStructural || len(table.Partitions) != 1 {
+	if table.Scheme != PartitionSchemeMBR || table.Status != PartitionTableValid ||
+		table.Integrity != PartitionIntegrityMBRStructural || len(table.Partitions) != 4 {
 		t.Fatalf("unexpected MBR result: %#v", table)
 	}
 	expectedSignatureHash := sha256.Sum256(mbrDiskSignature)
@@ -170,14 +194,72 @@ func TestPartitionTableMBRAndExtendedPartition(t *testing.T) {
 		table.Partitions[0].RoleEvidence != "mbr_type_code" {
 		t.Fatalf("MBR type classification missing from parsed table: %#v", table.Partitions[0])
 	}
-	first[4] = 0x0F
-	binary.LittleEndian.PutUint32(first[12:16], 50)
-	table, err = ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
+	if !table.Partitions[1].IsExtended || table.Partitions[2].Number != 5 ||
+		!table.Partitions[2].IsLogical || table.Partitions[2].ParentNumber != 2 ||
+		table.Partitions[2].FirstLBA != 21 || table.Partitions[3].Number != 6 ||
+		table.Partitions[3].MBRType != 0x83 || table.Partitions[3].FirstLBA != 41 {
+		t.Fatalf("logical EBR partitions were not enumerated correctly: %#v", table.Partitions)
+	}
+	gotEBRs := table.MBRLogicalSectorLBAs()
+	if len(gotEBRs) != 2 || gotEBRs[0] != 20 || gotEBRs[1] != 40 {
+		t.Fatalf("unexpected EBR chain sectors: %#v", gotEBRs)
+	}
+	gotEBRs[0] = 999
+	if table.MBRLogicalSectorLBAs()[0] != 20 {
+		t.Fatal("EBR sector accessor exposed mutable internal state")
+	}
+}
+
+func TestPartitionTableMBRMarksInvalidEBRChainsPartial(t *testing.T) {
+	disk := make([]byte, 100*512)
+	mbr := disk[:512]
+	extended := mbr[446:462]
+	extended[4] = 0x0F
+	binary.LittleEndian.PutUint32(extended[8:12], 10)
+	binary.LittleEndian.PutUint32(extended[12:16], 80)
+	mbr[510], mbr[511] = 0x55, 0xAA
+	ebr := disk[10*512 : 11*512]
+	data := ebr[446:462]
+	data[4] = 0x07
+	binary.LittleEndian.PutUint32(data[8:12], 1)
+	binary.LittleEndian.PutUint32(data[12:16], 10)
+	link := ebr[462:478]
+	link[4] = 0x0F
+	binary.LittleEndian.PutUint32(link[8:12], 10)
+	binary.LittleEndian.PutUint32(link[12:16], 50)
+	ebr[510], ebr[511] = 0x55, 0xAA
+
+	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if table.Status != PartitionTablePartial || len(table.Findings) != 1 || table.Findings[0].Code != "mbr_extended_partitions_not_enumerated" {
-		t.Fatalf("extended MBR incompleteness not reported: %#v", table)
+	if table.Status != PartitionTablePartial || len(table.Partitions) != 1 ||
+		len(table.Findings) != 1 || table.Findings[0].Code != "mbr_ebr_chain_invalid" {
+		t.Fatalf("cyclic EBR chain was not blocked: %#v", table)
+	}
+}
+
+func TestPartitionTableMBRRejectsLogicalPartitionEscapingExtendedContainer(t *testing.T) {
+	disk := make([]byte, 100*512)
+	mbr := disk[:512]
+	extended := mbr[446:462]
+	extended[4] = 0x0F
+	binary.LittleEndian.PutUint32(extended[8:12], 10)
+	binary.LittleEndian.PutUint32(extended[12:16], 20)
+	mbr[510], mbr[511] = 0x55, 0xAA
+	ebr := disk[10*512 : 11*512]
+	data := ebr[446:462]
+	data[4] = 0x07
+	binary.LittleEndian.PutUint32(data[8:12], 1)
+	binary.LittleEndian.PutUint32(data[12:16], 30)
+	ebr[510], ebr[511] = 0x55, 0xAA
+	table, err := ParsePartitionTable(bytes.NewReader(disk), 512, uint64(len(disk)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if table.Status != PartitionTablePartial || len(table.Partitions) != 1 ||
+		table.Findings[0].Code != "mbr_ebr_chain_invalid" {
+		t.Fatalf("out-of-container logical partition was accepted: %#v", table)
 	}
 }
 
