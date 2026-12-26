@@ -51,6 +51,12 @@ type GPTMetadataBackupManifest struct {
 	BusType               uint32                     `json:"bus_type"`
 	PartitionCount        uint32                     `json:"partition_count"`
 	GPTIntegrity          string                     `json:"gpt_integrity"`
+	FirstUsableLBA         uint64                     `json:"first_usable_lba"`
+	LastUsableLBA          uint64                     `json:"last_usable_lba"`
+	PrimaryEntriesLBA      uint64                     `json:"primary_entries_lba"`
+	BackupEntriesLBA       uint64                     `json:"backup_entries_lba"`
+	GPTEntryCount          uint32                     `json:"gpt_entry_count"`
+	GPTEntrySize           uint32                     `json:"gpt_entry_size_bytes"`
 	ReadOnlySource        bool                       `json:"read_only_source"`
 	ExclusiveAccessProven bool                       `json:"exclusive_access_proven"`
 	MutationsApplied      bool                       `json:"mutations_applied"`
@@ -125,6 +131,14 @@ func BuildGPTMetadataBackup(
 	primaryHeader, err := readGPTMetadataBackupHeader(reader, inventory.DiskSizeBytes, sectorSize, 1, true)
 	if err != nil {
 		return result, err
+	}
+	primaryHeaderRaw, err := partitionReadExactAt(reader, inventory.DiskSizeBytes, sectorSize, int(sectorSize))
+	if err != nil {
+		return result, fmt.Errorf("%w: cannot preserve primary GPT header sector", ErrGPTMetadataBackupRejected)
+	}
+	backupHeaderRaw, err := partitionReadExactAt(reader, inventory.DiskSizeBytes, (totalSectors-1)*sectorSize, int(sectorSize))
+	if err != nil {
+		return result, fmt.Errorf("%w: cannot preserve backup GPT header sector", ErrGPTMetadataBackupRejected)
 	}
 	backupHeader, err := readGPTMetadataBackupHeader(reader, inventory.DiskSizeBytes, sectorSize, totalSectors-1, false)
 	if err != nil {
@@ -220,6 +234,12 @@ func BuildGPTMetadataBackup(
 		BusType: inventory.BusType,
 		PartitionCount: uint32(len(before.Partitions)),
 		GPTIntegrity: before.Integrity,
+		FirstUsableLBA: binary.LittleEndian.Uint64(primaryHeaderRaw[40:48]),
+		LastUsableLBA: binary.LittleEndian.Uint64(primaryHeaderRaw[48:56]),
+		PrimaryEntriesLBA: primaryHeader.entriesLBA,
+		BackupEntriesLBA: backupHeader.entriesLBA,
+		GPTEntryCount: primaryHeader.entryCount,
+		GPTEntrySize: primaryHeader.entrySize,
 		ReadOnlySource: true,
 		ExclusiveAccessProven: inventory.ExclusiveAccessProven,
 		MutationsApplied: false,
@@ -354,6 +374,128 @@ func rangesOverlap(firstStart, firstCount, secondStart, secondCount uint64) bool
 	}
 	firstEnd, secondEnd := firstStart+firstCount, secondStart+secondCount
 	return firstStart < secondEnd && secondStart < firstEnd
+}
+
+
+// ValidateGPTMetadataBackup checks the archive container, manifest, raw region
+// names, sizes and digests before the archive is exported to another disk.
+func ValidateGPTMetadataBackup(backup GPTMetadataBackup) error {
+	manifest := backup.Manifest
+	if len(backup.Archive) == 0 || uint64(len(backup.Archive)) != backup.ArchiveBytes ||
+		backup.ArchiveBytes > GPTMetadataBackupMaxArchiveBytes ||
+		!ValidPhysicalDiskFingerprint(manifest.SourceStableID) ||
+		!validGPTMetadataBackupGUID(manifest.DiskGUID) ||
+		manifest.SchemaVersion != GPTMetadataBackupSchemaVersion ||
+		manifest.Purpose != "gpt_metadata_preservation" ||
+		manifest.DiskSizeBytes == 0 ||
+		(manifest.LogicalSectorSize != 512 && manifest.LogicalSectorSize != 4096) ||
+		manifest.GPTIntegrity != PartitionIntegrityGPTBothCopies ||
+		!manifest.ReadOnlySource || manifest.MutationsApplied ||
+		manifest.RestoreEnabled || manifest.DiskWritesEnabled ||
+		manifest.ExclusiveAccessProven {
+		return fmt.Errorf("%w: backup manifest or archive metadata is invalid", ErrGPTMetadataBackupRejected)
+	}
+	archiveDigest := sha256.Sum256(backup.Archive)
+	if backup.ArchiveSHA256 != hex.EncodeToString(archiveDigest[:]) {
+		return fmt.Errorf("%w: archive SHA-256 does not match", ErrGPTMetadataBackupRejected)
+	}
+	zipReader, err := zip.NewReader(bytes.NewReader(backup.Archive), int64(len(backup.Archive)))
+	if err != nil || len(zipReader.File) != 6 {
+		return fmt.Errorf("%w: ZIP archive is malformed or does not contain exactly six files", ErrGPTMetadataBackupRejected)
+	}
+
+	expectedPaths := map[string]string{
+		"protective_mbr": "raw/protective-mbr.bin",
+		"primary_header": "raw/gpt-primary-header.bin",
+		"primary_entries": "raw/gpt-primary-entries.bin",
+		"backup_entries": "raw/gpt-backup-entries.bin",
+		"backup_header": "raw/gpt-backup-header.bin",
+	}
+	files := make(map[string][]byte, len(zipReader.File))
+	for _, file := range zipReader.File {
+		if file.FileInfo().IsDir() || file.Mode()&0o170000 == 0o120000 ||
+			file.UncompressedSize64 > gptMetadataBackupMaxRegionBytes {
+			return fmt.Errorf("%w: archive contains an unexpected file type or oversized entry", ErrGPTMetadataBackupRejected)
+		}
+		if _, exists := files[file.Name]; exists {
+			return fmt.Errorf("%w: archive contains duplicate paths", ErrGPTMetadataBackupRejected)
+		}
+		limit := uint64(gptMetadataBackupMaxRegionBytes)
+		if file.Name == "manifest.json" {
+			limit = 64 << 10
+		}
+		if file.UncompressedSize64 > limit {
+			return fmt.Errorf("%w: archive entry exceeds its size limit", ErrGPTMetadataBackupRejected)
+		}
+		opened, openErr := file.Open()
+		if openErr != nil {
+			return fmt.Errorf("%w: cannot open archive entry", ErrGPTMetadataBackupRejected)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(opened, int64(limit)+1))
+		closeErr := opened.Close()
+		if readErr != nil || closeErr != nil || uint64(len(data)) != file.UncompressedSize64 {
+			return fmt.Errorf("%w: archive entry is truncated or unreadable", ErrGPTMetadataBackupRejected)
+		}
+		files[file.Name] = data
+	}
+	manifestBytes, exists := files["manifest.json"]
+	if !exists {
+		return fmt.Errorf("%w: archive manifest is missing", ErrGPTMetadataBackupRejected)
+	}
+	var embedded GPTMetadataBackupManifest
+	if err := json.Unmarshal(manifestBytes, &embedded); err != nil || !reflect.DeepEqual(embedded, manifest) {
+		return fmt.Errorf("%w: embedded manifest differs from the reported manifest", ErrGPTMetadataBackupRejected)
+	}
+	if len(manifest.Regions) != len(expectedPaths) {
+		return fmt.Errorf("%w: manifest does not describe the five required GPT metadata regions", ErrGPTMetadataBackupRejected)
+	}
+
+	seenNames := make(map[string]struct{}, len(manifest.Regions))
+	seenPaths := make(map[string]struct{}, len(manifest.Regions))
+	sectorSize := uint64(manifest.LogicalSectorSize)
+	totalSectors := manifest.DiskSizeBytes / sectorSize
+	if manifest.DiskSizeBytes%sectorSize != 0 || totalSectors < 3 ||
+		manifest.FirstUsableLBA < 2 || manifest.FirstUsableLBA > manifest.LastUsableLBA ||
+		manifest.LastUsableLBA >= totalSectors-1 ||
+		manifest.GPTEntryCount == 0 || manifest.GPTEntryCount > partitionMaxGPTEntries ||
+		manifest.GPTEntrySize < partitionMinGPTEntryBytes ||
+		manifest.GPTEntrySize > partitionMaxGPTEntryBytes ||
+		manifest.GPTEntrySize%8 != 0 ||
+		uint64(manifest.GPTEntryCount)*uint64(manifest.GPTEntrySize) > partitionMaxGPTArrayBytes {
+		return fmt.Errorf("%w: manifest GPT geometry is invalid", ErrGPTMetadataBackupRejected)
+	}
+	for _, region := range manifest.Regions {
+		expectedPath, known := expectedPaths[region.Name]
+		if !known || region.ArchivePath != expectedPath || region.SectorCount == 0 ||
+			region.SectorCount > math.MaxUint64/sectorSize ||
+			region.CapturedBytes != region.SectorCount*sectorSize ||
+			region.CapturedBytes > gptMetadataBackupMaxRegionBytes ||
+			region.ValidBytes == 0 || region.ValidBytes > region.CapturedBytes ||
+			region.StartLBA > totalSectors ||
+			region.SectorCount > totalSectors-region.StartLBA {
+			return fmt.Errorf("%w: metadata region range or file path is invalid", ErrGPTMetadataBackupRejected)
+		}
+		if _, exists := seenNames[region.Name]; exists {
+			return fmt.Errorf("%w: manifest contains duplicate region names", ErrGPTMetadataBackupRejected)
+		}
+		if _, exists := seenPaths[region.ArchivePath]; exists {
+			return fmt.Errorf("%w: manifest contains duplicate archive paths", ErrGPTMetadataBackupRejected)
+		}
+		seenNames[region.Name] = struct{}{}
+		seenPaths[region.ArchivePath] = struct{}{}
+		data, ok := files[region.ArchivePath]
+		if !ok || uint64(len(data)) != region.CapturedBytes {
+			return fmt.Errorf("%w: raw region is missing or has an incorrect captured size", ErrGPTMetadataBackupRejected)
+		}
+		digest := sha256.Sum256(data)
+		if region.SHA256 != hex.EncodeToString(digest[:]) {
+			return fmt.Errorf("%w: raw region SHA-256 does not match", ErrGPTMetadataBackupRejected)
+		}
+	}
+	if len(files) != 6 {
+		return fmt.Errorf("%w: archive contains unreferenced files", ErrGPTMetadataBackupRejected)
+	}
+	return nil
 }
 
 func validGPTMetadataBackupGUID(value string) bool {
