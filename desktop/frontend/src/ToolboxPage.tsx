@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -284,6 +284,9 @@ export default function ToolboxPage({
   const [gptMetadataBackupBusy, setGPTMetadataBackupBusy] = useState(false);
   const [gptMetadataBackupResult, setGPTMetadataBackupResult] = useState<PhysicalGPTMetadataBackupResult | null>(null);
   const [gptMetadataBackupError, setGPTMetadataBackupError] = useState<string | null>(null);
+  const [mbrMetadataBackupBusy, setMBRMetadataBackupBusy] = useState(false);
+  const [mbrMetadataBackupResult, setMBRMetadataBackupResult] = useState<PhysicalMBRMetadataBackupResult | null>(null);
+  const [mbrMetadataBackupError, setMBRMetadataBackupError] = useState<string | null>(null);
   const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
   const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
   const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
@@ -620,6 +623,8 @@ export default function ToolboxPage({
     setPhysicalDiskPartitionError(null);
     setGPTMetadataBackupResult(null);
     setGPTMetadataBackupError(null);
+    setMBRMetadataBackupResult(null);
+    setMBRMetadataBackupError(null);
     setPartitionPlanReport(null);
     setPartitionPlanError(null);
     setPhysicalNTFSPreview(null);
@@ -648,6 +653,8 @@ export default function ToolboxPage({
     setPartitionPlanError(null);
     setGPTMetadataBackupResult(null);
     setGPTMetadataBackupError(null);
+    setMBRMetadataBackupResult(null);
+    setMBRMetadataBackupError(null);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalNTFSPreview(null);
@@ -741,6 +748,36 @@ export default function ToolboxPage({
         : "No se pudo crear y verificar el respaldo de metadatos GPT.");
     } finally {
       setGPTMetadataBackupBusy(false);
+    }
+  }
+
+  async function exportPhysicalMBRMetadataBackup() {
+    const selected = physicalDiskPartitionReport;
+    const stableID = selected?.device.stable_id;
+    if (!selected || !stableID || !selected.identity_verified ||
+      !selected.physical_bus_supported || selected.collection_status !== "ok" ||
+      selected.partition_table.scheme !== "mbr" ||
+      selected.partition_table.status !== "valid" ||
+      selected.partition_table.integrity !== "mbr_structural_only_no_crc") {
+      setMBRMetadataBackupError("El respaldo requiere identidad verificada y una cadena MBR/EBR completa y estructuralmente válida.");
+      return;
+    }
+
+    setMBRMetadataBackupBusy(true);
+    setMBRMetadataBackupError(null);
+    setMBRMetadataBackupResult(null);
+    try {
+      const report = await diskInventoryAPI.ExportPhysicalDiskMBRMetadataBackup(stableID);
+      setMBRMetadataBackupResult(report);
+      if (report.status === "cancelled") {
+        setMBRMetadataBackupError("Se canceló la selección del destino; no se creó ningún archivo.");
+      }
+    } catch (cause) {
+      setMBRMetadataBackupError(cause instanceof Error
+        ? cause.message
+        : "No se pudo crear y verificar el respaldo MBR/EBR.");
+    } finally {
+      setMBRMetadataBackupBusy(false);
     }
   }
 
@@ -1243,7 +1280,7 @@ export default function ToolboxPage({
             <h3>Discos físicos y mapa de particiones</h3>
             <p>Enumera los discos físicos en Windows/WinPE y permite consultar su tabla GPT o MBR desde Field. Antes de abrir la tabla, SOPTRAZ vuelve a enumerar y verifica la misma huella; los discos ambiguos o con inventario parcial quedan bloqueados.</p>
           </div>
-          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}>
+          <button type="button" className="tb-cleanup-button" onClick={discoverPhysicalDisks} disabled={physicalDiskBusy || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy || mbrMetadataBackupBusy}>
             {physicalDiskBusy ? "Enumerando discos…" : "Examinar discos"}
           </button>
         </div>
@@ -1271,7 +1308,7 @@ export default function ToolboxPage({
                 type="button"
                 className="tb-offline-select-button"
                 onClick={() => disk.device.stable_id && inspectPhysicalDiskPartitions(disk.device.stable_id)}
-                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}
+                disabled={!disk.device.stable_id || !disk.identity_verified || !disk.physical_bus_supported || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy || mbrMetadataBackupBusy}
               >
                 {physicalDiskPartitionBusy === disk.device.stable_id ? "Revalidando e inspeccionando…" : "Ver tabla de particiones"}
               </button>
@@ -1369,7 +1406,7 @@ export default function ToolboxPage({
                   type="button"
                   className="tb-offline-select-button"
                   onClick={exportPhysicalGPTMetadataBackup}
-                  disabled={gptMetadataBackupBusy || partitionPlanBusy || physicalDiskPartitionBusy !== null ||
+                  disabled={gptMetadataBackupBusy || mbrMetadataBackupBusy || partitionPlanBusy || physicalDiskPartitionBusy !== null ||
                     !physicalDiskPartitionReport.identity_verified ||
                     physicalDiskPartitionReport.collection_status !== "ok" ||
                     physicalDiskPartitionReport.partition_table.scheme !== "gpt" ||
@@ -1397,6 +1434,46 @@ export default function ToolboxPage({
                   </div>
                 </div>}
               </div>
+              {physicalDiskPartitionReport.partition_table.scheme === "mbr" && <div className="tb-partition-plan-backup">
+                <div className="tb-cleanup-list-head">
+                  <strong>Resguardo de metadatos MBR/EBR</strong>
+                  <span>Sector MBR + cadena EBR · solo lectura</span>
+                </div>
+                <p className="tb-cleanup-note">
+                  Preserva el sector LBA 0 completo y únicamente los sectores EBR alcanzables por una cadena validada. Incluye hashes por región y del archivo; no conserva datos de volúmenes ni garantiza el arranque.
+                </p>
+                <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={exportPhysicalMBRMetadataBackup}
+                  disabled={mbrMetadataBackupBusy || gptMetadataBackupBusy || partitionPlanBusy || physicalDiskPartitionBusy !== null ||
+                    !physicalDiskPartitionReport.identity_verified ||
+                    !physicalDiskPartitionReport.physical_bus_supported ||
+                    physicalDiskPartitionReport.collection_status !== "ok" ||
+                    physicalDiskPartitionReport.partition_table.status !== "valid" ||
+                    physicalDiskPartitionReport.partition_table.integrity !== "mbr_structural_only_no_crc"}
+                >
+                  {mbrMetadataBackupBusy ? "Capturando y verificando…" : "Crear respaldo MBR/EBR en otro disco"}
+                </button>
+                <p className="tb-partition-plan-guardrail">
+                  La captura no modifica el origen. Es una preservación estructural, no una restauración: las escrituras físicas y la restauración siguen deshabilitadas. El handle compartido no demuestra exclusividad frente a otros procesos.
+                </p>
+                {mbrMetadataBackupError && <div className="tb-cleanup-warning" role="alert">{mbrMetadataBackupError}</div>}
+                {mbrMetadataBackupResult?.status === "completed" && <div className="tb-partition-plan-proposal">
+                  <strong>Respaldo MBR/EBR verificado</strong>
+                  <span>{bytesLabel(mbrMetadataBackupResult.archive_bytes)} · SHA-256 {mbrMetadataBackupResult.archive_sha256}</span>
+                  <code>{mbrMetadataBackupResult.destination_path}</code>
+                  <small>Destino en otro disco: {mbrMetadataBackupResult.destination_verified_different_disk ? "verificado" : "no verificado"} · EBR: {mbrMetadataBackupResult.manifest.ebr_count} · particiones lógicas: {mbrMetadataBackupResult.manifest.logical_partition_count} · restauración: deshabilitada</small>
+                  <div className="tb-partition-plan-layout">
+                    <strong>Regiones conservadas</strong>
+                    {mbrMetadataBackupResult.manifest.regions.map((region) => <div key={region.name}>
+                      <span>{region.name}</span>
+                      <span>LBA {region.start_lba} · {region.sector_count} sector</span>
+                      <span>{bytesLabel(region.captured_bytes)} · SHA-256 {region.sha256}</span>
+                    </div>)}
+                  </div>
+                </div>}
+              </div>}
               {partitionPlanReport && <>
                 <div className="tb-offline-evidence">
                   <span>Estado: <strong>{partitionPlanReport.status === "review_required" ? "Requiere revisión" : "Bloqueado"}</strong></span>
@@ -1446,7 +1523,7 @@ export default function ToolboxPage({
                   type="button"
                   className="tb-offline-select-button"
                   onClick={() => inspectPhysicalNTFSPartition(partition)}
-                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy}
+                  disabled={!physicalDiskPartitionReport.identity_verified || !physicalDiskPartitionReport.physical_bus_supported || !physicalDiskPartitionReport.device.stable_id || physicalNTFSBusy !== null || physicalDiskPartitionBusy !== null || partitionPlanBusy || gptMetadataBackupBusy || mbrMetadataBackupBusy}
                 >
                   {physicalNTFSBusy === String(partition.number) ? "Analizando NTFS…" : "Analizar NTFS y directorios"}
                 </button>
