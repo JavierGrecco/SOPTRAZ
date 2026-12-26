@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -50,8 +51,11 @@ func TestExportVerifiedMetadataArchiveToDifferentDiskVerifiesAndReadsBack(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
-		t.Fatalf("export mode/type mismatch: %v", info.Mode())
+	if !info.Mode().IsRegular() {
+		t.Fatalf("export target is not a regular file: %v", info.Mode())
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("Unix export permissions = %v, want 0600", info.Mode().Perm())
 	}
 }
 
