@@ -136,10 +136,6 @@ func BuildGPTMetadataBackup(
 	if err != nil {
 		return result, fmt.Errorf("%w: cannot preserve primary GPT header sector", ErrGPTMetadataBackupRejected)
 	}
-	backupHeaderRaw, err := partitionReadExactAt(reader, inventory.DiskSizeBytes, (totalSectors-1)*sectorSize, int(sectorSize))
-	if err != nil {
-		return result, fmt.Errorf("%w: cannot preserve backup GPT header sector", ErrGPTMetadataBackupRejected)
-	}
 	backupHeader, err := readGPTMetadataBackupHeader(reader, inventory.DiskSizeBytes, sectorSize, totalSectors-1, false)
 	if err != nil {
 		return result, err
