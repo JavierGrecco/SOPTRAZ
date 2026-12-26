@@ -111,6 +111,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runPartitionPlan(args, stdout, stderr)
 	case "partition-backup":
 		return runPartitionBackup(args, stdout, stderr)
+	case "partition-compare":
+		return runPartitionCompare(args, stdout, stderr)
 	case "ntfs-scan":
 		return runNTFSScan(args, stdout, stderr)
 	case "ntfs-evidence-report":
@@ -354,6 +356,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz disk-partitions --select sha256:<huella> | --number N [--json]  (Windows, solo lectura)")
 	fmt.Fprintln(w, "  soptraz partition-plan --select sha256:<huella> --start-lba N --size-bytes N --type windows-data|linux-filesystem [--json]  (Windows, dry-run GPT)")
 	fmt.Fprintln(w, "  soptraz partition-backup --scheme mbr|gpt --select sha256:<huella> --destination <archivo-nuevo.zip> [--json]  (Windows/WinPE, solo preservación)")
+	fmt.Fprintln(w, "  soptraz partition-compare --mbr-backup <mbr.zip> --gpt-backup <gpt.zip> [--json]  (comparación read-only de capturas)")
 	fmt.Fprintln(w, "  soptraz ntfs-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-entries N] [--include-deleted] [--no-streams] [--include-indexes [--active-indexes-only]] [--max-index-entries N] [--max-residual-index-bytes BYTES] [--ndjson]")
 	fmt.Fprintln(w, "  soptraz ntfs-usn-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--since RFC3339] [--max-bytes N] [--max-records N] [--ndjson]")
 	fmt.Fprintln(w, "  soptraz ntfs-log-scan --source <imagen|dispositivo> --size BYTES [--offset BYTES] [--max-bytes N] [--max-records N] [--ndjson]")
@@ -379,5 +382,5 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "ntfs-log-scan inspecciona $LogFile, decodifica redo/undo como metadatos y agrupa transacciones sin reproducirlas. Los LSN no son fechas y la ventana es circular.")
 	fmt.Fprintln(w, "ntfs-scan-partition toma una partición por identidad estable + firma + rango LBA, revalida el disco antes y después y solo está soportado desde el proveedor físico Windows/WinPE.")
 	fmt.Fprintln(w, "ntfs-copy-partition exporta un stream MFT de la partición física revalidada, exige destino nuevo y SHA-256, y elimina el archivo parcial cuando la operación no queda validada.")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. partition-plan vuelve a leer una unidad por huella, calcula solo un nuevo hueco interior entre particiones GPT verificadas y deja bloqueados borrado/formateo/escrituras. partition-backup preserva metadatos MBR/EBR o las cinco regiones GPT según el esquema explícito; guarda el ZIP en otro disco físico verificado, comprueba el SHA-256 de lectura posterior y no restaura ni escribe el medio de origen. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. partition-plan vuelve a leer una unidad por huella, calcula solo un nuevo hueco interior entre particiones GPT verificadas y deja bloqueados borrado/formateo/escrituras. partition-backup preserva metadatos MBR/EBR o las cinco regiones GPT según el esquema explícito; guarda el ZIP en otro disco físico verificado, comprueba el SHA-256 de lectura posterior y no restaura ni escribe el medio de origen. partition-compare valida dos ZIP previos del mismo disco y compara rangos LBA MBR↔GPT sin modificar los respaldos ni el disco. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }
