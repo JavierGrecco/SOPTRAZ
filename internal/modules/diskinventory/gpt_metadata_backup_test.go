@@ -119,6 +119,153 @@ func TestBuildGPTMetadataBackupCapturesBothCopiesAndVerifiesArchive(t *testing.T
 	}
 }
 
+func TestValidateGPTMetadataBackupRejectsTamperedManifestRangesAndRawHeaders(t *testing.T) {
+	disk := makeGPTFixture(512, 100, []partitionFixture{{first: 34, last: 40, unique: 0x31}})
+	inventory := gptMetadataBackupFixtureInventory(t, disk, 512)
+	original, err := BuildGPTMetadataBackup(context.Background(), bytes.NewReader(disk), inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("primary header LBA changed but manifest hashes recomputed", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		for index := range backup.Manifest.Regions {
+			if backup.Manifest.Regions[index].Name == "primary_header" {
+				backup.Manifest.Regions[index].StartLBA = 2
+			}
+		}
+		backup = rewriteGPTMetadataBackupArchiveForTest(t, backup)
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("tampered region location error = %v, want rejected", err)
+		}
+	})
+
+	t.Run("primary header CRC changed and manifest hashes recomputed", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		backup = mutateGPTMetadataBackupRegionForTest(t, backup, "primary_header", func(raw []byte) {
+			raw[16] ^= 0x80
+		})
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("tampered header CRC error = %v, want rejected", err)
+		}
+	})
+
+	t.Run("entry array altered and manifest hashes recomputed", func(t *testing.T) {
+		backup := cloneGPTMetadataBackup(original)
+		backup = mutateGPTMetadataBackupRegionForTest(t, backup, "primary_entries", func(raw []byte) {
+			raw[32] ^= 0x01
+		})
+		if err := ValidateGPTMetadataBackup(backup); !errors.Is(err, ErrGPTMetadataBackupRejected) {
+			t.Fatalf("tampered entry array error = %v, want rejected", err)
+		}
+	})
+}
+
+func cloneGPTMetadataBackup(source GPTMetadataBackup) GPTMetadataBackup {
+	clone := source
+	clone.Archive = append([]byte(nil), source.Archive...)
+	clone.Manifest.Regions = append([]GPTMetadataBackupRegion(nil), source.Manifest.Regions...)
+	return clone
+}
+
+func mutateGPTMetadataBackupRegionForTest(
+	t *testing.T,
+	backup GPTMetadataBackup,
+	regionName string,
+	mutate func([]byte),
+) GPTMetadataBackup {
+	t.Helper()
+	reader, err := zip.NewReader(bytes.NewReader(backup.Archive), int64(len(backup.Archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make(map[string][]byte, len(reader.File))
+	for _, file := range reader.File {
+		opened, openErr := file.Open()
+		if openErr != nil {
+			t.Fatal(openErr)
+		}
+		data, readErr := io.ReadAll(opened)
+		closeErr := opened.Close()
+		if readErr != nil || closeErr != nil {
+			t.Fatalf("read source archive %q: %v / %v", file.Name, readErr, closeErr)
+		}
+		files[file.Name] = data
+	}
+	found := false
+	for index := range backup.Manifest.Regions {
+		region := &backup.Manifest.Regions[index]
+		if region.Name != regionName {
+			continue
+		}
+		data := files[region.ArchivePath]
+		mutate(data)
+		digest := sha256.Sum256(data)
+		region.SHA256 = hex.EncodeToString(digest[:])
+		files[region.ArchivePath] = data
+		found = true
+		break
+	}
+	if !found {
+		t.Fatalf("region %q not found", regionName)
+	}
+	return rebuildGPTMetadataBackupArchiveForTest(t, backup, files)
+}
+
+func rewriteGPTMetadataBackupArchiveForTest(t *testing.T, backup GPTMetadataBackup) GPTMetadataBackup {
+	t.Helper()
+	reader, err := zip.NewReader(bytes.NewReader(backup.Archive), int64(len(backup.Archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make(map[string][]byte, len(reader.File))
+	for _, file := range reader.File {
+		opened, openErr := file.Open()
+		if openErr != nil {
+			t.Fatal(openErr)
+		}
+		data, readErr := io.ReadAll(opened)
+		closeErr := opened.Close()
+		if readErr != nil || closeErr != nil {
+			t.Fatalf("read source archive %q: %v / %v", file.Name, readErr, closeErr)
+		}
+		files[file.Name] = data
+	}
+	return rebuildGPTMetadataBackupArchiveForTest(t, backup, files)
+}
+
+func rebuildGPTMetadataBackupArchiveForTest(
+	t *testing.T,
+	backup GPTMetadataBackup,
+	files map[string][]byte,
+) GPTMetadataBackup {
+	t.Helper()
+	manifestBytes, err := json.MarshalIndent(backup.Manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["manifest.json"] = manifestBytes
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	for name, data := range files {
+		entry, err := writer.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	backup.Archive = append([]byte(nil), buffer.Bytes()...)
+	backup.ArchiveBytes = uint64(len(backup.Archive))
+	digest := sha256.Sum256(backup.Archive)
+	backup.ArchiveSHA256 = hex.EncodeToString(digest[:])
+	return backup
+}
+
 func TestBuildGPTMetadataBackupRejectsUnverifiedInventories(t *testing.T) {
 	disk := makeGPTFixture(512, 100, []partitionFixture{{first: 34, last: 40, unique: 0x31}})
 	base := gptMetadataBackupFixtureInventory(t, disk, 512)
