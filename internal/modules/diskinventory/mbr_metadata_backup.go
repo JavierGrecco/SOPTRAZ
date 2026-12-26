@@ -408,14 +408,17 @@ func (reader *mbrMetadataSparseReader) ReadAt(destination []byte, offset int64) 
 	return count, nil
 }
 
-// DisposableVirtualDiskImage is an in-memory disk image. It cannot refer to a
-// physical device, file path, or OS block handle.
+// DisposableVirtualDiskImage is a temporary raw disk image stored in a
+// private file. It is not mounted and has no physical device or OS block handle.
 type DisposableVirtualDiskImage struct {
-	data              []byte
-	logicalSectorSize uint32
-	writes            int
-	failWriteNumber   int
-	writeFailureUsed  bool
+	file               *os.File
+	path               string
+	sizeBytes          uint64
+	logicalSectorSize  uint32
+	writes             int
+	failWriteNumber    int
+	writeFailureUsed   bool
+	closed             bool
 }
 
 func NewDisposableVirtualDiskImage(image []byte, logicalSectorSize uint32) (*DisposableVirtualDiskImage, error) {
@@ -424,46 +427,135 @@ func NewDisposableVirtualDiskImage(image []byte, logicalSectorSize uint32) (*Dis
 		uint64(len(image))%uint64(logicalSectorSize) != 0 {
 		return nil, fmt.Errorf("%w: invalid disposable image size or sector geometry", ErrMBRMetadataBackupRejected)
 	}
+	file, err := os.CreateTemp("", "soptraz-disposable-mbr-*.img")
+	if err != nil {
+		return nil, fmt.Errorf("create disposable raw disk image: %w", err)
+	}
+	cleanup := func() {
+		_ = file.Close()
+		_ = os.Remove(file.Name())
+	}
+	if err := file.Chmod(0o600); err != nil {
+		cleanup()
+		return nil, fmt.Errorf("secure disposable raw disk image: %w", err)
+	}
+	written, err := file.WriteAt(image, 0)
+	if err != nil || written != len(image) {
+		cleanup()
+		if err == nil {
+			err = io.ErrShortWrite
+		}
+		return nil, fmt.Errorf("initialize disposable raw disk image: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		cleanup()
+		return nil, fmt.Errorf("sync disposable raw disk image: %w", err)
+	}
 	return &DisposableVirtualDiskImage{
-		data: append([]byte(nil), image...), logicalSectorSize: logicalSectorSize,
+		file: file, path: file.Name(), sizeBytes: uint64(len(image)),
+		logicalSectorSize: logicalSectorSize,
 	}, nil
 }
 
+// ReadAt allows the partition parser to read the temporary disk image without
+// exposing its file path or opening any physical device.
+func (disk *DisposableVirtualDiskImage) ReadAt(destination []byte, offset int64) (int, error) {
+	if disk == nil || disk.closed || disk.file == nil {
+		return 0, os.ErrClosed
+	}
+	return disk.file.ReadAt(destination, offset)
+}
+
+// WriteAt is available only on the disposable temporary image. Tests can
+// inject one partial write to exercise the rollback path.
+func (disk *DisposableVirtualDiskImage) WriteAt(source []byte, offset int64) (int, error) {
+	if disk == nil || disk.closed || disk.file == nil {
+		return 0, os.ErrClosed
+	}
+	disk.writes++
+	if disk.failWriteNumber > 0 && disk.writes == disk.failWriteNumber && !disk.writeFailureUsed {
+		disk.writeFailureUsed = true
+		partial := len(source) / 2
+		written, err := disk.file.WriteAt(source[:partial], offset)
+		if err != nil {
+			return written, err
+		}
+		return written, io.ErrShortWrite
+	}
+	return disk.file.WriteAt(source, offset)
+}
+
+func (disk *DisposableVirtualDiskImage) Sync() error {
+	if disk == nil || disk.closed || disk.file == nil {
+		return os.ErrClosed
+	}
+	return disk.file.Sync()
+}
+
+// Snapshot returns a detached full copy of the temporary disk image.
 func (disk *DisposableVirtualDiskImage) Snapshot() []byte {
-	if disk == nil {
+	if disk == nil || disk.closed || disk.file == nil || disk.sizeBytes > uint64(^uint(0)>>1) {
 		return nil
 	}
-	return append([]byte(nil), disk.data...)
+	image := make([]byte, int(disk.sizeBytes))
+	read, err := disk.file.ReadAt(image, 0)
+	if err != nil && !(errors.Is(err, io.EOF) && read == len(image)) {
+		return nil
+	}
+	if read != len(image) {
+		return nil
+	}
+	return image
+}
+
+// Close deletes the temporary raw disk image. No file is retained after the
+// test/verifier finishes; callers should defer Close immediately after create.
+func (disk *DisposableVirtualDiskImage) Close() error {
+	if disk == nil || disk.closed {
+		return nil
+	}
+	disk.closed = true
+	var closeErr error
+	if disk.file != nil {
+		closeErr = disk.file.Close()
+		disk.file = nil
+	}
+	removeErr := os.Remove(disk.path)
+	if errors.Is(removeErr, os.ErrNotExist) {
+		removeErr = nil
+	}
+	return errors.Join(closeErr, removeErr)
 }
 
 type MBRRestoreVerification struct {
-	Status                      string `json:"status"`
-	DisposableMemoryImage       bool   `json:"disposable_memory_image"`
-	BackupValidated             bool   `json:"backup_validated"`
-	RestoreAttempted            bool   `json:"restore_attempted"`
-	RestoredRegionCount         uint32 `json:"restored_region_count"`
-	RestoredPartitionCount      uint32 `json:"restored_partition_count"`
-	RestoredPartitionTableValid bool   `json:"restored_partition_table_valid"`
-	RestoreVerified             bool   `json:"restore_verified"`
-	RollbackAttempted           bool   `json:"rollback_attempted"`
-	RollbackVerified            bool   `json:"rollback_verified"`
-	PhysicalDiskWritesEnabled   bool   `json:"physical_disk_writes_enabled"`
+	Status                    string `json:"status"`
+	DisposableRawImageFile    bool   `json:"disposable_raw_image_file"`
+	BackupValidated           bool   `json:"backup_validated"`
+	RestoreAttempted          bool   `json:"restore_attempted"`
+	RestoredRegionCount       uint32 `json:"restored_region_count"`
+	RestoredPartitionCount    uint32 `json:"restored_partition_count"`
+	RestoredPartitionTableValid bool `json:"restored_partition_table_valid"`
+	RestoreVerified           bool   `json:"restore_verified"`
+	RollbackAttempted         bool   `json:"rollback_attempted"`
+	RollbackVerified          bool   `json:"rollback_verified"`
+	PhysicalDiskWritesEnabled bool   `json:"physical_disk_writes_enabled"`
 }
 
 // VerifyMBRMetadataBackupRestoreOnVirtualDisk applies preserved sectors only
-// to an in-memory disposable image, verifies the reconstructed table and tests
-// rollback on failure. It has no physical-disk writer or OS-device capability.
+// to a private temporary raw disk image, syncs and reads the bytes back,
+// reparses the partition table and tests rollback on an injected partial write.
+// It has no physical-disk writer or OS-device capability.
 func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	backup MBRMetadataBackup,
 	target *DisposableVirtualDiskImage,
 ) (MBRRestoreVerification, error) {
 	result := MBRRestoreVerification{
 		Status:                    "blocked",
-		DisposableMemoryImage:     target != nil,
+		DisposableRawImageFile:    target != nil,
 		PhysicalDiskWritesEnabled: false,
 	}
-	if target == nil || len(target.data) == 0 {
-		return result, fmt.Errorf("%w: disposable memory image is required", ErrMBRMetadataBackupRejected)
+	if target == nil || target.closed || target.file == nil || target.sizeBytes == 0 {
+		return result, fmt.Errorf("%w: disposable raw disk image is required", ErrMBRMetadataBackupRejected)
 	}
 	expectedTable, payloads, err := inspectMBRMetadataBackup(backup)
 	if err != nil {
@@ -471,29 +563,47 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	}
 	result.BackupValidated = true
 	if target.logicalSectorSize != backup.Manifest.LogicalSectorSize ||
-		uint64(len(target.data)) != backup.Manifest.DiskSizeBytes {
+		target.sizeBytes != backup.Manifest.DiskSizeBytes {
 		return result, fmt.Errorf("%w: disposable image geometry does not match the backup", ErrMBRMetadataBackupRejected)
 	}
 	snapshots := make([][]byte, len(payloads))
 	for index, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
-		end := start + uint64(len(payload.data))
-		if end > uint64(len(target.data)) || start > uint64(^uint(0)>>1) {
+		if start > uint64(^uint(0)>>1) || start+uint64(len(payload.data)) > target.sizeBytes {
 			return result, fmt.Errorf("%w: target metadata range is outside the disposable image", ErrMBRMetadataBackupRejected)
 		}
-		snapshots[index] = append([]byte(nil), target.data[int(start):int(end)]...)
+		snapshots[index] = make([]byte, len(payload.data))
+		read, readErr := target.ReadAt(snapshots[index], int64(start))
+		if readErr != nil && !(errors.Is(readErr, io.EOF) && read == len(snapshots[index])) {
+			return result, fmt.Errorf("%w: could not snapshot target metadata region: %v", ErrMBRMetadataBackupRejected, readErr)
+		}
+		if read != len(snapshots[index]) {
+			return result, fmt.Errorf("%w: short read while snapshotting target metadata region", ErrMBRMetadataBackupRejected)
+		}
 	}
 	result.RestoreAttempted = true
 	rollback := func(cause error) (MBRRestoreVerification, error) {
 		result.RollbackAttempted = true
+		result.RollbackVerified = true
 		for index := len(payloads) - 1; index >= 0; index-- {
 			start := payloads[index].region.StartLBA * uint64(target.logicalSectorSize)
-			copy(target.data[int(start):int(start)+len(snapshots[index])], snapshots[index])
+			written, writeErr := target.file.WriteAt(snapshots[index], int64(start))
+			if writeErr != nil || written != len(snapshots[index]) {
+				result.RollbackVerified = false
+			}
 		}
-		result.RollbackVerified = true
+		if syncErr := target.Sync(); syncErr != nil {
+			result.RollbackVerified = false
+		}
 		for index, payload := range payloads {
 			start := payload.region.StartLBA * uint64(target.logicalSectorSize)
-			if !bytes.Equal(target.data[int(start):int(start)+len(snapshots[index])], snapshots[index]) {
+			readBack := make([]byte, len(snapshots[index]))
+			read, readErr := target.ReadAt(readBack, int64(start))
+			if readErr != nil && !(errors.Is(readErr, io.EOF) && read == len(readBack)) {
+				result.RollbackVerified = false
+				break
+			}
+			if read != len(readBack) || !bytes.Equal(readBack, snapshots[index]) {
 				result.RollbackVerified = false
 				break
 			}
@@ -507,25 +617,30 @@ func VerifyMBRMetadataBackupRestoreOnVirtualDisk(
 	}
 
 	for _, payload := range payloads {
-		target.writes++
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
-		end := start + uint64(len(payload.data))
-		if target.failWriteNumber > 0 && target.writes == target.failWriteNumber && !target.writeFailureUsed {
-			target.writeFailureUsed = true
-			partial := len(payload.data) / 2
-			copy(target.data[int(start):int(start)+partial], payload.data[:partial])
-			return rollback(io.ErrShortWrite)
+		written, writeErr := target.WriteAt(payload.data, int64(start))
+		if writeErr != nil || written != len(payload.data) {
+			if writeErr == nil {
+				writeErr = io.ErrShortWrite
+			}
+			return rollback(writeErr)
 		}
-		copy(target.data[int(start):int(end)], payload.data)
 	}
-	actualTable, parseErr := ParsePartitionTable(bytes.NewReader(target.data), target.logicalSectorSize, uint64(len(target.data)))
+	if err := target.Sync(); err != nil {
+		return rollback(fmt.Errorf("sync restored metadata: %w", err))
+	}
+	actualTable, parseErr := ParsePartitionTable(target, target.logicalSectorSize, target.sizeBytes)
 	if parseErr != nil || !reflect.DeepEqual(actualTable, expectedTable) {
 		return rollback(errors.New("restored partition table did not match the preserved metadata"))
 	}
 	for _, payload := range payloads {
 		start := payload.region.StartLBA * uint64(target.logicalSectorSize)
-		end := start + uint64(len(payload.data))
-		if !bytes.Equal(target.data[int(start):int(end)], payload.data) {
+		readBack := make([]byte, len(payload.data))
+		read, readErr := target.ReadAt(readBack, int64(start))
+		if readErr != nil && !(errors.Is(readErr, io.EOF) && read == len(readBack)) {
+			return rollback(fmt.Errorf("read back restored sector %s: %w", payload.region.Name, readErr))
+		}
+		if read != len(readBack) || !bytes.Equal(readBack, payload.data) {
 			return rollback(fmt.Errorf("restored sector %s failed byte comparison", payload.region.Name))
 		}
 		result.RestoredRegionCount++
