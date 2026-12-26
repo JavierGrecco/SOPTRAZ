@@ -49,23 +49,23 @@ func mbrBackupFixtureInventory(disk []byte) PhysicalDiskPartitionInventory {
 	}
 	return PhysicalDiskPartitionInventory{
 		Device: PhysicalDevice{
-			Name: "test-virtual-source",
-			StableID: "sha256:" + strings.Repeat("c", 64),
-			IdentitySource: "test-fixture",
-			CapacityBytes: uint64(len(disk)),
+			Name:             "test-virtual-source",
+			StableID:         "sha256:" + strings.Repeat("c", 64),
+			IdentitySource:   "test-fixture",
+			CapacityBytes:    uint64(len(disk)),
 		},
-		BusType: 17,
-		LogicalSectorSizeBytes: 512,
+		BusType:                 17,
+		LogicalSectorSizeBytes:  512,
 		PhysicalSectorSizeBytes: 4096,
-		DiskSizeBytes: uint64(len(disk)),
-		PartitionTable: table,
-		CollectionStatus: CollectionOK,
-		IdentityVerified: true,
-		PhysicalBusSupported: true,
-		ReadOnlyHandle: true,
-		ExclusiveAccessProven: false,
-		MutationsApplied: false,
-		Findings: []Finding{},
+		DiskSizeBytes:           uint64(len(disk)),
+		PartitionTable:          table,
+		CollectionStatus:        CollectionOK,
+		IdentityVerified:        true,
+		PhysicalBusSupported:    true,
+		ReadOnlyHandle:          true,
+		ExclusiveAccessProven:   false,
+		MutationsApplied:        false,
+		Findings:                []Finding{},
 	}
 }
 
