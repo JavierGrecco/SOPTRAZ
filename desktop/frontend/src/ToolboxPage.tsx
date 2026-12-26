@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -275,6 +275,12 @@ export default function ToolboxPage({
   const [physicalDiskPartitionReport, setPhysicalDiskPartitionReport] = useState<PhysicalDiskPartitionInventory | null>(null);
   const [physicalDiskPartitionBusy, setPhysicalDiskPartitionBusy] = useState<string | null>(null);
   const [physicalDiskPartitionError, setPhysicalDiskPartitionError] = useState<string | null>(null);
+  const [partitionPlanStartLBA, setPartitionPlanStartLBA] = useState("");
+  const [partitionPlanSizeMiB, setPartitionPlanSizeMiB] = useState("16");
+  const [partitionPlanType, setPartitionPlanType] = useState<"windows-data" | "linux-filesystem">("windows-data");
+  const [partitionPlanReport, setPartitionPlanReport] = useState<PhysicalPartitionPlan | null>(null);
+  const [partitionPlanBusy, setPartitionPlanBusy] = useState(false);
+  const [partitionPlanError, setPartitionPlanError] = useState<string | null>(null);
   const [physicalNTFSPreview, setPhysicalNTFSPreview] = useState<PhysicalNTFSScanPreview | null>(null);
   const [physicalNTFSBusy, setPhysicalNTFSBusy] = useState<string | null>(null);
   const [physicalNTFSError, setPhysicalNTFSError] = useState<string | null>(null);
@@ -631,6 +637,8 @@ export default function ToolboxPage({
   async function inspectPhysicalDiskPartitions(stableID: string) {
     clearPhysicalNTFSTimelineEvidence();
     setPhysicalDiskPartitionBusy(stableID);
+    setPartitionPlanReport(null);
+    setPartitionPlanError(null);
     setPhysicalDiskPartitionError(null);
     setPhysicalDiskPartitionReport(null);
     setPhysicalNTFSPreview(null);
@@ -652,6 +660,46 @@ export default function ToolboxPage({
       setPhysicalDiskPartitionError(cause instanceof Error ? cause.message : "No se pudo revalidar e inspeccionar el disco seleccionado.");
     } finally {
       setPhysicalDiskPartitionBusy(null);
+    }
+  }
+
+  async function previewPhysicalDiskPartitionPlan() {
+    const selected = physicalDiskPartitionReport;
+    const stableID = selected?.device.stable_id;
+    if (!selected || !stableID || !selected.identity_verified || !selected.physical_bus_supported) {
+      setPartitionPlanError("El disco no tiene una identidad física revalidada; no se puede calcular el plan.");
+      return;
+    }
+    const startText = partitionPlanStartLBA.trim();
+    const sizeText = partitionPlanSizeMiB.trim();
+    if (!/^[0-9]+$/.test(startText) || !/^[0-9]+$/.test(sizeText)) {
+      setPartitionPlanError("Ingresá un LBA inicial y un tamaño entero en MiB.");
+      return;
+    }
+    const startLBA = Number(startText);
+    const sizeMiB = Number(sizeText);
+    const sizeBytes = sizeMiB * 1024 * 1024;
+    if (!Number.isSafeInteger(startLBA) || startLBA < 1 ||
+      !Number.isSafeInteger(sizeMiB) || sizeMiB < 1 ||
+      !Number.isSafeInteger(sizeBytes) || sizeBytes < 1) {
+      setPartitionPlanError("La geometría supera el rango numérico seguro o contiene valores no válidos.");
+      return;
+    }
+
+    setPartitionPlanBusy(true);
+    setPartitionPlanError(null);
+    setPartitionPlanReport(null);
+    try {
+      const report = await diskInventoryAPI.PreviewPhysicalDiskPartitionPlan(
+        stableID, startLBA, sizeBytes, partitionPlanType,
+      );
+      setPartitionPlanReport(report);
+    } catch (cause) {
+      setPartitionPlanError(cause instanceof Error
+        ? cause.message
+        : "No se pudo volver a validar el disco y calcular la vista previa.");
+    } finally {
+      setPartitionPlanBusy(false);
     }
   }
 
@@ -1209,6 +1257,93 @@ export default function ToolboxPage({
               <span>Integridad: {physicalDiskPartitionReport.partition_table.integrity}</span>
               <span>Identidad revalidada: {physicalDiskPartitionReport.identity_verified ? "Sí" : "No"}</span>
             </div>
+            <section className="tb-partition-plan" aria-label="Vista previa de particionado GPT">
+              <div className="tb-cleanup-list-head">
+                <strong>Plan de nueva partición GPT</strong>
+                <span>Vista previa · sin escrituras</span>
+              </div>
+              <p className="tb-cleanup-note">
+                Calcula una propuesta usando una nueva enumeración por huella física y una nueva lectura GPT. Solo admite espacio libre interior entre dos particiones existentes, GPT con ambas copias verificadas y geometría alineada a 1 MiB.
+              </p>
+              <div className="tb-partition-plan-controls">
+                <label>
+                  <span>LBA inicial</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    value={partitionPlanStartLBA}
+                    onChange={(event) => setPartitionPlanStartLBA(event.target.value)}
+                    placeholder="Ej.: 536576"
+                  />
+                </label>
+                <label>
+                  <span>Tamaño (MiB)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    value={partitionPlanSizeMiB}
+                    onChange={(event) => setPartitionPlanSizeMiB(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Tipo de partición</span>
+                  <select
+                    value={partitionPlanType}
+                    onChange={(event) => setPartitionPlanType(event.target.value as "windows-data" | "linux-filesystem")}
+                  >
+                    <option value="windows-data">Datos Windows (Basic Data)</option>
+                    <option value="linux-filesystem">Datos Linux (Linux Filesystem)</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="tb-offline-select-button"
+                  onClick={previewPhysicalDiskPartitionPlan}
+                  disabled={partitionPlanBusy || physicalDiskPartitionBusy !== null || !physicalDiskPartitionReport.identity_verified}
+                >
+                  {partitionPlanBusy ? "Revalidando y calculando…" : "Calcular vista previa"}
+                </button>
+              </div>
+              <p className="tb-partition-plan-guardrail">
+                Esta acción no crea, elimina, formatea ni modifica particiones. No asigna slot GPT ni crea filesystem. El acceso exclusivo no está demostrado.
+              </p>
+              {partitionPlanError && <div className="tb-cleanup-warning" role="alert">{partitionPlanError}</div>}
+              {partitionPlanReport && <>
+                <div className="tb-offline-evidence">
+                  <span>Estado: <strong>{partitionPlanReport.status === "review_required" ? "Requiere revisión" : "Bloqueado"}</strong></span>
+                  <span>Inventario fresco: {partitionPlanReport.inventory_fresh ? "Sí" : "No"}</span>
+                  <span>Huella revalidada: {partitionPlanReport.identity_verified ? "Sí" : "No"}</span>
+                  <span>Ejecución: {partitionPlanReport.execution_enabled ? "Habilitada" : "Deshabilitada"}</span>
+                  <span>Escrituras: {partitionPlanReport.disk_writes_enabled ? "Habilitadas" : "Deshabilitadas"}</span>
+                </div>
+                {partitionPlanReport.free_gap && <div className="tb-cleanup-note">
+                  Hueco comprobado: LBA {partitionPlanReport.free_gap.first_lba}–{partitionPlanReport.free_gap.last_lba} · {bytesLabel(partitionPlanReport.free_gap.size_bytes)}.
+                </div>}
+                {partitionPlanReport.planned_partition && <div className="tb-partition-plan-proposal">
+                  <strong>Partición hipotética: LBA {partitionPlanReport.planned_partition.first_lba}–{partitionPlanReport.planned_partition.last_lba}</strong>
+                  <span>{bytesLabel(partitionPlanReport.planned_partition.size_bytes)} · {partitionPlanReport.planned_partition.partition_type}</span>
+                  <code>{partitionPlanReport.planned_partition.type_guid}</code>
+                  <small>Slot asignado: no · filesystem: no creado</small>
+                </div>}
+                {partitionPlanReport.after.length > 0 && <div className="tb-partition-plan-layout">
+                  <strong>Layout propuesto después del cambio</strong>
+                  {partitionPlanReport.after.map((entry, index) => <div key={String(entry.number ?? "new") + ":" + entry.first_lba + ":" + index} className={entry.is_new ? "tb-partition-plan-new" : ""}>
+                    <span>{entry.is_new ? "Nueva propuesta" : "Existente " + (entry.number ?? "?")}</span>
+                    <span>LBA {entry.first_lba}–{entry.last_lba}</span>
+                    <span>{bytesLabel(entry.size_bytes)}</span>
+                  </div>)}
+                </div>}
+                <div className="tb-partition-plan-findings">
+                  {partitionPlanReport.findings.map((finding, index) => <p key={finding.code + index}>
+                    <strong>[{finding.severity}] {finding.code}</strong> · {finding.message}
+                  </p>)}
+                </div>
+              </>}
+            </section>
             {physicalDiskPartitionReport.partition_table.partitions.length > 0 ? <div className="tb-offline-list">
               <div className="tb-cleanup-list-head"><strong>Particiones detectadas</strong><span>{physicalDiskPartitionReport.partition_table.partitions.length} entradas</span></div>
               {physicalDiskPartitionReport.partition_table.partitions.map((partition) => <article className="tb-offline-volume" key={partition.number}>
