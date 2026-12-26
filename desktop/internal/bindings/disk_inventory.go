@@ -37,7 +37,7 @@ const (
 	physicalNTFSBatchExportMaxBytes   = uint64(5 << 30)
 	physicalNTFSBatchExportTimeout    = 15 * time.Minute
 	physicalNTFSEvidenceInputMaxBytes = 16 << 20
-	physicalGPTMetadataBackupTimeout = 3 * time.Minute
+	physicalGPTMetadataBackupTimeout  = 3 * time.Minute
 	physicalNTFSUSNMaxBytes           = uint64(16 << 20)
 	physicalNTFSUSNMaxRecords         = uint64(1000)
 	physicalNTFSLogMaxBytes           = uint64(64 << 20)
@@ -66,14 +66,14 @@ type PhysicalNTFSDirectoryResponse struct {
 }
 
 type PhysicalGPTMetadataBackupResult struct {
-	Status                              string                              `json:"status"`
-	Manifest                            diskinventory.GPTMetadataBackupManifest `json:"manifest"`
-	ArchiveBytes                        uint64                              `json:"archive_bytes"`
-	ArchiveSHA256                       string                              `json:"archive_sha256"`
-	DestinationPath                     string                              `json:"destination_path,omitempty"`
-	DestinationVerifiedDifferentDisk    bool                                `json:"destination_verified_different_disk"`
-	RestoreEnabled                      bool                                `json:"restore_enabled"`
-	DiskWritesEnabled                   bool                                `json:"disk_writes_enabled"`
+	Status                           string                                  `json:"status"`
+	Manifest                         diskinventory.GPTMetadataBackupManifest `json:"manifest"`
+	ArchiveBytes                     uint64                                  `json:"archive_bytes"`
+	ArchiveSHA256                    string                                  `json:"archive_sha256"`
+	DestinationPath                  string                                  `json:"destination_path,omitempty"`
+	DestinationVerifiedDifferentDisk bool                                    `json:"destination_verified_different_disk"`
+	RestoreEnabled                   bool                                    `json:"restore_enabled"`
+	DiskWritesEnabled                bool                                    `json:"disk_writes_enabled"`
 }
 
 type PhysicalNTFSExportResult struct {
