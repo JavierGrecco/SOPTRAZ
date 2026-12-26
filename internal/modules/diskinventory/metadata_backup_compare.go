@@ -32,25 +32,25 @@ type PartitionMetadataBackupRangeMatch struct {
 }
 
 type PartitionMetadataBackupComparison struct {
-	Status                    string                               `json:"status"`
-	SchemaVersion             string                               `json:"schema_version"`
-	SourceStableID            string                               `json:"source_stable_id"`
-	DiskSizeBytes             uint64                               `json:"disk_size_bytes"`
-	LogicalSectorSizeBytes    uint32                               `json:"logical_sector_size_bytes"`
-	MBRCapturedAt             time.Time                            `json:"mbr_captured_at"`
-	GPTCapturedAt             time.Time                            `json:"gpt_captured_at"`
-	CaptureChronology         string                               `json:"capture_chronology"`
-	MBRDataPartitionCount     uint32                               `json:"mbr_data_partition_count"`
-	MBRLogicalPartitionCount  uint32                               `json:"mbr_logical_partition_count"`
-	GPTPartitionCount         uint32                               `json:"gpt_partition_count"`
-	MatchedRangeCount         uint32                               `json:"matched_range_count"`
+	Status                    string                              `json:"status"`
+	SchemaVersion             string                              `json:"schema_version"`
+	SourceStableID            string                              `json:"source_stable_id"`
+	DiskSizeBytes             uint64                              `json:"disk_size_bytes"`
+	LogicalSectorSizeBytes    uint32                              `json:"logical_sector_size_bytes"`
+	MBRCapturedAt             time.Time                           `json:"mbr_captured_at"`
+	GPTCapturedAt             time.Time                           `json:"gpt_captured_at"`
+	CaptureChronology         string                              `json:"capture_chronology"`
+	MBRDataPartitionCount     uint32                              `json:"mbr_data_partition_count"`
+	MBRLogicalPartitionCount uint32                              `json:"mbr_logical_partition_count"`
+	GPTPartitionCount         uint32                              `json:"gpt_partition_count"`
+	MatchedRangeCount         uint32                              `json:"matched_range_count"`
 	RangeMatches              []PartitionMetadataBackupRangeMatch `json:"range_matches"`
 	MBROnly                   []PartitionMetadataBackupPartition  `json:"mbr_only"`
 	GPTOnly                   []PartitionMetadataBackupPartition  `json:"gpt_only"`
-	LayoutRangesIdentical     bool                                 `json:"layout_ranges_identical"`
-	RestoreEnabled            bool                                 `json:"restore_enabled"`
-	DiskWritesEnabled         bool                                 `json:"disk_writes_enabled"`
-	ScopeNote                 string                               `json:"scope_note"`
+	LayoutRangesIdentical     bool                                `json:"layout_ranges_identical"`
+	RestoreEnabled            bool                                `json:"restore_enabled"`
+	DiskWritesEnabled         bool                                `json:"disk_writes_enabled"`
+	ScopeNote                 string                              `json:"scope_note"`
 }
 
 type metadataBackupRangeKey struct {
