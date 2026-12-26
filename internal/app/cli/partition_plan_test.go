@@ -40,6 +40,7 @@ func partitionPlanArgs() []string {
 }
 
 func runPartitionPlanTest(
+	t *testing.T,
 	args []string,
 	inventory diskinventory.PhysicalDiskPartitionInventory,
 	enumeration diskinventory.PhysicalDiskEnumeration,
@@ -61,7 +62,7 @@ func runPartitionPlanTest(
 
 func TestPartitionPlanCommandEmitsContractValidatedDryRun(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runPartitionPlanTest(partitionPlanArgs(), partitionPlanTestInventory(), validSelectionEnumeration(), &stdout, &stderr)
+	code := runPartitionPlanTest(t, partitionPlanArgs(), partitionPlanTestInventory(), validSelectionEnumeration(), &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("partition-plan code=%d stderr=%q", code, stderr.String())
 	}
