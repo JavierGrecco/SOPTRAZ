@@ -162,10 +162,14 @@ Esta primera integración de enumeración/particiones está disponible en Window
 
 El nuevo `soptraz partition-plan` y el panel de Field Toolbox vuelven a leer el disco por huella estable y calculan una vista previa compartida de creación de una partición de datos GPT (Windows o Linux) dentro de un hueco interior acotado por dos particiones existentes, con alineación de 1 MiB y diff antes/después. En Desktop se muestran el hueco verificado, la partición hipotética y el layout propuesto. Ninguna de las dos superficies crea la partición ni el filesystem: no asignan slot/GUID único, no escriben y mantienen bloqueados MBR, borrado, formato y redimensionado. [Alcance del planificador GPT](docs/product/field-partition-plan.md).
 
-En Windows/WinPE, Field Toolbox también puede exportar un respaldo ZIP de los cinco bloques GPT originales (MBR protector, encabezados primario/secundario y arrays primario/secundario). Cada bloque incluye rango LBA, tamaño y SHA-256; el archivo completo se verifica por lectura posterior y el destino debe estar en otro disco físico. Es solo preservación: no soporta MBR/EBR ni restauración, y no escribe en el disco fuente. [Alcance y garantías del respaldo GPT](docs/product/field-partition-plan.md).
+En Windows/WinPE, Field Toolbox puede exportar un respaldo ZIP de los cinco bloques GPT originales a otro disco físico. Además, esta rama del PR #142 ya incorpora en el núcleo el análisis MBR/EBR, un archivo de preservación de LBA 0 + cadena EBR y un verificador de restore/rollback limitado a imágenes desechables en memoria. El exportador MBR/EBR todavía no está conectado a un botón de Desktop ni a la CLI; el exportador visible continúa siendo GPT. Ninguna de estas funciones restaura discos físicos. [Alcance y garantías de particiones y metadatos](docs/product/field-partition-plan.md).
 
 El PR #142 agrega inspección read-only FAT16/FAT32 y un lector Windows que abre la partición EFI seleccionada por huella física y firma/rango exacto de UEFI, revalida el disco antes y después de leerla y no monta ni escribe el volumen. La lectura puede ser incompleta si hay errores de E/S o cambios externos; no demuestra exclusividad ni la capacidad real de iniciar. [Alcance de la inspección EFI/FAT](docs/product/field-efi-filesystem-inspection.md).
 
+
+### Continuidad de equipo antes de reinstalar
+
+El objetivo propuesto para una siguiente fase es crear un paquete que reúna drivers exportados con PnPUtil (Windows operativo) o DISM (instalación offline), inventario y recetas de aplicaciones, instaladores seleccionados y datos/configuraciones autorizados. Es una especificación, no una función disponible todavía. Un respaldo en otra partición del mismo disco solo protege frente a un formateo limitado de la partición del sistema; para reparticionar o recuperar un disco completo se exige otro dispositivo físico. [Diseño de continuidad de equipo](docs/product/field-continuity-pack.md).
 
 SOPTRAZ está priorizando un flujo práctico: primero entender el estado del equipo; luego investigar el componente o subsistema que presenta señales; finalmente preparar una intervención con evidencias y controles.
 

@@ -53,13 +53,27 @@ El manifiesto `manifest.json` registra huella pseudonimizada, Disk GUID, geometr
 
 El selector de destino exige un directorio local verificable en otro disco físico. El archivo se crea con permisos restrictivos, usando creación exclusiva (no sobrescribe), se sincroniza y se vuelve a leer para comprobar tamaño y SHA-256. Si falla la verificación posterior del destino o del archivo, el parcial que creó SOPTRAZ se elimina.
 
-**Alcance actual:** Windows/WinPE y GPT con ambas copias completas y coincidentes. No hace backup MBR, no restaura, no modifica el origen y no demuestra exclusividad del handle compartido. El manifiesto declara `restore_enabled=false` y `disk_writes_enabled=false`. El ZIP es una captura de preservación, no un botón ni una instrucción de recuperación automática.
+**Alcance actual del exportador GPT de Desktop:** Windows/WinPE y GPT con ambas copias completas y coincidentes. No restaura, no modifica el origen y no demuestra exclusividad del handle compartido. El manifiesto declara `restore_enabled=false` y `disk_writes_enabled=false`. El ZIP es una captura de preservación, no un botón ni una instrucción de recuperación automática.
+
+## Preservación MBR/EBR y verificador desechable
+
+La misma rama incorpora ahora un lector MBR que recorre la cadena EBR desde una única partición extendida. Reconoce las variantes extendidas MBR habituales `0x05`, `0x0F` y `0x85`; calcula el inicio de cada volumen lógico con el desplazamiento relativo al EBR actual y calcula el siguiente EBR con el desplazamiento relativo al inicio de la partición extendida. El recorrido se limita a 128 sectores EBR y valida firmas, slots reservados, tipos, indicadores de arranque, rangos dentro del contenedor, ciclos, solapamientos y sectores EBR que caigan dentro de datos lógicos.
+
+Las particiones lógicas aparecen numeradas desde 5 y vinculadas a la partición extendida padre. Una cadena inválida, ambigua, cíclica, fuera de rango o con múltiples particiones extendidas deja el inventario en `partial` con un blocker; no se presenta una lista parcial como si fuera completa y el capturador rechaza esos casos.
+
+El motor `BuildMBRMetadataBackup` conserva únicamente el sector lógico LBA 0 completo y cada sector EBR alcanzable por la cadena validada. El ZIP contiene el manifiesto, el rango LBA y SHA-256 de cada región, conteos de particiones lógicas/EBR y un SHA-256 del archivo completo. Antes de aceptar el archivo, SOPTRAZ vuelve a interpretar la tabla y relee los sectores para detectar cambios concurrentes. El proveedor nativo de Windows abre el disco seleccionado con acceso compartido de solo lectura y compara identidad, geometría y mapa antes/después.
+
+El verificador `VerifyMBRMetadataBackupRestoreOnVirtualDisk` trabaja exclusivamente sobre una imagen desechable en memoria, sin ruta de archivo ni handle de dispositivo. Comprueba geometría, restaura en esa imagen los sectores preservados, vuelve a parsear el mapa y compara los bytes. La prueba de fallo inyecta una escritura parcial y exige rollback de las regiones modificadas, además de comparar el estado resultante con la instantánea anterior. Es una simulación acotada de lógica y rollback, no una prueba de fiabilidad de escritura de un SSD real.
+
+**Estado de exposición:** el lector/archivo/verificador MBR/EBR ya está en el núcleo de esta rama y tiene pruebas automatizadas; el botón de exportación MBR en Toolbox y el comando CLI todavía no están conectados. La exportación de Desktop que aparece arriba continúa siendo solo GPT. El capturador físico MBR/EBR es Windows-only en esta entrega; Linux y macOS devuelven no soportado.
+
+**Límites:** MBR es evidencia estructural, no cuenta con CRC como GPT. El archivo MBR/EBR no conserva datos de particiones, filesystem, sectores ajenos a LBA 0/cadena EBR ni garantiza arranque; aunque guarda los bytes del código MBR/EBR, no repara el bootloader. No hay restauración sobre discos físicos, ni escritura habilitada en CLI, Desktop o API pública. El manifiesto conserva `restore_enabled=false` y `disk_writes_enabled=false`.
 
 ## Bloqueos deliberados
 
-Esta entrega no permite borrar, formatear, redimensionar, mover, copiar ni inicializar discos. Tampoco propone una partición si el inventario o la geometría tienen blockers.
+Esta entrega no permite borrar, formatear, redimensionar, mover, copiar ni inicializar discos. El planificador de nuevas particiones continúa siendo GPT-only y solo propone un hueco interior; que el parser pueda leer MBR/EBR no habilita un plan ni una operación sobre ese formato.
 
-Se bloquea MBR, MBR extendido/EBR, GPT parcial, copias GPT discrepantes, identidad ambigua, sectores no admitidos y layouts con rangos solapados. RAID, Storage Spaces, LVM, volúmenes compuestos, cifrado, discos dinámicos y relaciones de arranque sin resolver no se consideran simples huecos libres.
+GPT parcial, copias GPT discrepantes, identidad ambigua, sectores no admitidos, cadenas EBR dudosas y layouts con rangos solapados permanecen bloqueados. RAID, Storage Spaces, LVM, volúmenes compuestos, cifrado, discos dinámicos y relaciones de arranque sin resolver no se consideran simples huecos libres.
 
 Aunque una partición aparezca como ESP, MSR, WinRE, Linux o datos, las etiquetas son evidencia del tipo GPT y no demuestran por sí solas el contenido ni sus dependencias. Por eso el comando solo propone una partición nueva de datos en espacio libre verificado: no elimina ni modifica objetos existentes.
 
@@ -77,10 +91,10 @@ El handle de lectura compartido no demuestra exclusividad: Windows u otro proces
 
 ## Siguiente secuencia
 
-1. Extender el respaldo de preservación a MBR/EBR y construir un verificador de restauración en memoria/simulador; la restauración real seguirá bloqueada hasta probar rollback.
-2. Incorporar topología de volúmenes, cifrado y grafo de arranque antes de planificar eliminación o formato.
-3. Agregar MBR solo después de interpretar EBR y cubrir todos los slots/extents.
-4. Implementar operaciones sobre discos virtuales desechables y laboratorio físico antes de abrir el executor.
-5. Mantener la primera ejecución real limitada a operaciones tipadas y aprobadas; nunca aceptar scripts DiskPart libres ni invocar herramientas desde la IA.
+1. Exponer el exportador MBR/EBR en Toolbox y CLI, reutilizando la validación de destino en otro disco físico y el mismo mecanismo de read-back/hash que usa GPT.
+2. Ampliar el laboratorio con fallos de lectura/escritura, cancelación, sectores 4Kn, MBR con EBR vacío, enlaces múltiples, cadenas largas y rollback posterior a una verificación fallida.
+3. Incorporar topología de volúmenes, cifrado y grafo de arranque antes de planificar eliminación o formato.
+4. Ampliar el simulador a imágenes virtuales respaldadas por archivo temporal con identidad de laboratorio explícita, manteniendo el API separado de dispositivos físicos; después ejecutar pruebas destructivas solo contra imágenes desechables.
+5. Mantener la restauración física bloqueada hasta demostrar rollback robusto, comparación posterior de cada región, revalidación de identidad justo antes de escribir, exclusión de escritores, autorización humana independiente y revisión de seguridad. Nunca aceptar scripts DiskPart libres ni invocar herramientas desde la IA.
 
 Esta etapa es una vista previa para técnico, no una autorización ni una promesa de que un disco pueda modificarse con seguridad.
