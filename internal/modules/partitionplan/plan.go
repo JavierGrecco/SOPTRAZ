@@ -156,7 +156,7 @@ func Build(request Request, inventory diskinventory.PhysicalDiskPartitionInvento
 	if inventory.LogicalSectorSizeBytes != 512 && inventory.LogicalSectorSizeBytes != 4096 {
 		plan.block("sector_geometry_unsupported", "Solo se admiten sectores lógicos de 512 o 4096 bytes.")
 	}
-	if inventory.DiskSizeBytes == 0 ||
+	if inventory.DiskSizeBytes == 0 || inventory.LogicalSectorSizeBytes == 0 ||
 		inventory.PartitionTable.DiskSizeBytes != inventory.DiskSizeBytes ||
 		inventory.PartitionTable.LogicalSectorSizeBytes != inventory.LogicalSectorSizeBytes ||
 		inventory.DiskSizeBytes%uint64(inventory.LogicalSectorSizeBytes) != 0 ||
