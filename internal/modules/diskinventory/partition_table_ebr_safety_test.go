@@ -133,7 +133,7 @@ func TestPartitionTableMBRBlocksMalformedEBRSlotsAndLinks(t *testing.T) {
 			mutate: func(disk []byte) {
 				disk[10*512+partitionMBRPartitionOffset] = 0x01
 			},
-			},
+		},
 		{
 			name: "linked EBR sector has invalid signature",
 			mutate: func(disk []byte) {

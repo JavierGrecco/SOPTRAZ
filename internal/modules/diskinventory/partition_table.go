@@ -245,25 +245,7 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 			})
 			return base, nil
 		}
-		if err := validatePartitionTableRanges(logical); err != nil {
-			base.Status = PartitionTablePartial
-			base.Findings = append(base.Findings, Finding{
-				Code: "mbr_ebr_logical_ranges_overlap", Severity: "blocker",
-				Message: "Las particiones lógicas EBR se superponen; el mapa queda incompleto y no se habilita su preservación.",
-			})
-			return base, nil
-		}
 		for _, partition := range logical {
-			for _, primary := range primaryPartitions {
-				if mbrRangesOverlap(partition.FirstLBA, partition.LastLBA, primary.FirstLBA, primary.LastLBA) {
-					base.Status = PartitionTablePartial
-					base.Findings = append(base.Findings, Finding{
-						Code: "mbr_ebr_logical_overlaps_primary", Severity: "blocker",
-						Message: "Una partición lógica EBR se superpone con una partición primaria; no se incorpora al mapa.",
-					})
-					return base, nil
-				}
-			}
 			for _, ebrLBA := range ebrLBAs {
 				if ebrLBA >= partition.FirstLBA && ebrLBA <= partition.LastLBA {
 					base.Status = PartitionTablePartial
@@ -274,6 +256,24 @@ func ParsePartitionTable(reader io.ReaderAt, logicalSectorSize uint32, diskSizeB
 					return base, nil
 				}
 			}
+			for _, primary := range primaryPartitions {
+				if mbrRangesOverlap(partition.FirstLBA, partition.LastLBA, primary.FirstLBA, primary.LastLBA) {
+					base.Status = PartitionTablePartial
+					base.Findings = append(base.Findings, Finding{
+						Code: "mbr_ebr_logical_overlaps_primary", Severity: "blocker",
+						Message: "Una partición lógica EBR se superpone con una partición primaria; no se incorpora al mapa.",
+					})
+					return base, nil
+				}
+			}
+		}
+		if err := validatePartitionTableRanges(logical); err != nil {
+			base.Status = PartitionTablePartial
+			base.Findings = append(base.Findings, Finding{
+				Code: "mbr_ebr_logical_ranges_overlap", Severity: "blocker",
+				Message: "Las particiones lógicas EBR se superponen; el mapa queda incompleto y no se habilita su preservación.",
+			})
+			return base, nil
 		}
 		base.Partitions = append(base.Partitions, logical...)
 		base.mbrEBRLBAs = append([]uint64(nil), ebrLBAs...)

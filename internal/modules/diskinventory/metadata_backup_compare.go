@@ -32,25 +32,25 @@ type PartitionMetadataBackupRangeMatch struct {
 }
 
 type PartitionMetadataBackupComparison struct {
-	Status                    string                                `json:"status"`
-	SchemaVersion             string                                `json:"schema_version"`
-	SourceStableID            string                                `json:"source_stable_id"`
-	DiskSizeBytes             uint64                                `json:"disk_size_bytes"`
-	LogicalSectorSizeBytes    uint32                                `json:"logical_sector_size_bytes"`
-	MBRCapturedAt             time.Time                             `json:"mbr_captured_at"`
-	GPTCapturedAt             time.Time                             `json:"gpt_captured_at"`
-	CaptureChronology         string                                `json:"capture_chronology"`
-	MBRDataPartitionCount     uint32                                `json:"mbr_data_partition_count"`
-	MBRLogicalPartitionCount  uint32                                `json:"mbr_logical_partition_count"`
-	GPTPartitionCount         uint32                                `json:"gpt_partition_count"`
-	MatchedRangeCount         uint32                                `json:"matched_range_count"`
-	RangeMatches              []PartitionMetadataBackupRangeMatch  `json:"range_matches"`
-	MBROnly                   []PartitionMetadataBackupPartition   `json:"mbr_only"`
-	GPTOnly                   []PartitionMetadataBackupPartition   `json:"gpt_only"`
-	LayoutRangesIdentical     bool                                  `json:"layout_ranges_identical"`
-	RestoreEnabled            bool                                  `json:"restore_enabled"`
-	DiskWritesEnabled         bool                                  `json:"disk_writes_enabled"`
-	ScopeNote                 string                                `json:"scope_note"`
+	Status                    string                               `json:"status"`
+	SchemaVersion             string                               `json:"schema_version"`
+	SourceStableID            string                               `json:"source_stable_id"`
+	DiskSizeBytes             uint64                               `json:"disk_size_bytes"`
+	LogicalSectorSizeBytes    uint32                               `json:"logical_sector_size_bytes"`
+	MBRCapturedAt             time.Time                            `json:"mbr_captured_at"`
+	GPTCapturedAt             time.Time                            `json:"gpt_captured_at"`
+	CaptureChronology         string                               `json:"capture_chronology"`
+	MBRDataPartitionCount     uint32                               `json:"mbr_data_partition_count"`
+	MBRLogicalPartitionCount  uint32                               `json:"mbr_logical_partition_count"`
+	GPTPartitionCount         uint32                               `json:"gpt_partition_count"`
+	MatchedRangeCount         uint32                               `json:"matched_range_count"`
+	RangeMatches              []PartitionMetadataBackupRangeMatch `json:"range_matches"`
+	MBROnly                   []PartitionMetadataBackupPartition  `json:"mbr_only"`
+	GPTOnly                   []PartitionMetadataBackupPartition  `json:"gpt_only"`
+	LayoutRangesIdentical     bool                                 `json:"layout_ranges_identical"`
+	RestoreEnabled            bool                                 `json:"restore_enabled"`
+	DiskWritesEnabled         bool                                 `json:"disk_writes_enabled"`
+	ScopeNote                 string                               `json:"scope_note"`
 }
 
 type metadataBackupRangeKey struct {
@@ -77,14 +77,14 @@ func ComparePartitionMetadataBackups(
 	gptBackup GPTMetadataBackup,
 ) (PartitionMetadataBackupComparison, error) {
 	result := PartitionMetadataBackupComparison{
-		SchemaVersion:        PartitionMetadataBackupComparisonSchemaVersion,
-		Status:               "rejected",
-		RestoreEnabled:       false,
-		DiskWritesEnabled:    false,
-		RangeMatches:         []PartitionMetadataBackupRangeMatch{},
-		MBROnly:              []PartitionMetadataBackupPartition{},
-		GPTOnly:              []PartitionMetadataBackupPartition{},
-		ScopeNote:            "Comparación estructural read-only de manifiestos MBR/EBR y GPT del mismo disco. Solo compara rangos LBA y cronología de captura; no compara contenido de filesystem, datos, bootloaders ni demuestra que una conversión haya sido correcta. No restaura ni escribe discos.",
+		SchemaVersion:     PartitionMetadataBackupComparisonSchemaVersion,
+		Status:            "rejected",
+		RestoreEnabled:    false,
+		DiskWritesEnabled: false,
+		RangeMatches:      []PartitionMetadataBackupRangeMatch{},
+		MBROnly:           []PartitionMetadataBackupPartition{},
+		GPTOnly:           []PartitionMetadataBackupPartition{},
+		ScopeNote:         "Comparación estructural read-only de manifiestos MBR/EBR y GPT del mismo disco. Solo compara rangos LBA y cronología de captura; no compara contenido de filesystem, datos, bootloaders ni demuestra que una conversión haya sido correcta. No restaura ni escribe discos.",
 	}
 	if err := ValidateMBRMetadataBackup(mbrBackup); err != nil {
 		return result, fmt.Errorf("%w: MBR/EBR archive is invalid: %v", ErrPartitionMetadataBackupComparisonRejected, err)
@@ -123,26 +123,26 @@ func ComparePartitionMetadataBackups(
 			mbrLogicalCount++
 		}
 		mbrPartitions = append(mbrPartitions, PartitionMetadataBackupPartition{
-			Scheme: "mbr",
-			Number: partition.Number,
-			FirstLBA: partition.FirstLBA,
-			LastLBA: partition.LastLBA,
+			Scheme:    "mbr",
+			Number:    partition.Number,
+			FirstLBA:  partition.FirstLBA,
+			LastLBA:   partition.LastLBA,
 			SizeBytes: partition.SizeBytes,
-			MBRType: partition.MBRType,
+			MBRType:   partition.MBRType,
 			IsLogical: partition.IsLogical,
-			RoleHint: partition.RoleHint,
+			RoleHint:  partition.RoleHint,
 		})
 	}
 	gptPartitions := make([]PartitionMetadataBackupPartition, 0, len(gptTable.Partitions))
 	for _, partition := range gptTable.Partitions {
 		gptPartitions = append(gptPartitions, PartitionMetadataBackupPartition{
-			Scheme: "gpt",
-			Number: partition.Number,
-			FirstLBA: partition.FirstLBA,
-			LastLBA: partition.LastLBA,
-			SizeBytes: partition.SizeBytes,
+			Scheme:      "gpt",
+			Number:      partition.Number,
+			FirstLBA:    partition.FirstLBA,
+			LastLBA:     partition.LastLBA,
+			SizeBytes:   partition.SizeBytes,
 			GPTTypeGUID: partition.TypeGUID,
-			RoleHint: partition.RoleHint,
+			RoleHint:    partition.RoleHint,
 		})
 	}
 
@@ -232,14 +232,14 @@ func parseGPTMetadataBackupPartitionTable(backup GPTMetadataBackup) (PartitionTa
 		}
 		regions = append(regions, metadataBackupSparseRegion{
 			startLBA: region.StartLBA,
-			data: raw,
+			data:     raw,
 		})
 	}
 	manifest := backup.Manifest
 	sparse := metadataBackupSparseReader{
-		diskSize: manifest.DiskSizeBytes,
+		diskSize:   manifest.DiskSizeBytes,
 		sectorSize: uint64(manifest.LogicalSectorSize),
-		regions: regions,
+		regions:    regions,
 	}
 	table, err := ParsePartitionTable(&sparse, manifest.LogicalSectorSize, manifest.DiskSizeBytes)
 	if err != nil {
