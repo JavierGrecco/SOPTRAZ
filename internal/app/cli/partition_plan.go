@@ -157,6 +157,9 @@ func runPartitionPlanWithProviders(
 	if !diskinventory.DiskSelectionMatchesInventory(candidate, inventory) {
 		plan.Status = partitionplan.StatusBlocked
 		plan.IdentityVerified = false
+		plan.FreeGap = nil
+		plan.PlannedPartition = nil
+		plan.After = append(plan.After[:0], plan.Before...)
 		plan.Findings = append(plan.Findings, partitionplan.Finding{
 			Code: "disk_selection_revalidation_failed", Severity: "blocker",
 			Message: "La identidad, la capacidad o el bus cambió entre la enumeración y la relectura; el plan queda bloqueado.",
