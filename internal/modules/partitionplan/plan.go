@@ -289,7 +289,26 @@ func validateAndSortPartitions(
 		return ordered[i].FirstLBA < ordered[j].FirstLBA
 	})
 	sector := uint64(sectorSize)
+	seenNumbers := make(map[uint32]struct{}, len(ordered))
+	seenUniqueGUIDs := make(map[string]struct{}, len(ordered))
 	for index, entry := range ordered {
+		// Native GPT parsing already checks these fields. Recheck them here as
+		// defense in depth because inventory objects may be synthesized by
+		// alternate providers, tests, or future platform adapters.
+		if entry.Number == 0 || entry.Number > MaxPartitions ||
+			!validGUID(entry.TypeGUID) || !validGUID(entry.UniqueGUID) {
+			return ordered, false
+		}
+		if _, exists := seenNumbers[entry.Number]; exists {
+			return ordered, false
+		}
+		seenNumbers[entry.Number] = struct{}{}
+		uniqueGUID := strings.ToLower(entry.UniqueGUID)
+		if _, exists := seenUniqueGUIDs[uniqueGUID]; exists {
+			return ordered, false
+		}
+		seenUniqueGUIDs[uniqueGUID] = struct{}{}
+
 		if entry.LastLBA < entry.FirstLBA || entry.LastLBA >= totalSectors {
 			return ordered, false
 		}
