@@ -432,7 +432,7 @@ func validSelectionID(value string) bool {
 
 func validVolumeGUIDRef(value string) bool {
 	const prefix = `\\?\Volume{`
-	const suffix = "}\"
+	const suffix = "}\\"
 	if !strings.HasPrefix(strings.ToUpper(value), strings.ToUpper(prefix)) || !strings.HasSuffix(value, suffix) {
 		return false
 	}
