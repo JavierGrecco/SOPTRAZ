@@ -138,14 +138,14 @@ func writeWindowsDriverRestoreOfflineFailure(w io.Writer, jsonOutput bool, messa
 			status = windowsdrivers.RestoreStatusBlocked
 		}
 		_ = writeJSON(w, map[string]any{
-			"status": status,
-			"message": message,
+			"status":                           status,
+			"message":                          message,
 			"driver_store_servicing_completed": report.DriverStoreServicingCompleted,
-			"device_activation_confirmed": false,
-			"operating_system_boot_verified": false,
-			"automatic_reboot_enabled": false,
-			"mutation_state": report.MutationState,
-			"mutations_applied": report.MutationsApplied,
+			"device_activation_confirmed":      false,
+			"operating_system_boot_verified":   false,
+			"automatic_reboot_enabled":         false,
+			"mutation_state":                   report.MutationState,
+			"mutations_applied":                report.MutationsApplied,
 		})
 		return
 	}

@@ -9,13 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 )
 
 const (
 	RestoreStatusDISMCompleted = "offline_dism_request_completed"
-	RestoreOfflineScopeNote = "DISM completó la incorporación del paquete INF al Driver Store de la imagen Windows offline seleccionada. Esto no confirma que un dispositivo haya activado ese controlador, que el hardware destino sea compatible ni que Windows pueda arrancar. En el primer inicio, Windows hará la selección PnP. SOPTRAZ no usa /ForceUnsigned, /Recurse ni reinicia el equipo."
+	RestoreOfflineScopeNote    = "DISM completó la incorporación del paquete INF al Driver Store de la imagen Windows offline seleccionada. Esto no confirma que un dispositivo haya activado ese controlador, que el hardware destino sea compatible ni que Windows pueda arrancar. En el primer inicio, Windows hará la selección PnP. SOPTRAZ no usa /ForceUnsigned, /Recurse ni reinicia el equipo."
 )
 
 var (
