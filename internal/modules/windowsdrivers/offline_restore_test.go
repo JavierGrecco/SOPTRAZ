@@ -113,6 +113,50 @@ func TestRestoreINFPackageOfflineRejectsRunningWindowsImage(t *testing.T) {
 	}
 }
 
+func TestRestoreINFPackageOfflineRevalidatesTargetImmediatelyBeforeDISM(t *testing.T) {
+	selection := testSelectionReport()
+	installer := &fakeOfflinePackageInstaller{}
+	deps := validOfflineRestoreDependencies(selection, installer)
+	verifyCalls := 0
+	deps.VerifyOfflineTarget = func(context.Context, string) error {
+		verifyCalls++
+		if verifyCalls == 2 {
+			return ErrRestoreTargetIsRunning
+		}
+		return nil
+	}
+	_, err := RestoreINFPackageOffline(
+		context.Background(), selection, buildVerifiedDriverBundle(t),
+		"Display/driver.inf", true, deps,
+	)
+	if !errors.Is(err, ErrRestoreTargetUnverified) || verifyCalls != 2 || installer.calls != 0 {
+		t.Fatalf("changed running-volume identity reached DISM: err=%v verifyCalls=%d installs=%d",
+			err, verifyCalls, installer.calls)
+	}
+}
+
+func TestRestoreINFPackageOfflineRevalidatesBundleSourceImmediatelyBeforeDISM(t *testing.T) {
+	selection := testSelectionReport()
+	installer := &fakeOfflinePackageInstaller{}
+	deps := validOfflineRestoreDependencies(selection, installer)
+	verifyCalls := 0
+	deps.VerifyBundleSource = func(context.Context, string, string, string, string) error {
+		verifyCalls++
+		if verifyCalls == 3 {
+			return errors.New("bundle volume changed after final hash verification")
+		}
+		return nil
+	}
+	_, err := RestoreINFPackageOffline(
+		context.Background(), selection, buildVerifiedDriverBundle(t),
+		"Display/driver.inf", true, deps,
+	)
+	if !errors.Is(err, ErrRestoreBundleSourceInvalid) || verifyCalls != 3 || installer.calls != 0 {
+		t.Fatalf("changed bundle source reached DISM: err=%v verifyCalls=%d installs=%d",
+			err, verifyCalls, installer.calls)
+	}
+}
+
 func TestRestoreINFPackageOfflineRejectsTamperedBundle(t *testing.T) {
 	selection := testSelectionReport()
 	installer := &fakeOfflinePackageInstaller{}

@@ -197,10 +197,22 @@ func RestoreINFPackageOffline(
 	}
 	report.BundleFilesVerified = bundle.Files
 	report.BundleBytesVerified = bundle.Bytes
+	// Re-resolve both safety boundaries after the final bundle hash and
+	// immediately before DISM. The current WinPE volume or the bundle mount
+	// must not have changed while the bundle was being read.
+	if err := deps.VerifyOfflineTarget(ctx, fresh.Volume.Ref); err != nil {
+		return report, fmt.Errorf("%w: %v", ErrRestoreTargetUnverified, err)
+	}
+	if err := verifySource(); err != nil {
+		return report, err
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
 	report.Status = "attempted"
 	report.MutationState = "may_have_occurred"
 
-	exitCode, installErr := deps.Installer.AddDriver(ctx, selected.Volume.Ref, infPath)
+	exitCode, installErr := deps.Installer.AddDriver(ctx, fresh.Volume.Ref, infPath)
 	report.InstallerExitCode = exitCode
 	if installErr != nil || exitCode != 0 {
 		report.Status = RestoreStatusFailed
