@@ -32,7 +32,7 @@ func validEntry(name string) Entry {
 
 func TestCollectSortsDeduplicatesAndKeepsInventoryOnly(t *testing.T) {
 	report := Collect(context.Background(), fakeSource{snapshot: Snapshot{
-		CollectionStatus:     "available",
+		CollectionStatus:      "available",
 		InspectedKeys:         4,
 		InspectedApplications: 3,
 		Entries: []Entry{
@@ -154,12 +154,12 @@ func FuzzCollectNormalizesRegistryMetadata(f *testing.F) {
 		report := Collect(context.Background(), fakeSource{snapshot: Snapshot{
 			CollectionStatus: "available",
 			Entries: []Entry{{
-				DisplayName:   name,
+				DisplayName:    name,
 				DisplayVersion: version,
-				Publisher:     publisher,
-				InstallScope:  ScopeMachine,
-				RegistryView:  RegistryView64,
-				InstallerType: InstallerUnknown,
+				Publisher:      publisher,
+				InstallScope:   ScopeMachine,
+				RegistryView:   RegistryView64,
+				InstallerType:  InstallerUnknown,
 			}},
 		}})
 		if report.EntryCount > MaxEntries || len(report.Warnings) > MaxWarnings {
