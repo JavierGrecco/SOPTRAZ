@@ -75,6 +75,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsOfflineDiscovery(args, stdout, stderr)
 	case "windows-driver-backup":
 		return runWindowsDriverBackup(args, stdout, stderr)
+	case "windows-driver-restore":
+		return runWindowsDriverRestore(args, stdout, stderr)
 	case "windows-offline-metadata":
 		return runWindowsOfflineMetadata(args, stdout, stderr)
 	case "windows-offline-evtx-probe":
@@ -340,6 +342,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-driver-backup --select ID --destination <carpeta-absoluta> [--destination-scope other-disk|other-partition] [--json]  (Windows/WinPE, respaldo INF)")
+	fmt.Fprintln(w, "  soptraz windows-driver-restore --bundle <carpeta-absoluta> --package <ruta-INF> --confirm [--json]  (Windows instalado, PnPUtil, un paquete por vez)")
 	fmt.Fprintln(w, "  soptraz windows-offline-metadata --select ID [--json]  (SOFTWARE/SYSTEM allowlisted, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-offline-evtx-probe --fixture muestra.evtx [--json]  (prueba API, sin exportar eventos)")
 	fmt.Fprintln(w, "  soptraz windows-offline-evtx --select ID --channel System|Application [--json]  (consulta privada offline)")
@@ -376,6 +379,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "rescue-readiness clasifica síntomas declarados y ofrece orientación; no detecta hardware, no escribe medios ni repara.")
 	fmt.Fprintln(w, "windows-offline-discovery enumera volúmenes y revalida una selección por ID.")
+	fmt.Fprintln(w, "windows-driver-restore verifica manifiesto y SHA-256, y solicita a PnPUtil agregar un INF exacto; Windows aplica su política de firma/ranking. No confirma que el dispositivo quede operativo ni reinicia automáticamente.")
 	fmt.Fprintln(w, "windows-offline-metadata revalida el ID y lee nueve campos allowlisted de SOFTWARE/SYSTEM; no procesa logs de transacción, no desbloquea cifrado y no repara.")
 	fmt.Fprintln(w, "windows-offline-evtx-probe comprueba EvtQueryFilePath con un EVTX benigno explícito; no analiza el Windows averiado ni exporta XML.")
 	fmt.Fprintln(w, "windows-offline-evtx revalida una instalación y consulta una copia temporal privada de System.evtx o Application.evtx; no exporta XML ni modifica el disco original.")

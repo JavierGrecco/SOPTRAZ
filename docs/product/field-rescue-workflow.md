@@ -96,6 +96,7 @@ La primera etapa del respaldo de drivers trabaja sobre una instalación Windows 
 - El alcance es paquetes de terceros de tipo INF. No incluye instaladores OEM EXE/MSI, aplicaciones, perfiles, datos personales ni utilidades propietarias que no estén dentro del almacén de controladores INF.
 - No se instala, inyecta ni restaura ningún paquete. La siguiente etapa debe validar cadena de confianza, firma del catálogo, IDs de hardware, arquitectura, versión y dependencias antes de proponer una restauración aprobada.
 - El informe no afirma exclusividad ni protección física de solo lectura frente a otros escritores. Las escrituras se limitan al destino; el origen y su estado se revalidan, pero la lectura compartida no constituye una instantánea atómica.
+- En Windows ya instalado, la rama incorpora `windows-driver-restore` para verificar un bundle y solicitar a PnPUtil la restauración de un único INF explícitamente aprobado. No instala EXE/MSI, no fuerza drivers de menor ranking, no reinicia automáticamente y no declara que el dispositivo quedó operativo. La inyección DISM sobre una instalación offline y la validación en WinPE siguen pendientes.
 
 **Estado de entrega:** primera implementación en la rama de desarrollo; todavía requiere CI completa y prueba real en WinPE con controladores de almacenamiento y red de varios fabricantes antes de declararse lista para uso de laboratorio.
 

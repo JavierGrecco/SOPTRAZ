@@ -2,7 +2,7 @@
 
 **Propósito:** conservar lo que realmente puede reinstalarse y guiar una migración de Windows sin prometer que una lista de drivers equivale a una copia completa del equipo.
 
-**Estado a 2026-12-28:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). No existe todavía el restaurador de drivers, la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones ni un instalador Windows integrado en un medio USB SOPTRAZ probado.
+**Estado a 2026-12-28:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se acaba de añadir en la rama una primera restauración online de un INF seleccionado mediante PnPUtil, con verificación del bundle y aprobación explícita; todavía requiere CI completa y pruebas reales con catálogos/fabricantes variados. Siguen pendientes la inyección offline DISM, la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
 
 ## 1. Qué significa realmente respaldar drivers
 
@@ -16,7 +16,7 @@ En Windows ya iniciado, PnPUtil puede agregar paquetes al Driver Store y aplicar
 
 **Qué conserva la primera entrega:** los archivos que DISM exportó desde los paquetes INF de terceros de la instalación offline, con inventario por ruta, tamaño y SHA-256; además interpreta algunos metadatos de la sección [Version] del INF.
 
-**Qué no asegura todavía:** firma del CAT, pertenencia del INF al CAT, compatibilidad de hardware destino, arquitectura/versión compatible, dependencias de instalación, restauración ni resultado funcional del dispositivo. El manifiesto deja esos estados como no verificados/no evaluados.
+**Qué no asegura todavía:** SOPTRAZ no hace una verificación Authenticode independiente antes de ejecutar PnPUtil, no certifica la compatibilidad de hardware destino ni la arquitectura/build mediante un análisis propio del INF, y no confirma que el dispositivo quede operativo. La restauración online delega la decisión de firma/catálogo y selección/ranking al propio Windows mediante PnPUtil; si PnPUtil responde éxito, el informe solo declara que la solicitud terminó, no que el driver haya quedado activo. El reinicio y la comprobación de errores PnP siguen en manos del técnico.
 
 ### 1.2 Instaladores EXE/MSI y utilidades OEM
 
@@ -69,7 +69,7 @@ Debe haber dos rutas separadas:
 
 **Ruta offline, desde WinPE:** después de instalar los archivos de Windows, se puede seleccionar la instalación nueva aún apagada y agregar paquetes INF con DISM `/Image:<Windows-offline> /Add-Driver /Driver:<paquete>`. DISM no instala EXE/MSI ni utilidades y debe recibir únicamente los INF seleccionados; no se inyectará automáticamente todo el archivo antiguo.
 
-**Ruta online, desde Windows recién instalado:** SOPTRAZ puede incorporar paquetes INF al Driver Store y solicitar la instalación en dispositivos coincidentes mediante PnPUtil. Se requiere elevación, validación del manifiesto y hashes, firma/catálogo aceptados por Windows, coincidencia de hardware y aprobación previa. No se utilizará `/reboot` automáticamente. El técnico revisa el resultado, reinicia cuando corresponda y vuelve a medir errores PnP.
+**Ruta online, desde Windows recién instalado:** el primer comando ya añadido a la rama es `soptraz windows-driver-restore --bundle <carpeta> --package <ruta-INF> --confirm`. Verifica manifiesto, listado íntegro de archivos y SHA-256; exige un solo INF con metadatos parseados y CAT declarado presente; pide aprobación y llama a PnPUtil con `/add-driver <INF> /install`. Requiere ejecutar SOPTRAZ con privilegios suficientes. No usa comodines, `/forceunsigned` ni `/reboot`. Windows aplica su política de catálogo/firma y ranking. El informe no confirma estado operativo del dispositivo; el técnico revisa Administrador de dispositivos, eventos y reinicio posterior. La CI y el laboratorio real todavía están pendientes.
 
 Los dos caminos deben entregar un resultado por paquete: agregado, instalado en dispositivo coincidente, ya presente/mejor ranking, rechazado por política/firma, incompatible, requiere reinicio o falló. Nunca se informa «restaurado» si solo se copió el archivo.
 
@@ -135,7 +135,7 @@ Debe haber modo Técnico (controles avanzados y auditoría) y modo Usuario (acci
 |---|---|---|
 | M1 — Backup actual endurecido | INF export, hashes, destino, revalidación | CI completa; corpus real de varios fabricantes y WinPE x64/ARM64 |
 | M2 — Restauración INF offline | DISM Add-Driver por paquete seleccionado | Verificar paquete/hash, arquitectura/build, logs, rollback y primer boot |
-| M3 — Restauración INF online | PnPUtil por paquete, elevación y coincidencia | Firmas rechazadas, ranking inferior, reinicio requerido y dispositivos duplicados probados |
+| M3 — Restauración INF online | Primer comando PnPUtil por INF exacto, con bundle/hash verificado, aprobación y sin reboot automático | CI completa; laboratorio con firmas rechazadas, ranking inferior, reinicio requerido, dispositivos duplicados y verificación post-boot |
 | M4 — OEM installers | catálogo y adquisición desde canales oficiales | Authenticode, modelo, versión/OS, licencia, dependencias y consentimiento |
 | M5 — Inventario de aplicaciones | Win32, MSI, MSIX/Store, portables, dependencias | Diferenciar instaladas, reinstalables y no recuperables; no prometer restauración automática |
 | M6 — Datos y perfiles | selección de carpetas/datos con verificación | backup probado en otro medio; exclusiones y restauración selectiva |

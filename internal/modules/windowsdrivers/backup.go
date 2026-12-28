@@ -826,6 +826,7 @@ func ValidateManifest(manifest Manifest) error {
 	}
 	var total uint64
 	lastPath := ""
+	lastPackagePath := ""
 	infCount := uint32(0)
 	fileSet := make(map[string]struct{}, len(manifest.Files))
 	for _, file := range manifest.Files {
@@ -849,6 +850,10 @@ func ValidateManifest(manifest Manifest) error {
 	}
 	for _, pkg := range manifest.Packages {
 		key := strings.ToLower(pkg.INFPath)
+		if !safeManifestPath(pkg.INFPath) || pkg.INFPath <= lastPackagePath {
+			return errors.New("driver package manifest contains an unsafe, duplicate or out-of-order INF path")
+		}
+		lastPackagePath = pkg.INFPath
 		if !strings.EqualFold(filepath.Ext(pkg.INFPath), ".inf") {
 			return errors.New("driver package manifest references a non-INF file")
 		}
@@ -859,7 +864,14 @@ func ValidateManifest(manifest Manifest) error {
 			return errors.New("driver package has an unknown metadata status")
 		}
 		switch pkg.CatalogStatus {
-		case "not_declared", "not_resolved", "present_in_backup", "not_found_in_backup":
+		case "not_declared":
+			if pkg.CatalogFileDeclared != "" {
+				return errors.New("driver package declares an unresolved catalog as not_declared")
+			}
+		case "not_resolved", "not_found_in_backup", "present_in_backup":
+			if pkg.CatalogFileDeclared == "" {
+				return errors.New("driver package catalog status lacks a declared catalog path")
+			}
 		default:
 			return errors.New("driver package has an unknown catalog status")
 		}
