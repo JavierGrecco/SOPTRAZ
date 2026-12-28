@@ -71,6 +71,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsOptimizationReport(args, stdout, stderr)
 	case "windows-startup-report":
 		return runWindowsStartupReport(args, stdout, stderr)
+	case "windows-software-inventory":
+		return runWindowsSoftwareInventory(args, stdout, stderr)
 	case "windows-offline-discovery":
 		return runWindowsOfflineDiscovery(args, stdout, stderr)
 	case "windows-driver-backup":
@@ -342,6 +344,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz service-report [--limit 1..500] [--json]")
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
+	fmt.Fprintln(w, "  soptraz windows-software-inventory [--json]  (Windows, inventario read-only de aplicaciones)")
 	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-driver-backup --select ID --destination <carpeta-absoluta> [--destination-scope other-disk|other-partition] [--json]  (Windows/WinPE, respaldo INF)")
 	fmt.Fprintln(w, "  soptraz windows-driver-restore --bundle <carpeta-absoluta> --package <ruta-INF> --confirm [--json]  (Windows instalado, PnPUtil, un paquete por vez)")
