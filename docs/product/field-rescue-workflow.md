@@ -82,6 +82,23 @@ Secuencia objetivo: iniciar WinRE cuando sea posible y comprobar conectividad de
 
 **Estado real:** `rescue-readiness` ya ofrece orientación para Hiren's PE en Windows x64, pero no crea el USB, no incorpora Hiren's, no configura redes, no descarga drivers ni implementa WinPE propio. La zona de staging y el flujo de validación todavía deben implementarse. Linux Rescue queda pospuesto hasta consolidar y probar la ruta Windows.
 
+### 3.2.1. Preservación previa de paquetes de controladores
+
+La primera etapa del respaldo de drivers trabaja sobre una instalación Windows offline ya descubierta y seleccionada por Field Rescue:
+
+`soptraz windows-offline-discovery` → seleccionar el ID vigente → `soptraz windows-driver-backup --select <ID> --destination <carpeta-absoluta>`.
+
+- La instalación debe seguir siendo probable y accesible, el volumen debe ser NTFS y sus extents deben coincidir exactamente con una partición completa de un único disco físico.
+- Se usa DISM sobre la imagen offline con `/Image:<volumen> /Export-Driver /Destination:<carpeta-nueva>`. La carpeta de destino debe estar en almacenamiento local escribible de otro disco físico; SOPTRAZ vuelve a comprobar el destino y la topología del origen antes y después de exportar.
+- El manifiesto registra cada archivo con tamaño y SHA-256, y analiza de forma conservadora los campos disponibles en los INF. La firma Authenticode/CAT se marca **no verificada** y la compatibilidad con el hardware de destino **no evaluada**.
+- El alcance es paquetes de terceros de tipo INF. No incluye instaladores OEM EXE/MSI, aplicaciones, perfiles, datos personales ni utilidades propietarias que no estén dentro del almacén de controladores INF.
+- No se instala, inyecta ni restaura ningún paquete. La siguiente etapa debe validar cadena de confianza, firma del catálogo, IDs de hardware, arquitectura, versión y dependencias antes de proponer una restauración aprobada.
+- El informe no afirma exclusividad ni protección física de solo lectura frente a otros escritores. Las escrituras se limitan al destino; el origen y su estado se revalidan, pero la lectura compartida no constituye una instantánea atómica.
+
+**Estado de entrega:** primera implementación en la rama de desarrollo; todavía requiere CI completa y prueba real en WinPE con controladores de almacenamiento y red de varios fabricantes antes de declararse lista para uso de laboratorio.
+
+
+
 **Preparación previa del medio:** el USB arrancable debe estar preparado antes de llegar al equipo averiado. Si no existe un medio arrancable y la única computadora disponible es la que no inicia, esta etapa no puede fabricar mágicamente el USB desde ese Windows. Se investigará una contingencia mediante teléfono y USB-OTG por modelo y firmware, pero no se declarará universal ni se prometerá hasta probarla.
  
 
@@ -324,6 +341,7 @@ Un hash no sustituye firma; una firma no sustituye licencia; una CI verde no sus
 
 ## 11. Fuentes oficiales consultadas
 
+- Microsoft DISM Driver Servicing (exportación INF desde imágenes online/offline): https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-driver-servicing-command-line-options-s14
 - Microsoft WinPE overview: https://learn.microsoft.com/windows-hardware/manufacture/desktop/winpe-intro
 - Crear USB WinPE: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-create-usb-bootable-drive
 - ADK: https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install
