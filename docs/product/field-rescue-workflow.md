@@ -99,7 +99,12 @@ La primera etapa del respaldo de drivers trabaja sobre una instalación Windows 
 
 **Estado de entrega:** primera implementación en la rama de desarrollo; todavía requiere CI completa y prueba real en WinPE con controladores de almacenamiento y red de varios fabricantes antes de declararse lista para uso de laboratorio.
 
-### 3.2.2. Qué puede hacer un técnico hoy y qué sigue pendiente
+
+### 3.2.2. Restauración después de reinstalar Windows: alcance real y diseño
+
+El respaldo INF actual es una primera capa de una migración, no una solución completa de reinstalación. La matriz de drivers, instaladores OEM, aplicaciones, datos y restauración se especifica en [Field Reinstall & Migration](field-reinstall-migration.md). La distinción es obligatoria: un paquete INF se puede volver a incorporar al Driver Store; un EXE/MSI es un instalador de fabricante y requiere su propia procedencia, firma, compatibilidad, licencia y flujo de ejecución.
+
+### 3.2.3. Qué puede hacer un técnico hoy y qué sigue pendiente
 
 | Entorno / tarea | Disponible en la rama | Límite operativo |
 |---|---|---|
