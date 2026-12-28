@@ -2,7 +2,7 @@
 
 **Propósito:** conservar lo que realmente puede reinstalarse y guiar una migración de Windows sin prometer que una lista de drivers equivale a una copia completa del equipo.
 
-**Estado a 2026-12-28:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se acaba de añadir en la rama una primera restauración online de un INF seleccionado mediante PnPUtil, con verificación del bundle y aprobación explícita; todavía requiere CI completa y pruebas reales con catálogos/fabricantes variados. Siguen pendientes la inyección offline DISM, la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
+**Estado a 2026-12-28:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se añadieron dos rutas separadas de restauración INF: online con PnPUtil y offline con DISM /Add-Driver por paquete seleccionado, ambas con verificación del bundle, aprobación explícita y sin reinicio automático. La nueva ruta offline todavía requiere CI y pruebas reales en WinPE/VM antes de considerarse validada en campo. Siguen pendientes la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
 
 ## 1. Qué significa realmente respaldar drivers
 
@@ -67,7 +67,7 @@ La preparación para una sola partición será: consultar el tamaño mínimo adm
 
 Debe haber dos rutas separadas:
 
-**Ruta offline, desde WinPE:** después de instalar los archivos de Windows, se puede seleccionar la instalación nueva aún apagada y agregar paquetes INF con DISM `/Image:<Windows-offline> /Add-Driver /Driver:<paquete>`. DISM no instala EXE/MSI ni utilidades y debe recibir únicamente los INF seleccionados; no se inyectará automáticamente todo el archivo antiguo.
+**Ruta offline, desde WinPE:** se incorporó el comando `windows-driver-restore-offline --select <ID> --bundle <carpeta> --package <ruta-INF> --confirm`. Reenumera y revalida Windows, rechaza el volumen del entorno actualmente iniciado, verifica manifiesto y SHA-256 de todos los archivos, y exige el bundle en otro disco físico (por defecto) o en otra partición verificada del mismo disco. Ejecuta DISM `/Image:<Volume-GUID> /Add-Driver /Driver:<INF exacto>`. No usa `/ForceUnsigned`, `/Recurse` ni reinicia. El informe solo confirma la solicitud de servicing de DISM; no confirma activación PnP, compatibilidad ni primer arranque. La CI y las pruebas reales en WinPE siguen pendientes.
 
 **Ruta online, desde Windows recién instalado:** el primer comando ya añadido a la rama es `soptraz windows-driver-restore --bundle <carpeta> --package <ruta-INF> --confirm`. Verifica manifiesto, listado íntegro de archivos y SHA-256; exige un solo INF con metadatos parseados y CAT declarado presente; pide aprobación y llama a PnPUtil con `/add-driver <INF> /install`. Requiere ejecutar SOPTRAZ con privilegios suficientes. No usa comodines, `/forceunsigned` ni `/reboot`. Windows aplica su política de catálogo/firma y ranking. El informe no confirma estado operativo del dispositivo; el técnico revisa Administrador de dispositivos, eventos y reinicio posterior. La CI y el laboratorio real todavía están pendientes.
 
@@ -134,7 +134,7 @@ Debe haber modo Técnico (controles avanzados y auditoría) y modo Usuario (acci
 | Etapa | Entrega necesaria | Condición para considerarla terminada |
 |---|---|---|
 | M1 — Backup actual endurecido | INF export, hashes, destino, revalidación | CI completa; corpus real de varios fabricantes y WinPE x64/ARM64 |
-| M2 — Restauración INF offline | DISM Add-Driver por paquete seleccionado | Verificar paquete/hash, arquitectura/build, logs, rollback y primer boot |
+| M2 — Restauración INF offline | Primera ruta DISM Add-Driver por INF exacto, bundle verificado, destino revalidado y aprobación | CI completa; pruebas WinPE reales, paquetes de varios fabricantes, arquitectura/build, logs, recuperación y primer boot |
 | M3 — Restauración INF online | Primer comando PnPUtil por INF exacto, con bundle/hash verificado, aprobación y sin reboot automático | CI completa; laboratorio con firmas rechazadas, ranking inferior, reinicio requerido, dispositivos duplicados y verificación post-boot |
 | M4 — OEM installers | catálogo y adquisición desde canales oficiales | Authenticode, modelo, versión/OS, licencia, dependencias y consentimiento |
 | M5 — Inventario de aplicaciones | Win32, MSI, MSIX/Store, portables, dependencias | Diferenciar instaladas, reinstalables y no recuperables; no prometer restauración automática |
