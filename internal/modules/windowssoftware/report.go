@@ -34,13 +34,13 @@ const (
 var ErrWindowsOnly = errors.New("Windows software inventory is only available on Windows")
 
 type Entry struct {
-	DisplayName       string `json:"display_name"`
-	DisplayVersion    string `json:"display_version,omitempty"`
-	Publisher         string `json:"publisher,omitempty"`
-	InstallScope      string `json:"install_scope"`
-	RegistryView      string `json:"registry_view"`
-	InstallerType     string `json:"installer_type"`
-	RestoreReadiness  string `json:"restore_readiness"`
+	DisplayName      string `json:"display_name"`
+	DisplayVersion   string `json:"display_version,omitempty"`
+	Publisher        string `json:"publisher,omitempty"`
+	InstallScope     string `json:"install_scope"`
+	RegistryView     string `json:"registry_view"`
+	InstallerType    string `json:"installer_type"`
+	RestoreReadiness string `json:"restore_readiness"`
 }
 
 type Warning struct {
@@ -50,12 +50,12 @@ type Warning struct {
 
 type Snapshot struct {
 	CollectionStatus      string
-	InspectedKeys          int
-	MissingKeys            int
-	InspectedApplications  int
-	Truncated              bool
-	Entries                []Entry
-	Warnings               []Warning
+	InspectedKeys         int
+	MissingKeys           int
+	InspectedApplications int
+	Truncated             bool
+	Entries               []Entry
+	Warnings              []Warning
 }
 
 type Source interface {
@@ -75,12 +75,12 @@ type Report struct {
 	Warnings                  []Warning `json:"warnings"`
 	RestoreReadiness          string    `json:"restore_readiness"`
 	InstallerArtifactsCaptured bool     `json:"installer_artifacts_captured"`
-	AutomaticRestoreEnabled   bool      `json:"automatic_restore_enabled"`
-	ExecutionEnabled          bool      `json:"execution_enabled"`
-	MutationsApplied          bool      `json:"mutations_applied"`
-	SecretsCollected          bool      `json:"secrets_collected"`
-	PrivacyNotice             string    `json:"privacy_notice"`
-	ScopeNote                 string    `json:"scope_note"`
+	AutomaticRestoreEnabled    bool      `json:"automatic_restore_enabled"`
+	ExecutionEnabled           bool      `json:"execution_enabled"`
+	MutationsApplied           bool      `json:"mutations_applied"`
+	SecretsCollected           bool      `json:"secrets_collected"`
+	PrivacyNotice              string    `json:"privacy_notice"`
+	ScopeNote                  string    `json:"scope_note"`
 }
 
 func NewNativeSource() Source {
@@ -103,7 +103,7 @@ func Collect(ctx context.Context, source Source) Report {
 		MutationsApplied:          false,
 		SecretsCollected:          false,
 		PrivacyNotice: "El informe contiene nombres, versiones y publicadores de aplicaciones; revisar antes de compartir porque pueden revelar software corporativo o personal. No recoge claves de producto, credenciales, comandos, rutas de instalación ni datos de usuario.",
-		ScopeNote: "Inventario de entradas de desinstalación registradas para equipo y usuario actual, en las vistas disponibles. No cubre todos los perfiles, Appx/MSIX/Store, funciones opcionales, extensiones, aplicaciones portables ni software sin entrada de desinstalación. No copia instaladores, cachés MSI, ejecutables, carpetas, configuración ni licencias. WindowsInstaller=1 indica una entrada registrada como MSI; un valor cero no demuestra que sea EXE. Cada elemento queda inventory_only hasta disponer de un instalador original verificable y de una política de distribución aplicable.",
+		ScopeNote:                  "Inventario de entradas de desinstalación registradas para equipo y usuario actual, en las vistas disponibles. No cubre todos los perfiles, Appx/MSIX/Store, funciones opcionales, extensiones, aplicaciones portables ni software sin entrada de desinstalación. No copia instaladores, cachés MSI, ejecutables, carpetas, configuración ni licencias. WindowsInstaller=1 indica una entrada registrada como MSI; un valor cero no demuestra que sea EXE. Cada elemento queda inventory_only hasta disponer de un instalador original verificable y de una política de distribución aplicable.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
