@@ -234,7 +234,9 @@ func TestValidateManifestRejectsCaseInsensitiveDuplicatePackageINFPaths(t *testi
 	selection := testSelectionReport()
 	exporter := &fakeExporter{files: map[string][]byte{
 		"Display/driver.inf": []byte("[Version]\nCatalogFile = driver.cat\n"),
-		"Display/driver.cat": []byte("catalog"),
+		"Display/driver.cat": []byte("driver catalog"),
+		"Display/other.inf":  []byte("[Version]\nCatalogFile = other.cat\n"),
+		"Display/other.cat":  []byte("other catalog"),
 	}}
 	report, err := CaptureDriverBackup(
 		context.Background(), selection, t.TempDir(), validDependencies(selection, exporter),
@@ -243,4 +245,12 @@ func TestValidateManifestRejectsCaseInsensitiveDuplicatePackageINFPaths(t *testi
 		t.Fatal(err)
 	}
 	manifest := report.Manifest
+	if len(manifest.Packages) != 2 {
+		t.Fatalf("expected two INF packages, got %d", len(manifest.Packages))
+	}
+	manifest.Packages[0].INFPath = "DISPLAY/DRIVER.INF"
+	manifest.Packages[1].INFPath = "Display/driver.inf"
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("case-insensitive duplicate package paths were accepted")
+	}
 }
