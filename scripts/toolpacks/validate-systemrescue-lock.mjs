@@ -15,7 +15,7 @@ const requiredPins = {
   performance: ["stress-ng 0.22.03-1"]
 };
 
-function validateSystemRescueLock(lock) {
+export function validateSystemRescueLock(lock) {
   if (!lock || typeof lock !== "object" || Array.isArray(lock)) throw new Error("SystemRescue lock must be a JSON object");
   const errors = [];
   const requireThat = (condition, message) => { if (!condition) errors.push(message); };
