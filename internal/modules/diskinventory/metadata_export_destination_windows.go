@@ -156,7 +156,6 @@ func inspectNativePhysicalDiskExportDestination(
 	return snapshot, nil
 }
 
-
 // resolveWindowsDestinationVolumeRef maps an existing absolute local directory
 // to the Volume GUID that owns it. The injectable native API boundary is tested
 // independently so a mount point is never inferred from its drive letter.

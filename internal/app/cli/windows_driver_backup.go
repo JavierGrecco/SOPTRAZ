@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsdrivers"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsofflinephysical"
-	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsdrivers"
 )
 
 func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
@@ -96,7 +96,7 @@ func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
 		Exporter:          windowsdrivers.NewNativeExporter(),
 		ResolveSelection:  resolve,
 		VerifyDestination: verifyDestination,
-		DestinationScope: destinationScope,
+		DestinationScope:  destinationScope,
 	})
 	if err != nil {
 		writeWindowsDriverBackupFailure(stdout, jsonOutput, selectionID, err.Error())
@@ -117,12 +117,12 @@ func writeWindowsDriverBackupUsage(w io.Writer) {
 func writeWindowsDriverBackupFailure(w io.Writer, jsonOutput bool, selectionID, message string) {
 	if jsonOutput {
 		_ = writeJSON(w, map[string]any{
-			"status": "blocked",
-			"selection_id": selectionID,
-			"message": message,
-			"automatic_restore_enabled": false,
-			"driver_installation_enabled": false,
-			"destination_verified_different_disk": false,
+			"status":                                   "blocked",
+			"selection_id":                             selectionID,
+			"message":                                  message,
+			"automatic_restore_enabled":                false,
+			"driver_installation_enabled":              false,
+			"destination_verified_different_disk":      false,
 			"destination_verified_different_partition": false,
 		})
 		return

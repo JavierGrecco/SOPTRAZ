@@ -19,14 +19,14 @@ const testSourceFingerprint = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 func testSelectionReport() windowsoffline.SelectionReport {
 	backing := diskinventory.WindowsVolumeBackingReport{
-		SchemaVersion: diskinventory.WindowsVolumeBackingSchemaVersion,
-		VolumeRef: testVolumeRef,
-		Status: diskinventory.WindowsVolumeBackingCorrelated,
+		SchemaVersion:     diskinventory.WindowsVolumeBackingSchemaVersion,
+		VolumeRef:         testVolumeRef,
+		Status:            diskinventory.WindowsVolumeBackingCorrelated,
 		EnumerationStatus: diskinventory.CollectionOK,
-		DisksInspected: 1,
+		DisksInspected:    1,
 		Extents: []diskinventory.WindowsVolumeBackingExtent{{
 			Index: 0, DiskNumber: 2, StartingOffset: 1 << 20, ExtentLength: 1 << 20,
-			Status: diskinventory.WindowsVolumeExtentMatchedUnique,
+			Status:          diskinventory.WindowsVolumeExtentMatchedUnique,
 			DiskFingerprint: testSourceFingerprint, PartitionScheme: diskinventory.PartitionSchemeGPT,
 			LogicalSectorSizeBytes: 512, PartitionNumber: 3, PartitionFirstLBA: 2048, PartitionLastLBA: 4095,
 		}},
@@ -47,7 +47,7 @@ func testSelectionReport() windowsoffline.SelectionReport {
 			Ref: testVolumeRef, FileSystem: "NTFS", DriveLetters: []string{"E:"},
 			InspectionStatus: windowsoffline.VolumeAvailable, PhysicalBacking: raw,
 		},
-		Warnings: []windowsoffline.Warning{},
+		Warnings:         []windowsoffline.Warning{},
 		MutationsApplied: false, DiskWritesEnabled: false, ToolsInvoked: false,
 	}
 }
@@ -94,7 +94,7 @@ func validDependencies(selection windowsoffline.SelectionReport, exporter Export
 func TestCaptureDriverBackupCreatesVerifiedManifestWithoutInstalling(t *testing.T) {
 	selection := testSelectionReport()
 	exporter := &fakeExporter{files: map[string][]byte{
-		"Display/driver.inf": []byte("[Version]\r\nProvider = %Provider%\r\nClass = Display\r\nClassGuid = {4d36e968-e325-11ce-bfc1-08002be10318}\r\nDriverVer = 12/01/2026,1.2.3.4\r\nCatalogFile.NTamd64 = display.cat\r\n"),
+		"Display/driver.inf":  []byte("[Version]\r\nProvider = %Provider%\r\nClass = Display\r\nClassGuid = {4d36e968-e325-11ce-bfc1-08002be10318}\r\nDriverVer = 12/01/2026,1.2.3.4\r\nCatalogFile.NTamd64 = display.cat\r\n"),
 		"Display/display.cat": []byte("catalog fixture"),
 		"Display/display.sys": []byte("binary fixture"),
 	}}
@@ -255,7 +255,6 @@ func TestValidateManifestRejectsTamperedOrEnabledRestoreFlags(t *testing.T) {
 	}
 }
 
-
 func TestCaptureDriverBackupRejectsSameDiskDestinationBeforeExport(t *testing.T) {
 	selection := testSelectionReport()
 	root := t.TempDir()
@@ -295,7 +294,6 @@ func TestCaptureDriverBackupHonorsCancellationBeforeSelectionRefresh(t *testing.
 		t.Fatalf("cancelled capture continued: err=%v selection calls=%d exporter calls=%d", err, selectCalls, exporter.calls)
 	}
 }
-
 
 func TestCaptureDriverBackupSupportsExplicitSameDiskOtherPartitionStaging(t *testing.T) {
 	selection := testSelectionReport()

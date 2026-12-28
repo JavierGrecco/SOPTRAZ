@@ -2,9 +2,9 @@ package diskinventory
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
-	"errors"
 	"testing"
 )
 
@@ -253,7 +253,6 @@ func TestCorrelateWindowsVolumeDiskExtentsIgnoresOverflowingPreviousRangeDuringO
 		t.Fatalf("valid later extent did not retain its exact partition match: %#v", report.Extents[1])
 	}
 }
-
 
 func TestValidateWindowsSeparatePartitionVolumeBackings(t *testing.T) {
 	enumeration, inventories, sourceRef := volumeBackingFixture()

@@ -108,7 +108,6 @@ func TestResolveWindowsSystemVolumeRefPropagatesNativeErrors(t *testing.T) {
 	}
 }
 
-
 func TestResolveWindowsDestinationVolumeRefUsesMountPointAPIs(t *testing.T) {
 	volumeRef := testWindowsVolumeGUIDPath("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 	calls := []string{}
@@ -156,14 +155,14 @@ func TestResolveWindowsDestinationVolumeRefRejectsUnmappedOrUnsafePath(t *testin
 			name: "unmapped mount point", path: "F:/Drivers",
 			api: windowsSystemVolumeResolverAPI{
 				volumePathName: func(string) (string, error) { return "", boom },
-				volumeName: func(string) (string, error) { return "", nil },
+				volumeName:     func(string) (string, error) { return "", nil },
 			},
 		},
 		{
 			name: "malformed volume guid", path: "F:/Drivers",
 			api: windowsSystemVolumeResolverAPI{
 				volumePathName: func(string) (string, error) { return "F:/", nil },
-				volumeName: func(string) (string, error) { return testWindowsVolumeGUIDPath("not-a-guid"), nil },
+				volumeName:     func(string) (string, error) { return testWindowsVolumeGUIDPath("not-a-guid"), nil },
 			},
 		},
 	}

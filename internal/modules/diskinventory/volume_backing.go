@@ -396,7 +396,6 @@ func ValidateWindowsVolumeBackingReport(report WindowsVolumeBackingReport, expec
 	return nil
 }
 
-
 // ErrWindowsVolumePartitionNotSeparate indicates that a proposed staging
 // volume is the source volume or resolves to one of the source partitions.
 var ErrWindowsVolumePartitionNotSeparate = errors.New("destination is not a distinct partition from the Windows source volume")

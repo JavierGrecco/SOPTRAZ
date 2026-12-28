@@ -23,7 +23,7 @@ type nativeDISMExporter struct {
 }
 
 var (
-	kernel32DISM         = windows.NewLazySystemDLL("kernel32.dll")
+	kernel32DISM        = windows.NewLazySystemDLL("kernel32.dll")
 	getSystemDirectoryW = kernel32DISM.NewProc("GetSystemDirectoryW")
 )
 
@@ -111,4 +111,3 @@ func (output *boundedOutput) Write(data []byte) (int, error) {
 	// output flood from causing unbounded memory use.
 	return len(data), nil
 }
-

@@ -22,27 +22,26 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/windowsoffline"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 )
 
 const (
-	SchemaVersion            = "1.0.0"
-	ManifestFileName          = "soptraz-driver-backup.json"
-	ExportToolDISM            = "DISM"
-	SignatureNotVerified      = "not_verified"
-	CompatibilityNotAssessed  = "not_assessed"
-	DestinationScopeOtherDisk = "other-disk"
-	DestinationScopeOtherPartition = "other-partition"
-	BackupTimeout             = 30 * time.Minute
-	MaxFiles                  = 20000
-	MaxPackages               = 10000
-	MaxTotalBytes       uint64 = 20 << 30
-	MaxSingleFileBytes uint64 = 8 << 30
-	MaxINFBytes         uint64 = 8 << 20
-	MaxManifestBytes   uint64 = 32 << 20
+	SchemaVersion                         = "1.0.0"
+	ManifestFileName                      = "soptraz-driver-backup.json"
+	ExportToolDISM                        = "DISM"
+	SignatureNotVerified                  = "not_verified"
+	CompatibilityNotAssessed              = "not_assessed"
+	DestinationScopeOtherDisk             = "other-disk"
+	DestinationScopeOtherPartition        = "other-partition"
+	BackupTimeout                         = 30 * time.Minute
+	MaxFiles                              = 20000
+	MaxPackages                           = 10000
+	MaxTotalBytes                  uint64 = 20 << 30
+	MaxSingleFileBytes             uint64 = 8 << 30
+	MaxINFBytes                    uint64 = 8 << 20
+	MaxManifestBytes               uint64 = 32 << 20
 )
 
 var (
@@ -96,82 +95,82 @@ type DriverPackage struct {
 }
 
 type Manifest struct {
-	SchemaVersion                   string         `json:"schema_version"`
-	GeneratedAt                     time.Time      `json:"generated_at"`
-	Status                          string         `json:"status"`
-	SourceInstallationID            string         `json:"source_installation_id"`
-	SourceWindowsDirectory          string         `json:"source_windows_directory"`
-	SourceFileSystem                 string         `json:"source_file_system"`
-	SourcePhysicalDiskFingerprint   string         `json:"source_physical_disk_fingerprint"`
-	SourceVolumeExtentCount         uint32         `json:"source_volume_extent_count"`
-	ExportTool                      string         `json:"export_tool"`
-	DestinationScope                string         `json:"destination_scope"`
-	FilesCount                      uint32         `json:"files_count"`
-	PackagesCount                   uint32         `json:"packages_count"`
-	TotalBytes                      uint64         `json:"total_bytes"`
-	Files                           []FileRecord   `json:"files"`
-	Packages                        []DriverPackage `json:"packages"`
-	DriverSignatureStatus           string         `json:"driver_signature_status"`
-	HardwareCompatibilityStatus      string         `json:"hardware_compatibility_status"`
-	AutomaticRestoreEnabled          bool           `json:"automatic_restore_enabled"`
-	DriverInstallationEnabled        bool           `json:"driver_installation_enabled"`
-	SourceMutationsApplied           bool           `json:"source_mutations_applied"`
-	SourceDiskWritesEnabled          bool           `json:"source_disk_writes_enabled"`
-	SourcePhysicalReadOnlyProven     bool           `json:"source_physical_read_only_proven"`
-	SourceExclusiveAccessProven      bool           `json:"source_exclusive_access_proven"`
-	DestinationWritesPerformed       bool           `json:"destination_writes_performed"`
-	DestinationVerifiedDifferentDisk bool           `json:"destination_verified_different_disk"`
-	DestinationVerifiedDifferentPartition bool      `json:"destination_verified_different_partition"`
-	DestinationSharesSourcePhysicalDisk bool         `json:"destination_shares_source_physical_disk"`
-	SourceVolumeWritesEnabled        bool           `json:"source_volume_writes_enabled"`
-	ToolsInvoked                     bool           `json:"tools_invoked"`
-	Findings                         []string       `json:"findings"`
-	PrivacyNotice                    string         `json:"privacy_notice"`
-	ScopeNote                        string         `json:"scope_note"`
+	SchemaVersion                         string          `json:"schema_version"`
+	GeneratedAt                           time.Time       `json:"generated_at"`
+	Status                                string          `json:"status"`
+	SourceInstallationID                  string          `json:"source_installation_id"`
+	SourceWindowsDirectory                string          `json:"source_windows_directory"`
+	SourceFileSystem                      string          `json:"source_file_system"`
+	SourcePhysicalDiskFingerprint         string          `json:"source_physical_disk_fingerprint"`
+	SourceVolumeExtentCount               uint32          `json:"source_volume_extent_count"`
+	ExportTool                            string          `json:"export_tool"`
+	DestinationScope                      string          `json:"destination_scope"`
+	FilesCount                            uint32          `json:"files_count"`
+	PackagesCount                         uint32          `json:"packages_count"`
+	TotalBytes                            uint64          `json:"total_bytes"`
+	Files                                 []FileRecord    `json:"files"`
+	Packages                              []DriverPackage `json:"packages"`
+	DriverSignatureStatus                 string          `json:"driver_signature_status"`
+	HardwareCompatibilityStatus           string          `json:"hardware_compatibility_status"`
+	AutomaticRestoreEnabled               bool            `json:"automatic_restore_enabled"`
+	DriverInstallationEnabled             bool            `json:"driver_installation_enabled"`
+	SourceMutationsApplied                bool            `json:"source_mutations_applied"`
+	SourceDiskWritesEnabled               bool            `json:"source_disk_writes_enabled"`
+	SourcePhysicalReadOnlyProven          bool            `json:"source_physical_read_only_proven"`
+	SourceExclusiveAccessProven           bool            `json:"source_exclusive_access_proven"`
+	DestinationWritesPerformed            bool            `json:"destination_writes_performed"`
+	DestinationVerifiedDifferentDisk      bool            `json:"destination_verified_different_disk"`
+	DestinationVerifiedDifferentPartition bool            `json:"destination_verified_different_partition"`
+	DestinationSharesSourcePhysicalDisk   bool            `json:"destination_shares_source_physical_disk"`
+	SourceVolumeWritesEnabled             bool            `json:"source_volume_writes_enabled"`
+	ToolsInvoked                          bool            `json:"tools_invoked"`
+	Findings                              []string        `json:"findings"`
+	PrivacyNotice                         string          `json:"privacy_notice"`
+	ScopeNote                             string          `json:"scope_note"`
 }
 
 type Report struct {
-	Status                           string   `json:"status"`
-	Manifest                         Manifest `json:"manifest"`
-	DestinationPath                  string   `json:"destination_path,omitempty"`
-	DestinationScope                 string   `json:"destination_scope"`
-	DestinationVerifiedDifferentDisk bool     `json:"destination_verified_different_disk"`
-	DestinationVerifiedDifferentPartition bool `json:"destination_verified_different_partition"`
-	AutomaticRestoreEnabled          bool     `json:"automatic_restore_enabled"`
-	DriverInstallationEnabled        bool     `json:"driver_installation_enabled"`
+	Status                                string   `json:"status"`
+	Manifest                              Manifest `json:"manifest"`
+	DestinationPath                       string   `json:"destination_path,omitempty"`
+	DestinationScope                      string   `json:"destination_scope"`
+	DestinationVerifiedDifferentDisk      bool     `json:"destination_verified_different_disk"`
+	DestinationVerifiedDifferentPartition bool     `json:"destination_verified_different_partition"`
+	AutomaticRestoreEnabled               bool     `json:"automatic_restore_enabled"`
+	DriverInstallationEnabled             bool     `json:"driver_installation_enabled"`
 }
 
 func newReport() Report {
 	return Report{
 		Status: "rejected",
 		Manifest: Manifest{
-			SchemaVersion:          SchemaVersion,
-			Status:                 "rejected",
-			ExportTool:             ExportToolDISM,
-			Files:                  []FileRecord{},
-			Packages:               []DriverPackage{},
-			DriverSignatureStatus:  SignatureNotVerified,
-			HardwareCompatibilityStatus: CompatibilityNotAssessed,
-			AutomaticRestoreEnabled: false,
-			DriverInstallationEnabled: false,
-			SourceMutationsApplied: false,
-			SourceDiskWritesEnabled: false,
-			DestinationWritesPerformed: false,
-			DestinationVerifiedDifferentDisk: false,
+			SchemaVersion:                         SchemaVersion,
+			Status:                                "rejected",
+			ExportTool:                            ExportToolDISM,
+			Files:                                 []FileRecord{},
+			Packages:                              []DriverPackage{},
+			DriverSignatureStatus:                 SignatureNotVerified,
+			HardwareCompatibilityStatus:           CompatibilityNotAssessed,
+			AutomaticRestoreEnabled:               false,
+			DriverInstallationEnabled:             false,
+			SourceMutationsApplied:                false,
+			SourceDiskWritesEnabled:               false,
+			DestinationWritesPerformed:            false,
+			DestinationVerifiedDifferentDisk:      false,
 			DestinationVerifiedDifferentPartition: false,
-			DestinationSharesSourcePhysicalDisk: false,
-			SourceVolumeWritesEnabled: false,
-			DestinationScope: DestinationScopeOtherDisk,
-			ToolsInvoked: false,
-			Findings: []string{},
-			PrivacyNotice: "El respaldo contiene paquetes de controladores y metadatos INF del fabricante. Los nombres de paquete, proveedor, clase y versión pueden revelar información técnica del equipo; revisar antes de compartir.",
-			ScopeNote: "Preservación de paquetes de terceros de tipo INF desde una instalación Windows offline seleccionada y revalidada. No incluye instaladores EXE/MSI, utilidades OEM, aplicaciones, perfiles, credenciales ni configuración de usuario. La firma Authenticode/CAT y la compatibilidad exacta con el hardware de destino no se verifican en esta etapa. No instala, inyecta, elimina ni restaura controladores. La identidad del disco fuente se correlaciona por extents exactos; no prueba exclusividad ni protección física frente a otros escritores.",
+			DestinationSharesSourcePhysicalDisk:   false,
+			SourceVolumeWritesEnabled:             false,
+			DestinationScope:                      DestinationScopeOtherDisk,
+			ToolsInvoked:                          false,
+			Findings:                              []string{},
+			PrivacyNotice:                         "El respaldo contiene paquetes de controladores y metadatos INF del fabricante. Los nombres de paquete, proveedor, clase y versión pueden revelar información técnica del equipo; revisar antes de compartir.",
+			ScopeNote:                             "Preservación de paquetes de terceros de tipo INF desde una instalación Windows offline seleccionada y revalidada. No incluye instaladores EXE/MSI, utilidades OEM, aplicaciones, perfiles, credenciales ni configuración de usuario. La firma Authenticode/CAT y la compatibilidad exacta con el hardware de destino no se verifican en esta etapa. No instala, inyecta, elimina ni restaura controladores. La identidad del disco fuente se correlaciona por extents exactos; no prueba exclusividad ni protección física frente a otros escritores.",
 		},
-		DestinationScope: DestinationScopeOtherDisk,
-		DestinationVerifiedDifferentDisk: false,
+		DestinationScope:                      DestinationScopeOtherDisk,
+		DestinationVerifiedDifferentDisk:      false,
 		DestinationVerifiedDifferentPartition: false,
-		AutomaticRestoreEnabled:   false,
-		DriverInstallationEnabled: false,
+		AutomaticRestoreEnabled:               false,
+		DriverInstallationEnabled:             false,
 	}
 }
 
@@ -278,38 +277,38 @@ func CaptureDriverBackup(
 		return report, fmt.Errorf("%w: no se pudo analizar el inventario INF", ErrBackupInventoryFailed)
 	}
 	manifest := Manifest{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: generatedAt,
-		Status: "captured",
-		SourceInstallationID: selected.SelectionID,
-		SourceWindowsDirectory: selected.Installation.WindowsDirectory,
-		SourceFileSystem: strings.ToUpper(selected.Volume.FileSystem),
-		SourcePhysicalDiskFingerprint: initialDisk.SourcePhysicalDiskStableID,
-		SourceVolumeExtentCount: initialDisk.ExtentCount,
-		ExportTool: ExportToolDISM,
-		FilesCount: uint32(len(files)),
-		PackagesCount: uint32(len(packages)),
-		TotalBytes: totalBytes,
-		Files: files,
-		Packages: packages,
-		DriverSignatureStatus: SignatureNotVerified,
-		HardwareCompatibilityStatus: CompatibilityNotAssessed,
-		AutomaticRestoreEnabled: false,
-		DriverInstallationEnabled: false,
-		SourceMutationsApplied: false,
-		SourcePhysicalReadOnlyProven: false,
-		SourceExclusiveAccessProven: false,
-		DestinationWritesPerformed: true,
-		DestinationScope: destinationScope,
-		DestinationVerifiedDifferentDisk: destinationScope == DestinationScopeOtherDisk,
+		SchemaVersion:                         SchemaVersion,
+		GeneratedAt:                           generatedAt,
+		Status:                                "captured",
+		SourceInstallationID:                  selected.SelectionID,
+		SourceWindowsDirectory:                selected.Installation.WindowsDirectory,
+		SourceFileSystem:                      strings.ToUpper(selected.Volume.FileSystem),
+		SourcePhysicalDiskFingerprint:         initialDisk.SourcePhysicalDiskStableID,
+		SourceVolumeExtentCount:               initialDisk.ExtentCount,
+		ExportTool:                            ExportToolDISM,
+		FilesCount:                            uint32(len(files)),
+		PackagesCount:                         uint32(len(packages)),
+		TotalBytes:                            totalBytes,
+		Files:                                 files,
+		Packages:                              packages,
+		DriverSignatureStatus:                 SignatureNotVerified,
+		HardwareCompatibilityStatus:           CompatibilityNotAssessed,
+		AutomaticRestoreEnabled:               false,
+		DriverInstallationEnabled:             false,
+		SourceMutationsApplied:                false,
+		SourcePhysicalReadOnlyProven:          false,
+		SourceExclusiveAccessProven:           false,
+		DestinationWritesPerformed:            true,
+		DestinationScope:                      destinationScope,
+		DestinationVerifiedDifferentDisk:      destinationScope == DestinationScopeOtherDisk,
 		DestinationVerifiedDifferentPartition: destinationScope == DestinationScopeOtherPartition,
-		DestinationSharesSourcePhysicalDisk: destinationScope == DestinationScopeOtherPartition,
-		SourceDiskWritesEnabled: destinationScope == DestinationScopeOtherPartition,
-		SourceVolumeWritesEnabled: false,
-		ToolsInvoked: true,
-		Findings: findings,
-		PrivacyNotice: newReport().Manifest.PrivacyNotice,
-		ScopeNote: driverBackupScopeNote(destinationScope),
+		DestinationSharesSourcePhysicalDisk:   destinationScope == DestinationScopeOtherPartition,
+		SourceDiskWritesEnabled:               destinationScope == DestinationScopeOtherPartition,
+		SourceVolumeWritesEnabled:             false,
+		ToolsInvoked:                          true,
+		Findings:                              findings,
+		PrivacyNotice:                         newReport().Manifest.PrivacyNotice,
+		ScopeNote:                             driverBackupScopeNote(destinationScope),
 	}
 	if len(packages) == 0 {
 		manifest.Findings = append(manifest.Findings, "No se encontraron archivos INF de paquetes de terceros en la salida de DISM.")
@@ -519,8 +518,8 @@ func inventoryFiles(ctx context.Context, root string) ([]FileRecord, uint64, err
 		}
 		total += size
 		files = append(files, FileRecord{
-			Path: manifestPath,
-			Size: size,
+			Path:   manifestPath,
+			Size:   size,
 			SHA256: hex.EncodeToString(hash[:]),
 		})
 		return nil
@@ -621,8 +620,8 @@ func inventoryPackages(root string, files []FileRecord) ([]DriverPackage, []stri
 			return nil, nil, errors.New("driver package count exceeds the configured limit")
 		}
 		packageInfo := DriverPackage{
-			INFPath: file.Path,
-			CatalogStatus: "not_declared",
+			INFPath:        file.Path,
+			CatalogStatus:  "not_declared",
 			MetadataStatus: "unavailable",
 		}
 		if file.Size > MaxINFBytes {
@@ -875,7 +874,6 @@ func validSHA256(value string) bool {
 	_, err := hex.DecodeString(value)
 	return err == nil
 }
-
 
 func driverBackupScopeNote(scope string) string {
 	base := newReport().Manifest.ScopeNote
