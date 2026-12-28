@@ -27,7 +27,25 @@
       "packageSourcePolicy": "pin PKGBUILDs, patches and source archives matching release date"
     }
   },
-  "includedCapabilities": {
+  "integration": {
+    "role": "Linux rescue OS base",
+    "soptrazRuntimeBundled": false,
+    "soptrazMenuBundled": false,
+    "autoUpdatesEnabled": false,
+    "packageManagerAtTechnicianRuntime": false,
+    "networkDefault": "disabled",
+    "toolExecutionRequiresSoptrazWrapper": true,
+    "sourceAndLicenseAudit": "pending",
+    "sbom": "pending",
+    "hardwareLab": "pending",
+    "secureBootMatrix": "pending"
+  },
+  "notes": [
+    "The ISO SHA-256 is published by the official SystemRescue download page and still requires byte verification.",
+    "selectedPackagePins lists only capabilities SOPTRAZ intends to wrap first; it is not the complete ISO inventory. Do not execute or promote the media until full package inventory, GPG signature and primary fingerprint, licenses, SBOM, source bundle and lab results are verified.",
+    "SystemRescue includes Clonezilla and Partclone; no separate Rescuezilla ISO is selected in the first media release."
+  ],
+  "selectedPackagePins": {
     "partitioning": [
       "gparted 1.8.1-2",
       "parted 3.8-1",
@@ -63,22 +81,6 @@
       "Firefox ESR 153.9.0-0"
     ]
   },
-  "integration": {
-    "role": "Linux rescue OS base",
-    "soptrazRuntimeBundled": false,
-    "soptrazMenuBundled": false,
-    "autoUpdatesEnabled": false,
-    "packageManagerAtTechnicianRuntime": false,
-    "networkDefault": "disabled",
-    "toolExecutionRequiresSoptrazWrapper": true,
-    "sourceAndLicenseAudit": "pending",
-    "sbom": "pending",
-    "hardwareLab": "pending",
-    "secureBootMatrix": "pending"
-  },
-  "notes": [
-    "The ISO SHA-256 is published by the official SystemRescue download page and still requires byte verification.",
-    "Do not execute or promote the media based only on this lock. Verify the GPG signature and primary key fingerprint, licenses, SBOM, source bundle and lab results.",
-    "SystemRescue includes Clonezilla and Partclone; no separate Rescuezilla ISO is selected in the first media release."
-  ]
+  "sourceInventoryStatus": "full-upstream-package-list-and-source-recipe-snapshot-pending",
+  "licenseAuditStatus": "per-package-license-notice-and-source-bundle-audit-pending"
 }
