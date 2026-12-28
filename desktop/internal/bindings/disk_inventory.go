@@ -134,13 +134,13 @@ type DiskInventoryBinding struct {
 	inspectNTFS               func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.ScanOptions, diskinventory.NTFSInspectionEmitter, diskinventory.NTFSIndexInspectionEmitter) (diskinventory.NTFSPartitionInspection, error)
 	verifyExportDestination   func(context.Context, string, string) error
 	copyNTFSStream            func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.FileIdentity, string, io.Writer, uint64) (diskinventory.NTFSStreamCopyReport, error)
-	chooseNTFSExportPath       func(string) (string, error)
-	chooseNTFSExportDirectory  func() (string, error)
+	chooseNTFSExportPath      func(string) (string, error)
+	chooseNTFSExportDirectory func() (string, error)
 	chooseMetadataBackupPath  func(string) (string, error)
-	captureGPTBackup           func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error)
-	captureMBRBackup           func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error)
-	exportBusy                 bool
-	comparisonBusy             bool
+	captureGPTBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.GPTMetadataBackup, error)
+	captureMBRBackup          func(context.Context, diskinventory.PhysicalDiskCandidate) (diskinventory.MBRMetadataBackup, error)
+	exportBusy                bool
+	comparisonBusy            bool
 	batchExportBusy           bool
 	batchExportCancel         context.CancelFunc
 	scanPhysicalUSN           func(context.Context, diskinventory.NTFSPartitionSelection, ntfsread.USNScanOptions, func(ntfsread.USNEvent) error) (ntfsread.USNScanReport, error)
@@ -172,11 +172,11 @@ func NewDiskInventoryBindingWithProviders(
 		},
 		verifyExportDestination:   verifyNTFSExportDestinationNative,
 		copyNTFSStream:            diskinventory.CopyPhysicalPartitionNTFSStream,
-		chooseNTFSExportPath:         choosePhysicalNTFSExportPath,
-		chooseNTFSExportDirectory:    choosePhysicalNTFSExportDirectory,
-		chooseMetadataBackupPath:    choosePhysicalMetadataBackupPath,
-		captureGPTBackup:             diskinventory.CapturePhysicalDiskGPTMetadataBackup,
-		captureMBRBackup:             diskinventory.CapturePhysicalDiskMBRMetadataBackup,
+		chooseNTFSExportPath:      choosePhysicalNTFSExportPath,
+		chooseNTFSExportDirectory: choosePhysicalNTFSExportDirectory,
+		chooseMetadataBackupPath:  choosePhysicalMetadataBackupPath,
+		captureGPTBackup:          diskinventory.CapturePhysicalDiskGPTMetadataBackup,
+		captureMBRBackup:          diskinventory.CapturePhysicalDiskMBRMetadataBackup,
 		scanPhysicalUSN:           diskinventory.ScanPhysicalPartitionNTFSUSNJournal,
 		scanPhysicalLogFile:       diskinventory.ScanPhysicalPartitionNTFSLogFile,
 		scanPhysicalDirectory:     diskinventory.ScanPhysicalPartitionNTFSDirectory,

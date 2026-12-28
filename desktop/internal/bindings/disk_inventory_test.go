@@ -1635,7 +1635,6 @@ func TestExportPhysicalDiskMBRMetadataBackupNeverOverwritesExistingFile(t *testi
 	}
 }
 
-
 func TestComparePhysicalDiskPartitionMetadataBackupsUsesValidatedLocalFiles(t *testing.T) {
 	stableID := "sha256:" + strings.Repeat("a", 64)
 	mbrBackup := testMBRMetadataBackupArchive(t, stableID)

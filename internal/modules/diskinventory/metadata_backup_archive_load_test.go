@@ -95,7 +95,6 @@ func TestLoadMBRMetadataBackupRejectsDuplicateAndUnknownManifestFields(t *testin
 		}
 	})
 
-	
 	t.Run("duplicate JSON object key", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "duplicate-key.zip")
 		duplicate := bytes.TrimSuffix(validManifest, []byte("}"))
@@ -123,7 +122,7 @@ func TestLoadMBRMetadataBackupRejectsDuplicateAndUnknownManifestFields(t *testin
 		}
 	})
 
-t.Run("unknown manifest field", func(t *testing.T) {
+	t.Run("unknown manifest field", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "unknown-field.zip")
 		unknown := bytes.TrimSuffix(validManifest, []byte("}"))
 		unknown = append(unknown, []byte(`, "unrecognized_field": true}`)...)
