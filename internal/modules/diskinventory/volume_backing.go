@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -393,4 +394,88 @@ func ValidateWindowsVolumeBackingReport(report WindowsVolumeBackingReport, expec
 		return errors.New("incomplete Windows volume backing report claims complete coverage")
 	}
 	return nil
+}
+
+
+// ErrWindowsVolumePartitionNotSeparate indicates that a proposed staging
+// volume is the source volume or resolves to one of the source partitions.
+var ErrWindowsVolumePartitionNotSeparate = errors.New("destination is not a distinct partition from the Windows source volume")
+
+// ErrWindowsVolumePartitionNotSameDisk indicates that the lower-assurance
+// same-disk staging policy was requested but the destination is not on the
+// same uniquely identified physical disk as the source Windows volume.
+var ErrWindowsVolumePartitionNotSameDisk = errors.New("destination partition is not on the selected source physical disk")
+
+// ValidateWindowsSeparatePartitionVolumeBackings proves that the source
+// Windows volume and a destination volume are distinct, exactly correlated
+// partitions on one and the same physical disk. This is a staging guarantee,
+// not an independent-backup guarantee: a failure of the physical disk affects
+// both partitions.
+func ValidateWindowsSeparatePartitionVolumeBackings(
+	sourceVolumeRef string,
+	source WindowsVolumeBackingReport,
+	destinationVolumeRef string,
+	destination WindowsVolumeBackingReport,
+	sourceStableID string,
+) error {
+	if sourceVolumeRef == "" || destinationVolumeRef == "" ||
+		strings.EqualFold(sourceVolumeRef, destinationVolumeRef) {
+		return ErrWindowsVolumePartitionNotSeparate
+	}
+	if !ValidPhysicalDiskFingerprint(sourceStableID) ||
+		ValidateWindowsVolumeBackingReport(source, sourceVolumeRef) != nil ||
+		ValidateWindowsVolumeBackingReport(destination, destinationVolumeRef) != nil ||
+		source.Status != WindowsVolumeBackingCorrelated ||
+		destination.Status != WindowsVolumeBackingCorrelated ||
+		len(source.Extents) == 0 || len(destination.Extents) == 0 {
+		return ErrExportDestinationUnverified
+	}
+
+	sourcePartitions := make(map[string]struct{}, len(source.Extents))
+	sourceRanges := make([]WindowsVolumeBackingExtent, 0, len(source.Extents))
+	for _, extent := range source.Extents {
+		if extent.Status != WindowsVolumeExtentMatchedUnique ||
+			extent.DiskFingerprint != sourceStableID {
+			return ErrWindowsVolumePartitionNotSameDisk
+		}
+		key := windowsVolumePartitionIdentity(extent)
+		if key == "" {
+			return ErrExportDestinationUnverified
+		}
+		sourcePartitions[key] = struct{}{}
+		sourceRanges = append(sourceRanges, extent)
+	}
+
+	for _, extent := range destination.Extents {
+		if extent.Status != WindowsVolumeExtentMatchedUnique ||
+			extent.DiskFingerprint != sourceStableID {
+			return ErrWindowsVolumePartitionNotSameDisk
+		}
+		key := windowsVolumePartitionIdentity(extent)
+		if key == "" {
+			return ErrExportDestinationUnverified
+		}
+		if _, overlaps := sourcePartitions[key]; overlaps {
+			return ErrWindowsVolumePartitionNotSeparate
+		}
+		for _, sourceRange := range sourceRanges {
+			if extent.StartingOffset < sourceRange.StartingOffset+sourceRange.ExtentLength &&
+				sourceRange.StartingOffset < extent.StartingOffset+extent.ExtentLength {
+				return ErrWindowsVolumePartitionNotSeparate
+			}
+		}
+	}
+	return nil
+}
+
+func windowsVolumePartitionIdentity(extent WindowsVolumeBackingExtent) string {
+	if !ValidPhysicalDiskFingerprint(extent.DiskFingerprint) ||
+		(extent.PartitionScheme != PartitionSchemeGPT && extent.PartitionScheme != PartitionSchemeMBR) ||
+		extent.PartitionNumber == 0 || extent.PartitionLastLBA < extent.PartitionFirstLBA {
+		return ""
+	}
+	return extent.DiskFingerprint + ":" + extent.PartitionScheme + ":" +
+		strconv.FormatUint(uint64(extent.PartitionNumber), 10) + ":" +
+		strconv.FormatUint(extent.PartitionFirstLBA, 10) + ":" +
+		strconv.FormatUint(extent.PartitionLastLBA, 10)
 }

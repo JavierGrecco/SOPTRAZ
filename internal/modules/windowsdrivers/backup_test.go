@@ -84,7 +84,7 @@ func validDependencies(selection windowsoffline.SelectionReport, exporter Export
 		ResolveSelection: func(context.Context, string) (windowsoffline.SelectionReport, error) {
 			return selection, nil
 		},
-		VerifyDestination: func(context.Context, string, string) error {
+		VerifyDestination: func(context.Context, string, string, string, string) error {
 			return nil
 		},
 		Now: func() time.Time { return time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC) },
@@ -101,10 +101,12 @@ func TestCaptureDriverBackupCreatesVerifiedManifestWithoutInstalling(t *testing.
 	root := t.TempDir()
 	verifyCalls := 0
 	deps := validDependencies(selection, exporter)
-	deps.VerifyDestination = func(_ context.Context, sourceID, directory string) error {
+	deps.VerifyDestination = func(_ context.Context, scope, sourceID, sourceVolume, directory string) error {
 		verifyCalls++
-		if sourceID != testSourceFingerprint || directory != root {
-			t.Fatalf("unexpected destination verification: source=%q directory=%q", sourceID, directory)
+		if scope != DestinationScopeOtherDisk || sourceID != testSourceFingerprint ||
+			sourceVolume != testVolumeRef || directory != root {
+			t.Fatalf("unexpected destination verification: scope=%q source=%q sourceVolume=%q directory=%q",
+				scope, sourceID, sourceVolume, directory)
 		}
 		return nil
 	}
@@ -259,7 +261,7 @@ func TestCaptureDriverBackupRejectsSameDiskDestinationBeforeExport(t *testing.T)
 	root := t.TempDir()
 	exporter := &fakeExporter{files: map[string][]byte{"driver.inf": []byte("[Version]\n")}}
 	deps := validDependencies(selection, exporter)
-	deps.VerifyDestination = func(context.Context, string, string) error {
+	deps.VerifyDestination = func(context.Context, string, string, string, string) error {
 		return diskinventory.ErrExportDestinationSameDisk
 	}
 	if _, err := CaptureDriverBackup(context.Background(), selection, root, deps); !errors.Is(err, ErrDestinationRejected) {
@@ -291,5 +293,67 @@ func TestCaptureDriverBackupHonorsCancellationBeforeSelectionRefresh(t *testing.
 	_, err := CaptureDriverBackup(ctx, selection, t.TempDir(), deps)
 	if !errors.Is(err, context.Canceled) || selectCalls != 0 || exporter.calls != 0 {
 		t.Fatalf("cancelled capture continued: err=%v selection calls=%d exporter calls=%d", err, selectCalls, exporter.calls)
+	}
+}
+
+
+func TestCaptureDriverBackupSupportsExplicitSameDiskOtherPartitionStaging(t *testing.T) {
+	selection := testSelectionReport()
+	root := t.TempDir()
+	exporter := &fakeExporter{files: map[string][]byte{
+		"Network/net.inf": []byte("[Version]\nClass = Net\n"),
+	}}
+	deps := validDependencies(selection, exporter)
+	deps.DestinationScope = DestinationScopeOtherPartition
+	verifyCalls := 0
+	deps.VerifyDestination = func(_ context.Context, scope, sourceID, sourceVolume, directory string) error {
+		verifyCalls++
+		if scope != DestinationScopeOtherPartition || sourceID != testSourceFingerprint ||
+			sourceVolume != testVolumeRef || directory != root {
+			t.Fatalf("unexpected same-disk destination verification: scope=%q source=%q volume=%q directory=%q",
+				scope, sourceID, sourceVolume, directory)
+		}
+		return nil
+	}
+	report, err := CaptureDriverBackup(context.Background(), selection, root, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := report.Manifest
+	if report.DestinationScope != DestinationScopeOtherPartition ||
+		report.DestinationVerifiedDifferentDisk ||
+		!report.DestinationVerifiedDifferentPartition ||
+		manifest.DestinationScope != DestinationScopeOtherPartition ||
+		manifest.DestinationVerifiedDifferentDisk ||
+		!manifest.DestinationVerifiedDifferentPartition ||
+		!manifest.DestinationSharesSourcePhysicalDisk ||
+		!manifest.SourceDiskWritesEnabled || manifest.SourceVolumeWritesEnabled ||
+		!strings.Contains(manifest.ScopeNote, "NO es un respaldo independiente") ||
+		verifyCalls != 3 {
+		t.Fatalf("same-disk staging assurance was not represented correctly: %#v calls=%d", report, verifyCalls)
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("same-disk staging manifest rejected: %v", err)
+	}
+}
+
+func TestValidateManifestRejectsMislabelledSameDiskStaging(t *testing.T) {
+	selection := testSelectionReport()
+	exporter := &fakeExporter{files: map[string][]byte{"driver.inf": []byte("[Version]\n")}}
+	deps := validDependencies(selection, exporter)
+	deps.DestinationScope = DestinationScopeOtherPartition
+	report, err := CaptureDriverBackup(context.Background(), selection, t.TempDir(), deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := report.Manifest
+	tampered.DestinationVerifiedDifferentDisk = true
+	if err := ValidateManifest(tampered); err == nil {
+		t.Fatal("same-disk staging was accepted after being labelled as another disk")
+	}
+	tampered = report.Manifest
+	tampered.SourceDiskWritesEnabled = false
+	if err := ValidateManifest(tampered); err == nil {
+		t.Fatal("same-disk writes were hidden in the manifest")
 	}
 }

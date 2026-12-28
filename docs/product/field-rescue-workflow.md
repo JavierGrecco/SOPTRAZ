@@ -89,13 +89,33 @@ La primera etapa del respaldo de drivers trabaja sobre una instalación Windows 
 `soptraz windows-offline-discovery` → seleccionar el ID vigente → `soptraz windows-driver-backup --select <ID> --destination <carpeta-absoluta>`.
 
 - La instalación debe seguir siendo probable y accesible, el volumen debe ser NTFS y sus extents deben coincidir exactamente con una partición completa de un único disco físico.
-- Se usa DISM sobre la imagen offline con `/Image:<volumen> /Export-Driver /Destination:<carpeta-nueva>`. La carpeta de destino debe estar en almacenamiento local escribible de otro disco físico; SOPTRAZ vuelve a comprobar el destino y la topología del origen antes y después de exportar.
+- Por defecto se usa `--destination-scope other-disk`: DISM exporta con `/Image:<volumen> /Export-Driver /Destination:<carpeta-nueva>` a otro disco físico local. SOPTRAZ vuelve a comprobar el destino y la topología del origen antes y después.
+- Existe `--destination-scope other-partition` para un directorio ya existente en otra partición del **mismo disco físico**. SOPTRAZ resuelve el Volume GUID de ese directorio y exige que sus extents coincidan exactamente con particiones distintas de las del volumen Windows. El manifiesto marca `destination_shares_source_physical_disk=true` y `source_disk_writes_enabled=true`: es staging de menor garantía, no un respaldo independiente. Un fallo del disco, una inicialización/borrado completo o una reinstalación que elimine esa partición puede destruir Windows y el respaldo a la vez. No usar ante indicios de daño físico ni como única copia.
+- El modo `other-partition` **no crea ni reduce particiones**: requiere que la partición de staging exista y esté formateada. Hoy el planificador solo propone nuevas particiones dentro de huecos GPT libres existentes; la reducción segura de NTFS y el ejecutor de crear/formatear todavía están pendientes.
 - El manifiesto registra cada archivo con tamaño y SHA-256, y analiza de forma conservadora los campos disponibles en los INF. La firma Authenticode/CAT se marca **no verificada** y la compatibilidad con el hardware de destino **no evaluada**.
 - El alcance es paquetes de terceros de tipo INF. No incluye instaladores OEM EXE/MSI, aplicaciones, perfiles, datos personales ni utilidades propietarias que no estén dentro del almacén de controladores INF.
 - No se instala, inyecta ni restaura ningún paquete. La siguiente etapa debe validar cadena de confianza, firma del catálogo, IDs de hardware, arquitectura, versión y dependencias antes de proponer una restauración aprobada.
 - El informe no afirma exclusividad ni protección física de solo lectura frente a otros escritores. Las escrituras se limitan al destino; el origen y su estado se revalidan, pero la lectura compartida no constituye una instantánea atómica.
 
 **Estado de entrega:** primera implementación en la rama de desarrollo; todavía requiere CI completa y prueba real en WinPE con controladores de almacenamiento y red de varios fabricantes antes de declararse lista para uso de laboratorio.
+
+### 3.2.2. Qué puede hacer un técnico hoy y qué sigue pendiente
+
+| Entorno / tarea | Disponible en la rama | Límite operativo |
+|---|---|---|
+| Windows inicia normalmente | `pc-check`, informes de sistema/procesos/servicios/PnP/eventos, inicio y optimización; diagnóstico local | Son observaciones y recomendaciones. `service-report` no inicia ni detiene servicios; los informes no equivalen a un benchmark. |
+| Windows no inicia, desde WinRE/WinPE compatible | Descubrir y seleccionar Windows offline; leer nueve metadatos allowlisted de SOFTWARE/SYSTEM; preparar/probar staging de EVTX; informes UEFI/BCD; inspección NTFS física (MFT, índices y journals); preservar GPT/MBR; exportar paquetes INF de terceros | Los adaptadores y comandos están en la rama, pero no se ha publicado ni validado un USB SOPTRAZ propio. El corpus de laboratorio WinPE x64/ARM64 y equipos reales sigue pendiente. EVTX aún no extrae ni interpreta eventos. |
+| Respaldo antes de reinstalar | Exportación DISM de drivers INF a otro disco o, con menor garantía, a otra partición del mismo disco | No respalda aplicaciones EXE/MSI, perfiles ni datos personales; no restaura ni instala los drivers. |
+| Particiones | Inventario, correlación de extents, respaldo/comparación GPT/MBR y vista previa de creación en huecos GPT interiores ya libres | No reduce NTFS, no crea, elimina ni formatea particiones reales; tampoco tiene ejecutor ni reparación multi-OS. |
+| Reparación del sistema | Diagnóstico y preservación de evidencia offline | No hay todavía reparación automática de BCD/EFI, Registro, servicios, componentes Windows, rollback de drivers ni reparación de filesystem. |
+| Reinstalación / migración | Preservación inicial de drivers INF y metadatos de particionado | No hay instalador integrado, preparador USB SOPTRAZ, asistente completo de reinstalación, backup/restauración de aplicaciones ni migrador de perfiles. |
+| Rendimiento desde el medio de arranque | Inventario e inspecciones de solo lectura de las fuentes que exponga WinPE | No existe una suite de benchmarks o pruebas de estrés validada en WinPE. `pc-check` es un diagnóstico puntual, no mide rendimiento sostenido. No se deben probar repetidamente discos con señales de fallo. |
+
+**Sobre “levantar un servicio”:** si Windows no inició, no se puede arrancar un servicio de esa instalación como si el Service Control Manager estuviera funcionando. El SCM y el sistema que aloja el servicio no están activos en WinPE. En el entorno de rescate sí podemos inspeccionar y, en una etapa posterior, corregir de forma offline la configuración de arranque del servicio (por ejemplo, sus valores de inicio y dependencias en la hive SYSTEM) para que se inicie en el siguiente arranque. Esa modificación requiere copia verificada del hive, plan de reversión y aprobación; SOPTRAZ aún no la ejecuta. Si Windows sí inicia y solo falla un servicio, hoy podemos informar su estado, pero todavía no iniciarlo/detenerlo desde SOPTRAZ.
+
+**Pruebas de rendimiento previstas para el entorno arrancable:** primero identificación de CPU, memoria, GPU, almacenamiento, temperatura/SMART cuando el hardware y WinPE ofrezcan una fuente fiable; después pruebas breves y no destructivas. Un benchmark de escritura debe usar un archivo de prueba acotado en un destino sano y elegido expresamente, nunca el disco sospechoso ni el volumen Windows que se intenta preservar. La suite, sus umbrales y la captura comparable entre WinPE y Windows instalado aún no están implementados.
+
+
 
 
 

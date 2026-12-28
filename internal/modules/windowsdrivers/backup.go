@@ -34,6 +34,8 @@ const (
 	ExportToolDISM            = "DISM"
 	SignatureNotVerified      = "not_verified"
 	CompatibilityNotAssessed  = "not_assessed"
+	DestinationScopeOtherDisk = "other-disk"
+	DestinationScopeOtherPartition = "other-partition"
 	BackupTimeout             = 30 * time.Minute
 	MaxFiles                  = 20000
 	MaxPackages               = 10000
@@ -66,12 +68,13 @@ func (fn ExportFunc) Export(ctx context.Context, imageRoot, destination string) 
 }
 
 type SelectionResolver func(context.Context, string) (windowsoffline.SelectionReport, error)
-type DestinationVerifier func(context.Context, string, string) error
+type DestinationVerifier func(context.Context, string, string, string, string) error
 
 type Dependencies struct {
 	Exporter          Exporter
 	ResolveSelection  SelectionResolver
 	VerifyDestination DestinationVerifier
+	DestinationScope  string
 	Now               func() time.Time
 }
 
@@ -102,6 +105,7 @@ type Manifest struct {
 	SourcePhysicalDiskFingerprint   string         `json:"source_physical_disk_fingerprint"`
 	SourceVolumeExtentCount         uint32         `json:"source_volume_extent_count"`
 	ExportTool                      string         `json:"export_tool"`
+	DestinationScope                string         `json:"destination_scope"`
 	FilesCount                      uint32         `json:"files_count"`
 	PackagesCount                   uint32         `json:"packages_count"`
 	TotalBytes                      uint64         `json:"total_bytes"`
@@ -117,6 +121,9 @@ type Manifest struct {
 	SourceExclusiveAccessProven      bool           `json:"source_exclusive_access_proven"`
 	DestinationWritesPerformed       bool           `json:"destination_writes_performed"`
 	DestinationVerifiedDifferentDisk bool           `json:"destination_verified_different_disk"`
+	DestinationVerifiedDifferentPartition bool      `json:"destination_verified_different_partition"`
+	DestinationSharesSourcePhysicalDisk bool         `json:"destination_shares_source_physical_disk"`
+	SourceVolumeWritesEnabled        bool           `json:"source_volume_writes_enabled"`
 	ToolsInvoked                     bool           `json:"tools_invoked"`
 	Findings                         []string       `json:"findings"`
 	PrivacyNotice                    string         `json:"privacy_notice"`
@@ -127,7 +134,9 @@ type Report struct {
 	Status                           string   `json:"status"`
 	Manifest                         Manifest `json:"manifest"`
 	DestinationPath                  string   `json:"destination_path,omitempty"`
+	DestinationScope                 string   `json:"destination_scope"`
 	DestinationVerifiedDifferentDisk bool     `json:"destination_verified_different_disk"`
+	DestinationVerifiedDifferentPartition bool `json:"destination_verified_different_partition"`
 	AutomaticRestoreEnabled          bool     `json:"automatic_restore_enabled"`
 	DriverInstallationEnabled        bool     `json:"driver_installation_enabled"`
 }
@@ -149,11 +158,18 @@ func newReport() Report {
 			SourceDiskWritesEnabled: false,
 			DestinationWritesPerformed: false,
 			DestinationVerifiedDifferentDisk: false,
+			DestinationVerifiedDifferentPartition: false,
+			DestinationSharesSourcePhysicalDisk: false,
+			SourceVolumeWritesEnabled: false,
+			DestinationScope: DestinationScopeOtherDisk,
 			ToolsInvoked: false,
 			Findings: []string{},
 			PrivacyNotice: "El respaldo contiene paquetes de controladores y metadatos INF del fabricante. Los nombres de paquete, proveedor, clase y versión pueden revelar información técnica del equipo; revisar antes de compartir.",
 			ScopeNote: "Preservación de paquetes de terceros de tipo INF desde una instalación Windows offline seleccionada y revalidada. No incluye instaladores EXE/MSI, utilidades OEM, aplicaciones, perfiles, credenciales ni configuración de usuario. La firma Authenticode/CAT y la compatibilidad exacta con el hardware de destino no se verifican en esta etapa. No instala, inyecta, elimina ni restaura controladores. La identidad del disco fuente se correlaciona por extents exactos; no prueba exclusividad ni protección física frente a otros escritores.",
 		},
+		DestinationScope: DestinationScopeOtherDisk,
+		DestinationVerifiedDifferentDisk: false,
+		DestinationVerifiedDifferentPartition: false,
 		AutomaticRestoreEnabled:   false,
 		DriverInstallationEnabled: false,
 	}
@@ -180,6 +196,13 @@ func CaptureDriverBackup(
 	if deps.Exporter == nil || deps.ResolveSelection == nil || deps.VerifyDestination == nil {
 		return report, ErrExporterUnavailable
 	}
+	destinationScope := deps.DestinationScope
+	if destinationScope == "" {
+		destinationScope = DestinationScopeOtherDisk
+	}
+	if destinationScope != DestinationScopeOtherDisk && destinationScope != DestinationScopeOtherPartition {
+		return report, ErrDestinationRejected
+	}
 	root, err := validateDestinationRoot(destinationRoot)
 	if err != nil {
 		return report, fmt.Errorf("%w: %v", ErrDestinationRejected, err)
@@ -197,7 +220,10 @@ func CaptureDriverBackup(
 	if err != nil || !sameSelectionTopology(selected, fresh, initialDisk, freshDisk, initialBacking, freshBacking) {
 		return report, ErrSourceTopologyChanged
 	}
-	if err := deps.VerifyDestination(ctx, initialDisk.SourcePhysicalDiskStableID, root); err != nil {
+	verifyDestination := func() error {
+		return deps.VerifyDestination(ctx, destinationScope, initialDisk.SourcePhysicalDiskStableID, selected.Volume.Ref, root)
+	}
+	if err := verifyDestination(); err != nil {
 		return report, fmt.Errorf("%w: la comprobación previa del destino no fue concluyente", ErrDestinationRejected)
 	}
 	if err := ctx.Err(); err != nil {
@@ -232,7 +258,7 @@ func CaptureDriverBackup(
 	if err != nil || !sameSelectionTopology(selected, after, initialDisk, afterDisk, initialBacking, afterBacking) {
 		return report, ErrSourceTopologyChanged
 	}
-	if err := deps.VerifyDestination(ctx, initialDisk.SourcePhysicalDiskStableID, root); err != nil {
+	if err := verifyDestination(); err != nil {
 		return report, fmt.Errorf("%w: la comprobación posterior del destino no fue concluyente", ErrDestinationRejected)
 	}
 	if err := ctx.Err(); err != nil {
@@ -271,15 +297,19 @@ func CaptureDriverBackup(
 		AutomaticRestoreEnabled: false,
 		DriverInstallationEnabled: false,
 		SourceMutationsApplied: false,
-		SourceDiskWritesEnabled: false,
 		SourcePhysicalReadOnlyProven: false,
 		SourceExclusiveAccessProven: false,
 		DestinationWritesPerformed: true,
-		DestinationVerifiedDifferentDisk: true,
+		DestinationScope: destinationScope,
+		DestinationVerifiedDifferentDisk: destinationScope == DestinationScopeOtherDisk,
+		DestinationVerifiedDifferentPartition: destinationScope == DestinationScopeOtherPartition,
+		DestinationSharesSourcePhysicalDisk: destinationScope == DestinationScopeOtherPartition,
+		SourceDiskWritesEnabled: destinationScope == DestinationScopeOtherPartition,
+		SourceVolumeWritesEnabled: false,
 		ToolsInvoked: true,
 		Findings: findings,
 		PrivacyNotice: newReport().Manifest.PrivacyNotice,
-		ScopeNote: newReport().Manifest.ScopeNote,
+		ScopeNote: driverBackupScopeNote(destinationScope),
 	}
 	if len(packages) == 0 {
 		manifest.Findings = append(manifest.Findings, "No se encontraron archivos INF de paquetes de terceros en la salida de DISM.")
@@ -301,14 +331,16 @@ func CaptureDriverBackup(
 	if err := ValidateManifest(manifest); err != nil {
 		return report, fmt.Errorf("%w: el manifiesto generado no superó su validación", ErrBackupInventoryFailed)
 	}
-	if err := deps.VerifyDestination(ctx, initialDisk.SourcePhysicalDiskStableID, root); err != nil {
+	if err := verifyDestination(); err != nil {
 		return report, fmt.Errorf("%w: no se pudo volver a confirmar el destino al finalizar", ErrDestinationRejected)
 	}
 
 	report.Status = "captured"
 	report.Manifest = manifest
 	report.DestinationPath = destination
-	report.DestinationVerifiedDifferentDisk = true
+	report.DestinationScope = destinationScope
+	report.DestinationVerifiedDifferentDisk = destinationScope == DestinationScopeOtherDisk
+	report.DestinationVerifiedDifferentPartition = destinationScope == DestinationScopeOtherPartition
 	keepDestination = true
 	return report, nil
 }
@@ -665,7 +697,7 @@ func parseINFMetadata(raw []byte) (infMetadata, error) {
 			continue
 		}
 		key := strings.ToLower(strings.TrimSpace(parts[0]))
-		value := strings.Trim(strings.TrimSpace(parts[1]), """)
+		value := strings.Trim(strings.TrimSpace(parts[1]), "\"")
 		switch key {
 		case "provider":
 			result.Provider = safeMetadataValue(value)
@@ -769,11 +801,29 @@ func ValidateManifest(manifest Manifest) error {
 		manifest.DriverSignatureStatus != SignatureNotVerified ||
 		manifest.HardwareCompatibilityStatus != CompatibilityNotAssessed ||
 		manifest.AutomaticRestoreEnabled || manifest.DriverInstallationEnabled ||
-		manifest.SourceMutationsApplied || manifest.SourceDiskWritesEnabled ||
+		manifest.SourceMutationsApplied ||
 		manifest.SourcePhysicalReadOnlyProven || manifest.SourceExclusiveAccessProven ||
-		!manifest.DestinationWritesPerformed || !manifest.DestinationVerifiedDifferentDisk ||
-		!manifest.ToolsInvoked {
+		manifest.SourceVolumeWritesEnabled ||
+		!manifest.DestinationWritesPerformed || !manifest.ToolsInvoked {
 		return errors.New("driver backup manifest violates the source-preservation safety contract")
+	}
+	switch manifest.DestinationScope {
+	case DestinationScopeOtherDisk:
+		if !manifest.DestinationVerifiedDifferentDisk ||
+			manifest.DestinationVerifiedDifferentPartition ||
+			manifest.DestinationSharesSourcePhysicalDisk ||
+			manifest.SourceDiskWritesEnabled {
+			return errors.New("other-disk driver backup manifest claims an unsafe destination scope")
+		}
+	case DestinationScopeOtherPartition:
+		if manifest.DestinationVerifiedDifferentDisk ||
+			!manifest.DestinationVerifiedDifferentPartition ||
+			!manifest.DestinationSharesSourcePhysicalDisk ||
+			!manifest.SourceDiskWritesEnabled {
+			return errors.New("same-disk partition staging manifest does not disclose its reduced assurance")
+		}
+	default:
+		return errors.New("driver backup manifest has an unknown destination scope")
 	}
 	var total uint64
 	lastPath := ""
@@ -824,4 +874,13 @@ func validSHA256(value string) bool {
 	}
 	_, err := hex.DecodeString(value)
 	return err == nil
+}
+
+
+func driverBackupScopeNote(scope string) string {
+	base := newReport().Manifest.ScopeNote
+	if scope == DestinationScopeOtherPartition {
+		return base + " DESTINO DE MENOR GARANTÍA: los archivos se escriben en otra partición del mismo disco físico que contiene Windows. Esto puede servir como staging si se conserva esa partición al reinstalar, pero NO es un respaldo independiente: una avería del disco, un borrado/reinicialización del dispositivo o una instalación que afecte el disco completo puede destruir origen y respaldo. No usar este modo ante señales de daño físico ni como única copia."
+	}
+	return base + " El destino se verificó en otro disco físico; sigue siendo necesario comprobar la integridad y disponibilidad del medio externo."
 }

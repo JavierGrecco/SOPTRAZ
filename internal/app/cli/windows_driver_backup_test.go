@@ -14,6 +14,7 @@ func TestWindowsDriverBackupRejectsInvalidArguments(t *testing.T) {
 		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64)},
 		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64), "--destination"},
 		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64), "--destination", "relative"},
+		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64), "--destination", "/tmp", "--destination-scope", "unknown"},
 		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64), "--select", "win-" + strings.Repeat("b", 64), "--destination", "/tmp"},
 		{"windows-driver-backup", "--select", "win-" + strings.Repeat("a", 64), "--destination", "/tmp", "--json", "--json"},
 		{"windows-driver-backup", "--unknown"},
@@ -37,6 +38,7 @@ func TestWindowsDriverBackupIsWindowsOnly(t *testing.T) {
 		"windows-driver-backup",
 		"--select", "win-" + strings.Repeat("a", 64),
 		"--destination", "/tmp",
+		"--destination-scope", "other-partition",
 		"--json",
 	}
 	if code := runWindowsDriverBackup(args, &stdout, &stderr); code != 1 {

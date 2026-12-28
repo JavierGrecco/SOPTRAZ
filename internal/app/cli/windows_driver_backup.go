@@ -16,21 +16,25 @@ import (
 
 func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
 	var selectionID, destination string
+	destinationScope := windowsdrivers.DestinationScopeOtherDisk
 	jsonOutput := false
-	seen := make(map[string]bool, 3)
+	seen := make(map[string]bool, 4)
 	for index := 1; index < len(args); index++ {
 		switch args[index] {
-		case "--select", "--destination":
+		case "--select", "--destination", "--destination-scope":
 			option := args[index]
 			if seen[option] || index+1 >= len(args) || strings.TrimSpace(args[index+1]) == "" {
 				writeWindowsDriverBackupUsage(stderr)
 				return 2
 			}
 			seen[option] = true
-			if option == "--select" {
+			switch option {
+			case "--select":
 				selectionID = args[index+1]
-			} else {
+			case "--destination":
 				destination = args[index+1]
+			case "--destination-scope":
+				destinationScope = args[index+1]
 			}
 			index++
 		case "--json":
@@ -48,7 +52,9 @@ func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	if selectionID == "" || destination == "" || !filepath.IsAbs(destination) {
+	if selectionID == "" || destination == "" || !filepath.IsAbs(destination) ||
+		(destinationScope != windowsdrivers.DestinationScopeOtherDisk &&
+			destinationScope != windowsdrivers.DestinationScopeOtherPartition) {
 		writeWindowsDriverBackupUsage(stderr)
 		return 2
 	}
@@ -71,10 +77,26 @@ func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	verifyDestination := func(
+		ctx context.Context,
+		scope, sourceStableID, sourceVolumeRef, destinationDirectory string,
+	) error {
+		switch scope {
+		case windowsdrivers.DestinationScopeOtherDisk:
+			return diskinventory.VerifyPhysicalDiskExportDestinationNative(ctx, sourceStableID, destinationDirectory)
+		case windowsdrivers.DestinationScopeOtherPartition:
+			return diskinventory.VerifyPhysicalDiskPartitionExportDestinationNative(
+				ctx, sourceStableID, sourceVolumeRef, destinationDirectory,
+			)
+		default:
+			return diskinventory.ErrExportDestinationUnverified
+		}
+	}
 	report, err := windowsdrivers.CaptureDriverBackup(ctx, selection, destination, windowsdrivers.Dependencies{
 		Exporter:          windowsdrivers.NewNativeExporter(),
 		ResolveSelection:  resolve,
-		VerifyDestination: diskinventory.VerifyPhysicalDiskExportDestinationNative,
+		VerifyDestination: verifyDestination,
+		DestinationScope: destinationScope,
 	})
 	if err != nil {
 		writeWindowsDriverBackupFailure(stdout, jsonOutput, selectionID, err.Error())
@@ -88,8 +110,8 @@ func runWindowsDriverBackup(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeWindowsDriverBackupUsage(w io.Writer) {
-	fmt.Fprintln(w, "uso: soptraz windows-driver-backup --select win-<sha256> --destination <carpeta-absoluta> [--json]")
-	fmt.Fprintln(w, "Exporta paquetes de terceros INF de una instalación Windows offline a otro disco físico local verificado. No instala ni restaura drivers.")
+	fmt.Fprintln(w, "uso: soptraz windows-driver-backup --select win-<sha256> --destination <carpeta-absoluta> [--destination-scope other-disk|other-partition] [--json]")
+	fmt.Fprintln(w, "Por defecto exige otro disco físico. other-partition permite staging en otra partición del mismo disco, con garantía reducida. No instala ni restaura drivers.")
 }
 
 func writeWindowsDriverBackupFailure(w io.Writer, jsonOutput bool, selectionID, message string) {
@@ -101,6 +123,7 @@ func writeWindowsDriverBackupFailure(w io.Writer, jsonOutput bool, selectionID, 
 			"automatic_restore_enabled": false,
 			"driver_installation_enabled": false,
 			"destination_verified_different_disk": false,
+			"destination_verified_different_partition": false,
 		})
 		return
 	}
@@ -117,7 +140,15 @@ func writeWindowsDriverBackupText(w io.Writer, report windowsdrivers.Report) {
 		strings.ToUpper(report.Status), manifest.PackagesCount, manifest.FilesCount, manifest.TotalBytes)
 	fmt.Fprintf(w, "Instalación de origen: %s | disco fuente: %s\n",
 		manifest.SourceInstallationID, manifest.SourcePhysicalDiskFingerprint)
-	fmt.Fprintf(w, "Destino verificado en otro disco físico: %t\n", report.DestinationVerifiedDifferentDisk)
+	switch report.DestinationScope {
+	case windowsdrivers.DestinationScopeOtherDisk:
+		fmt.Fprintln(w, "Destino: otra unidad física verificada.")
+	case windowsdrivers.DestinationScopeOtherPartition:
+		fmt.Fprintln(w, "Destino: otra partición del mismo disco físico (staging de menor garantía).")
+		fmt.Fprintln(w, "ADVERTENCIA: una avería o borrado del disco puede destruir Windows y este respaldo.")
+	default:
+		fmt.Fprintln(w, "Destino: alcance desconocido; revisar el manifiesto.")
+	}
 	fmt.Fprintf(w, "Carpeta exportada: %s\n", report.DestinationPath)
 	fmt.Fprintf(w, "Firma de paquetes: %s | compatibilidad con destino: %s\n",
 		manifest.DriverSignatureStatus, manifest.HardwareCompatibilityStatus)

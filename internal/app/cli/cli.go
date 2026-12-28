@@ -339,7 +339,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz windows-optimization-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-startup-report [--json]  (solo Windows)")
 	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
-	fmt.Fprintln(w, "  soptraz windows-driver-backup --select ID --destination <carpeta-absoluta> [--json]  (Windows/WinPE, preservación INF, sin instalar)")
+	fmt.Fprintln(w, "  soptraz windows-driver-backup --select ID --destination <carpeta-absoluta> [--destination-scope other-disk|other-partition] [--json]  (Windows/WinPE, respaldo INF)")
 	fmt.Fprintln(w, "  soptraz windows-offline-metadata --select ID [--json]  (SOFTWARE/SYSTEM allowlisted, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-offline-evtx-probe --fixture muestra.evtx [--json]  (prueba API, sin exportar eventos)")
 	fmt.Fprintln(w, "  soptraz windows-offline-evtx --select ID --channel System|Application [--json]  (consulta privada offline)")

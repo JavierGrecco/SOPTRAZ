@@ -3,6 +3,8 @@ package diskinventory
 import (
 	"context"
 	"math"
+	"strings"
+	"errors"
 	"testing"
 )
 
@@ -249,5 +251,76 @@ func TestCorrelateWindowsVolumeDiskExtentsIgnoresOverflowingPreviousRangeDuringO
 	if report.Extents[1].Status != WindowsVolumeExtentMatchedUnique ||
 		report.Extents[1].PartitionNumber != 1 {
 		t.Fatalf("valid later extent did not retain its exact partition match: %#v", report.Extents[1])
+	}
+}
+
+
+func TestValidateWindowsSeparatePartitionVolumeBackings(t *testing.T) {
+	enumeration, inventories, sourceRef := volumeBackingFixture()
+	destinationRef := strings.Replace(sourceRef, "01234567", "aaaaaaaa", 1)
+	source := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), sourceRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20}},
+		enumeration, backingInspector(inventories),
+	)
+	destination := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), destinationRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 4 << 20, ExtentLength: 2 << 20}},
+		enumeration, backingInspector(inventories),
+	)
+	if err := ValidateWindowsSeparatePartitionVolumeBackings(sourceRef, source, destinationRef, destination,
+		enumeration.Disks[0].Device.StableID); err != nil {
+		t.Fatalf("distinct partition on the same disk was rejected: %v", err)
+	}
+}
+
+func TestValidateWindowsSeparatePartitionVolumeBackingsRejectsSameVolumeAndSamePartition(t *testing.T) {
+	enumeration, inventories, sourceRef := volumeBackingFixture()
+	destinationRef := strings.Replace(sourceRef, "01234567", "aaaaaaaa", 1)
+	source := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), sourceRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20}},
+		enumeration, backingInspector(inventories),
+	)
+	samePartition := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), destinationRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20}},
+		enumeration, backingInspector(inventories),
+	)
+	stableID := enumeration.Disks[0].Device.StableID
+	if err := ValidateWindowsSeparatePartitionVolumeBackings(sourceRef, source, sourceRef, samePartition, stableID); !errors.Is(err, ErrWindowsVolumePartitionNotSeparate) {
+		t.Fatalf("same volume was not rejected: %v", err)
+	}
+	if err := ValidateWindowsSeparatePartitionVolumeBackings(sourceRef, source, destinationRef, samePartition, stableID); !errors.Is(err, ErrWindowsVolumePartitionNotSeparate) {
+		t.Fatalf("same physical partition with another volume reference was not rejected: %v", err)
+	}
+}
+
+func TestValidateWindowsSeparatePartitionVolumeBackingsRejectsOtherDisk(t *testing.T) {
+	enumeration, inventories, sourceRef := volumeBackingFixture()
+	destinationRef := strings.Replace(sourceRef, "01234567", "aaaaaaaa", 1)
+	source := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), sourceRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 3, StartingOffset: 1 << 20, ExtentLength: 1 << 20}},
+		enumeration, backingInspector(inventories),
+	)
+	second := enumeration.Disks[0]
+	second.DiskNumber = 7
+	second.Device.Name = "PhysicalDrive7"
+	second.Device.DeviceInstanceID = "windows:physicaldrive:7"
+	second.Device.StableID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	secondInventory := inventories[3]
+	secondInventory.Device = second.Device
+	multiEnumeration := enumeration
+	multiEnumeration.Disks = append(append([]PhysicalDiskCandidate(nil), enumeration.Disks...), second)
+	multiInventories := map[uint32]PhysicalDiskPartitionInventory{3: inventories[3], 7: secondInventory}
+	destination := CorrelateWindowsVolumeDiskExtents(
+		context.Background(), destinationRef,
+		[]WindowsVolumeDiskExtent{{DiskNumber: 7, StartingOffset: 4 << 20, ExtentLength: 2 << 20}},
+		multiEnumeration, backingInspector(multiInventories),
+	)
+	if err := ValidateWindowsSeparatePartitionVolumeBackings(sourceRef, source, destinationRef, destination,
+		enumeration.Disks[0].Device.StableID); !errors.Is(err, ErrWindowsVolumePartitionNotSameDisk) {
+		t.Fatalf("destination on another disk was not rejected: %v", err)
 	}
 }
