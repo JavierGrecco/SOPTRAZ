@@ -183,7 +183,6 @@ func TestVerifyBackupBundleRejectsManifestThatLiesAboutCatalogPath(t *testing.T)
 	}
 }
 
-
 func TestVerifyBackupBundleRejectsUnknownManifestField(t *testing.T) {
 	bundle := buildVerifiedDriverBundle(t)
 	manifestPath := filepath.Join(bundle, ManifestFileName)
@@ -208,11 +207,10 @@ func TestVerifyBackupBundleRejectsUnknownManifestField(t *testing.T) {
 	}
 }
 
-
 func TestValidateManifestRejectsCaseInsensitiveDuplicateFilePaths(t *testing.T) {
 	selection := testSelectionReport()
 	exporter := &fakeExporter{files: map[string][]byte{
-		"Display/driver.inf": []byte("[Version]\n"),
+		"Display/driver.inf":  []byte("[Version]\n"),
 		"Display/display.cat": []byte("catalog"),
 		"Display/display.sys": []byte("binary"),
 	}}
