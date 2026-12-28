@@ -161,7 +161,7 @@ func TestCaptureDriverBackupRejectsUnsafeOrIncompleteSelection(t *testing.T) {
 			_ = json.Unmarshal(v.Volume.PhysicalBacking, &backing)
 			backing.Extents = append(backing.Extents, diskinventory.WindowsVolumeBackingExtent{
 				Index: 1, DiskNumber: 7, StartingOffset: 1 << 20, ExtentLength: 1 << 20,
-				Status: diskinventory.WindowsVolumeExtentMatchedUnique,
+				Status:          diskinventory.WindowsVolumeExtentMatchedUnique,
 				DiskFingerprint: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 				PartitionScheme: diskinventory.PartitionSchemeGPT, LogicalSectorSizeBytes: 512,
 				PartitionNumber: 3, PartitionFirstLBA: 2048, PartitionLastLBA: 4095,

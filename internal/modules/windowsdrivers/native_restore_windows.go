@@ -21,7 +21,7 @@ type nativePnPUtilInstaller struct {
 }
 
 var (
-	kernel32PnPUtil        = windows.NewLazySystemDLL("kernel32.dll")
+	kernel32PnPUtil       = windows.NewLazySystemDLL("kernel32.dll")
 	getSystemDirectoryPnP = kernel32PnPUtil.NewProc("GetSystemDirectoryW")
 )
 

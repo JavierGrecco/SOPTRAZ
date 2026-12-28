@@ -16,21 +16,21 @@ import (
 )
 
 const (
-	DriverRestoreTimeout = 10 * time.Minute
-	RestoreStatusBlocked = "blocked"
-	RestoreStatusFailed = "failed"
-	RestoreStatusPnPCompleted = "pnp_request_completed"
+	DriverRestoreTimeout               = 10 * time.Minute
+	RestoreStatusBlocked               = "blocked"
+	RestoreStatusFailed                = "failed"
+	RestoreStatusPnPCompleted          = "pnp_request_completed"
 	RestoreSignatureDelegatedToWindows = "delegated_to_windows_driver_store_policy"
-	RestoreDeviceStateNotConfirmed = "not_confirmed"
+	RestoreDeviceStateNotConfirmed     = "not_confirmed"
 )
 
 var (
-	ErrRestoreApprovalRequired = errors.New("explicit driver restore approval is required")
-	ErrRestorePackageNotFound = errors.New("selected driver package is not in the verified backup")
+	ErrRestoreApprovalRequired      = errors.New("explicit driver restore approval is required")
+	ErrRestorePackageNotFound       = errors.New("selected driver package is not in the verified backup")
 	ErrRestorePackageNotInstallable = errors.New("selected driver package lacks a resolvable catalog in the backup")
-	ErrRestoreBundleInvalid = errors.New("driver backup bundle failed integrity validation")
-	ErrRestoreInstallerUnavailable = errors.New("Windows PnPUtil installer is unavailable")
-	ErrRestoreFailed = errors.New("Windows PnPUtil driver restore request failed")
+	ErrRestoreBundleInvalid         = errors.New("driver backup bundle failed integrity validation")
+	ErrRestoreInstallerUnavailable  = errors.New("Windows PnPUtil installer is unavailable")
+	ErrRestoreFailed                = errors.New("Windows PnPUtil driver restore request failed")
 )
 
 type PackageInstaller interface {
@@ -71,10 +71,10 @@ type RestoreReport struct {
 }
 
 type VerifiedBundle struct {
-	Root     string
-	Manifest Manifest
-	Files    uint32
-	Bytes    uint64
+	Root      string
+	Manifest  Manifest
+	Files     uint32
+	Bytes     uint64
 	filePaths map[string]struct{}
 }
 
@@ -232,7 +232,7 @@ func RestoreINFPackage(
 		AutomaticRebootEnabled:      false,
 		MutationsApplied:            false,
 		MutationState:               "not_started",
-		ScopeNote: "Una respuesta exitosa de PnPUtil confirma que Windows completó la solicitud de agregar/aplicar el INF; no confirma que el dispositivo esté operativo ni que haya quedado usando ese controlador. Windows aplica su política de catálogo/firma y selecciona paquetes para dispositivos coincidentes según su ranking. SOPTRAZ no habilita /forceunsigned ni /reboot; verificar Administrador de dispositivos, errores PnP y reinicio posterior. El manifiesto y SHA-256 detectan corrupción, pero no autentican por sí solos quién creó el bundle.",
+		ScopeNote:                   "Una respuesta exitosa de PnPUtil confirma que Windows completó la solicitud de agregar/aplicar el INF; no confirma que el dispositivo esté operativo ni que haya quedado usando ese controlador. Windows aplica su política de catálogo/firma y selecciona paquetes para dispositivos coincidentes según su ranking. SOPTRAZ no habilita /forceunsigned ni /reboot; verificar Administrador de dispositivos, errores PnP y reinicio posterior. El manifiesto y SHA-256 detectan corrupción, pero no autentican por sí solos quién creó el bundle.",
 	}
 	if ctx == nil {
 		ctx = context.Background()

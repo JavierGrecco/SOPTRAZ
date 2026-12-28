@@ -26,7 +26,7 @@ func buildVerifiedDriverBundle(t *testing.T) string {
 	t.Helper()
 	selection := testSelectionReport()
 	exporter := &fakeExporter{files: map[string][]byte{
-		"Display/driver.inf": []byte("[Version]\r\nProvider = OEM Example\r\nClass = Display\r\nDriverVer = 12/01/2026,1.2.3.4\r\nCatalogFile.NTamd64 = display.cat\r\n"),
+		"Display/driver.inf":  []byte("[Version]\r\nProvider = OEM Example\r\nClass = Display\r\nDriverVer = 12/01/2026,1.2.3.4\r\nCatalogFile.NTamd64 = display.cat\r\n"),
 		"Display/display.cat": []byte("signed catalog fixture"),
 		"Display/display.sys": []byte("driver binary fixture"),
 	}}
@@ -206,4 +206,41 @@ func TestVerifyBackupBundleRejectsUnknownManifestField(t *testing.T) {
 	if _, err := VerifyBackupBundle(context.Background(), bundle); !errors.Is(err, ErrRestoreBundleInvalid) {
 		t.Fatalf("unknown manifest field was accepted: %v", err)
 	}
+}
+
+
+func TestValidateManifestRejectsCaseInsensitiveDuplicateFilePaths(t *testing.T) {
+	selection := testSelectionReport()
+	exporter := &fakeExporter{files: map[string][]byte{
+		"Display/driver.inf": []byte("[Version]\n"),
+		"Display/display.cat": []byte("catalog"),
+		"Display/display.sys": []byte("binary"),
+	}}
+	report, err := CaptureDriverBackup(
+		context.Background(), selection, t.TempDir(), validDependencies(selection, exporter),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := report.Manifest
+	manifest.Files[0].Path = "DISPLAY/DISPLAY.CAT"
+	manifest.Files[1].Path = "Display/display.cat"
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("case-insensitive duplicate file paths were accepted")
+	}
+}
+
+func TestValidateManifestRejectsCaseInsensitiveDuplicatePackageINFPaths(t *testing.T) {
+	selection := testSelectionReport()
+	exporter := &fakeExporter{files: map[string][]byte{
+		"Display/driver.inf": []byte("[Version]\nCatalogFile = driver.cat\n"),
+		"Display/driver.cat": []byte("catalog"),
+	}}
+	report, err := CaptureDriverBackup(
+		context.Background(), selection, t.TempDir(), validDependencies(selection, exporter),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := report.Manifest
 }

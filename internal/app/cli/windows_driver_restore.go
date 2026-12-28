@@ -100,12 +100,12 @@ func writeWindowsDriverRestoreFailure(
 			status = "blocked"
 		}
 		_ = writeJSON(w, map[string]any{
-			"status": status,
-			"message": message,
+			"status":                        status,
+			"message":                       message,
 			"device_installation_confirmed": false,
-			"automatic_reboot_enabled": false,
-			"mutation_state": report.MutationState,
-			"mutations_applied": report.MutationsApplied,
+			"automatic_reboot_enabled":      false,
+			"mutation_state":                report.MutationState,
+			"mutations_applied":             report.MutationsApplied,
 		})
 		return
 	}

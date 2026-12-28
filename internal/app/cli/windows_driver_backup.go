@@ -158,4 +158,3 @@ func writeWindowsDriverBackupText(w io.Writer, report windowsdrivers.Report) {
 	fmt.Fprintln(w, "Instalación/restauración automática: deshabilitada")
 	fmt.Fprintln(w, manifest.ScopeNote)
 }
-

@@ -827,17 +827,22 @@ func ValidateManifest(manifest Manifest) error {
 	var total uint64
 	lastPath := ""
 	lastPackagePath := ""
+	packagePaths := make(map[string]struct{}, len(manifest.Packages))
 	infCount := uint32(0)
 	fileSet := make(map[string]struct{}, len(manifest.Files))
 	for _, file := range manifest.Files {
+		pathKey := strings.ToLower(file.Path)
 		if !safeManifestPath(file.Path) ||
 			file.Path <= lastPath || file.Size > MaxSingleFileBytes ||
 			!validSHA256(file.SHA256) || file.Size > MaxTotalBytes-total {
 			return errors.New("driver backup manifest contains an invalid, duplicate or out-of-order file record")
 		}
+		if _, duplicate := fileSet[pathKey]; duplicate {
+			return errors.New("driver backup manifest contains case-insensitive duplicate file paths")
+		}
 		lastPath = file.Path
 		total += file.Size
-		fileSet[strings.ToLower(file.Path)] = struct{}{}
+		fileSet[pathKey] = struct{}{}
 		if strings.EqualFold(filepath.Ext(file.Path), ".inf") {
 			infCount++
 		}
@@ -853,7 +858,11 @@ func ValidateManifest(manifest Manifest) error {
 		if !safeManifestPath(pkg.INFPath) || pkg.INFPath <= lastPackagePath {
 			return errors.New("driver package manifest contains an unsafe, duplicate or out-of-order INF path")
 		}
+		if _, duplicate := packagePaths[key]; duplicate {
+			return errors.New("driver package manifest contains case-insensitive duplicate INF paths")
+		}
 		lastPackagePath = pkg.INFPath
+		packagePaths[key] = struct{}{}
 		if !strings.EqualFold(filepath.Ext(pkg.INFPath), ".inf") {
 			return errors.New("driver package manifest references a non-INF file")
 		}
