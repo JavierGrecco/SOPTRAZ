@@ -63,18 +63,18 @@ type Source interface {
 }
 
 type Report struct {
-	SchemaVersion             string    `json:"schema_version"`
-	GeneratedAt               time.Time `json:"generated_at"`
-	Status                    string    `json:"status"`
-	InspectedKeys             int       `json:"inspected_registry_keys"`
-	MissingKeys               int       `json:"missing_registry_keys"`
-	InspectedApplications     int       `json:"inspected_applications"`
-	EntryCount                int       `json:"entry_count"`
-	Truncated                 bool      `json:"truncated"`
-	Entries                   []Entry   `json:"entries"`
-	Warnings                  []Warning `json:"warnings"`
-	RestoreReadiness          string    `json:"restore_readiness"`
-	InstallerArtifactsCaptured bool     `json:"installer_artifacts_captured"`
+	SchemaVersion              string    `json:"schema_version"`
+	GeneratedAt                time.Time `json:"generated_at"`
+	Status                     string    `json:"status"`
+	InspectedKeys              int       `json:"inspected_registry_keys"`
+	MissingKeys                int       `json:"missing_registry_keys"`
+	InspectedApplications      int       `json:"inspected_applications"`
+	EntryCount                 int       `json:"entry_count"`
+	Truncated                  bool      `json:"truncated"`
+	Entries                    []Entry   `json:"entries"`
+	Warnings                   []Warning `json:"warnings"`
+	RestoreReadiness           string    `json:"restore_readiness"`
+	InstallerArtifactsCaptured bool      `json:"installer_artifacts_captured"`
 	AutomaticRestoreEnabled    bool      `json:"automatic_restore_enabled"`
 	ExecutionEnabled           bool      `json:"execution_enabled"`
 	MutationsApplied           bool      `json:"mutations_applied"`
@@ -98,11 +98,11 @@ func Collect(ctx context.Context, source Source) Report {
 		Warnings:                   []Warning{},
 		RestoreReadiness:           RestoreReadinessInventoryOnly,
 		InstallerArtifactsCaptured: false,
-		AutomaticRestoreEnabled:   false,
-		ExecutionEnabled:          false,
-		MutationsApplied:          false,
-		SecretsCollected:          false,
-		PrivacyNotice: "El informe contiene nombres, versiones y publicadores de aplicaciones; revisar antes de compartir porque pueden revelar software corporativo o personal. No recoge claves de producto, credenciales, comandos, rutas de instalación ni datos de usuario.",
+		AutomaticRestoreEnabled:    false,
+		ExecutionEnabled:           false,
+		MutationsApplied:           false,
+		SecretsCollected:           false,
+		PrivacyNotice:              "El informe contiene nombres, versiones y publicadores de aplicaciones; revisar antes de compartir porque pueden revelar software corporativo o personal. No recoge claves de producto, credenciales, comandos, rutas de instalación ni datos de usuario.",
 		ScopeNote:                  "Inventario de entradas de desinstalación registradas para equipo y usuario actual, en las vistas disponibles. No cubre todos los perfiles, Appx/MSIX/Store, funciones opcionales, extensiones, aplicaciones portables ni software sin entrada de desinstalación. No copia instaladores, cachés MSI, ejecutables, carpetas, configuración ni licencias. WindowsInstaller=1 indica una entrada registrada como MSI; un valor cero no demuestra que sea EXE. Cada elemento queda inventory_only hasta disponer de un instalador original verificable y de una política de distribución aplicable.",
 	}
 	if ctx == nil {
