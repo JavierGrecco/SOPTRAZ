@@ -2,68 +2,62 @@
 
 **Decisión de arquitectura — 28 de diciembre de 2026**
 
-## Principio
+SOPTRAZ mantiene como propio el flujo del técnico: interfaz, identidad física, correlación de evidencia, preflight, consentimiento, journal, auditoría, informes y verificación posterior. Los motores especializados se reutilizan mediante adaptadores tipados, sin shell ni argumentos libres. Un motor solo se promueve tras fijar versión/arquitectura/hash/licencia, generar SBOM/source bundle, pasar tests de contrato y completar laboratorio.
 
-SOPTRAZ no debe reimplementar motores maduros de particionado, clonación, rescate, inventario o servicing de Windows. Debe controlar el flujo de trabajo del técnico y reutilizar motores especializados mediante adaptadores propios.
+## Decisión por plataforma
 
-La interfaz, el diagnóstico correlacionado, la identidad estable de los dispositivos, los prechecks, el consentimiento, la auditoría, los informes, las políticas de seguridad y la recuperación ante errores son responsabilidad de SOPTRAZ. La lectura/escritura especializada de un filesystem, el particionado, el clonado o la manipulación de imágenes debe delegarse a motores probados.
+| Área | Proyecto maduro seleccionado | Papel |
+|---|---|---|
+| Windows preboot | WinPE + Windows ADK | Reparación offline, servicing DISM, setup y recuperación |
+| Linux live rescue | SystemRescue 13.04 (candidato) | Base Linux de rescate y particionado |
+| Particiones | GParted + GNU Parted (ya incluidos en SystemRescue) | Crear, borrar, mover, copiar, redimensionar y comprobar filesystems soportados |
+| Imagen/clonación | Clonezilla + Partclone (incluidos) | Imagen y clonado con formatos probados |
+| Recuperación | GNU ddrescue, TestDisk, PhotoRec, fsarchiver | Copia con errores, recuperación de particiones/archivos y filesystem |
+| Salud de discos | smartmontools, nvme-cli, lsscsi, sg3_utils | SMART ATA/SCSI/NVMe e inventario de storage |
+| Memoria/rendimiento | memtest86+, stress-ng y utilidades incluidas | Pruebas controladas cuando hardware/termales lo permiten |
+| Inventario transversal | osquery | Fuente adicional de consultas locales, no sustituye APIs nativas |
+| Drivers Windows | DISM + PnPUtil | Exportar, inyectar offline y restaurar online INF |
 
-Una integración se considera completa únicamente cuando tiene adaptador con versión/arquitectura verificadas; argumentos tipados y allowlisted (sin shell ni órdenes arbitrarias); identidad estable de dispositivo revalidada antes/después; preflight, plan/diff, aprobación y estado de mutación explícito; registro de herramienta, versión, hashes y salida normalizada; pruebas automatizadas y de laboratorio; y revisión de licencia, redistribución, avisos, SBOM y procedencia de binarios.
+## Windows / WinPE
 
-## Matriz de integración
+WinPE se usa para reparar el Windows instalado que no inicia, servir imágenes, cargar drivers de storage/red e instalar Windows. ADK se instala en la estación de build; el técnico recibe una imagen WIM ya creada. Los instaladores ADK no se incluyen.
 
-| Dominio | Motor/proyecto maduro | Uso previsto | Responsabilidad adicional de SOPTRAZ |
-|---|---|---|---|
-| Windows preboot y reparación | Microsoft WinPE + Windows ADK | Medio x64/ARM64 para diagnósticos, servicing DISM, instalación y recuperación | Builder del USB, shell propio, drivers de storage/red, inventario, selección Windows offline, planes e informes |
-| Particiones Linux | GParted / GNU Parted | GPT/MBR, crear, eliminar, mover, copiar, redimensionar y comprobar particiones/filesystems soportados | Identidad estable, dry-run, detección BitLocker/RAID/LVM, bloqueos, autorización, journal y post-verificación |
-| Entorno Linux de rescate | SystemRescue | Segunda imagen arrancable con GParted, herramientas filesystem, red y recuperación | Menú unificado, casos de uso, informes y paquetes verificados |
-| Imagen y clonación | Rescuezilla / Clonezilla | Captura/restauración de imágenes, clonación disco a disco y exploración de imágenes | Identidad de origen/destino, anti-sobrescritura, espacio/hash, autorización y post-verificación |
-| Inventario transversal | osquery | Consultas comunes de hardware/software, procesos, módulos, red, hashes y estado Windows/macOS/Linux | Queries revisadas, límites de privacidad, cobertura parcial y correlación nativa |
-| Drivers Windows | DISM y PnPUtil | Exportación, agregado offline y agregado/aplicación online de INF | Selección de imagen/dispositivo, bundle verificado, revalidación, informe y aprobación |
-| Salud de almacenamiento | smartmontools, nvme-cli y APIs nativas | SMART ATA/SCSI/NVMe, self-tests e inventario de controladoras | Identidad física, interpretación prudente, historial y prohibición de pruebas destructivas en discos sospechosos |
-| Recuperación de datos | GNU ddrescue, TestDisk, PhotoRec, fsarchiver | Imagen con errores, recuperación de particiones y filesystem | Origen protegido, mapa persistente, destino independiente, consentimiento y trazabilidad |
-| Rendimiento | stress-ng y suites específicas CPU/GPU/storage | Pruebas controladas y reproducibles cuando la salud previa lo permite | Baseline, temperatura, límites, parada ante thermal/fallo y no estresar medios sospechosos |
+Microsoft limita WinPE a deployment/recovery y desaconseja validación de hardware; por eso no corremos stress benchmarks dentro de WinPE. Las pruebas genéricas de memoria/CPU/almacenamiento se hacen desde SystemRescue o el OS instalado. La redistribución pública de la imagen WinPE requiere revisión de licencia.
 
-## División por plataforma
+## Linux / SystemRescue
 
-### Windows / WinPE
+SystemRescue 13.04 para AMD64 (19-12-2026) lista GParted 1.8.1, Parted 3.8, Clonezilla 5.21.14, Partclone 0.3.56, ddrescue 1.30, TestDisk 7.2, smartmontools 7.5, nvme-cli 3.3, stress-ng 0.22.03 y memtest86+ 9.10. Su ISO figura con 1384 MiB y SHA-256 oficial 0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938.
 
-WinPE será la primera plataforma del producto arrancable. Se usará WinPE/ADK y sus componentes oficiales; no se recreará un sistema operativo mínimo propio. SOPTRAZ será el shell principal y sumará componentes de red, PowerShell, Storage y drivers cuando el perfil de hardware lo requiera.
+El pin está en toolpacks/rescue-media/systemrescue-13.04.lock.json y es candidato, no integración terminada. Faltan firma GPG/huella primaria, licencia por paquete, fuente/PKGBUILD de cada release, SBOM, source bundle, personalización con SOPTRAZ y pruebas de USB/Secure Boot/hardware. Su upstream recomienda reconstruir con paquetes/PKGBUILDs/fuentes correspondientes a la fecha de release, nunca desde repositorios flotantes. La ISO actual es AMD64; Linux live ARM64 no está cubierto aún.
 
-Los drivers preboot esenciales (storage VMD/RAID/NVMe y red) se tratarán como paquetes firmados independientes. Antes de instalar Windows, SOPTRAZ debe poder inyectar un INF exacto en una imagen offline y demostrar que DISM terminó; no prometerá que el primer arranque o la activación PnP están garantizados.
+No se incluye una segunda ISO Rescuezilla en la primera entrega: SystemRescue ya incluye Clonezilla/Partclone, así que otra ISO añadiría una plataforma y motor duplicados. SOPTRAZ hará su propia UX alrededor de los motores integrados; Rescuezilla queda como referencia futura para estudiar su GUI.
 
-### Linux rescue
+## Independencia del upstream
 
-SystemRescue es un candidato fuerte para la segunda imagen arrancable. GParted/Parted, fsarchiver, herramientas filesystem, red y ddrescue resuelven capacidades que sería costoso recrear. SOPTRAZ conserva su interfaz y su capa de política. Los binarios se empaquetarán de forma transparente; no se copiará una imagen completa sin evaluación de licencias.
+- No submódulos, tags flotantes, latest, APIs ni gestores de paquetes durante la intervención.
+- Adquisición solo en build station; versión/tag/commit, asset, SHA-256, firma y licencia fijados.
+- Los wrappers son Go propio, argumentos tipados, sin shell ni glob; dispositivo/target se revalida antes/después.
+- Binarios/ISO grandes se distribuyen como artefactos firmados; no se guardan en Git.
+- Cada cambio upstream exige revisión de seguridad, compatibilidad, licencias, pruebas y laboratorio; el técnico mantiene la última release comprobada.
+- Tool packs importables quedan bajo TUF/last-known-good. La Issue #121 sigue bloqueando su ejecución offline persistente.
+- El medio funciona localmente: runtime, UI, herramientas, catálogo, drivers aprobados, informes y documentación van preinstalados. Red y cloud son opcionales y requieren acción explícita.
 
-### Windows/macOS/Linux instalados
+## Orden de implementación
 
-osquery refuerza el inventario transversal, pero no reemplaza APIs nativas, Event Log/EVTX, PnP, IOKit, SMART, registros de servicios ni diagnóstico específico. Será una fuente adicional versionada y con consultas revisadas. Si no está instalado o una tabla no está soportada, SOPTRAZ reflejará cobertura parcial.
-
-## Orden de ejecución recomendado
-
-1. **Cerrar continuidad Windows**: backup INF → reinstalación Windows → inyección DISM offline → primer arranque → validación de dispositivos; después catálogo OEM y aplicaciones.
-2. **Asegurar USB WinPE**: builder reproducible, drivers storage/red, conectividad, herramientas de descarga y runtime.
-3. **Integrar imagen/clonación**: Rescuezilla/Clonezilla, después ddrescue/TestDisk/PhotoRec con protección de origen y destino.
-4. **Habilitar particionado real**: backend Linux con GParted/Parted; backend Windows Storage APIs/DiskPart con transacciones y verificaciones propias.
-5. **Completar diagnóstico cotidiano**: smartmontools/NVMe, osquery, memoria, CPU/GPU, eventos, batería, red, impresoras, servicios y pruebas de rendimiento.
-6. **Unificar UX**: el mismo motor Go y los mismos casos de uso desde CLI, Desktop, menú Windows y WinPE; no mantener cuatro implementaciones.
-
-## Qué no hacer
-
-- No crear un particionador propio para reemplazar GParted/Parted.
-- No crear un sistema de imágenes/clonado propio para sustituir Clonezilla/Rescuezilla.
-- No integrar un live ISO completo sin controlar versiones, licencias, configuración y superficie de ataque.
-- No permitir que una herramienta externa elija el disco por número temporal o etiqueta.
-- No ejecutar acciones destructivas mientras SOPTRAZ todavía identifica el disco.
-- No afirmar que «driver restaurado» equivale a «dispositivo operativo» o «Windows arrancable».
+1. Completar CI/laboratorio de la restauración INF offline en WinPE.
+2. Auditar y personalizar SystemRescue; integrar runtime/menu SOPTRAZ y congelar source packages.
+3. Crear el USB multiimagen (UEFI/BIOS, Secure Boot, partición DATA, drivers y recuperación del medio).
+4. Adaptar GParted/Parted/Clonezilla/Partclone con dry-run, identidad de disco, journal, rollback y post-verificación.
+5. Integrar ddrescue/TestDisk/fsarchiver con origen protegido, mapa persistente, destino independiente y reanudación.
+6. Cerrar osquery/smartmontools como paquetes locales auditados por OS, sin servicios ni red obligatoria.
+7. Añadir benchmarks Linux/OS instalado con límites térmicos; nunca en WinPE.
+8. Catálogo OEM, aplicaciones y perfiles con procedencia/firma y restauración aprobada.
 
 ## Referencias oficiales
 
 - Microsoft WinPE: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-intro
+- SystemRescue release/package list/building: https://www.system-rescue.org/Download/ · https://www.system-rescue.org/Detailed-packages-list/ · https://www.system-rescue.org/manual/Building_SystemRescue_from_Source/
 - GParted: https://gparted.org/features.php
-- SystemRescue: https://www.system-rescue.org/manual/Overview/
-- Rescuezilla: https://rescuezilla.com/features.html
-- osquery: https://osquery.readthedocs.io/en/stable/
-- DISM Driver Servicing: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-driver-servicing-command-line-options-s14
-- PnPUtil: https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax
+- osquery: https://github.com/osquery/osquery/releases
+- Rescuezilla (referencia UI): https://github.com/rescuezilla/rescuezilla
+- DISM/PnPUtil: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-driver-servicing-command-line-options-s14 · https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax

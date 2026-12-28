@@ -180,6 +180,10 @@ jobs:
         run: node --test scripts/maintenance/retry-unstarted-macos.test.mjs
       - name: Validate pinned Field upstream lock
         run: node scripts/toolpacks/validate-upstream-lock.mjs
+      - name: Validate local offline runtime policy
+        run: node scripts/toolpacks/validate-offline-runtime-policy.mjs
+      - name: Test local offline runtime policy
+        run: node --test scripts/toolpacks/validate-offline-runtime-policy.test.mjs
       - name: Test Field upstream lock validation
         run: node --test scripts/toolpacks/validate-upstream-lock.test.mjs
       - name: Test Field upstream acquisition pipeline
