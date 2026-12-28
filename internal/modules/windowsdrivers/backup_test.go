@@ -310,10 +310,14 @@ func TestCaptureDriverBackupSupportsExplicitSameDiskOtherPartitionStaging(t *tes
 	verifyCalls := 0
 	deps.VerifyDestination = func(_ context.Context, scope, sourceID, sourceVolume, directory string) error {
 		verifyCalls++
+		canonicalRoot, resolveErr := filepath.EvalSymlinks(root)
+		if resolveErr != nil {
+			t.Fatalf("resolve same-disk test destination: %v", resolveErr)
+		}
 		if scope != DestinationScopeOtherPartition || sourceID != testSourceFingerprint ||
-			sourceVolume != testVolumeRef || directory != root {
-			t.Fatalf("unexpected same-disk destination verification: scope=%q source=%q volume=%q directory=%q",
-				scope, sourceID, sourceVolume, directory)
+			sourceVolume != testVolumeRef || directory != canonicalRoot {
+			t.Fatalf("unexpected same-disk destination verification: scope=%q source=%q volume=%q directory=%q want=%q",
+				scope, sourceID, sourceVolume, directory, canonicalRoot)
 		}
 		return nil
 	}
