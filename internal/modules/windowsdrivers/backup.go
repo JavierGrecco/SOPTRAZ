@@ -456,6 +456,9 @@ func validateDestinationRoot(path string) (string, error) {
 	if strings.TrimSpace(path) == "" || !filepath.IsAbs(path) {
 		return "", errors.New("destination must be an absolute existing directory")
 	}
+	// Reject a link at the destination itself. Parent aliases (for example
+	// macOS /var -> /private/var) are canonicalized and the resolved path is
+	// used for every subsequent operation and physical-volume verification.
 	info, err := os.Lstat(path)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("destination must be an existing non-symlink directory")
@@ -466,10 +469,16 @@ func validateDestinationRoot(path string) (string, error) {
 	}
 	absolute = filepath.Clean(absolute)
 	resolved, err := filepath.EvalSymlinks(absolute)
-	if err != nil || !sameCanonicalPath(resolved, absolute) {
-		return "", errors.New("destination path contains a symbolic link or reparse point")
+	if err != nil || resolved == "" || !filepath.IsAbs(resolved) {
+		return "", errors.New("destination path cannot be safely resolved")
 	}
-	return absolute, nil
+	resolved = filepath.Clean(resolved)
+	resolvedInfo, err := os.Lstat(resolved)
+	if err != nil || !resolvedInfo.IsDir() || resolvedInfo.Mode()&os.ModeSymlink != 0 ||
+		!os.SameFile(info, resolvedInfo) {
+		return "", errors.New("resolved destination is not the same existing directory")
+	}
+	return resolved, nil
 }
 
 func sameCanonicalPath(left, right string) bool {

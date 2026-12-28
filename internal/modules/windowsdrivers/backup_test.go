@@ -103,10 +103,14 @@ func TestCaptureDriverBackupCreatesVerifiedManifestWithoutInstalling(t *testing.
 	deps := validDependencies(selection, exporter)
 	deps.VerifyDestination = func(_ context.Context, scope, sourceID, sourceVolume, directory string) error {
 		verifyCalls++
+		canonicalRoot, resolveErr := filepath.EvalSymlinks(root)
+		if resolveErr != nil {
+			t.Fatalf("resolve test destination root: %v", resolveErr)
+		}
 		if scope != DestinationScopeOtherDisk || sourceID != testSourceFingerprint ||
-			sourceVolume != testVolumeRef || directory != root {
-			t.Fatalf("unexpected destination verification: scope=%q source=%q sourceVolume=%q directory=%q",
-				scope, sourceID, sourceVolume, directory)
+			sourceVolume != testVolumeRef || directory != canonicalRoot {
+			t.Fatalf("unexpected destination verification: scope=%q source=%q sourceVolume=%q directory=%q want=%q",
+				scope, sourceID, sourceVolume, directory, canonicalRoot)
 		}
 		return nil
 	}
