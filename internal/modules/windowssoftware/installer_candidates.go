@@ -43,16 +43,16 @@ const (
 )
 
 type InstallerCandidate struct {
-	FileName            string `json:"file_name"`
-	Extension           string `json:"extension"`
-	PackageKind         string `json:"package_kind"`
-	SizeBytes           uint64 `json:"size_bytes"`
-	SHA256              string `json:"sha256"`
-	SignatureStatus     string `json:"signature_status"`
-	SignatureStatusCode     string `json:"signature_status_code,omitempty"`
-	SignatureLastErrorCode  string `json:"signature_last_error_code,omitempty"`
-	LicenseStatus           string `json:"license_status"`
-	RestoreReadiness    string `json:"restore_readiness"`
+	FileName               string `json:"file_name"`
+	Extension              string `json:"extension"`
+	PackageKind            string `json:"package_kind"`
+	SizeBytes              uint64 `json:"size_bytes"`
+	SHA256                 string `json:"sha256"`
+	SignatureStatus        string `json:"signature_status"`
+	SignatureStatusCode    string `json:"signature_status_code,omitempty"`
+	SignatureLastErrorCode string `json:"signature_last_error_code,omitempty"`
+	LicenseStatus          string `json:"license_status"`
+	RestoreReadiness       string `json:"restore_readiness"`
 }
 
 type InstallerCandidateReport struct {
@@ -334,24 +334,24 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 		return InstallerCandidate{}, false, "installer_file_rejected"
 	}
 	return InstallerCandidate{
-		FileName:         safeName,
-		Extension:        extension,
-		PackageKind:      kind,
-		SizeBytes:        bytesRead,
-		SHA256:              hex.EncodeToString(hash.Sum(nil)),
+		FileName:               safeName,
+		Extension:              extension,
+		PackageKind:            kind,
+		SizeBytes:              bytesRead,
+		SHA256:                 hex.EncodeToString(hash.Sum(nil)),
 		SignatureStatus:        signatureStatus,
 		SignatureStatusCode:    signatureStatusCode,
 		SignatureLastErrorCode: signatureLastErrorCode,
 		LicenseStatus:          LicenseNotReviewed,
-		RestoreReadiness: RestoreReadinessInventoryOnly,
+		RestoreReadiness:       RestoreReadinessInventoryOnly,
 	}, true, ""
 }
 
 // classifyInstallerSignatureHRESULT maps failed WinTrust HRESULT values to
 // conservative states. TRUST_E_NOSIGNATURE is ambiguous: Windows documents it
-// for both unsigned files and invalid signatures. We do not call GetLastError
-// here because the Go Windows syscall boundary does not preserve that value
-// reliably; therefore it must not be reported as definitely unsigned.
+// for both unsigned files and invalid signatures. Only classifyWinTrustResult
+// may promote that HRESULT to not_signed when its captured LastError is one of
+// the documented no-signature codes.
 func classifyInstallerSignatureHRESULT(value uint32) (string, string) {
 	statusCode := fmt.Sprintf("0x%08X", value)
 	switch value {
