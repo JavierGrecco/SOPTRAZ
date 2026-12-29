@@ -19,41 +19,41 @@ import (
 
 const (
 	BundleManifestSchemaVersion = "1.0.0"
-	BundleManifestFileName = "soptraz-migration.json"
+	BundleManifestFileName      = "soptraz-migration.json"
 
 	MaxBundleManifestBytes uint64 = 32 << 20
-	MaxBundleArtifacts = 20000
+	MaxBundleArtifacts            = 20000
 	MaxBundleArtifactBytes uint64 = 8 << 30
-	MaxBundleTotalBytes uint64 = 20 << 30
-	MaxBundleWarnings = 128
+	MaxBundleTotalBytes    uint64 = 20 << 30
+	MaxBundleWarnings             = 128
 
 	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.
-	BundleStatusSealed = "sealed"
+	BundleStatusSealed                  = "sealed"
 	BundleRestoreReadinessInventoryOnly = "inventory_only"
 
-	BundleCategoryDriverFile = "driver_package_file"
-	BundleCategoryOEMInstaller = "oem_installer"
+	BundleCategoryDriverFile           = "driver_package_file"
+	BundleCategoryOEMInstaller         = "oem_installer"
 	BundleCategoryApplicationInstaller = "application_installer"
-	BundleCategoryUserSelectedData = "user_selected_data"
-	BundleCategoryInventoryReport = "inventory_report"
+	BundleCategoryUserSelectedData     = "user_selected_data"
+	BundleCategoryInventoryReport      = "inventory_report"
 
-	BundleSourceDriverBackup = "verified_driver_backup"
+	BundleSourceDriverBackup      = "verified_driver_backup"
 	BundleSourceSelectedInstaller = "technician_selected_installer"
-	BundleSourceSelectedData = "technician_selected_data"
-	BundleSourceInventory = "system_inventory"
+	BundleSourceSelectedData      = "technician_selected_data"
+	BundleSourceInventory         = "system_inventory"
 
-	BundleSignatureNotChecked = "not_checked"
-	BundleSignatureTrusted = "trusted"
-	BundleSignatureNotSigned = "not_signed"
+	BundleSignatureNotChecked         = "not_checked"
+	BundleSignatureTrusted            = "trusted"
+	BundleSignatureNotSigned          = "not_signed"
 	BundleSignatureVerificationFailed = "verification_failed"
-	BundleSignatureIndeterminate = "indeterminate"
-	BundleSignatureUnsupported = "unsupported"
-	BundleSignatureNotApplicable = "not_applicable"
+	BundleSignatureIndeterminate      = "indeterminate"
+	BundleSignatureUnsupported        = "unsupported"
+	BundleSignatureNotApplicable      = "not_applicable"
 
-	BundleLicenseNotReviewed = "not_reviewed"
-	BundleLicenseNotApplicable = "not_applicable"
+	BundleLicenseNotReviewed          = "not_reviewed"
+	BundleLicenseNotApplicable        = "not_applicable"
 	BundleLicenseConfirmedForTransfer = "technician_confirmed_for_transfer"
-	BundleLicenseUnknown = "unknown"
+	BundleLicenseUnknown              = "unknown"
 )
 
 var ErrBundleManifestInvalid = errors.New("migration bundle manifest is invalid")
@@ -62,31 +62,31 @@ var ErrBundleManifestInvalid = errors.New("migration bundle manifest is invalid"
 // command file: no executable path, arguments, credentials or license keys
 // are part of this schema.
 type MigrationBundleManifest struct {
-	SchemaVersion string `json:"schema_version"`
-	Status string `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	Artifacts []MigrationBundleArtifact `json:"artifacts"`
-	Warnings []Warning `json:"warnings"`
-	RestoreReadiness string `json:"restore_readiness"`
-	FinalBundleCreated bool `json:"final_bundle_created"`
-	FilesCopied bool `json:"files_copied"`
-	ExecutionEnabled bool `json:"execution_enabled"`
-	AutomaticRestoreEnabled bool `json:"automatic_restore_enabled"`
-	MutationsApplied bool `json:"mutations_applied"`
-	SecretsIncluded bool `json:"secrets_included"`
+	SchemaVersion           string                    `json:"schema_version"`
+	Status                  string                    `json:"status"`
+	CreatedAt               time.Time                 `json:"created_at"`
+	Artifacts               []MigrationBundleArtifact `json:"artifacts"`
+	Warnings                []Warning                 `json:"warnings"`
+	RestoreReadiness        string                    `json:"restore_readiness"`
+	FinalBundleCreated      bool                      `json:"final_bundle_created"`
+	FilesCopied             bool                      `json:"files_copied"`
+	ExecutionEnabled        bool                      `json:"execution_enabled"`
+	AutomaticRestoreEnabled bool                      `json:"automatic_restore_enabled"`
+	MutationsApplied        bool                      `json:"mutations_applied"`
+	SecretsIncluded         bool                      `json:"secrets_included"`
 }
 
 // MigrationBundleArtifact contains only a relative path and content identity.
 // Source paths and user credentials are intentionally absent.
 type MigrationBundleArtifact struct {
-	ArtifactID string `json:"artifact_id"`
-	Category string `json:"category"`
-	SourceKind string `json:"source_kind"`
-	Path string `json:"path"`
-	SizeBytes uint64 `json:"size_bytes"`
-	SHA256 string `json:"sha256"`
+	ArtifactID      string `json:"artifact_id"`
+	Category        string `json:"category"`
+	SourceKind      string `json:"source_kind"`
+	Path            string `json:"path"`
+	SizeBytes       uint64 `json:"size_bytes"`
+	SHA256          string `json:"sha256"`
 	SignatureStatus string `json:"signature_status"`
-	LicenseStatus string `json:"license_status"`
+	LicenseStatus   string `json:"license_status"`
 }
 
 // MigrationBundleArtifactID creates a deterministic identifier for one
