@@ -2,7 +2,7 @@
 
 **Propósito:** conservar lo que realmente puede reinstalarse y guiar una migración de Windows sin prometer que una lista de drivers equivale a una copia completa del equipo.
 
-**Estado a 2026-12-28:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se añadieron dos rutas separadas de restauración INF: online con PnPUtil y offline con DISM /Add-Driver por paquete seleccionado, ambas con verificación del bundle, aprobación explícita y sin reinicio automático. La nueva ruta offline todavía requiere CI y pruebas reales en WinPE/VM antes de considerarse validada en campo. Siguen pendientes la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
+**Estado a 2026-12-29:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se añadieron dos rutas separadas de restauración INF: online con PnPUtil y offline con DISM /Add-Driver por paquete seleccionado, ambas con verificación del bundle, aprobación explícita y sin reinicio automático. La nueva ruta offline todavía requiere CI y pruebas reales en WinPE/VM antes de considerarse validada en campo. Siguen pendientes la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
 
 ## 1. Qué significa realmente respaldar drivers
 
@@ -122,6 +122,23 @@ SOPTRAZ-Migration/
 
 Cada artefacto tendrá procedencia y hash. Los paths deben ser relativos, no permitir traversal ni links; el parser debe rechazar claves JSON duplicadas/campos desconocidos donde corresponda. Los comandos de ejecución no se serializan como strings arbitrarios: SOPTRAZ elige wrappers allowlisted para DISM/PnPUtil/MSI según una política y parámetros tipados. Las credenciales BitLocker, contraseñas, tokens y claves privadas no se incluyen.
 
+
+### 3.1 Contrato estricto del manifiesto unificado (base M5.1)
+
+Se añadió `internal/modules/windowsmigration/bundle_manifest.go` como contrato portable para el futuro paquete `soptraz-migration.json`:
+
+- Esquema versionado `1.0.0`, estado `sealed`, artefactos tipados (archivos INF, instaladores OEM/aplicaciones, datos elegidos por el técnico e informes).
+- Cada artefacto contiene una ruta relativa, tamaño, SHA-256 canónico e identificador determinista derivado de categoría/ruta/tamaño/hash. Ese identificador sirve para referenciar una selección; **no es una firma ni autentica al proveedor**.
+- La validación limita el manifiesto a 32 MiB, 20.000 artefactos, 8 GiB por archivo y 20 GiB acumulados. Rechaza rutas absolutas, traversal, separadores Windows, letras de unidad, Alternate Data Streams, nombres reservados de Windows, componentes con punto/espacio final, caracteres de control/formato, duplicados sin distinguir mayúsculas y colisiones archivo/directorio.
+- Contrasta categoría con procedencia declarada. Los drivers quedan como `not_checked` en firma; los instaladores mantienen su resultado de firma y la revisión de licencia separada; los datos personales solo entran en categoría de selección explícita.
+- `DecodeMigrationBundleManifest` reutiliza `strictjson`: rechaza UTF-8 inválido, claves JSON duplicadas, sustitutos UTF-16 huérfanos, campos desconocidos, documentos excesivos y contenido JSON adicional.
+- El manifiesto sellado debe declarar que la copia finalizó, pero mantiene `restore_readiness=inventory_only`; ejecución, restauración automática, mutaciones y secretos deben permanecer desactivados/ausentes.
+
+**Límite preciso de M5.1:** se valida el contrato de metadatos, no el contenido de un directorio real. Todavía no hay escritor de bundle, copia de archivos ni verificador que vuelva a leer y hashear los bytes del destino. Tampoco se certifica el disco físico de destino, las firmas de drivers/CAT, licencias o compatibilidad. Un manifiesto por sí solo puede falsificarse: no debe aceptarse como respaldo verificado hasta que exista la etapa de lectura/hash real del contenido.
+
+El escritor posterior debe trabajar en un directorio temporal nuevo del disco externo verificado; abrir cada origen de forma segura y mantener su identidad, copiar desde el handle inspeccionado, recalcular el hash mientras escribe, volver a leer el destino y comparar tamaño/hash, y solo después escribir el manifiesto final y sellar/renombrar el bundle. Cualquier cancelación, cambio de identidad, enlace/reparse point, falta de espacio o discrepancia debe abortar y limpiar el staging incompleto. No se aceptan comandos aportados por el bundle ni se ejecutan instaladores durante la captura.
+
+
 ## 4. Menú extendido de SOPTRAZ en Windows
 
 El menú instalado no será un clon de MiniOS ni una colección de scripts sueltos. Será un lanzador propio, pequeño y consistente, que abre los mismos módulos del motor Go usados por la CLI, Toolbox Desktop y WinPE.
@@ -146,6 +163,7 @@ Debe haber modo Técnico (controles avanzados y auditoría) y modo Usuario (acci
 | M3 — Restauración INF online | Primer comando PnPUtil por INF exacto, con bundle/hash verificado, aprobación y sin reboot automático | CI completa; laboratorio con firmas rechazadas, ranking inferior, reinicio requerido, dispositivos duplicados y verificación post-boot |
 | M4 — OEM installers | catálogo y adquisición desde canales oficiales | Authenticode, modelo, versión/OS, licencia, dependencias y consentimiento |
 | M5 — Inventario de aplicaciones | Inventario Win32 del registro y candidatos de instaladores con hash/estado de firma | Primera integración compuesta disponible; siguen pendientes MSIX/Store, portables, dependencias y asociación segura de instaladores |
+| M5.1 — Contrato del bundle unificado | Manifiesto tipado, hash por artefacto, ruta segura y decoder JSON estricto | Validador portable disponible; pendiente escritor transaccional, copia, relectura/hash del destino y prueba de medio externo |
 | M6 — Datos y perfiles | selección de carpetas/datos con verificación | backup probado en otro medio; exclusiones y restauración selectiva |
 | M7 — Reducción/particionado | consulta de reducibilidad y transacción NTFS/GPT | simulación, protección de energía, recovery journal y pruebas de laboratorio |
 | M8 — Windows Setup | instalar imagen oficial y aplicar drivers preboot | UEFI/GPT, BitLocker, VMD/RAID/NVMe, Secure Boot, recuperación |
