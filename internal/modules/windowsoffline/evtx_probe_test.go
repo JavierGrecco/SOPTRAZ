@@ -67,13 +67,13 @@ func TestProbeOfflineEVTXUsesExplicitFixtureAndEnforcesReadOnlyContract(t *testi
 func TestProbeOfflineEVTXDowngradesIncompleteProviderSuccess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), EVTXProbeFixtureName)
 	source := &fakeEVTXProbeSource{report: EVTXProbeReport{
-		Status:          EVTXProbeAvailable,
-		APIAvailable:    true,
-		QuerySucceeded:  true,
-		EventRetrieved:  true,
-		EventRendered:   false,
-		EventClosed:     true,
-		QueryClosed:     true,
+		Status:         EVTXProbeAvailable,
+		APIAvailable:   true,
+		QuerySucceeded: true,
+		EventRetrieved: true,
+		EventRendered:  false,
+		EventClosed:    true,
+		QueryClosed:    true,
 	}}
 	report := ProbeOfflineEVTX(context.Background(), source, path)
 	if report.Status != EVTXProbePartial || len(report.Warnings) == 0 {
