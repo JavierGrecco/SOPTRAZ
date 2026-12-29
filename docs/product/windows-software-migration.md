@@ -23,7 +23,7 @@ El informe muestra nombre, extensión, tipo aproximado, tamaño, hash y estado d
 - `indeterminate`: no se pudo completar una decisión de confianza, por ejemplo porque faltan datos de revocación en caché. No se intenta resolverlo por red.
 - `unsupported`: ese formato todavía no tiene un verificador integrado en esta etapa.
 
-`signature_status_code` conserva el HRESULT de WinTrust cuando está disponible para facilitar el diagnóstico. Ningún estado cambia `restore_readiness=inventory_only`; la restauración requiere además identidad del firmante, procedencia, licencia, dependencias, compatibilidad, bundle validado y aprobación del técnico.
+`signature_status_code` conserva el HRESULT de WinTrust y `signature_last_error_code` guarda el `LastError` capturado en la misma llamada cuando no es cero. Para `TRUST_E_NOSIGNATURE` (`0x800B0100`), solo se devuelve `not_signed` cuando `LastError` es `0x800B0100` (`TRUST_E_NOSIGNATURE`), `0x800B0003` (`TRUST_E_SUBJECT_FORM_UNKNOWN`) o `0x800B0001` (`TRUST_E_PROVIDER_UNKNOWN`); si falta el detalle o contiene otro valor, el estado es `verification_failed`. Ningún estado cambia `restore_readiness=inventory_only`; la restauración requiere además identidad del firmante, procedencia, licencia, dependencias, compatibilidad, bundle validado y aprobación del técnico.
 
 Para diagnóstico técnico, la clasificación HRESULT actual es conservadora:
 
