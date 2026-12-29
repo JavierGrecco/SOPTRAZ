@@ -1113,6 +1113,40 @@ export interface WindowsOfflineEVTXProbeReport {
   scope_note: string;
 }
 
+export interface MigrationRestorePlanItem {
+  artifact_id: string;
+  category: string;
+  relative_path: string;
+  size_bytes: number;
+  sha256: string;
+  signature_status: string;
+  license_status: string;
+  disposition: string;
+  blockers: string[];
+  technician_next_step: string;
+}
+
+export interface WindowsMigrationRestorePlanReport {
+  status: string;
+  manifest_schema_version: string;
+  bundle_created_at: string;
+  source_disk_fingerprint: string;
+  destination_scope: string;
+  destination_disk_count: number;
+  artifacts_verified: number;
+  bytes_verified: number;
+  driver_files: number;
+  installer_files: number;
+  user_data_files: number;
+  inventory_reports: number;
+  items: MigrationRestorePlanItem[];
+  target_compatibility: string;
+  execution_enabled: boolean;
+  automatic_restore_enabled: boolean;
+  mutations_applied: boolean;
+  warnings: WindowsOfflineDiscoveryWarning[];
+}
+
 
 export interface PhysicalDiskDevice {
   name?: string;

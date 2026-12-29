@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI } from "./bridge";
+import { cleanupAPI, diskInventoryAPI, rescueReadinessAPI, uefiBootAPI, windowsOfflineDiscoveryAPI, windowsMigrationPlanAPI } from "./bridge";
 import { buildPhysicalNTFSJournalSelection } from "./physical-ntfs-selection.mjs";
 import { buildPhysicalRescueCase } from "./physical-rescue-case.mjs";
-import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionMetadataComparisonResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
+import type { CleanupReport, PhysicalDiskEnumeration, PhysicalGPTMetadataBackupResult, PhysicalMBRMetadataBackupResult, PhysicalPartitionMetadataComparisonResult, PhysicalPartitionPlan, PhysicalPartitionEntry, PhysicalDiskPartitionInventory, PhysicalNTFSScanPreview, PhysicalNTFSDirectoryResponse, PhysicalNTFSScanEntry, PhysicalNTFSExportResult, PhysicalNTFSBatchExportRequest, PhysicalNTFSBatchExportResponse, PhysicalNTFSJournalSelection, USNJournalResponse, LogFileResponse, RegistryMetadataField, RescueReadinessReport, RescueReadinessRequest, EFIFileSystemInspection, UEFIBootMapReport, UEFIBootPartitionMatch, UEFIBootPartitionReference, UEFIBootReport, BCDBootPartitionMapReport, WindowsOfflineDiscoveryReport, WindowsOfflineEVTXProbeReport, WindowsOfflineRegistryMetadataBundleReport, WindowsOfflineSelectionReport, WindowsMigrationRestorePlanReport, NTFSEvidenceReport, NTFSEvidenceReportInput } from "./types";
 import "./toolbox.css";
 import USNJournalPanel from "./USNJournalPanel";
 import LogFilePanel from "./LogFilePanel";
@@ -269,6 +269,10 @@ export default function ToolboxPage({
   const [windowsOfflineEVTXReport, setWindowsOfflineEVTXReport] = useState<WindowsOfflineEVTXProbeReport | null>(null);
   const [windowsOfflineEVTXBusy, setWindowsOfflineEVTXBusy] = useState(false);
   const [windowsOfflineEVTXError, setWindowsOfflineEVTXError] = useState<string | null>(null);
+  const [migrationBundlePath, setMigrationBundlePath] = useState("");
+  const [migrationPlanReport, setMigrationPlanReport] = useState<WindowsMigrationRestorePlanReport | null>(null);
+  const [migrationPlanBusy, setMigrationPlanBusy] = useState(false);
+  const [migrationPlanError, setMigrationPlanError] = useState<string | null>(null);
   const [physicalDiskEnumeration, setPhysicalDiskEnumeration] = useState<PhysicalDiskEnumeration | null>(null);
   const [physicalDiskBusy, setPhysicalDiskBusy] = useState(false);
   const [physicalDiskError, setPhysicalDiskError] = useState<string | null>(null);
@@ -1091,6 +1095,25 @@ export default function ToolboxPage({
       setWindowsOfflineMetadataError(cause instanceof Error ? cause.message : "No se pudieron leer los metadatos allowlisted del Registro.");
     } finally {
       setWindowsOfflineMetadataBusy(false);
+    }
+  }
+
+  async function buildMigrationRestorePlan() {
+    const directory = migrationBundlePath.trim();
+    if (!directory) {
+      setMigrationPlanError("Indicá la ruta absoluta de la carpeta del bundle.");
+      return;
+    }
+    setMigrationPlanBusy(true);
+    setMigrationPlanError(null);
+    setMigrationPlanReport(null);
+    try {
+      const report = await windowsMigrationPlanAPI.BuildWindowsMigrationRestorePlan(directory);
+      setMigrationPlanReport(report);
+    } catch (cause) {
+      setMigrationPlanError(cause instanceof Error ? cause.message : "No se pudo verificar el bundle de migración.");
+    } finally {
+      setMigrationPlanBusy(false);
     }
   }
 
@@ -2191,6 +2214,67 @@ export default function ToolboxPage({
           {windowsOfflineReport.warnings.map((warning) => <p className="tb-cleanup-note" key={warning.code}>{warning.message}</p>)}
           <p className="tb-cleanup-privacy">{windowsOfflineReport.scope_note} {windowsOfflineReport.privacy_notice}</p>
           <div className="tb-cleanup-locked">Cambios aplicados: no · Escrituras de disco: no · Herramientas ejecutadas: no</div>
+        </>}
+      </section>
+      <section className="tb-migration-plan-panel">
+        <div className="tb-cleanup-heading">
+          <div>
+            <span className="tb-kicker">FIELD RESCUE · RESTAURACIÓN</span>
+            <h3>Verificar bundle y preparar la migración</h3>
+            <p>Seleccioná la carpeta del bundle guardado en otro disco. SOPTRAZ vuelve a verificar el manifiesto, el árbol completo y el SHA-256 de cada archivo, y genera un plan por artefacto. Disponible en Windows; el mismo motor se utiliza desde la consola WinPE.</p>
+          </div>
+        </div>
+        <div className="tb-migration-plan-controls">
+          <label htmlFor="tb-migration-bundle-path">Ruta absoluta del bundle</label>
+          <input
+            id="tb-migration-bundle-path"
+            type="text"
+            value={migrationBundlePath}
+            onChange={(event) => {
+              setMigrationBundlePath(event.target.value);
+              setMigrationPlanReport(null);
+              setMigrationPlanError(null);
+            }}
+            placeholder="E:\\SOPTRAZ\\MigrationBundle"
+            spellCheck={false}
+            autoComplete="off"
+          />
+          <button type="button" className="tb-cleanup-button" onClick={buildMigrationRestorePlan} disabled={migrationPlanBusy || !migrationBundlePath.trim()}>
+            {migrationPlanBusy ? "Verificando todos los archivos…" : "Verificar bundle y crear plan"}
+          </button>
+        </div>
+        <p className="tb-cleanup-note">Esta operación es de solo lectura. No instala drivers, no ejecuta EXE/MSI y no copia datos al Windows nuevo. La compatibilidad con el hardware y el sistema destino debe validarse por separado.</p>
+        {migrationPlanError && <div className="tb-cleanup-warning" role="alert">{migrationPlanError}</div>}
+        {migrationPlanReport && <>
+          <div className="tb-cleanup-metrics">
+            <div><span>Estado</span><strong>{migrationPlanReport.status === "verified_review_required" ? "Integridad verificada" : "Bloqueado"}</strong></div>
+            <div><span>Artefactos</span><strong>{migrationPlanReport.artifacts_verified}</strong></div>
+            <div><span>Bytes verificados</span><strong>{bytesLabel(migrationPlanReport.bytes_verified)}</strong></div>
+            <div><span>Compatibilidad</span><strong>{migrationPlanReport.target_compatibility === "not_assessed" ? "Pendiente" : migrationPlanReport.target_compatibility}</strong></div>
+          </div>
+          <div className="tb-migration-plan-counts">
+            <span>Drivers: <strong>{migrationPlanReport.driver_files}</strong></span>
+            <span>Instaladores: <strong>{migrationPlanReport.installer_files}</strong></span>
+            <span>Datos: <strong>{migrationPlanReport.user_data_files}</strong></span>
+            <span>Inventarios: <strong>{migrationPlanReport.inventory_reports}</strong></span>
+          </div>
+          <div className="tb-migration-plan-items">
+            {migrationPlanReport.items.map((item) => <article className="tb-migration-plan-item" key={item.artifact_id}>
+              <div className="tb-offline-volume-head">
+                <strong>{item.relative_path}</strong>
+                <span className="tb-offline-state">{item.disposition.replace(/_/g, " ")}</span>
+              </div>
+              <div className="tb-offline-evidence">
+                <span>{item.category} · {bytesLabel(item.size_bytes)}</span>
+                <span>Firma: {item.signature_status} · Licencia: {item.license_status}</span>
+                <code>SHA-256 · {item.sha256}</code>
+              </div>
+              {item.blockers.map((blocker, index) => <p className="tb-cleanup-note" key={item.artifact_id + ":blocker:" + index}>Bloqueo: {blocker}</p>)}
+              {item.technician_next_step && <p className="tb-cleanup-note">Siguiente paso: {item.technician_next_step}</p>}
+            </article>)}
+          </div>
+          {migrationPlanReport.warnings.map((warning, index) => <p className="tb-cleanup-note" key={warning.code + index}>{warning.message}</p>)}
+          <div className="tb-cleanup-locked">Ejecución: no · Restauración automática: no · Cambios aplicados: no</div>
         </>}
       </section>
       <section className="tb-cleanup-panel">

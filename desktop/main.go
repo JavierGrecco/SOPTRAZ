@@ -25,6 +25,7 @@ func main() {
 			application.NewService(bindings.NewCleanupBinding()),
 			application.NewService(bindings.NewRescueReadinessBinding()),
 			application.NewService(bindings.NewWindowsOfflineDiscoveryBinding()),
+			application.NewService(bindings.NewWindowsMigrationPlanBinding()),
 			application.NewService(bindings.NewDiskInventoryBinding()),
 			application.NewService(bindings.NewUEFIBootBinding()),
 			application.NewService(bindings.NewUSNJournalBinding()),
