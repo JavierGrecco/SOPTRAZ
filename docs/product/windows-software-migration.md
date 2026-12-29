@@ -25,6 +25,15 @@ El informe muestra nombre, extensión, tipo aproximado, tamaño, hash y estado d
 
 `signature_status_code` conserva el HRESULT de WinTrust cuando está disponible para facilitar el diagnóstico. Ningún estado cambia `restore_readiness=inventory_only`; la restauración requiere además identidad del firmante, procedencia, licencia, dependencias, compatibilidad, bundle validado y aprobación del técnico.
 
+Para diagnóstico técnico, la clasificación HRESULT actual es conservadora:
+
+| HRESULT | Resultado | Motivo |
+|---|---|---|
+| `0x800B0100` | `verification_failed` | `TRUST_E_NOSIGNATURE` es ambiguo entre ausencia de firma y firma inválida. |
+| `0x80092012` / `0x80092013` / `0x800B010E` | `indeterminate` | Falta comprobación/dato de revocación o el servicio de revocación no pudo responder desde la caché. |
+| Otros HRESULT fallidos | `verification_failed` | Fallo de firma, cadena, política o proveedor que requiere diagnóstico. |
+
+
 ## Clasificación para el bundle posterior
 
 | Familia | Qué se debe preservar | Límite |
