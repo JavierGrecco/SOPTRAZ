@@ -40,6 +40,22 @@ func (stalledBundleArtifactReader) Read([]byte) (int, error) {
 	return 0, nil
 }
 
+type cancelAfterReadBundleArtifactReader struct {
+	cancel context.CancelFunc
+	data []byte
+	done bool
+}
+
+func (reader *cancelAfterReadBundleArtifactReader) Read(buffer []byte) (int, error) {
+	if reader.done {
+		return 0, io.EOF
+	}
+	reader.done = true
+	n := copy(buffer, reader.data)
+	reader.cancel()
+	return n, nil
+}
+
 func TestVerifyMigrationBundleArtifactReaderAcceptsExactContent(t *testing.T) {
 	content := []byte("a large artifact is processed in bounded streaming blocks")
 	artifact := artifactForContent("installers/vendor/setup.msi", content, uint64(len(content)), "")
@@ -99,6 +115,11 @@ func TestVerifyMigrationBundleArtifactReaderHonorsCancellationAndNil(t *testing.
 	cancel()
 	if err := VerifyMigrationBundleArtifactReader(ctx, artifact, bytes.NewReader(content)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled verifier error = %v, want context.Canceled", err)
+	}
+	streamCtx, streamCancel := context.WithCancel(context.Background())
+	streamReader := &cancelAfterReadBundleArtifactReader{cancel: streamCancel, data: content}
+	if err := VerifyMigrationBundleArtifactReader(streamCtx, artifact, streamReader); !errors.Is(err, context.Canceled) {
+		t.Fatalf("mid-stream cancellation error = %v, want context.Canceled", err)
 	}
 	if err := VerifyMigrationBundleArtifactReader(context.Background(), artifact, nil); !errors.Is(err, ErrBundleArtifactContentMismatch) {
 		t.Fatalf("nil reader error = %v, want ErrBundleArtifactContentMismatch", err)
