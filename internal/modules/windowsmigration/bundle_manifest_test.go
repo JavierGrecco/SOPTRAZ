@@ -12,13 +12,13 @@ import (
 func bundleArtifact(category, sourceKind, artifactPath, signatureStatus, licenseStatus string, size uint64) MigrationBundleArtifact {
 	hash := sha256.Sum256([]byte("fixture-content"))
 	artifact := MigrationBundleArtifact{
-		Category: category,
-		SourceKind: sourceKind,
-		Path: artifactPath,
-		SizeBytes: size,
-		SHA256: hex.EncodeToString(hash[:]),
+		Category:        category,
+		SourceKind:      sourceKind,
+		Path:            artifactPath,
+		SizeBytes:       size,
+		SHA256:          hex.EncodeToString(hash[:]),
 		SignatureStatus: signatureStatus,
-		LicenseStatus: licenseStatus,
+		LicenseStatus:   licenseStatus,
 	}
 	artifact.ArtifactID = MigrationBundleArtifactID(artifact)
 	return artifact
@@ -27,8 +27,8 @@ func bundleArtifact(category, sourceKind, artifactPath, signatureStatus, license
 func validMigrationBundleManifest() MigrationBundleManifest {
 	return MigrationBundleManifest{
 		SchemaVersion: BundleManifestSchemaVersion,
-		Status: BundleStatusSealed,
-		CreatedAt: time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
+		Status:        BundleStatusSealed,
+		CreatedAt:     time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
 		Artifacts: []MigrationBundleArtifact{
 			bundleArtifact(
 				BundleCategoryDriverFile,
@@ -66,13 +66,13 @@ func validMigrationBundleManifest() MigrationBundleManifest {
 		Warnings: []Warning{
 			{Code: "license_review_pending", Message: "El instalador requiere revisión de licencia antes de su reinstalación."},
 		},
-		RestoreReadiness: BundleRestoreReadinessInventoryOnly,
-		FinalBundleCreated: true,
-		FilesCopied: true,
-		ExecutionEnabled: false,
+		RestoreReadiness:        BundleRestoreReadinessInventoryOnly,
+		FinalBundleCreated:      true,
+		FilesCopied:             true,
+		ExecutionEnabled:        false,
 		AutomaticRestoreEnabled: false,
-		MutationsApplied: false,
-		SecretsIncluded: false,
+		MutationsApplied:        false,
+		SecretsIncluded:         false,
 	}
 }
 
