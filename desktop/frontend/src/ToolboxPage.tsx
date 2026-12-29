@@ -2173,10 +2173,10 @@ export default function ToolboxPage({
                   <div className="tb-offline-evtx-events-heading"><strong>Eventos normalizados</strong><span>Más recientes primero</span></div>
                   {windowsOfflineEVTXReport.probe.events.map((event, index) => <article className="tb-offline-evtx-event" key={event.record_id + ":" + event.event_id + ":" + index}>
                     <div className="tb-offline-evtx-event-meta">
-                      <time>{event.timestamp ? dateLabel(event.timestamp) : "Fecha no disponible"}</time>
+                      <time>{event.timestamp ? new Date(event.timestamp).toLocaleString("es-AR") : "Fecha no disponible"}</time>
                       <span>{event.level}</span>
                     </div>
-                    <strong>{event.category.replaceAll("_", " ")}</strong>
+                    <strong>{event.category.replace(/_/g, " ")}</strong>
                     <small>{event.provider} · ID {event.event_id}{event.record_id ? " · registro " + event.record_id : ""}{event.bugcheck_code ? " · BugCheck " + event.bugcheck_code : ""}</small>
                   </article>)}
                 </div>}
