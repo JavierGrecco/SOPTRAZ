@@ -24,32 +24,32 @@ const (
 var errEVTXProbeFixturePath = errors.New("invalid EVTX probe fixture path")
 
 type EVTXProbeReport struct {
-	SchemaVersion     string    `json:"schema_version"`
-	GeneratedAt       time.Time `json:"generated_at"`
-	Status            string    `json:"status"`
-	Platform          string    `json:"platform"`
-	Architecture      string    `json:"architecture"`
-	FileSizeBytes     int64     `json:"file_size_bytes"`
-	APIAvailable      bool      `json:"api_available"`
-	QuerySucceeded    bool      `json:"query_succeeded"`
-	EventRetrieved    bool      `json:"event_retrieved"`
-	EventRendered     bool      `json:"event_rendered"`
-	EventClosed       bool      `json:"event_closed"`
-	QueryClosed       bool      `json:"query_closed"`
-	QueryCompleted    bool      `json:"query_completed"`
-	NoEvents          bool      `json:"no_events"`
-	EventsInspected   int       `json:"events_inspected"`
-	EventsMatched     int       `json:"events_matched"`
-	ParseFailures     int       `json:"parse_failures"`
-	Truncated         bool      `json:"truncated"`
-	AnalysisStatus    string    `json:"analysis_status"`
+	SchemaVersion     string                    `json:"schema_version"`
+	GeneratedAt       time.Time                 `json:"generated_at"`
+	Status            string                    `json:"status"`
+	Platform          string                    `json:"platform"`
+	Architecture      string                    `json:"architecture"`
+	FileSizeBytes     int64                     `json:"file_size_bytes"`
+	APIAvailable      bool                      `json:"api_available"`
+	QuerySucceeded    bool                      `json:"query_succeeded"`
+	EventRetrieved    bool                      `json:"event_retrieved"`
+	EventRendered     bool                      `json:"event_rendered"`
+	EventClosed       bool                      `json:"event_closed"`
+	QueryClosed       bool                      `json:"query_closed"`
+	QueryCompleted    bool                      `json:"query_completed"`
+	NoEvents          bool                      `json:"no_events"`
+	EventsInspected   int                       `json:"events_inspected"`
+	EventsMatched     int                       `json:"events_matched"`
+	ParseFailures     int                       `json:"parse_failures"`
+	Truncated         bool                      `json:"truncated"`
+	AnalysisStatus    string                    `json:"analysis_status"`
 	Events            []OfflineEVTXEventSummary `json:"events"`
-	ErrorStage        string    `json:"error_stage,omitempty"`
-	Warnings          []Warning `json:"warnings"`
-	MutationsApplied  bool      `json:"mutations_applied"`
-	DiskWritesEnabled bool      `json:"disk_writes_enabled"`
-	ToolsInvoked      bool      `json:"tools_invoked"`
-	ScopeNote         string    `json:"scope_note"`
+	ErrorStage        string                    `json:"error_stage,omitempty"`
+	Warnings          []Warning                 `json:"warnings"`
+	MutationsApplied  bool                      `json:"mutations_applied"`
+	DiskWritesEnabled bool                      `json:"disk_writes_enabled"`
+	ToolsInvoked      bool                      `json:"tools_invoked"`
+	ScopeNote         string                    `json:"scope_note"`
 }
 
 type EVTXProbeSource interface {

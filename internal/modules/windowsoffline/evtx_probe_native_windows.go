@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	evtQueryFilePath           = 0x00000002
-	evtQueryReverseDirection   = 0x00000200
-	evtRenderEventXML          = 1
-	evtxProbeMaxFileBytes      = EVTXStagedMaxFileBytes
-	evtxProbeMaxRenderedBytes  = EVTXEventAnalysisMaxXMLBytes
-	evtxProbeMaxTotalXMLBytes  = 8 << 20
-	evtxProbeMaxEvents         = 128
-	evtxProbeNextTimeoutMs     = 250
+	evtQueryFilePath          = 0x00000002
+	evtQueryReverseDirection  = 0x00000200
+	evtRenderEventXML         = 1
+	evtxProbeMaxFileBytes     = EVTXStagedMaxFileBytes
+	evtxProbeMaxRenderedBytes = EVTXEventAnalysisMaxXMLBytes
+	evtxProbeMaxTotalXMLBytes = 8 << 20
+	evtxProbeMaxEvents        = 128
+	evtxProbeNextTimeoutMs    = 250
 )
 
 var (

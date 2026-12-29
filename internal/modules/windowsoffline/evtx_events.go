@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	EVTXEventAnalysisMaxXMLBytes = 64 << 10
+	EVTXEventAnalysisMaxXMLBytes   = 64 << 10
 	EVTXEventAnalysisMaxDataFields = 128
 )
 
@@ -35,13 +35,13 @@ type OfflineEVTXEventSummary struct {
 
 type offlineEVTXEventXML struct {
 	XMLName xml.Name "xml:\"Event\""
-	System struct {
+	System  struct {
 		Provider struct {
 			Name string "xml:\"Name,attr\""
 		} "xml:\"Provider\""
 		EventID       string "xml:\"EventID\""
 		Level         string "xml:\"Level\""
-		TimeCreated   struct {
+		TimeCreated struct {
 			SystemTime string "xml:\"SystemTime,attr\""
 		} "xml:\"TimeCreated\""
 		EventRecordID string "xml:\"EventRecordID\""

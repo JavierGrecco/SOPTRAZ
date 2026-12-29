@@ -72,14 +72,14 @@ func fixtureEVTXDiscovery() (*fakeEVTXDiscoverySource, Installation, string) {
 
 func completeEVTXProbeReport() EVTXProbeReport {
 	return EVTXProbeReport{
-		Status:         EVTXProbeAvailable,
-		APIAvailable:   true,
-		QuerySucceeded: true,
-		EventRetrieved: true,
-		EventRendered:  true,
-		EventClosed:    true,
-		QueryClosed:    true,
-		QueryCompleted: true,
+		Status:          EVTXProbeAvailable,
+		APIAvailable:    true,
+		QuerySucceeded:  true,
+		EventRetrieved:  true,
+		EventRendered:   true,
+		EventClosed:     true,
+		QueryClosed:     true,
+		QueryCompleted:  true,
 		EventsInspected: 1,
 	}
 }

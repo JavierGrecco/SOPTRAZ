@@ -37,7 +37,9 @@ func TestParseOfflineEVTXEventXMLExtractsOnlyBugcheckCode(t *testing.T) {
 		t.Fatalf("bugcheck summary missing: %+v", summary)
 	}
 	raw, err := json.Marshal(summary)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(strings.ToLower(string(raw)), "sensitive-user") || strings.Contains(string(raw), "Param1") {
 		t.Fatal("summary exposed data outside the explicit allowlist")
 	}
