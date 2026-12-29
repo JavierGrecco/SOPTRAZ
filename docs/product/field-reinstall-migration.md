@@ -33,6 +33,14 @@ Para conservarlos se necesitará un **catálogo de instaladores OEM** aparte. De
 
 **Política de ejecución:** nunca inventar parámetros silenciosos, ejecutar instaladores desconocidos como administrador ni lanzar actualizadores de firmware como parte de una restauración masiva. Los instaladores interactivos se abren de uno en uno, muestran su procedencia y versión, y requieren confirmación del técnico. Un comando silencioso solo se habilita cuando el fabricante documenta exactamente los parámetros y el contexto de uso.
 
+## 1.3 Inventario unificado de migración (primera integración)
+
+Se añadió `soptraz windows-migration-inventory [--driver-bundle <carpeta-absoluta>] [--installer-directory <carpeta-local-absoluta>] [--json]`. El comando reúne en un único informe el inventario de aplicaciones Win32 registrado por Windows, los metadatos de un bundle INF existente (solo después de volver a verificar su manifiesto y cada SHA-256) y los candidatos de instaladores hallados en una carpeta elegida por el técnico.
+
+Los instaladores no se asocian automáticamente con aplicaciones por coincidencia de nombre. La salida separa la cobertura de cada fuente, informa bundles ausentes o inválidos y conserva la advertencia de que la firma Authenticode no equivale a publicador esperado, licencia ni compatibilidad.
+
+**Límite de esta entrega:** produce un inventario compuesto, no el bundle final de migración. No copia instaladores ni drivers, no exporta perfiles/datos/licencias y no ejecuta MSI/EXE/MSIX. Todos los elementos continúan `inventory_only`; la restauración requiere procedencia, identidad del publicador, licencia, dependencias, compatibilidad y aprobación explícita del técnico.
+
 ## 2. Flujo objetivo de reinstalación
 
 El proceso se divide en fases con artefactos verificables y puntos de aprobación.
@@ -137,7 +145,7 @@ Debe haber modo Técnico (controles avanzados y auditoría) y modo Usuario (acci
 | M2 — Restauración INF offline | Primera ruta DISM Add-Driver por INF exacto, bundle verificado, destino revalidado y aprobación | CI completa; pruebas WinPE reales, paquetes de varios fabricantes, arquitectura/build, logs, recuperación y primer boot |
 | M3 — Restauración INF online | Primer comando PnPUtil por INF exacto, con bundle/hash verificado, aprobación y sin reboot automático | CI completa; laboratorio con firmas rechazadas, ranking inferior, reinicio requerido, dispositivos duplicados y verificación post-boot |
 | M4 — OEM installers | catálogo y adquisición desde canales oficiales | Authenticode, modelo, versión/OS, licencia, dependencias y consentimiento |
-| M5 — Inventario de aplicaciones | Win32, MSI, MSIX/Store, portables, dependencias | Diferenciar instaladas, reinstalables y no recuperables; no prometer restauración automática |
+| M5 — Inventario de aplicaciones | Inventario Win32 del registro y candidatos de instaladores con hash/estado de firma | Primera integración compuesta disponible; siguen pendientes MSIX/Store, portables, dependencias y asociación segura de instaladores |
 | M6 — Datos y perfiles | selección de carpetas/datos con verificación | backup probado en otro medio; exclusiones y restauración selectiva |
 | M7 — Reducción/particionado | consulta de reducibilidad y transacción NTFS/GPT | simulación, protección de energía, recovery journal y pruebas de laboratorio |
 | M8 — Windows Setup | instalar imagen oficial y aplicar drivers preboot | UEFI/GPT, BitLocker, VMD/RAID/NVMe, Secure Boot, recuperación |

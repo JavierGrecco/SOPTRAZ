@@ -93,8 +93,9 @@ var defaultInstallerCandidateLimits = installerCandidateLimits{
 }
 
 // ScanInstallerCandidates hashes supported installer-like files in one
-// explicitly selected local directory. It does not recurse, copy, execute,
-// authenticate signatures, or grant permission to restore any package.
+// explicitly selected local directory. On Windows it also checks Authenticode
+// for formats supported by the current WinTrust adapter. It does not recurse,
+// copy, execute or grant permission to restore any package.
 func ScanInstallerCandidates(ctx context.Context, directory string) InstallerCandidateReport {
 	return scanInstallerCandidates(ctx, directory, defaultInstallerCandidateLimits)
 }
