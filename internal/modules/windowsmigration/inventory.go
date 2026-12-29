@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	SchemaVersion = "1.0.0"
+	SchemaVersion             = "1.0.0"
 	RestoreReadinessInventory = "inventory_only"
-	DriverStatusVerified = "verified"
+	DriverStatusVerified      = "verified"
 )
 
 type DriverBundleInput struct {
@@ -37,62 +37,62 @@ type Warning struct {
 }
 
 type Report struct {
-	SchemaVersion           string "json:\"schema_version\""
-	GeneratedAt             time.Time "json:\"generated_at\""
-	Status                  string "json:\"status\""
+	SchemaVersion           string             "json:\"schema_version\""
+	GeneratedAt             time.Time          "json:\"generated_at\""
+	Status                  string             "json:\"status\""
 	ApplicationInventory    ApplicationSection "json:\"application_inventory\""
-	DriverBackup            DriverSection "json:\"driver_backup\""
-	InstallerCandidates     InstallerSection "json:\"installer_candidates\""
-	RestoreReadiness        string "json:\"restore_readiness\""
-	FinalBundleCreated      bool "json:\"final_bundle_created\""
-	FilesCopied             bool "json:\"files_copied\""
-	ExecutionEnabled        bool "json:\"execution_enabled\""
-	AutomaticRestoreEnabled bool "json:\"automatic_restore_enabled\""
-	MutationsApplied        bool "json:\"mutations_applied\""
-	SecretsCollected        bool "json:\"secrets_collected\""
-	SourcePathsExposed      bool "json:\"source_paths_exposed\""
-	Warnings                []Warning "json:\"warnings\""
-	PrivacyNotice           string "json:\"privacy_notice\""
-	ScopeNote               string "json:\"scope_note\""
+	DriverBackup            DriverSection      "json:\"driver_backup\""
+	InstallerCandidates     InstallerSection   "json:\"installer_candidates\""
+	RestoreReadiness        string             "json:\"restore_readiness\""
+	FinalBundleCreated      bool               "json:\"final_bundle_created\""
+	FilesCopied             bool               "json:\"files_copied\""
+	ExecutionEnabled        bool               "json:\"execution_enabled\""
+	AutomaticRestoreEnabled bool               "json:\"automatic_restore_enabled\""
+	MutationsApplied        bool               "json:\"mutations_applied\""
+	SecretsCollected        bool               "json:\"secrets_collected\""
+	SourcePathsExposed      bool               "json:\"source_paths_exposed\""
+	Warnings                []Warning          "json:\"warnings\""
+	PrivacyNotice           string             "json:\"privacy_notice\""
+	ScopeNote               string             "json:\"scope_note\""
 }
 
 type ApplicationSection struct {
-	Status                string "json:\"status\""
-	InspectedRegistryKeys int "json:\"inspected_registry_keys\""
-	MissingRegistryKeys   int "json:\"missing_registry_keys\""
-	InspectedApplications int "json:\"inspected_applications\""
-	EntryCount            int "json:\"entry_count\""
-	Truncated             bool "json:\"truncated\""
-	Entries               []windowssoftware.Entry "json:\"entries\""
+	Status                string                    "json:\"status\""
+	InspectedRegistryKeys int                       "json:\"inspected_registry_keys\""
+	MissingRegistryKeys   int                       "json:\"missing_registry_keys\""
+	InspectedApplications int                       "json:\"inspected_applications\""
+	EntryCount            int                       "json:\"entry_count\""
+	Truncated             bool                      "json:\"truncated\""
+	Entries               []windowssoftware.Entry   "json:\"entries\""
 	Warnings              []windowssoftware.Warning "json:\"warnings\""
-	RestoreReadiness      string "json:\"restore_readiness\""
+	RestoreReadiness      string                    "json:\"restore_readiness\""
 }
 
 type DriverSection struct {
-	Status                       string "json:\"status\""
-	FilesVerified                uint32 "json:\"files_verified\""
-	BytesVerified                uint64 "json:\"bytes_verified\""
-	Files                        []windowsdrivers.FileRecord "json:\"files\""
+	Status                       string                         "json:\"status\""
+	FilesVerified                uint32                         "json:\"files_verified\""
+	BytesVerified                uint64                         "json:\"bytes_verified\""
+	Files                        []windowsdrivers.FileRecord    "json:\"files\""
 	Packages                     []windowsdrivers.DriverPackage "json:\"packages\""
-	DestinationScope             string "json:\"destination_scope,omitempty\""
-	DestinationIsIndependentDisk bool "json:\"destination_is_independent_disk\""
-	DestinationSharesSourceDisk  bool "json:\"destination_shares_source_disk\""
-	SignatureStatus              string "json:\"driver_signature_status\""
-	HardwareCompatibility        string "json:\"hardware_compatibility_status\""
-	RestoreReadiness             string "json:\"restore_readiness\""
+	DestinationScope             string                         "json:\"destination_scope,omitempty\""
+	DestinationIsIndependentDisk bool                           "json:\"destination_is_independent_disk\""
+	DestinationSharesSourceDisk  bool                           "json:\"destination_shares_source_disk\""
+	SignatureStatus              string                         "json:\"driver_signature_status\""
+	HardwareCompatibility        string                         "json:\"hardware_compatibility_status\""
+	RestoreReadiness             string                         "json:\"restore_readiness\""
 }
 
 type InstallerSection struct {
-	Status                string "json:\"status\""
-	DirectoryEntries      int "json:\"directory_entries_inspected\""
-	CandidatesHashed      int "json:\"candidates_hashed\""
-	CandidatesSkipped     int "json:\"candidates_skipped\""
-	BytesHashed           uint64 "json:\"bytes_hashed\""
-	SignatureVerification string "json:\"signature_verification\""
-	LicenseReview         string "json:\"license_review\""
+	Status                string                               "json:\"status\""
+	DirectoryEntries      int                                  "json:\"directory_entries_inspected\""
+	CandidatesHashed      int                                  "json:\"candidates_hashed\""
+	CandidatesSkipped     int                                  "json:\"candidates_skipped\""
+	BytesHashed           uint64                               "json:\"bytes_hashed\""
+	SignatureVerification string                               "json:\"signature_verification\""
+	LicenseReview         string                               "json:\"license_review\""
 	Candidates            []windowssoftware.InstallerCandidate "json:\"candidates\""
-	Warnings              []windowssoftware.Warning "json:\"warnings\""
-	RestoreReadiness      string "json:\"restore_readiness\""
+	Warnings              []windowssoftware.Warning            "json:\"warnings\""
+	RestoreReadiness      string                               "json:\"restore_readiness\""
 }
 
 func BuildInventory(ctx context.Context, input Inputs) (Report, error) {
