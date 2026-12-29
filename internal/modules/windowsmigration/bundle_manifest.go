@@ -31,20 +31,20 @@ const (
 	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.
 	BundleStatusSealed                  = "sealed"
 	BundleRestoreReadinessInventoryOnly = "inventory_only"
-	BundleDestinationScopeOtherDisk = "other-disk"
+	BundleDestinationScopeOtherDisk     = "other-disk"
 
 	BundleCategoryDriverFile           = "driver_package_file"
-	BundleCategoryDriverManifest = "driver_backup_manifest"
+	BundleCategoryDriverManifest       = "driver_backup_manifest"
 	BundleCategoryOEMInstaller         = "oem_installer"
 	BundleCategoryApplicationInstaller = "application_installer"
 	BundleCategoryUserSelectedData     = "user_selected_data"
 	BundleCategoryInventoryReport      = "inventory_report"
 
-	BundleSourceDriverBackup      = "verified_driver_backup"
+	BundleSourceDriverBackup         = "verified_driver_backup"
 	BundleSourceDriverBackupManifest = "verified_driver_backup_manifest"
-	BundleSourceSelectedInstaller = "technician_selected_installer"
-	BundleSourceSelectedData      = "technician_selected_data"
-	BundleSourceInventory         = "system_inventory"
+	BundleSourceSelectedInstaller    = "technician_selected_installer"
+	BundleSourceSelectedData         = "technician_selected_data"
+	BundleSourceInventory            = "system_inventory"
 
 	BundleSignatureNotChecked         = "not_checked"
 	BundleSignatureTrusted            = "trusted"
@@ -66,23 +66,23 @@ var ErrBundleManifestInvalid = errors.New("migration bundle manifest is invalid"
 // command file: no executable path, arguments, credentials or license keys
 // are part of this schema.
 type MigrationBundleManifest struct {
-	SchemaVersion           string                    `json:"schema_version"`
-	Status                  string                    `json:"status"`
-	CreatedAt               time.Time                 `json:"created_at"`
-	SourcePhysicalDiskFingerprint string `json:"source_physical_disk_fingerprint"`
-	DestinationScope string `json:"destination_scope"`
-	DestinationPhysicalDiskFingerprints []string `json:"destination_physical_disk_fingerprints"`
-	DestinationVerifiedDifferentDisk bool `json:"destination_verified_different_disk"`
-	DestinationWritesPerformed bool `json:"destination_writes_performed"`
-	Artifacts               []MigrationBundleArtifact `json:"artifacts"`
-	Warnings                []Warning                 `json:"warnings"`
-	RestoreReadiness        string                    `json:"restore_readiness"`
-	FinalBundleCreated      bool                      `json:"final_bundle_created"`
-	FilesCopied             bool                      `json:"files_copied"`
-	ExecutionEnabled        bool                      `json:"execution_enabled"`
-	AutomaticRestoreEnabled bool                      `json:"automatic_restore_enabled"`
-	MutationsApplied        bool                      `json:"mutations_applied"`
-	SecretsIncluded         bool                      `json:"secrets_included"`
+	SchemaVersion                       string                    `json:"schema_version"`
+	Status                              string                    `json:"status"`
+	CreatedAt                           time.Time                 `json:"created_at"`
+	SourcePhysicalDiskFingerprint       string                    `json:"source_physical_disk_fingerprint"`
+	DestinationScope                    string                    `json:"destination_scope"`
+	DestinationPhysicalDiskFingerprints []string                  `json:"destination_physical_disk_fingerprints"`
+	DestinationVerifiedDifferentDisk    bool                      `json:"destination_verified_different_disk"`
+	DestinationWritesPerformed          bool                      `json:"destination_writes_performed"`
+	Artifacts                           []MigrationBundleArtifact `json:"artifacts"`
+	Warnings                            []Warning                 `json:"warnings"`
+	RestoreReadiness                    string                    `json:"restore_readiness"`
+	FinalBundleCreated                  bool                      `json:"final_bundle_created"`
+	FilesCopied                         bool                      `json:"files_copied"`
+	ExecutionEnabled                    bool                      `json:"execution_enabled"`
+	AutomaticRestoreEnabled             bool                      `json:"automatic_restore_enabled"`
+	MutationsApplied                    bool                      `json:"mutations_applied"`
+	SecretsIncluded                     bool                      `json:"secrets_included"`
 }
 
 // MigrationBundleArtifact contains only a relative path and content identity.

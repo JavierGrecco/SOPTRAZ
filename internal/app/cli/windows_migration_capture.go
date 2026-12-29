@@ -102,9 +102,9 @@ func runWindowsMigrationCapture(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	report, err := windowsmigration.CaptureMigrationBundle(ctx, windowsmigration.MigrationBundleCaptureRequest{
 		DriverBundleDirectory: driverBundle,
-		InstallerDirectory: installerDirectory,
-		SelectedInstallers: selected,
-		DestinationDirectory: destination,
+		InstallerDirectory:    installerDirectory,
+		SelectedInstallers:    selected,
+		DestinationDirectory:  destination,
 	}, windowsmigration.BundleCaptureDependencies{
 		Files: windowsmigration.NewNativeBundleFileSystem(),
 		InspectDestination: func(ctx context.Context, sourceDiskID, destinationDirectory string) ([]string, error) {

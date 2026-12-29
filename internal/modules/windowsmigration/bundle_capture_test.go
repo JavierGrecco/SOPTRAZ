@@ -18,7 +18,7 @@ import (
 
 type testMigrationBundleFileSystem struct {
 	availableBytes uint64
-	failRemove bool
+	failRemove     bool
 }
 
 func (fsys testMigrationBundleFileSystem) ValidateDirectory(path string) error {
@@ -129,7 +129,7 @@ func stringsSplitBundlePath(value string) []string {
 
 func captureTestDependencies(inspector BundleDestinationInspector) BundleCaptureDependencies {
 	return BundleCaptureDependencies{
-		Files: testMigrationBundleFileSystem{},
+		Files:              testMigrationBundleFileSystem{},
 		InspectDestination: inspector,
 		Now: func() time.Time {
 			return time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)
@@ -148,7 +148,7 @@ func TestCaptureMigrationBundleCopiesAndReverifiesDriverBackup(t *testing.T) {
 	destination := t.TempDir()
 	report, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
 		DriverBundleDirectory: source,
-		DestinationDirectory: destination,
+		DestinationDirectory:  destination,
 	}, captureTestDependencies(testDestinationInspector()))
 	if err != nil {
 		t.Fatalf("CaptureMigrationBundle() error = %v", err)
@@ -196,13 +196,13 @@ func TestCaptureMigrationBundleCopiesOnlySelectedInstallers(t *testing.T) {
 			Status: "available",
 			Candidates: []windowssoftware.InstallerCandidate{
 				{
-					FileName: "OEMSetup.msi",
-					Extension: ".msi",
-					PackageKind: windowssoftware.InstallerKindMSI,
-					SizeBytes: uint64(len(selectedBytes)),
-					SHA256: hex.EncodeToString(hash[:]),
-					SignatureStatus: windowssoftware.SignatureTrusted,
-					LicenseStatus: windowssoftware.LicenseNotReviewed,
+					FileName:         "OEMSetup.msi",
+					Extension:        ".msi",
+					PackageKind:      windowssoftware.InstallerKindMSI,
+					SizeBytes:        uint64(len(selectedBytes)),
+					SHA256:           hex.EncodeToString(hash[:]),
+					SignatureStatus:  windowssoftware.SignatureTrusted,
+					LicenseStatus:    windowssoftware.LicenseNotReviewed,
 					RestoreReadiness: windowssoftware.RestoreReadinessInventoryOnly,
 				},
 			},
@@ -211,8 +211,8 @@ func TestCaptureMigrationBundleCopiesOnlySelectedInstallers(t *testing.T) {
 	}
 	report, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
 		DriverBundleDirectory: source,
-		InstallerDirectory: installerDirectory,
-		DestinationDirectory: destination,
+		InstallerDirectory:    installerDirectory,
+		DestinationDirectory:  destination,
 		SelectedInstallers: []SelectedMigrationInstaller{{
 			FileName: "OEMSetup.msi",
 			Category: BundleCategoryOEMInstaller,
@@ -248,7 +248,7 @@ func TestCaptureMigrationBundleRejectsDestinationIdentityChange(t *testing.T) {
 	}
 	_, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
 		DriverBundleDirectory: source,
-		DestinationDirectory: destination,
+		DestinationDirectory:  destination,
 	}, captureTestDependencies(inspector))
 	if !errors.Is(err, ErrBundleCaptureDestinationChanged) {
 		t.Fatalf("capture error = %v, want destination identity change", err)
@@ -266,7 +266,7 @@ func TestCaptureMigrationBundleStopsBeforeWritingWhenSpaceIsInsufficient(t *test
 	dependencies.Files = testMigrationBundleFileSystem{availableBytes: 1}
 	_, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
 		DriverBundleDirectory: source,
-		DestinationDirectory: destination,
+		DestinationDirectory:  destination,
 	}, dependencies)
 	if !errors.Is(err, ErrBundleCaptureInsufficientSpace) {
 		t.Fatalf("capture error = %v, want insufficient-space error", err)
@@ -292,7 +292,7 @@ func TestCaptureMigrationBundleReportsFailedStagingCleanup(t *testing.T) {
 	dependencies.Files = testMigrationBundleFileSystem{failRemove: true}
 	report, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
 		DriverBundleDirectory: source,
-		DestinationDirectory: destination,
+		DestinationDirectory:  destination,
 	}, dependencies)
 	if !errors.Is(err, ErrBundleCaptureCleanupRequired) || !report.CleanupRequired || report.Status != "cleanup_required" {
 		t.Fatalf("cleanup failure was not disclosed: report=%#v err=%v", report, err)

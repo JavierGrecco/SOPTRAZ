@@ -26,14 +26,14 @@ func bundleArtifact(category, sourceKind, artifactPath, signatureStatus, license
 
 func validMigrationBundleManifest() MigrationBundleManifest {
 	return MigrationBundleManifest{
-		SchemaVersion: BundleManifestSchemaVersion,
-		Status:        BundleStatusSealed,
-		CreatedAt:     time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
-		SourcePhysicalDiskFingerprint: "sha256:" + strings.Repeat("a", 64),
-		DestinationScope: BundleDestinationScopeOtherDisk,
+		SchemaVersion:                       BundleManifestSchemaVersion,
+		Status:                              BundleStatusSealed,
+		CreatedAt:                           time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
+		SourcePhysicalDiskFingerprint:       "sha256:" + strings.Repeat("a", 64),
+		DestinationScope:                    BundleDestinationScopeOtherDisk,
 		DestinationPhysicalDiskFingerprints: []string{"sha256:" + strings.Repeat("b", 64)},
-		DestinationVerifiedDifferentDisk: true,
-		DestinationWritesPerformed: true,
+		DestinationVerifiedDifferentDisk:    true,
+		DestinationWritesPerformed:          true,
 		Artifacts: []MigrationBundleArtifact{
 			bundleArtifact(
 				BundleCategoryDriverFile,

@@ -15,19 +15,19 @@ import (
 )
 
 const (
-	bundleFileAttributeOffline = 0x00001000
-	bundleFileAttributeRecallOnOpen = 0x00040000
+	bundleFileAttributeOffline            = 0x00001000
+	bundleFileAttributeRecallOnOpen       = 0x00040000
 	bundleFileAttributeRecallOnDataAccess = 0x00400000
-	bundleFileAttributeNormal = 0x00000080
-	bundleFileFlagWriteThrough = 0x80000000
-	bundleMoveFileWriteThrough = 0x00000008
+	bundleFileAttributeNormal             = 0x00000080
+	bundleFileFlagWriteThrough            = 0x80000000
+	bundleMoveFileWriteThrough            = 0x00000008
 )
 
 var (
-	bundleKernel32 = windows.NewLazySystemDLL("kernel32.dll")
-	bundleGetAttributes = bundleKernel32.NewProc("GetFileAttributesW")
+	bundleKernel32         = windows.NewLazySystemDLL("kernel32.dll")
+	bundleGetAttributes    = bundleKernel32.NewProc("GetFileAttributesW")
 	bundleGetDiskFreeSpace = bundleKernel32.NewProc("GetDiskFreeSpaceExW")
-	bundleMoveFile = bundleKernel32.NewProc("MoveFileExW")
+	bundleMoveFile         = bundleKernel32.NewProc("MoveFileExW")
 )
 
 type nativeMigrationBundleFileSystem struct{}

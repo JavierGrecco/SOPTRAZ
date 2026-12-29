@@ -22,17 +22,17 @@ import (
 )
 
 const (
-	BundleCaptureTimeout = 60 * time.Minute
+	BundleCaptureTimeout               = 60 * time.Minute
 	BundleFreeSpaceSafetyMargin uint64 = 64 << 20
 )
 
 var (
-	ErrBundleCaptureInvalid = errors.New("migration bundle capture request is invalid")
-	ErrBundleCaptureDestinationChanged = errors.New("migration bundle destination identity changed")
-	ErrBundleCaptureInsufficientSpace = errors.New("migration bundle destination has insufficient free space")
-	ErrBundleCaptureUnsupported = errors.New("native migration bundle capture is unsupported on this platform")
+	ErrBundleCaptureInvalid               = errors.New("migration bundle capture request is invalid")
+	ErrBundleCaptureDestinationChanged    = errors.New("migration bundle destination identity changed")
+	ErrBundleCaptureInsufficientSpace     = errors.New("migration bundle destination has insufficient free space")
+	ErrBundleCaptureUnsupported           = errors.New("native migration bundle capture is unsupported on this platform")
 	ErrBundleCaptureFileSystemUnavailable = errors.New("migration bundle file system is unavailable")
-	ErrBundleCaptureCleanupRequired = errors.New("migration bundle staging cleanup requires technician attention")
+	ErrBundleCaptureCleanupRequired       = errors.New("migration bundle staging cleanup requires technician attention")
 )
 
 type BundleSyncWriteCloser interface {
@@ -60,11 +60,11 @@ type BundleFileSystem interface {
 type BundleDestinationInspector func(context.Context, string, string) ([]string, error)
 
 type BundleCaptureDependencies struct {
-	Files BundleFileSystem
-	InspectDestination BundleDestinationInspector
+	Files                      BundleFileSystem
+	InspectDestination         BundleDestinationInspector
 	ValidateInstallerDirectory func(string) error
-	ScanInstallers func(context.Context, string) (windowssoftware.InstallerCandidateReport, error)
-	Now func() time.Time
+	ScanInstallers             func(context.Context, string) (windowssoftware.InstallerCandidateReport, error)
+	Now                        func() time.Time
 }
 
 type SelectedMigrationInstaller struct {
@@ -74,31 +74,31 @@ type SelectedMigrationInstaller struct {
 
 type MigrationBundleCaptureRequest struct {
 	DriverBundleDirectory string
-	InstallerDirectory string
-	SelectedInstallers []SelectedMigrationInstaller
-	DestinationDirectory string
+	InstallerDirectory    string
+	SelectedInstallers    []SelectedMigrationInstaller
+	DestinationDirectory  string
 }
 
 type MigrationBundleCaptureReport struct {
-	Status string `json:"status"`
-	DestinationDirectory string `json:"destination_directory,omitempty"`
-	DestinationScope string `json:"destination_scope"`
-	FilesCopied int `json:"files_copied"`
-	BytesCopied uint64 `json:"bytes_copied"`
-	Manifest MigrationBundleManifest `json:"manifest"`
-	AutomaticRestoreEnabled bool `json:"automatic_restore_enabled"`
-	ExecutionEnabled bool `json:"execution_enabled"`
-	MutationsApplied bool `json:"mutations_applied"`
-	CleanupRequired bool `json:"cleanup_required"`
-	Warnings []Warning `json:"warnings"`
+	Status                  string                  `json:"status"`
+	DestinationDirectory    string                  `json:"destination_directory,omitempty"`
+	DestinationScope        string                  `json:"destination_scope"`
+	FilesCopied             int                     `json:"files_copied"`
+	BytesCopied             uint64                  `json:"bytes_copied"`
+	Manifest                MigrationBundleManifest `json:"manifest"`
+	AutomaticRestoreEnabled bool                    `json:"automatic_restore_enabled"`
+	ExecutionEnabled        bool                    `json:"execution_enabled"`
+	MutationsApplied        bool                    `json:"mutations_applied"`
+	CleanupRequired         bool                    `json:"cleanup_required"`
+	Warnings                []Warning               `json:"warnings"`
 }
 
 type migrationBundleCopy struct {
-	artifact MigrationBundleArtifact
-	sourceRoot string
+	artifact       MigrationBundleArtifact
+	sourceRoot     string
 	sourceRelative string
-	sourcePath string
-	inline []byte
+	sourcePath     string
+	inline         []byte
 }
 
 func NewNativeBundleFileSystem() BundleFileSystem {
@@ -114,13 +114,13 @@ func CaptureMigrationBundle(
 	dependencies BundleCaptureDependencies,
 ) (report MigrationBundleCaptureReport, resultErr error) {
 	report = MigrationBundleCaptureReport{
-		Status: "blocked",
-		DestinationScope: BundleDestinationScopeOtherDisk,
+		Status:                  "blocked",
+		DestinationScope:        BundleDestinationScopeOtherDisk,
 		AutomaticRestoreEnabled: false,
-		ExecutionEnabled: false,
-		MutationsApplied: false,
-		CleanupRequired: false,
-		Warnings: []Warning{},
+		ExecutionEnabled:        false,
+		MutationsApplied:        false,
+		CleanupRequired:         false,
+		Warnings:                []Warning{},
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -187,7 +187,7 @@ func CaptureMigrationBundle(
 	}
 	copies = append(copies, migrationBundleCopy{
 		artifact: driverManifestArtifact,
-		inline: driverManifestBytes,
+		inline:   driverManifestBytes,
 	})
 	for _, file := range driverBundle.Manifest.Files {
 		targetPath := "drivers/" + file.Path
@@ -207,10 +207,10 @@ func CaptureMigrationBundle(
 			return report, err
 		}
 		copies = append(copies, migrationBundleCopy{
-			artifact: artifact,
-			sourceRoot: driverBundle.Root,
+			artifact:       artifact,
+			sourceRoot:     driverBundle.Root,
 			sourceRelative: file.Path,
-			sourcePath: filepath.Join(driverBundle.Root, filepath.FromSlash(file.Path)),
+			sourcePath:     filepath.Join(driverBundle.Root, filepath.FromSlash(file.Path)),
 		})
 	}
 
@@ -281,10 +281,10 @@ func CaptureMigrationBundle(
 				return report, err
 			}
 			copies = append(copies, migrationBundleCopy{
-				artifact: artifact,
-				sourceRoot: installerRoot,
+				artifact:       artifact,
+				sourceRoot:     installerRoot,
 				sourceRelative: candidate.FileName,
-				sourcePath: filepath.Join(installerRoot, candidate.FileName),
+				sourcePath:     filepath.Join(installerRoot, candidate.FileName),
 			})
 		}
 	} else if request.InstallerDirectory != "" {
@@ -326,23 +326,23 @@ func CaptureMigrationBundle(
 		createdAt = dependencies.Now().UTC().Round(0)
 	}
 	manifest := MigrationBundleManifest{
-		SchemaVersion: BundleManifestSchemaVersion,
-		Status: BundleStatusSealed,
-		CreatedAt: createdAt,
-		SourcePhysicalDiskFingerprint: sourceDiskID,
-		DestinationScope: BundleDestinationScopeOtherDisk,
+		SchemaVersion:                       BundleManifestSchemaVersion,
+		Status:                              BundleStatusSealed,
+		CreatedAt:                           createdAt,
+		SourcePhysicalDiskFingerprint:       sourceDiskID,
+		DestinationScope:                    BundleDestinationScopeOtherDisk,
 		DestinationPhysicalDiskFingerprints: destinationIDs,
-		DestinationVerifiedDifferentDisk: true,
-		DestinationWritesPerformed: true,
-		Artifacts: artifacts,
-		Warnings: warnings,
-		RestoreReadiness: BundleRestoreReadinessInventoryOnly,
-		FinalBundleCreated: true,
-		FilesCopied: true,
-		ExecutionEnabled: false,
-		AutomaticRestoreEnabled: false,
-		MutationsApplied: false,
-		SecretsIncluded: false,
+		DestinationVerifiedDifferentDisk:    true,
+		DestinationWritesPerformed:          true,
+		Artifacts:                           artifacts,
+		Warnings:                            warnings,
+		RestoreReadiness:                    BundleRestoreReadinessInventoryOnly,
+		FinalBundleCreated:                  true,
+		FilesCopied:                         true,
+		ExecutionEnabled:                    false,
+		AutomaticRestoreEnabled:             false,
+		MutationsApplied:                    false,
+		SecretsIncluded:                     false,
 	}
 	if err := ValidateMigrationBundleManifest(manifest); err != nil {
 		return report, err
@@ -629,13 +629,13 @@ func newBundleArtifact(
 	hash, signatureStatus, licenseStatus string,
 ) (MigrationBundleArtifact, error) {
 	artifact := MigrationBundleArtifact{
-		Category: category,
-		SourceKind: sourceKind,
-		Path: path,
-		SizeBytes: size,
-		SHA256: strings.ToLower(hash),
+		Category:        category,
+		SourceKind:      sourceKind,
+		Path:            path,
+		SizeBytes:       size,
+		SHA256:          strings.ToLower(hash),
 		SignatureStatus: signatureStatus,
-		LicenseStatus: licenseStatus,
+		LicenseStatus:   licenseStatus,
 	}
 	artifact.ArtifactID = MigrationBundleArtifactID(artifact)
 	if err := validateBundleArtifact(artifact); err != nil {
