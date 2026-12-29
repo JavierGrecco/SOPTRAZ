@@ -9,14 +9,13 @@ import (
 	"time"
 )
 
-func bundleArtifact(category, sourceKind, artifactPath, signatureStatus, licenseStatus string, size int) MigrationBundleArtifact {
-	content := []byte(strings.Repeat("x", size))
-	hash := sha256.Sum256(content)
+func bundleArtifact(category, sourceKind, artifactPath, signatureStatus, licenseStatus string, size uint64) MigrationBundleArtifact {
+	hash := sha256.Sum256([]byte("fixture-content"))
 	artifact := MigrationBundleArtifact{
 		Category: category,
 		SourceKind: sourceKind,
 		Path: artifactPath,
-		SizeBytes: uint64(size),
+		SizeBytes: size,
 		SHA256: hex.EncodeToString(hash[:]),
 		SignatureStatus: signatureStatus,
 		LicenseStatus: licenseStatus,
@@ -187,7 +186,7 @@ func TestValidateMigrationBundleManifestRejectsTamperedIdentityAndLimits(t *test
 				"installers/package-"+string(rune('a'+index))+".msi",
 				BundleSignatureTrusted,
 				BundleLicenseNotReviewed,
-				int(MaxBundleArtifactBytes),
+				MaxBundleArtifactBytes,
 			))
 		}
 		if err := ValidateMigrationBundleManifest(manifest); err == nil {
