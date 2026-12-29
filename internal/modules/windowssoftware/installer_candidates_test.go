@@ -19,6 +19,8 @@ func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T)
 		"Vendor.exe":        []byte("exe bytes"),
 		"Store.msix":        []byte("msix bytes"),
 		"Bundle.msixbundle": []byte("bundle bytes"),
+		"Driver.cab":        []byte("cab bytes"),
+		"Update.msu":        []byte("update bytes"),
 		"Photo.jpg":         []byte("not an installer"),
 	}
 	for name, data := range payloads {
@@ -30,7 +32,7 @@ func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T)
 		t.Fatal(err)
 	}
 	report := ScanInstallerCandidates(context.Background(), root)
-	if report.Status != "partial" || report.CandidatesHashed != 5 || report.CandidatesSkipped != 0 {
+	if report.Status != "partial" || report.CandidatesHashed != 7 || report.CandidatesSkipped != 0 {
 		t.Fatalf("unexpected scan result: %#v", report)
 	}
 	if report.FilesCopied || report.ExecutionEnabled || report.MutationsApplied || report.SourcePathExposed ||

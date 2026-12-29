@@ -43,15 +43,15 @@ const (
 )
 
 type InstallerCandidate struct {
-	FileName         string `json:"file_name"`
-	Extension        string `json:"extension"`
-	PackageKind      string `json:"package_kind"`
-	SizeBytes        uint64 `json:"size_bytes"`
+	FileName            string `json:"file_name"`
+	Extension           string `json:"extension"`
+	PackageKind         string `json:"package_kind"`
+	SizeBytes           uint64 `json:"size_bytes"`
 	SHA256              string `json:"sha256"`
 	SignatureStatus     string `json:"signature_status"`
 	SignatureStatusCode string `json:"signature_status_code,omitempty"`
 	LicenseStatus       string `json:"license_status"`
-	RestoreReadiness string `json:"restore_readiness"`
+	RestoreReadiness    string `json:"restore_readiness"`
 }
 
 type InstallerCandidateReport struct {
@@ -113,7 +113,7 @@ func scanInstallerCandidates(ctx context.Context, directory string, limits insta
 		LicenseReview:         LicenseNotReviewed,
 		RestoreReadiness:      RestoreReadinessInventoryOnly,
 		PrivacyNotice:         "El informe muestra nombres de archivo, tipo aproximado, tamaño, hash y estado de firma; no publica la ruta de origen ni lee claves, comandos o datos internos de aplicaciones. Los nombres pueden contener información empresarial o personal y deben revisarse antes de compartir.",
-		ScopeNote:             "Inspección no recursiva de una carpeta local elegida por el técnico. En Windows, EXE/MSI/MSP/CAB se verifican con Authenticode WinTrust V2 usando solo certificados y datos de revocación ya almacenados en caché; no se realizan consultas de red. MSIX/Appx y ZIP quedan sin verificador en esta etapa. No se extrae todavía la identidad del firmante ni se compara con el publicador esperado. El hash identifica los bytes observados, no autentica por sí solo al proveedor. Cada candidato sigue inventory_only; no se habilita la restauración.",
+		ScopeNote:             "Inspección no recursiva de una carpeta local elegida por el técnico. En Windows, EXE/MSI/MSP/CAB se verifican con Authenticode WinTrust V2 usando solo certificados y datos de revocación ya almacenados en caché; no se realizan consultas de red. MSIX/Appx, MSU y ZIP quedan sin verificador en esta etapa. No se extrae todavía la identidad del firmante ni se compara con el publicador esperado. El hash identifica los bytes observados, no autentica por sí solo al proveedor. Cada candidato sigue inventory_only; no se habilita la restauración.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
