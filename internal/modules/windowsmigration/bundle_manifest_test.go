@@ -243,7 +243,7 @@ func TestDecodeMigrationBundleManifestUsesStrictJSONAndSchema(t *testing.T) {
 		t.Fatal("unknown manifest field was accepted")
 	}
 
-	if _, err := DecodeMigrationBundleManifest([]byte(`{"schema_version":"1.0.0","value":"\\uD800"}`)); err == nil {
+	if _, err := DecodeMigrationBundleManifest([]byte(`{"schema_version":"1.0.0","value":"\uD800"}`)); err == nil {
 		t.Fatal("unpaired UTF-16 surrogate was accepted")
 	}
 }
