@@ -16,13 +16,13 @@ func artifactForContent(path string, content []byte, declaredSize uint64, hashVa
 		hashValue = hex.EncodeToString(hash[:])
 	}
 	artifact := MigrationBundleArtifact{
-		Category: BundleCategoryOEMInstaller,
-		SourceKind: BundleSourceSelectedInstaller,
-		Path: path,
-		SizeBytes: declaredSize,
-		SHA256: hashValue,
+		Category:        BundleCategoryOEMInstaller,
+		SourceKind:      BundleSourceSelectedInstaller,
+		Path:            path,
+		SizeBytes:       declaredSize,
+		SHA256:          hashValue,
 		SignatureStatus: BundleSignatureTrusted,
-		LicenseStatus: BundleLicenseNotReviewed,
+		LicenseStatus:   BundleLicenseNotReviewed,
 	}
 	artifact.ArtifactID = MigrationBundleArtifactID(artifact)
 	return artifact
@@ -42,8 +42,8 @@ func (stalledBundleArtifactReader) Read([]byte) (int, error) {
 
 type cancelAfterReadBundleArtifactReader struct {
 	cancel context.CancelFunc
-	data []byte
-	done bool
+	data   []byte
+	done   bool
 }
 
 func (reader *cancelAfterReadBundleArtifactReader) Read(buffer []byte) (int, error) {
@@ -67,24 +67,24 @@ func TestVerifyMigrationBundleArtifactReaderAcceptsExactContent(t *testing.T) {
 func TestVerifyMigrationBundleArtifactReaderRejectsShortLongAndModifiedContent(t *testing.T) {
 	content := []byte("verified bytes")
 	cases := []struct {
-		name string
+		name     string
 		artifact MigrationBundleArtifact
-		reader io.Reader
+		reader   io.Reader
 	}{
 		{
-			name: "short stream",
+			name:     "short stream",
 			artifact: artifactForContent("installers/short.msi", content, uint64(len(content)+1), ""),
-			reader: bytes.NewReader(content),
+			reader:   bytes.NewReader(content),
 		},
 		{
-			name: "long stream",
+			name:     "long stream",
 			artifact: artifactForContent("installers/long.msi", content, uint64(len(content)-1), ""),
-			reader: bytes.NewReader(content),
+			reader:   bytes.NewReader(content),
 		},
 		{
-			name: "modified bytes",
+			name:     "modified bytes",
 			artifact: artifactForContent("installers/modified.msi", content, uint64(len(content)), stringHash("different bytes")),
-			reader: bytes.NewReader(content),
+			reader:   bytes.NewReader(content),
 		},
 	}
 	for _, testCase := range cases {
