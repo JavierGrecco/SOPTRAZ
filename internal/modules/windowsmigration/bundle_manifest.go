@@ -243,7 +243,7 @@ func validBundlePath(value string) bool {
 		if part == "" || part == "." || part == ".." ||
 			strings.TrimSpace(part) != part ||
 			strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") ||
-			strings.ContainsAny(part, "<>\\"|?*") ||
+			strings.ContainsAny(part, "<>\"|?*") ||
 			!validBundleText(part, 255) {
 			return false
 		}
