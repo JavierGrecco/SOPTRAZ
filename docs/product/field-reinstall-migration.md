@@ -2,8 +2,7 @@
 
 **Propósito:** conservar lo que realmente puede reinstalarse y guiar una migración de Windows sin prometer que una lista de drivers equivale a una copia completa del equipo.
 
-**Estado a 2026-12-29:** hay una primera exportación de paquetes de controladores de terceros INF desde una instalación Windows offline mediante DISM, con manifiesto y SHA-256. Se admiten dos ubicaciones de staging: otro disco físico (preferida) y otra partición del mismo disco (menor garantía). Se añadieron dos rutas separadas de restauración INF: online con PnPUtil y offline con DISM /Add-Driver por paquete seleccionado, ambas con verificación del bundle, aprobación explícita y sin reinicio automático. La nueva ruta offline todavía requiere CI y pruebas reales en WinPE/VM antes de considerarse validada en campo. Siguen pendientes la captura completa de instaladores OEM, el inventario/restaurador de aplicaciones y un instalador Windows integrado en un medio USB SOPTRAZ probado.
-
+**Estado a 2026-12-29:** la rama incluye captura transaccional de un bundle de migración en otro disco físico (INF verificados y solo instaladores elegidos por el técnico), un verificador estricto de manifiesto/árbol/hash y el comando `windows-migration-plan`, que vuelve a verificar todos los archivos y clasifica cada artefacto con sus bloqueos y siguiente paso. El plan es read-only: no ejecuta software ni restaura datos. La captura continúa `inventory_only`; la ruta offline de restauración solo inyecta un INF exacto mediante DISM con aprobación explícita. La consola WinPE ya ofrece ese flujo y el plan de migración, pero el generador ISO local ADK aún no se ha ejecutado ni la imagen fue probada en VM o hardware. Siguen pendientes compatibilidad por Hardware IDs/arquitectura/build, firma CAT/AuthentiCode independiente, instaladores oficiales/dependencias/licencias, captura y restauración de datos/perfiles y una restauración transaccional completa.
 ## 1. Qué significa realmente respaldar drivers
 
 Windows separa los paquetes de controladores del instalador que el fabricante pudo haber usado para distribuirlos.
@@ -40,6 +39,20 @@ Se añadió `soptraz windows-migration-inventory [--driver-bundle <carpeta-absol
 Los instaladores no se asocian automáticamente con aplicaciones por coincidencia de nombre. La salida separa la cobertura de cada fuente, informa bundles ausentes o inválidos y conserva la advertencia de que la firma Authenticode no equivale a publicador esperado, licencia ni compatibilidad.
 
 **Límite de esta entrega:** produce un inventario compuesto, no el bundle final de migración. No copia instaladores ni drivers, no exporta perfiles/datos/licencias y no ejecuta MSI/EXE/MSIX. Todos los elementos continúan `inventory_only`; la restauración requiere procedencia, identidad del publicador, licencia, dependencias, compatibilidad y aprobación explícita del técnico.
+
+### 1.4 Plan de restauración verificado (primera integración)
+
+El comando `soptraz windows-migration-plan --bundle <carpeta-absoluta> [--json]` se ejecuta en Windows/WinPE y vuelve a verificar el bundle completo antes de clasificarlo. Reabre el manifiesto con JSON estricto, valida las rutas y el árbol exacto, rechaza archivos/directorios extra y enlaces, y vuelve a leer tamaño y SHA-256 de cada artefacto.
+
+El plan clasifica por separado:
+
+- **Manifiesto INF:** evidencia de procedencia, no es un driver instalable.
+- **Archivos INF/CAT/binarios:** quedan en revisión manual hasta validar firma/catálogo, publicador, Hardware IDs, arquitectura, build de Windows y ranking. Después se puede seleccionar un INF exacto con el comando de restauración offline existente.
+- **Instaladores OEM/aplicaciones:** quedan bloqueados hasta revisar fabricante/publicador, licencia/activación, dependencias, versión y parámetros documentados. El plan nunca ejecuta EXE/MSI.
+- **Datos elegidos:** requieren selección de destino, política de colisiones, ACL/ADS/reparse points y aprobación antes de cualquier copia.
+- **Inventarios:** son referencia para comparar el Windows nuevo; no se instalan.
+
+El informe declara `target_compatibility=not_assessed`, `execution_enabled=false`, `automatic_restore_enabled=false` y `mutations_applied=false`. Que el manifiesto esté firmado/validado o que un hash coincida demuestra integridad según la fuente disponible, no compatibilidad ni autorización para ejecutar. La PR añade el plan al menú guiado de WinPE como opción de solo lectura.
 
 ## 2. Flujo objetivo de reinstalación
 

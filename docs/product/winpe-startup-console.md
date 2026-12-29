@@ -32,14 +32,15 @@ A SHA-256 supplied by the operator detects accidental mismatch or corruption; it
 2. Discover installed Windows instances on accessible volumes.
 3. Build a unified Field Rescue case for one selected physical disk. The command re-enumerates and validates the exact identity before partition inspection; it joins UEFI, EFI/BCD, Windows offline and bounded NTFS evidence.
 4. Analyze System.evtx or Application.evtx for an explicitly selected Windows instance. The original EVTX is not modified; the native query reads the verified private staging copy.
-5. Restore one explicitly selected INF from a verified driver bundle using the existing offline DISM path. The menu requires the technician to type exactly RESTAURAR INF; the downstream command independently validates the bundle, selected installation, package path and scope.
+5. Verify an entire SOPTRAZ migration bundle and display its per-artifact restore plan. This reopens the manifest and verifies every file hash; it does not copy or execute anything.
+6. Restore one explicitly selected INF from a verified driver bundle using the existing offline DISM path. The menu requires the technician to type exactly RESTAURAR INF; the downstream command independently validates the bundle, selected installation, package path and scope.
 
 The console only orchestrates existing command handlers. It does not access raw disks itself, invent temporary disk-number selections, or bypass native identity checks.
 
 ## Deliberate limits
 
 - This is a text-mode console, not the final Desktop user experience.
-- It does not repair EFI/BCD, modify partitions, reformat disks, install an operating system, restore user profiles or applications, restore an entire migration bundle, or start a powered-off PC.
+- The migration plan verifies and classifies artifacts only. It does not repair EFI/BCD, modify partitions, reformat disks, install an operating system, restore user profiles or applications, execute OEM installers, restore a full migration bundle, or start a powered-off PC.
 - It does not execute external Tool Packs or ddrescue.
 - An EVTX staging copy writes to a temporary logical volume different from the source volume; a different Volume GUID does not prove a different physical disk.
 - The selected driver INF is a single explicit mutation; a successful DISM request does not prove the device works on the next boot.

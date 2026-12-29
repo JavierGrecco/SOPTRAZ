@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestRescueConsoleHelpDoesNotReadInput(t *testing.T) {
 	if code := runRescueConsoleWithIO([]string{"rescue-console", "--help"}, nil, &stdout, &stderr, func([]string, io.Writer, io.Writer) int {
 		called = true
 		return 0
-	}); code != 0 || called || !strings.Contains(stdout.String(), "No repara EFI/BCD") {
+	}); code != 0 || called || !strings.Contains(stdout.String(), "windows-driver-restore-offline") {
 		t.Fatalf("help result code=%d called=%t stdout=%q", code, called, stdout.String())
 	}
 }
@@ -129,5 +130,24 @@ func TestRescueConsoleUsesSharedDiskFingerprintValidator(t *testing.T) {
 	fingerprint := "sha256:" + strings.Repeat("b", 64)
 	if !diskinventory.ValidPhysicalDiskFingerprint(fingerprint) {
 		t.Fatal("fixture fingerprint rejected by shared validator")
+	}
+}
+
+
+func TestRescueConsoleRunsReadOnlyMigrationPlanForAbsoluteBundle(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "migration-bundle")
+	var stdout, stderr bytes.Buffer
+	var calls [][]string
+	input := strings.NewReader("6\n" + root + "\n0\n")
+	run := func(args []string, out, errOut io.Writer) int {
+		calls = append(calls, append([]string(nil), args...))
+		return 0
+	}
+	if code := runRescueConsoleWithIO([]string{"rescue-console"}, input, &stdout, &stderr, run); code != 0 {
+		t.Fatalf("console exit code=%d stderr=%q", code, stderr.String())
+	}
+	want := []string{"windows-migration-plan", "--bundle", root}
+	if len(calls) != 1 || strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("migration plan command=%#v, want %#v", calls, want)
 	}
 }

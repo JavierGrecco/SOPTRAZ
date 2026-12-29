@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -144,6 +145,18 @@ func runRescueConsoleWithIO(
 				"--bundle-scope", "other-disk",
 				"--confirm",
 			}, stdout, stderr)
+		case "6":
+			bundle, valid := readRescueConsoleLine(scanner, stdout, "\nRuta absoluta del bundle de migración SOPTRAZ: ")
+			if !valid || strings.TrimSpace(bundle) == "" {
+				fmt.Fprintln(stderr, "Bundle vacío; no se generó ningún plan.")
+				continue
+			}
+			if !filepath.IsAbs(bundle) {
+				fmt.Fprintln(stderr, "La ruta del bundle debe ser absoluta; no se abrió ningún archivo.")
+				continue
+			}
+			fmt.Fprintln(stdout, "\nSe verificará el manifiesto y cada archivo; no se ejecutará ni copiará ningún artefacto.")
+			run([]string{"windows-migration-plan", "--bundle", bundle}, stdout, stderr)
 		default:
 			fmt.Fprintln(stderr, "Opción no válida. Elegí un número del menú.")
 		}
@@ -164,7 +177,8 @@ func writeRescueConsoleMenu(w io.Writer) {
 	fmt.Fprintln(w, "  2. Detectar instalaciones Windows offline")
 	fmt.Fprintln(w, "  3. Crear expediente unificado del disco (UEFI / EFI / BCD / NTFS)")
 	fmt.Fprintln(w, "  4. Analizar eventos offline (System / Application)")
-	fmt.Fprintln(w, "  5. Restaurar un único driver INF desde un bundle verificado")
+	fmt.Fprintln(w, "  5. Restaurar un único driver INF desde un bundle verificado (requiere aprobación)")
+	fmt.Fprintln(w, "  6. Verificar bundle de migración y generar plan de restauración (solo lectura)")
 	fmt.Fprintln(w, "  0. Salir")
 }
 
