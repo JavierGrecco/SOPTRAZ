@@ -141,6 +141,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runNTFSPhysicalScan(args, stdout, stderr)
 	case "ntfs-copy-partition":
 		return runNTFSPhysicalCopy(args, stdout, stderr)
+	case "rescue-console":
+		return runRescueConsole(args, stdout, stderr)
 	case "field-rescue-case":
 		return runFieldRescueCase(args, stdout, stderr)
 	case "uefi-boot-report":
@@ -384,6 +386,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz ntfs-copy --source <imagen|dispositivo> --size BYTES --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--offset BYTES] [--stream NOMBRE]")
 	fmt.Fprintln(w, "  soptraz ntfs-scan-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> [--max-entries N] [--include-deleted] [--no-streams] [--ndjson]  (Windows/WinPE)")
 	fmt.Fprintln(w, "  soptraz ntfs-copy-partition --select sha256:<huella-disco> --partition-scheme gpt|mbr --partition-number N --first-lba N --last-lba N --partition-signature-sha256 <hex> --record N --sequence N --destination <archivo-nuevo> --max-bytes BYTES [--stream NOMBRE]  (Windows/WinPE)")
+	fmt.Fprintln(w, "  soptraz rescue-console [--help]  (Windows/WinPE, menú guiado para el técnico)")
 	fmt.Fprintln(w, "  soptraz field-rescue-case --select sha256:<huella> [--json]  (Windows/WinPE, expediente unificado de diagnóstico)")
 	fmt.Fprintln(w, "  soptraz uefi-boot-report [--json]  (Windows/WinPE UEFI, solo lectura)")
 	fmt.Fprintln(w, "  soptraz dns-test --name host [--timeout 500ms..10s] [--json]")
@@ -405,5 +408,6 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "ntfs-log-scan inspecciona $LogFile, decodifica redo/undo como metadatos y agrupa transacciones sin reproducirlas. Los LSN no son fechas y la ventana es circular.")
 	fmt.Fprintln(w, "ntfs-scan-partition toma una partición por identidad estable + firma + rango LBA, revalida el disco antes y después y solo está soportado desde el proveedor físico Windows/WinPE.")
 	fmt.Fprintln(w, "ntfs-copy-partition exporta un stream MFT de la partición física revalidada, exige destino nuevo y SHA-256, y elimina el archivo parcial cuando la operación no queda validada.")
-	fmt.Fprintln(w, "No ofrece shell ni comandos libres. No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. partition-plan vuelve a leer una unidad por huella, calcula solo un nuevo hueco interior entre particiones GPT verificadas y deja bloqueados borrado/formateo/escrituras. partition-backup preserva metadatos MBR/EBR o las cinco regiones GPT según el esquema explícito; guarda el ZIP en otro disco físico verificado, comprueba el SHA-256 de lectura posterior y no restaura ni escribe el medio de origen. partition-compare valida dos ZIP previos del mismo disco y compara rangos LBA MBR↔GPT sin modificar los respaldos ni el disco. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
+	fmt.Fprintln(w, "rescue-console es una consola guiada de texto para WinPE; vuelve a usar los contratos de identidad y los comandos existentes. No ofrece shell libre dentro del menú.")
+	fmt.Fprintln(w, "No modifica el equipo en los informes de solo lectura. dns-test consulta el resolver del sistema para un nombre explícito; network-test realiza una única conexión TCP al destino indicado. recovery-plan solo comprueba un plan declarado; disk-inventory consulta topología para preservación sin abrir discos; disk-list enumera interfaces físicas Windows y muestra números temporales; disk-partitions puede seleccionar por huella estable o número explícito, vuelve a comprobar identidad/capacidad/bus antes de presentar MBR/GPT y no modifica el medio. partition-plan vuelve a leer una unidad por huella, calcula solo un nuevo hueco interior entre particiones GPT verificadas y deja bloqueados borrado/formateo/escrituras. partition-backup preserva metadatos MBR/EBR o las cinco regiones GPT según el esquema explícito; guarda el ZIP en otro disco físico verificado, comprueba el SHA-256 de lectura posterior y no restaura ni escribe el medio de origen. partition-compare valida dos ZIP previos del mismo disco y compara rangos LBA MBR↔GPT sin modificar los respaldos ni el disco. Ambos mantienen deshabilitada la ejecución de GNU ddrescue.")
 }
