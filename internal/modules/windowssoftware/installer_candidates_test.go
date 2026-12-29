@@ -36,7 +36,7 @@ func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T)
 		t.Fatalf("unexpected scan result: %#v", report)
 	}
 	if report.FilesCopied || report.ExecutionEnabled || report.MutationsApplied || report.SourcePathExposed ||
-		report.SignatureVerification != SignatureNotChecked || report.LicenseReview != LicenseNotReviewed {
+		report.SignatureVerification != installerCandidateSignaturePolicy() || report.LicenseReview != LicenseNotReviewed {
 		t.Fatalf("scan reported a prohibited capability: %#v", report)
 	}
 	if report.RestoreReadiness != RestoreReadinessInventoryOnly {
