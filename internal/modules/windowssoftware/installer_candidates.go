@@ -49,8 +49,9 @@ type InstallerCandidate struct {
 	SizeBytes           uint64 `json:"size_bytes"`
 	SHA256              string `json:"sha256"`
 	SignatureStatus     string `json:"signature_status"`
-	SignatureStatusCode string `json:"signature_status_code,omitempty"`
-	LicenseStatus       string `json:"license_status"`
+	SignatureStatusCode     string `json:"signature_status_code,omitempty"`
+	SignatureLastErrorCode  string `json:"signature_last_error_code,omitempty"`
+	LicenseStatus           string `json:"license_status"`
 	RestoreReadiness    string `json:"restore_readiness"`
 }
 
@@ -318,7 +319,7 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 		}
 	}
 
-	signatureStatus, signatureStatusCode := verifyInstallerCandidateAuthenticode(path, file, extension)
+	signatureStatus, signatureStatusCode, signatureLastErrorCode := verifyInstallerCandidateAuthenticode(path, file, extension)
 	after, afterErr := file.Stat()
 	closeErr := file.Close()
 	pathAfter, pathErr := os.Lstat(path)
@@ -338,9 +339,10 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 		PackageKind:      kind,
 		SizeBytes:        bytesRead,
 		SHA256:              hex.EncodeToString(hash.Sum(nil)),
-		SignatureStatus:     signatureStatus,
-		SignatureStatusCode: signatureStatusCode,
-		LicenseStatus:       LicenseNotReviewed,
+		SignatureStatus:        signatureStatus,
+		SignatureStatusCode:    signatureStatusCode,
+		SignatureLastErrorCode: signatureLastErrorCode,
+		LicenseStatus:          LicenseNotReviewed,
 		RestoreReadiness: RestoreReadinessInventoryOnly,
 	}, true, ""
 }
@@ -360,6 +362,29 @@ func classifyInstallerSignatureHRESULT(value uint32) (string, string) {
 	default:
 		return SignatureVerificationFailed, statusCode
 	}
+}
+
+// classifyWinTrustResult uses the HRESULT and the last-error value captured
+// by the same Proc.Call. TRUST_E_NOSIGNATURE alone is ambiguous; only the
+// documented underlying no-signature codes allow a definitive not_signed state.
+func classifyWinTrustResult(result, lastError uint32) (string, string, string) {
+	if result == 0 {
+		return SignatureTrusted, "0x00000000", ""
+	}
+	status, statusCode := classifyInstallerSignatureHRESULT(result)
+	lastErrorCode := ""
+	if lastError != 0 {
+		lastErrorCode = fmt.Sprintf("0x%08X", lastError)
+	}
+	if result == 0x800B0100 {
+		switch lastError {
+		case 0x800B0100, // TRUST_E_NOSIGNATURE
+			0x800B0003, // TRUST_E_SUBJECT_FORM_UNKNOWN
+			0x800B0001: // TRUST_E_PROVIDER_UNKNOWN
+			status = SignatureNotSigned
+		}
+	}
+	return status, statusCode, lastErrorCode
 }
 
 func appendInstallerCandidateWarning(report *InstallerCandidateReport, limit int, code, message string) {

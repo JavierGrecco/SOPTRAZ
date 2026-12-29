@@ -14,28 +14,55 @@ import (
 
 func TestClassifyInstallerSignatureHRESULTFailsClosed(t *testing.T) {
 	tests := []struct {
-		name     string
-		hresult  uint32
-		want     string
+		name    string
+		hresult uint32
+		want    string
 	}{
-		{name: "no signature is ambiguous", hresult: 0x800B0100, want: SignatureVerificationFailed},
+		{name: "untrusted publisher", hresult: 0x800B0109, want: SignatureVerificationFailed},
+		{name: "explicit distrust", hresult: 0x800B0111, want: SignatureVerificationFailed},
 		{name: "revocation not checked", hresult: 0x80092012, want: SignatureIndeterminate},
 		{name: "revocation offline", hresult: 0x80092013, want: SignatureIndeterminate},
 		{name: "revocation provider failure", hresult: 0x800B010E, want: SignatureIndeterminate},
-		{name: "untrusted publisher", hresult: 0x800B0109, want: SignatureVerificationFailed},
-		{name: "explicit distrust", hresult: 0x800B0111, want: SignatureVerificationFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, code := classifyInstallerSignatureHRESULT(tt.hresult)
-			if got != tt.want {
-				t.Fatalf("classifyInstallerSignatureHRESULT(%#08x) = %q, want %q", tt.hresult, got, tt.want)
+			if got != tt.want || code != fmt.Sprintf("0x%08X", tt.hresult) {
+				t.Fatalf("classifyInstallerSignatureHRESULT(%#08x) = (%q, %q), want (%q, code)", tt.hresult, got, code, tt.want)
 			}
-			if code != fmt.Sprintf("0x%08X", tt.hresult) {
-				t.Fatalf("HRESULT code = %q", code)
+		})
+	}
+}
+
+func TestClassifyWinTrustResultUsesCapturedLastError(t *testing.T) {
+	tests := []struct {
+		name       string
+		result     uint32
+		lastError  uint32
+		wantStatus string
+	}{
+		{name: "trust no signature detail", result: 0x800B0100, lastError: 0x800B0100, wantStatus: SignatureNotSigned},
+		{name: "unknown subject format detail", result: 0x800B0100, lastError: 0x800B0003, wantStatus: SignatureNotSigned},
+		{name: "unknown provider detail", result: 0x800B0100, lastError: 0x800B0001, wantStatus: SignatureNotSigned},
+		{name: "ambiguous missing detail", result: 0x800B0100, lastError: 0, wantStatus: SignatureVerificationFailed},
+		{name: "different last error", result: 0x800B0100, lastError: 0x80070005, wantStatus: SignatureVerificationFailed},
+		{name: "revocation unavailable", result: 0x80092013, lastError: 0x80092013, wantStatus: SignatureIndeterminate},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, statusCode, lastErrorCode := classifyWinTrustResult(tt.result, tt.lastError)
+			if status != tt.wantStatus {
+				t.Fatalf("classifyWinTrustResult(%#08x, %#08x) = %q, want %q", tt.result, tt.lastError, status, tt.wantStatus)
 			}
-			if tt.hresult == 0x800B0100 && got == SignatureNotSigned {
-				t.Fatal("ambiguous TRUST_E_NOSIGNATURE was incorrectly reported as definitely unsigned")
+			if statusCode != fmt.Sprintf("0x%08X", tt.result) {
+				t.Fatalf("HRESULT = %q", statusCode)
+			}
+			wantLastError := ""
+			if tt.lastError != 0 {
+				wantLastError = fmt.Sprintf("0x%08X", tt.lastError)
+			}
+			if lastErrorCode != wantLastError {
+				t.Fatalf("last-error code = %q, want %q", lastErrorCode, wantLastError)
 			}
 		})
 	}

@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var installerCandidateWinTrustProc = windows.NewLazySystemDLL("wintrust.dll").NewProc("WinVerifyTrustEx")
+
 // openInstallerCandidateFile pins a regular file handle, rejects reparse/cloud
 // placeholders on the handle itself, and denies concurrent write/delete opens
 // until hashing and signature verification finish.
@@ -60,18 +62,21 @@ func openInstallerCandidateFile(path string) (*os.File, error) {
 // verifyInstallerCandidateAuthenticode checks only formats for which this
 // stage explicitly uses the generic Authenticode policy provider. MSIX/Appx
 // packages require a package-specific verifier and are not promoted here.
-func verifyInstallerCandidateAuthenticode(path string, file *os.File, extension string) (string, string) {
+func verifyInstallerCandidateAuthenticode(path string, file *os.File, extension string) (string, string, string) {
 	switch extension {
 	case ".exe", ".msi", ".msp", ".cab":
 	default:
-		return SignatureUnsupported, ""
+		return SignatureUnsupported, "", ""
 	}
 	if file == nil {
-		return SignatureIndeterminate, "missing_open_file"
+		return SignatureIndeterminate, "missing_open_file", ""
+	}
+	if err := installerCandidateWinTrustProc.Find(); err != nil {
+		return SignatureVerificationFailed, "wintrust_api_unavailable", ""
 	}
 	pathPointer, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return SignatureVerificationFailed, "path_encoding_failed"
+		return SignatureVerificationFailed, "path_encoding_failed", ""
 	}
 
 	fileInfo := windows.WinTrustFileInfo{
@@ -91,36 +96,43 @@ func verifyInstallerCandidateAuthenticode(path string, file *os.File, extension 
 		UIContext:                       windows.WTD_UICONTEXT_INSTALL,
 	}
 
-	verifyErr := windows.WinVerifyTrustEx(
-		windows.InvalidHWND,
-		&windows.WINTRUST_ACTION_GENERIC_VERIFY_V2,
-		&trustData,
-	)
+	verifyResult, verifyLastError := callInstallerCandidateWinTrust(&trustData)
 	trustData.StateAction = windows.WTD_STATEACTION_CLOSE
-	closeErr := windows.WinVerifyTrustEx(
-		windows.InvalidHWND,
-		&windows.WINTRUST_ACTION_GENERIC_VERIFY_V2,
-		&trustData,
-	)
+	closeResult, closeLastError := callInstallerCandidateWinTrust(&trustData)
 	runtime.KeepAlive(&fileInfo)
 	runtime.KeepAlive(pathPointer)
 	runtime.KeepAlive(file)
 
-	if verifyErr == nil {
-		if closeErr != nil {
-			return SignatureIndeterminate, winTrustStatusCode(closeErr)
+	if verifyResult == 0 {
+		if closeResult != 0 {
+			return SignatureIndeterminate, fmt.Sprintf("0x%08X", closeResult), formatInstallerCandidateLastError(closeLastError)
 		}
-		return SignatureTrusted, "0x00000000"
+		return SignatureTrusted, "0x00000000", ""
 	}
-	return signatureStatusFromWinTrustError(verifyErr)
+	return classifyWinTrustResult(verifyResult, verifyLastError)
 }
 
-func signatureStatusFromWinTrustError(err error) (string, string) {
-	code, ok := err.(syscall.Errno)
-	if !ok {
-		return SignatureVerificationFailed, "provider_error"
+// Proc.Call captures the thread's last-error value as part of the same system
+// call. A separate GetLastError call would be unreliable after returning to Go.
+func callInstallerCandidateWinTrust(data *windows.WinTrustData) (uint32, uint32) {
+	result, _, callErr := installerCandidateWinTrustProc.Call(
+		uintptr(windows.InvalidHWND),
+		uintptr(unsafe.Pointer(&windows.WINTRUST_ACTION_GENERIC_VERIFY_V2)),
+		uintptr(unsafe.Pointer(data)),
+	)
+	runtime.KeepAlive(data)
+	lastError := uint32(0)
+	if code, ok := callErr.(syscall.Errno); ok {
+		lastError = uint32(code)
 	}
-	return classifyInstallerSignatureHRESULT(uint32(code))
+	return uint32(result), lastError
+}
+
+func formatInstallerCandidateLastError(value uint32) string {
+	if value == 0 {
+		return ""
+	}
+	return fmt.Sprintf("0x%08X", value)
 }
 
 func installerCandidateSignaturePolicy() string {
