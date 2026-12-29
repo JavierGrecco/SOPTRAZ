@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 )
@@ -273,7 +274,7 @@ func reservedWindowsBundleName(base string) bool {
 }
 
 func validBundleText(value string, max int) bool {
-	if value == "" || len(value) > max || strings.TrimSpace(value) != value {
+	if value == "" || !utf8.ValidString(value) || len(value) > max || strings.TrimSpace(value) != value {
 		return false
 	}
 	for _, character := range value {
