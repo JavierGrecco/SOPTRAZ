@@ -33,24 +33,24 @@ func validDriverBundle(t *testing.T) string {
 		}
 	}
 	manifest := windowsdrivers.Manifest{
-		SchemaVersion:                    windowsdrivers.SchemaVersion,
-		GeneratedAt:                      time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC),
-		Status:                           "captured",
-		SourceInstallationID:             "win-" + strings.Repeat("b", 64),
-		SourceWindowsDirectory:           "Windows",
-		SourceFileSystem:                 "NTFS",
-		SourcePhysicalDiskFingerprint:    "sha256:" + strings.Repeat("a", 64),
-		SourceVolumeExtentCount:          1,
-		ExportTool:                       windowsdrivers.ExportToolDISM,
-		DestinationScope:                 windowsdrivers.DestinationScopeOtherDisk,
-		FilesCount:                       2,
-		PackagesCount:                    1,
-		TotalBytes:                       uint64(len(catBytes) + len(infBytes)),
-		Files:                            []windowsdrivers.FileRecord{
+		SchemaVersion:                 windowsdrivers.SchemaVersion,
+		GeneratedAt:                   time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC),
+		Status:                        "captured",
+		SourceInstallationID:          "win-" + strings.Repeat("b", 64),
+		SourceWindowsDirectory:        "Windows",
+		SourceFileSystem:              "NTFS",
+		SourcePhysicalDiskFingerprint: "sha256:" + strings.Repeat("a", 64),
+		SourceVolumeExtentCount:       1,
+		ExportTool:                    windowsdrivers.ExportToolDISM,
+		DestinationScope:              windowsdrivers.DestinationScopeOtherDisk,
+		FilesCount:                    2,
+		PackagesCount:                 1,
+		TotalBytes:                    uint64(len(catBytes) + len(infBytes)),
+		Files: []windowsdrivers.FileRecord{
 			{Path: "Display/display.cat", Size: uint64(len(catBytes)), SHA256: hex.EncodeToString(catHash[:])},
 			{Path: "Display/driver.inf", Size: uint64(len(infBytes)), SHA256: hex.EncodeToString(infHash[:])},
 		},
-		Packages:                         []windowsdrivers.DriverPackage{{
+		Packages: []windowsdrivers.DriverPackage{{
 			INFPath:             "Display/driver.inf",
 			Provider:            "Example Vendor",
 			Class:               "Display",
@@ -87,7 +87,7 @@ func availableApplications() windowssoftware.Report {
 		InspectedKeys:         4,
 		InspectedApplications: 1,
 		EntryCount:            1,
-		Entries:               []windowssoftware.Entry{{
+		Entries: []windowssoftware.Entry{{
 			DisplayName:      "Example CAD",
 			DisplayVersion:   "7.2",
 			Publisher:        "Example Vendor",
@@ -96,7 +96,7 @@ func availableApplications() windowssoftware.Report {
 			InstallerType:    windowssoftware.InstallerMSI,
 			RestoreReadiness: "ready",
 		}},
-		Warnings:              []windowssoftware.Warning{},
+		Warnings: []windowssoftware.Warning{},
 	}
 }
 
@@ -108,7 +108,7 @@ func availableInstallers() *windowssoftware.InstallerCandidateReport {
 		SignatureVerification: "wintrust_authenticode_v2_cache_only",
 		LicenseReview:         windowssoftware.LicenseNotReviewed,
 		RestoreReadiness:      windowssoftware.RestoreReadinessInventoryOnly,
-		Candidates:            []windowssoftware.InstallerCandidate{{
+		Candidates: []windowssoftware.InstallerCandidate{{
 			FileName:            "ExampleCAD.msi",
 			Extension:           ".msi",
 			PackageKind:         windowssoftware.InstallerKindMSI,
@@ -119,7 +119,7 @@ func availableInstallers() *windowssoftware.InstallerCandidateReport {
 			LicenseStatus:       windowssoftware.LicenseNotReviewed,
 			RestoreReadiness:    windowssoftware.RestoreReadinessInventoryOnly,
 		}},
-		Warnings:              []windowssoftware.Warning{},
+		Warnings: []windowssoftware.Warning{},
 	}
 }
 
@@ -183,7 +183,7 @@ func TestBuildInventoryRejectsUnsafeInstallerNames(t *testing.T) {
 	installers := &windowssoftware.InstallerCandidateReport{
 		Status:           "available",
 		CandidatesHashed: 1,
-		Candidates:       []windowssoftware.InstallerCandidate{{
+		Candidates: []windowssoftware.InstallerCandidate{{
 			FileName:        "../outside.exe",
 			Extension:       ".exe",
 			PackageKind:     windowssoftware.InstallerKindEXE,
