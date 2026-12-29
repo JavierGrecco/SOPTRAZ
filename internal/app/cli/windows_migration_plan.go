@@ -61,11 +61,11 @@ func runWindowsMigrationPlan(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		if jsonOutput {
 			_ = writeJSON(stdout, map[string]any{
-				"status": "blocked",
-				"message": "El manifiesto o uno de los archivos del bundle no superó la verificación completa.",
-				"execution_enabled": false,
+				"status":                    "blocked",
+				"message":                   "El manifiesto o uno de los archivos del bundle no superó la verificación completa.",
+				"execution_enabled":         false,
 				"automatic_restore_enabled": false,
-				"mutations_applied": false,
+				"mutations_applied":         false,
 			})
 		} else {
 			fmt.Fprintln(stdout, "SOPTRAZ FIELD RESCUE — PLAN DE RESTAURACIÓN")

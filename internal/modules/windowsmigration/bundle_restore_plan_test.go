@@ -15,22 +15,22 @@ import (
 func writePlanFixtureBundle(t *testing.T, root string, categories ...string) {
 	t.Helper()
 	manifest := MigrationBundleManifest{
-		SchemaVersion: BundleManifestSchemaVersion,
-		Status: BundleStatusSealed,
-		CreatedAt: time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC),
-		SourcePhysicalDiskFingerprint: "sha256:" + strings.Repeat("a", 64),
-		DestinationScope: BundleDestinationScopeOtherDisk,
+		SchemaVersion:                       BundleManifestSchemaVersion,
+		Status:                              BundleStatusSealed,
+		CreatedAt:                           time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC),
+		SourcePhysicalDiskFingerprint:       "sha256:" + strings.Repeat("a", 64),
+		DestinationScope:                    BundleDestinationScopeOtherDisk,
 		DestinationPhysicalDiskFingerprints: []string{"sha256:" + strings.Repeat("b", 64)},
-		DestinationVerifiedDifferentDisk: true,
-		DestinationWritesPerformed: true,
-		Warnings: []Warning{},
-		RestoreReadiness: BundleRestoreReadinessInventoryOnly,
-		FinalBundleCreated: true,
-		FilesCopied: true,
-		ExecutionEnabled: false,
-		AutomaticRestoreEnabled: false,
-		MutationsApplied: false,
-		SecretsIncluded: false,
+		DestinationVerifiedDifferentDisk:    true,
+		DestinationWritesPerformed:          true,
+		Warnings:                            []Warning{},
+		RestoreReadiness:                    BundleRestoreReadinessInventoryOnly,
+		FinalBundleCreated:                  true,
+		FilesCopied:                         true,
+		ExecutionEnabled:                   false,
+		AutomaticRestoreEnabled:            false,
+		MutationsApplied:                   false,
+		SecretsIncluded:                    false,
 	}
 	for index, category := range categories {
 		path := "artifacts/" + strings.ReplaceAll(category, "_", "-") + "-" + string(rune('a'+index)) + ".bin"
@@ -110,12 +110,12 @@ func TestBuildMigrationRestorePlanVerifiesAndClassifiesEveryArtifact(t *testing.
 		t.Fatalf("plan enabled a mutation or claims target compatibility: %+v", report)
 	}
 	expected := map[string]string{
-		BundleCategoryDriverManifest: MigrationRestoreDispositionSupportingManifest,
-		BundleCategoryDriverFile: MigrationRestoreDispositionReviewDriver,
-		BundleCategoryOEMInstaller: MigrationRestoreDispositionBlockedInstaller,
+		BundleCategoryDriverManifest:       MigrationRestoreDispositionSupportingManifest,
+		BundleCategoryDriverFile:           MigrationRestoreDispositionReviewDriver,
+		BundleCategoryOEMInstaller:         MigrationRestoreDispositionBlockedInstaller,
 		BundleCategoryApplicationInstaller: MigrationRestoreDispositionBlockedInstaller,
-		BundleCategoryUserSelectedData: MigrationRestoreDispositionDataReview,
-		BundleCategoryInventoryReport: MigrationRestoreDispositionReferenceOnly,
+		BundleCategoryUserSelectedData:     MigrationRestoreDispositionDataReview,
+		BundleCategoryInventoryReport:      MigrationRestoreDispositionReferenceOnly,
 	}
 	for _, item := range report.Items {
 		if item.Disposition != expected[item.Category] || item.Blockers == nil {

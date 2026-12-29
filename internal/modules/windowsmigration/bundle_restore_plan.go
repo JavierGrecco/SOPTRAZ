@@ -9,10 +9,10 @@ const (
 	MigrationRestorePlanVerifiedReviewRequired = "verified_review_required"
 
 	MigrationRestoreDispositionSupportingManifest = "supporting_manifest"
-	MigrationRestoreDispositionReferenceOnly       = "reference_only"
-	MigrationRestoreDispositionReviewDriver         = "manual_review_required"
-	MigrationRestoreDispositionBlockedInstaller    = "blocked_manual_installer_review"
-	MigrationRestoreDispositionDataReview          = "copy_candidate_requires_selection"
+	MigrationRestoreDispositionReferenceOnly      = "reference_only"
+	MigrationRestoreDispositionReviewDriver       = "manual_review_required"
+	MigrationRestoreDispositionBlockedInstaller   = "blocked_manual_installer_review"
+	MigrationRestoreDispositionDataReview         = "copy_candidate_requires_selection"
 )
 
 type MigrationRestorePlanItem struct {
@@ -100,11 +100,11 @@ func BuildMigrationRestorePlan(
 	}
 
 	report.Warnings = append(report.Warnings, Warning{
-		Code: "target_hardware_and_windows_compatibility_not_assessed",
+		Code:    "target_hardware_and_windows_compatibility_not_assessed",
 		Message: "No se comparó el bundle con Hardware IDs, arquitectura, edición/build ni controladores ya presentes en el Windows destino.",
 	})
 	report.Warnings = append(report.Warnings, Warning{
-		Code: "execution_requires_separate_technician_approval",
+		Code:    "execution_requires_separate_technician_approval",
 		Message: "El plan no ejecuta instaladores, no restaura perfiles y no escribe en Windows. Cada operación deberá usar un ejecutor allowlisted y una aprobación independiente.",
 	})
 	return report, nil
