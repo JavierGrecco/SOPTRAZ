@@ -25,74 +25,74 @@ type DriverBundleInput struct {
 }
 
 type Inputs struct {
-	GeneratedAt time.Time
-	Applications windowssoftware.Report
-	Drivers DriverBundleInput
+	GeneratedAt   time.Time
+	Applications  windowssoftware.Report
+	Drivers       DriverBundleInput
 	InstallerScan *windowssoftware.InstallerCandidateReport
 }
 
 type Warning struct {
-	Code string "json:\"code\""
+	Code    string "json:\"code\""
 	Message string "json:\"message\""
 }
 
 type Report struct {
-	SchemaVersion string "json:\"schema_version\""
-	GeneratedAt time.Time "json:\"generated_at\""
-	Status string "json:\"status\""
-	ApplicationInventory ApplicationSection "json:\"application_inventory\""
-	DriverBackup DriverSection "json:\"driver_backup\""
-	InstallerCandidates InstallerSection "json:\"installer_candidates\""
-	RestoreReadiness string "json:\"restore_readiness\""
-	FinalBundleCreated bool "json:\"final_bundle_created\""
-	FilesCopied bool "json:\"files_copied\""
-	ExecutionEnabled bool "json:\"execution_enabled\""
+	SchemaVersion           string "json:\"schema_version\""
+	GeneratedAt             time.Time "json:\"generated_at\""
+	Status                  string "json:\"status\""
+	ApplicationInventory    ApplicationSection "json:\"application_inventory\""
+	DriverBackup            DriverSection "json:\"driver_backup\""
+	InstallerCandidates     InstallerSection "json:\"installer_candidates\""
+	RestoreReadiness        string "json:\"restore_readiness\""
+	FinalBundleCreated      bool "json:\"final_bundle_created\""
+	FilesCopied             bool "json:\"files_copied\""
+	ExecutionEnabled        bool "json:\"execution_enabled\""
 	AutomaticRestoreEnabled bool "json:\"automatic_restore_enabled\""
-	MutationsApplied bool "json:\"mutations_applied\""
-	SecretsCollected bool "json:\"secrets_collected\""
-	SourcePathsExposed bool "json:\"source_paths_exposed\""
-	Warnings []Warning "json:\"warnings\""
-	PrivacyNotice string "json:\"privacy_notice\""
-	ScopeNote string "json:\"scope_note\""
+	MutationsApplied        bool "json:\"mutations_applied\""
+	SecretsCollected        bool "json:\"secrets_collected\""
+	SourcePathsExposed      bool "json:\"source_paths_exposed\""
+	Warnings                []Warning "json:\"warnings\""
+	PrivacyNotice           string "json:\"privacy_notice\""
+	ScopeNote               string "json:\"scope_note\""
 }
 
 type ApplicationSection struct {
-	Status string "json:\"status\""
+	Status                string "json:\"status\""
 	InspectedRegistryKeys int "json:\"inspected_registry_keys\""
-	MissingRegistryKeys int "json:\"missing_registry_keys\""
+	MissingRegistryKeys   int "json:\"missing_registry_keys\""
 	InspectedApplications int "json:\"inspected_applications\""
-	EntryCount int "json:\"entry_count\""
-	Truncated bool "json:\"truncated\""
-	Entries []windowssoftware.Entry "json:\"entries\""
-	Warnings []windowssoftware.Warning "json:\"warnings\""
-	RestoreReadiness string "json:\"restore_readiness\""
+	EntryCount            int "json:\"entry_count\""
+	Truncated             bool "json:\"truncated\""
+	Entries               []windowssoftware.Entry "json:\"entries\""
+	Warnings              []windowssoftware.Warning "json:\"warnings\""
+	RestoreReadiness      string "json:\"restore_readiness\""
 }
 
 type DriverSection struct {
-	Status string "json:\"status\""
-	FilesVerified uint32 "json:\"files_verified\""
-	BytesVerified uint64 "json:\"bytes_verified\""
-	Files []windowsdrivers.FileRecord "json:\"files\""
-	Packages []windowsdrivers.DriverPackage "json:\"packages\""
-	DestinationScope string "json:\"destination_scope,omitempty\""
+	Status                       string "json:\"status\""
+	FilesVerified                uint32 "json:\"files_verified\""
+	BytesVerified                uint64 "json:\"bytes_verified\""
+	Files                        []windowsdrivers.FileRecord "json:\"files\""
+	Packages                     []windowsdrivers.DriverPackage "json:\"packages\""
+	DestinationScope             string "json:\"destination_scope,omitempty\""
 	DestinationIsIndependentDisk bool "json:\"destination_is_independent_disk\""
-	DestinationSharesSourceDisk bool "json:\"destination_shares_source_disk\""
-	SignatureStatus string "json:\"driver_signature_status\""
-	HardwareCompatibility string "json:\"hardware_compatibility_status\""
-	RestoreReadiness string "json:\"restore_readiness\""
+	DestinationSharesSourceDisk  bool "json:\"destination_shares_source_disk\""
+	SignatureStatus              string "json:\"driver_signature_status\""
+	HardwareCompatibility        string "json:\"hardware_compatibility_status\""
+	RestoreReadiness             string "json:\"restore_readiness\""
 }
 
 type InstallerSection struct {
-	Status string "json:\"status\""
-	DirectoryEntries int "json:\"directory_entries_inspected\""
-	CandidatesHashed int "json:\"candidates_hashed\""
-	CandidatesSkipped int "json:\"candidates_skipped\""
-	BytesHashed uint64 "json:\"bytes_hashed\""
+	Status                string "json:\"status\""
+	DirectoryEntries      int "json:\"directory_entries_inspected\""
+	CandidatesHashed      int "json:\"candidates_hashed\""
+	CandidatesSkipped     int "json:\"candidates_skipped\""
+	BytesHashed           uint64 "json:\"bytes_hashed\""
 	SignatureVerification string "json:\"signature_verification\""
-	LicenseReview string "json:\"license_review\""
-	Candidates []windowssoftware.InstallerCandidate "json:\"candidates\""
-	Warnings []windowssoftware.Warning "json:\"warnings\""
-	RestoreReadiness string "json:\"restore_readiness\""
+	LicenseReview         string "json:\"license_review\""
+	Candidates            []windowssoftware.InstallerCandidate "json:\"candidates\""
+	Warnings              []windowssoftware.Warning "json:\"warnings\""
+	RestoreReadiness      string "json:\"restore_readiness\""
 }
 
 func BuildInventory(ctx context.Context, input Inputs) (Report, error) {
@@ -107,23 +107,23 @@ func BuildInventory(ctx context.Context, input Inputs) (Report, error) {
 		generated = time.Now().UTC()
 	}
 	report := Report{
-		SchemaVersion: SchemaVersion,
-		GeneratedAt: generated.UTC().Round(0),
-		Status: "partial",
-		ApplicationInventory: buildApplications(input.Applications),
-		DriverBackup: buildDrivers(ctx, input.Drivers),
-		InstallerCandidates: buildInstallers(input.InstallerScan),
-		RestoreReadiness: RestoreReadinessInventory,
-		FinalBundleCreated: false,
-		FilesCopied: false,
-		ExecutionEnabled: false,
+		SchemaVersion:           SchemaVersion,
+		GeneratedAt:             generated.UTC().Round(0),
+		Status:                  "partial",
+		ApplicationInventory:    buildApplications(input.Applications),
+		DriverBackup:            buildDrivers(ctx, input.Drivers),
+		InstallerCandidates:     buildInstallers(input.InstallerScan),
+		RestoreReadiness:        RestoreReadinessInventory,
+		FinalBundleCreated:      false,
+		FilesCopied:             false,
+		ExecutionEnabled:        false,
 		AutomaticRestoreEnabled: false,
-		MutationsApplied: false,
-		SecretsCollected: false,
-		SourcePathsExposed: false,
-		Warnings: []Warning{},
-		PrivacyNotice: "El informe contiene nombres de aplicaciones, publicadores, nombres de instaladores, hashes y metadatos de drivers. Revisarlo antes de compartir. No incluye rutas absolutas de origen, comandos, credenciales, claves de producto ni datos de usuario.",
-		ScopeNote: "Inventario compuesto, no bundle final. Verifica un bundle INF existente, enumera aplicaciones registradas y resume candidatos de una carpeta seleccionada. No copia artefactos, perfiles, datos o licencias; no ejecuta instaladores ni restaura drivers. Las coincidencias entre aplicaciones e instaladores no se infieren por nombre. Todos los elementos siguen inventory_only hasta completar procedencia, publicador esperado, licencia, dependencias, compatibilidad y aprobación del técnico.",
+		MutationsApplied:        false,
+		SecretsCollected:        false,
+		SourcePathsExposed:      false,
+		Warnings:                []Warning{},
+		PrivacyNotice:           "El informe contiene nombres de aplicaciones, publicadores, nombres de instaladores, hashes y metadatos de drivers. Revisarlo antes de compartir. No incluye rutas absolutas de origen, comandos, credenciales, claves de producto ni datos de usuario.",
+		ScopeNote:               "Inventario compuesto, no bundle final. Verifica un bundle INF existente, enumera aplicaciones registradas y resume candidatos de una carpeta seleccionada. No copia artefactos, perfiles, datos o licencias; no ejecuta instaladores ni restaura drivers. Las coincidencias entre aplicaciones e instaladores no se infieren por nombre. Todos los elementos siguen inventory_only hasta completar procedencia, publicador esperado, licencia, dependencias, compatibilidad y aprobación del técnico.",
 	}
 	addWarning := func(code, message string) {
 		if len(report.Warnings) < 64 {
@@ -159,12 +159,12 @@ func BuildInventory(ctx context.Context, input Inputs) (Report, error) {
 
 func buildDrivers(ctx context.Context, input DriverBundleInput) DriverSection {
 	section := DriverSection{
-		Status: "not_supplied",
-		Files: []windowsdrivers.FileRecord{},
-		Packages: []windowsdrivers.DriverPackage{},
-		SignatureStatus: windowsdrivers.SignatureNotVerified,
+		Status:                "not_supplied",
+		Files:                 []windowsdrivers.FileRecord{},
+		Packages:              []windowsdrivers.DriverPackage{},
+		SignatureStatus:       windowsdrivers.SignatureNotVerified,
 		HardwareCompatibility: windowsdrivers.CompatibilityNotAssessed,
-		RestoreReadiness: RestoreReadinessInventory,
+		RestoreReadiness:      RestoreReadinessInventory,
 	}
 	if !input.Requested {
 		if input.Directory != "" {
@@ -199,9 +199,9 @@ func buildDrivers(ctx context.Context, input DriverBundleInput) DriverSection {
 
 func buildApplications(source windowssoftware.Report) ApplicationSection {
 	section := ApplicationSection{
-		Status: normalizeApplicationStatus(source.Status),
-		Entries: []windowssoftware.Entry{},
-		Warnings: []windowssoftware.Warning{},
+		Status:           normalizeApplicationStatus(source.Status),
+		Entries:          []windowssoftware.Entry{},
+		Warnings:         []windowssoftware.Warning{},
 		RestoreReadiness: RestoreReadinessInventory,
 	}
 	section.InspectedRegistryKeys = nonNegative(source.InspectedKeys)
@@ -238,9 +238,9 @@ func buildApplications(source windowssoftware.Report) ApplicationSection {
 
 func buildInstallers(source *windowssoftware.InstallerCandidateReport) InstallerSection {
 	section := InstallerSection{
-		Status: "not_scanned",
-		Candidates: []windowssoftware.InstallerCandidate{},
-		Warnings: []windowssoftware.Warning{},
+		Status:           "not_scanned",
+		Candidates:       []windowssoftware.InstallerCandidate{},
+		Warnings:         []windowssoftware.Warning{},
 		RestoreReadiness: RestoreReadinessInventory,
 	}
 	if source == nil {
@@ -274,10 +274,11 @@ func buildInstallers(source *windowssoftware.InstallerCandidateReport) Installer
 		section.Status = "partial"
 	}
 	section.Warnings = append(section.Warnings, source.Warnings[:warningLimit]...)
-	if len(section.Warnings) > 0 || source.CandidatesHashed != len(source.Candidates) ||
+	if section.Status == "available" && (len(section.Warnings) > 0 ||
+		source.CandidatesHashed != len(source.Candidates) ||
 		section.CandidatesHashed != source.CandidatesHashed || source.FilesCopied ||
 		source.ExecutionEnabled || source.MutationsApplied || source.SourcePathExposed ||
-		source.RestoreReadiness != windowssoftware.RestoreReadinessInventoryOnly {
+		source.RestoreReadiness != windowssoftware.RestoreReadinessInventoryOnly) {
 		section.Status = "partial"
 	}
 	return section

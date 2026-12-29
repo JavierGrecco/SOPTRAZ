@@ -75,8 +75,8 @@ func runWindowsMigrationInventory(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report, err := windowsmigration.BuildInventory(ctx, windowsmigration.Inputs{
-		Applications: applications,
-		Drivers: windowsmigration.DriverBundleInput{Requested: driverBundle != "", Directory: driverBundle},
+		Applications:  applications,
+		Drivers:       windowsmigration.DriverBundleInput{Requested: driverBundle != "", Directory: driverBundle},
 		InstallerScan: installerScan,
 	})
 	if err != nil {
