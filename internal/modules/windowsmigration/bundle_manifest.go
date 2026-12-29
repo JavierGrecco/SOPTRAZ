@@ -27,7 +27,8 @@ const (
 	MaxBundleTotalBytes uint64 = 20 << 30
 	MaxBundleWarnings = 128
 
-	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.\n\tBundleStatusSealed = "sealed"
+	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.
+	BundleStatusSealed = "sealed"
 	BundleRestoreReadinessInventoryOnly = "inventory_only"
 
 	BundleCategoryDriverFile = "driver_package_file"
