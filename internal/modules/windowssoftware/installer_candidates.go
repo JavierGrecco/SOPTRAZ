@@ -15,12 +15,12 @@ import (
 )
 
 const (
-	MaxInstallerCandidateDirectoryEntries = 4096
-	MaxInstallerCandidates                = 256
-	MaxInstallerCandidateFileBytes uint64 = 4 << 30
-	MaxInstallerCandidateTotalBytes uint64 = 20 << 30
-	MaxInstallerCandidateWarnings         = 32
-	InstallerCandidateReadTimeout         = 2 * time.Minute
+	MaxInstallerCandidateDirectoryEntries        = 4096
+	MaxInstallerCandidates                       = 256
+	MaxInstallerCandidateFileBytes        uint64 = 4 << 30
+	MaxInstallerCandidateTotalBytes       uint64 = 20 << 30
+	MaxInstallerCandidateWarnings                = 32
+	InstallerCandidateReadTimeout                = 2 * time.Minute
 
 	InstallerKindMSI        = "msi_installer"
 	InstallerKindMSP        = "msi_patch"
@@ -107,7 +107,7 @@ func scanInstallerCandidates(ctx context.Context, directory string, limits insta
 		LicenseReview:         LicenseNotReviewed,
 		RestoreReadiness:      RestoreReadinessInventoryOnly,
 		PrivacyNotice:         "El informe muestra solo nombres de archivo, tamaño, tipo y hash; no publica la ruta de origen ni lee claves, comandos o datos internos de aplicaciones. Los nombres pueden contener información empresarial o personal y deben revisarse antes de compartir.",
-		ScopeNote:              "Inspección no recursiva de una carpeta local seleccionada por el técnico. Solo se hashean extensiones MSI/MSP/EXE/MSIX/Appx/CAB/MSU/ZIP incluidas en la allowlist. No se comprueba Authenticode, firma MSIX, publisher, licencia, dependencias, arquitectura ni compatibilidad. Un hash identifica los bytes observados, no autentica al proveedor. Los archivos permanecen en su ubicación original y cada candidato sigue inventory_only.",
+		ScopeNote:             "Inspección no recursiva de una carpeta local seleccionada por el técnico. Solo se hashean extensiones MSI/MSP/EXE/MSIX/Appx/CAB/MSU/ZIP incluidas en la allowlist. No se comprueba Authenticode, firma MSIX, publisher, licencia, dependencias, arquitectura ni compatibilidad. Un hash identifica los bytes observados, no autentica al proveedor. Los archivos permanecen en su ubicación original y cada candidato sigue inventory_only.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -358,20 +358,20 @@ func installerCandidateWarningMessage(code string) string {
 
 func BlockedInstallerCandidateReport(message string) InstallerCandidateReport {
 	report := InstallerCandidateReport{
-		SchemaVersion: "1.0.0",
-		GeneratedAt: time.Now().UTC().Round(0),
-		Status: "blocked",
-		Candidates: []InstallerCandidate{},
-		Warnings: []Warning{},
-		SourcePathExposed: false,
-		FilesCopied: false,
-		ExecutionEnabled: false,
-		MutationsApplied: false,
+		SchemaVersion:         "1.0.0",
+		GeneratedAt:           time.Now().UTC().Round(0),
+		Status:                "blocked",
+		Candidates:            []InstallerCandidate{},
+		Warnings:              []Warning{},
+		SourcePathExposed:     false,
+		FilesCopied:           false,
+		ExecutionEnabled:      false,
+		MutationsApplied:      false,
 		SignatureVerification: SignatureNotChecked,
-		LicenseReview: LicenseNotReviewed,
-		RestoreReadiness: RestoreReadinessInventoryOnly,
-		PrivacyNotice: "No se publica la ruta seleccionada ni se leen datos de usuario.",
-		ScopeNote: "La carpeta fue rechazada antes de enumerar archivos. No se copió ni ejecutó ningún instalador.",
+		LicenseReview:         LicenseNotReviewed,
+		RestoreReadiness:      RestoreReadinessInventoryOnly,
+		PrivacyNotice:         "No se publica la ruta seleccionada ni se leen datos de usuario.",
+		ScopeNote:             "La carpeta fue rechazada antes de enumerar archivos. No se copió ni ejecutó ningún instalador.",
 	}
 	appendInstallerCandidateWarning(&report, MaxInstallerCandidateWarnings, "installer_directory_rejected", message)
 	return report
