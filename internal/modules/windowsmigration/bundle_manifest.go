@@ -27,7 +27,7 @@ const (
 	MaxBundleTotalBytes uint64 = 20 << 30
 	MaxBundleWarnings = 128
 
-	BundleStatusSealed = "sealed"
+	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.\n\tBundleStatusSealed = "sealed"
 	BundleRestoreReadinessInventoryOnly = "inventory_only"
 
 	BundleCategoryDriverFile = "driver_package_file"
@@ -253,7 +253,7 @@ func validBundlePath(value string) bool {
 			return false
 		}
 		totalUTF16 += units
-		base := strings.ToUpper(strings.SplitN(part, ".", 2)[0])
+		base := strings.ToUpper(strings.TrimRight(strings.SplitN(part, ".", 2)[0], " ."))
 		if reservedWindowsBundleName(base) {
 			return false
 		}
