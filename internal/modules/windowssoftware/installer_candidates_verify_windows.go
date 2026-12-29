@@ -120,18 +120,7 @@ func signatureStatusFromWinTrustError(err error) (string, string) {
 	if !ok {
 		return SignatureVerificationFailed, "provider_error"
 	}
-	value := uint32(code)
-	statusCode := fmt.Sprintf("0x%08X", value)
-	switch value {
-	case 0x800B0100: // TRUST_E_NOSIGNATURE
-		return SignatureNotSigned, statusCode
-	case 0x80092012, // CRYPT_E_NO_REVOCATION_CHECK
-		0x80092013, // CRYPT_E_REVOCATION_OFFLINE
-		0x800B010E: // CERT_E_REVOCATION_FAILURE
-		return SignatureIndeterminate, statusCode
-	default:
-		return SignatureVerificationFailed, statusCode
-	}
+	return classifyInstallerSignatureHRESULT(uint32(code))
 }
 
 func installerCandidateSignaturePolicy() string {

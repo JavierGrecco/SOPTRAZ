@@ -5,11 +5,41 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestClassifyInstallerSignatureHRESULTFailsClosed(t *testing.T) {
+	tests := []struct {
+		name     string
+		hresult  uint32
+		want     string
+	}{
+		{name: "no signature is ambiguous", hresult: 0x800B0100, want: SignatureVerificationFailed},
+		{name: "revocation not checked", hresult: 0x80092012, want: SignatureIndeterminate},
+		{name: "revocation offline", hresult: 0x80092013, want: SignatureIndeterminate},
+		{name: "revocation provider failure", hresult: 0x800B010E, want: SignatureIndeterminate},
+		{name: "untrusted publisher", hresult: 0x800B0109, want: SignatureVerificationFailed},
+		{name: "explicit distrust", hresult: 0x800B0111, want: SignatureVerificationFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, code := classifyInstallerSignatureHRESULT(tt.hresult)
+			if got != tt.want {
+				t.Fatalf("classifyInstallerSignatureHRESULT(%#08x) = %q, want %q", tt.hresult, got, tt.want)
+			}
+			if code != fmt.Sprintf("0x%08X", tt.hresult) {
+				t.Fatalf("HRESULT code = %q", code)
+			}
+			if tt.hresult == 0x800B0100 && got == SignatureNotSigned {
+				t.Fatal("ambiguous TRUST_E_NOSIGNATURE was incorrectly reported as definitely unsigned")
+			}
+		})
+	}
+}
 
 func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T) {
 	root := t.TempDir()

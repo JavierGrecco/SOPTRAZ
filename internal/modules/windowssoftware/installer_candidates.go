@@ -345,6 +345,23 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 	}, true, ""
 }
 
+// classifyInstallerSignatureHRESULT maps failed WinTrust HRESULT values to
+// conservative states. TRUST_E_NOSIGNATURE is ambiguous: Windows documents it
+// for both unsigned files and invalid signatures. We do not call GetLastError
+// here because the Go Windows syscall boundary does not preserve that value
+// reliably; therefore it must not be reported as definitely unsigned.
+func classifyInstallerSignatureHRESULT(value uint32) (string, string) {
+	statusCode := fmt.Sprintf("0x%08X", value)
+	switch value {
+	case 0x80092012, // CRYPT_E_NO_REVOCATION_CHECK
+		0x80092013, // CRYPT_E_REVOCATION_OFFLINE
+		0x800B010E: // CERT_E_REVOCATION_FAILURE
+		return SignatureIndeterminate, statusCode
+	default:
+		return SignatureVerificationFailed, statusCode
+	}
+}
+
 func appendInstallerCandidateWarning(report *InstallerCandidateReport, limit int, code, message string) {
 	if limit <= 0 || len(report.Warnings) >= limit {
 		return
