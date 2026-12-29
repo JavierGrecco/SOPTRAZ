@@ -15,6 +15,16 @@ No utiliza `Win32_Product`, que puede iniciar comprobaciones o reconfiguraciones
 
 El informe muestra nombre, extensión, tipo aproximado, tamaño, hash y estado de firma. No publica la ruta fuente, no recorre subcarpetas, no copia ni ejecuta instaladores y no activa descargas/hidratación de archivos cloud. En Windows, EXE/MSI/MSP/CAB usan Authenticode WinTrust V2 con política sin UI, revocación de cadena y recuperación solo desde caché local (no hay consultas de red). El archivo se mantiene abierto con acceso de lectura compartido solo para lectores mientras se calcula el hash y se verifica la firma, evitando una sustitución/escritura concurrente normal durante esa ventana. Los estados posibles separan firma confiable, ausencia de firma, fallo de confianza e indeterminación por datos de revocación no disponibles. MSIX/Appx, MSU y ZIP continúan como `unsupported` hasta implementar y probar un verificador específico de firma de paquetes. Esta etapa no extrae todavía el sujeto/huella del firmante ni lo compara con el publicador esperado. Por tanto cada candidato sigue `restore_readiness=inventory_only`, aunque Authenticode devuelva `trusted`; tampoco se revisan licencias, dependencias ni compatibilidad.
 
+### Semántica de los estados de firma
+
+- `trusted`: WinTrust V2 aceptó la firma y la cadena con la información de revocación disponible localmente en caché. No identifica ni confirma por sí solo que el firmante sea el publicador esperado.
+- `not_signed`: Windows informó que no encontró una firma Authenticode para ese archivo.
+- `verification_failed`: la comprobación de firma o confianza falló; el estado no se interpreta como prueba de malware, pero el candidato no se promueve.
+- `indeterminate`: no se pudo completar una decisión de confianza, por ejemplo porque faltan datos de revocación en caché. No se intenta resolverlo por red.
+- `unsupported`: ese formato todavía no tiene un verificador integrado en esta etapa.
+
+`signature_status_code` conserva el HRESULT de WinTrust cuando está disponible para facilitar el diagnóstico. Ningún estado cambia `restore_readiness=inventory_only`; la restauración requiere además identidad del firmante, procedencia, licencia, dependencias, compatibilidad, bundle validado y aprobación del técnico.
+
 ## Clasificación para el bundle posterior
 
 | Familia | Qué se debe preservar | Límite |
