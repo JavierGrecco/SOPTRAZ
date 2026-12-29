@@ -33,8 +33,13 @@ const (
 	InstallerKindMSU        = "windows_update_package"
 	InstallerKindZIP        = "archive_unclassified"
 
-	SignatureNotChecked = "not_checked"
-	LicenseNotReviewed  = "not_reviewed"
+	SignatureNotChecked         = "not_checked"
+	SignatureTrusted            = "trusted"
+	SignatureNotSigned          = "not_signed"
+	SignatureVerificationFailed = "verification_failed"
+	SignatureIndeterminate      = "indeterminate"
+	SignatureUnsupported        = "unsupported"
+	LicenseNotReviewed          = "not_reviewed"
 )
 
 type InstallerCandidate struct {
@@ -42,9 +47,10 @@ type InstallerCandidate struct {
 	Extension        string `json:"extension"`
 	PackageKind      string `json:"package_kind"`
 	SizeBytes        uint64 `json:"size_bytes"`
-	SHA256           string `json:"sha256"`
-	SignatureStatus  string `json:"signature_status"`
-	LicenseStatus    string `json:"license_status"`
+	SHA256              string `json:"sha256"`
+	SignatureStatus     string `json:"signature_status"`
+	SignatureStatusCode string `json:"signature_status_code,omitempty"`
+	LicenseStatus       string `json:"license_status"`
 	RestoreReadiness string `json:"restore_readiness"`
 }
 
@@ -103,11 +109,11 @@ func scanInstallerCandidates(ctx context.Context, directory string, limits insta
 		FilesCopied:           false,
 		ExecutionEnabled:      false,
 		MutationsApplied:      false,
-		SignatureVerification: SignatureNotChecked,
+		SignatureVerification: installerCandidateSignaturePolicy(),
 		LicenseReview:         LicenseNotReviewed,
 		RestoreReadiness:      RestoreReadinessInventoryOnly,
-		PrivacyNotice:         "El informe muestra solo nombres de archivo, tamaño, tipo y hash; no publica la ruta de origen ni lee claves, comandos o datos internos de aplicaciones. Los nombres pueden contener información empresarial o personal y deben revisarse antes de compartir.",
-		ScopeNote:             "Inspección no recursiva de una carpeta local seleccionada por el técnico. Solo se hashean extensiones MSI/MSP/EXE/MSIX/Appx/CAB/MSU/ZIP incluidas en la allowlist. No se comprueba Authenticode, firma MSIX, publisher, licencia, dependencias, arquitectura ni compatibilidad. Un hash identifica los bytes observados, no autentica al proveedor. Los archivos permanecen en su ubicación original y cada candidato sigue inventory_only.",
+		PrivacyNotice:         "El informe muestra nombres de archivo, tipo aproximado, tamaño, hash y estado de firma; no publica la ruta de origen ni lee claves, comandos o datos internos de aplicaciones. Los nombres pueden contener información empresarial o personal y deben revisarse antes de compartir.",
+		ScopeNote:             "Inspección no recursiva de una carpeta local elegida por el técnico. En Windows, EXE/MSI/MSP/CAB se verifican con Authenticode WinTrust V2 usando solo certificados y datos de revocación ya almacenados en caché; no se realizan consultas de red. MSIX/Appx y ZIP quedan sin verificador en esta etapa. No se extrae todavía la identidad del firmante ni se compara con el publicador esperado. El hash identifica los bytes observados, no autentica por sí solo al proveedor. Cada candidato sigue inventory_only; no se habilita la restauración.",
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -216,6 +222,20 @@ func scanInstallerCandidates(ctx context.Context, directory string, limits insta
 		report.BytesHashed += candidate.SizeBytes
 		report.Candidates = append(report.Candidates, candidate)
 		report.CandidatesHashed++
+		switch candidate.SignatureStatus {
+		case SignatureTrusted:
+			// A trusted Authenticode result is necessary but not sufficient for restoration.
+		case SignatureNotSigned:
+			addWarning("installer_signature_missing", "Uno o más candidatos no tienen una firma Authenticode verificable.")
+		case SignatureVerificationFailed:
+			addWarning("installer_signature_failed", "Windows no pudo validar la firma o la cadena de confianza de uno o más candidatos.")
+		case SignatureIndeterminate:
+			addWarning("installer_signature_indeterminate", "La verificación de uno o más candidatos quedó indeterminada; puede faltar información de revocación en caché.")
+		case SignatureUnsupported:
+			addWarning("installer_signature_unsupported", "Uno o más formatos todavía no tienen un verificador de firma integrado.")
+		default:
+			addWarning("installer_signature_unknown", "El estado de firma de uno o más candidatos no pudo determinarse.")
+		}
 	}
 	sort.Slice(report.Candidates, func(i, j int) bool {
 		return strings.ToLower(report.Candidates[i].FileName) < strings.ToLower(report.Candidates[j].FileName)
@@ -262,7 +282,7 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 	if before.Size() <= 0 || uint64(before.Size()) > maxFileBytes {
 		return InstallerCandidate{}, false, "installer_file_size_limit"
 	}
-	file, err := os.Open(path)
+	file, err := openInstallerCandidateFile(path)
 	if err != nil {
 		return InstallerCandidate{}, false, "installer_file_unavailable"
 	}
@@ -298,6 +318,7 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 		}
 	}
 
+	signatureStatus, signatureStatusCode := verifyInstallerCandidateAuthenticode(path, file, extension)
 	after, afterErr := file.Stat()
 	closeErr := file.Close()
 	pathAfter, pathErr := os.Lstat(path)
@@ -316,9 +337,10 @@ func hashInstallerCandidate(ctx context.Context, path, name, extension, kind str
 		Extension:        extension,
 		PackageKind:      kind,
 		SizeBytes:        bytesRead,
-		SHA256:           hex.EncodeToString(hash.Sum(nil)),
-		SignatureStatus:  SignatureNotChecked,
-		LicenseStatus:    LicenseNotReviewed,
+		SHA256:              hex.EncodeToString(hash.Sum(nil)),
+		SignatureStatus:     signatureStatus,
+		SignatureStatusCode: signatureStatusCode,
+		LicenseStatus:       LicenseNotReviewed,
 		RestoreReadiness: RestoreReadinessInventoryOnly,
 	}, true, ""
 }
@@ -367,7 +389,7 @@ func BlockedInstallerCandidateReport(message string) InstallerCandidateReport {
 		FilesCopied:           false,
 		ExecutionEnabled:      false,
 		MutationsApplied:      false,
-		SignatureVerification: SignatureNotChecked,
+		SignatureVerification: installerCandidateSignaturePolicy(),
 		LicenseReview:         LicenseNotReviewed,
 		RestoreReadiness:      RestoreReadinessInventoryOnly,
 		PrivacyNotice:         "No se publica la ruta seleccionada ni se leen datos de usuario.",

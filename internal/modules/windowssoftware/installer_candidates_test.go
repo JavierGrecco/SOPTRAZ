@@ -30,7 +30,7 @@ func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T)
 		t.Fatal(err)
 	}
 	report := ScanInstallerCandidates(context.Background(), root)
-	if report.Status != "available" || report.CandidatesHashed != 5 || report.CandidatesSkipped != 0 {
+	if report.Status != "partial" || report.CandidatesHashed != 5 || report.CandidatesSkipped != 0 {
 		t.Fatalf("unexpected scan result: %#v", report)
 	}
 	if report.FilesCopied || report.ExecutionEnabled || report.MutationsApplied || report.SourcePathExposed ||
@@ -46,8 +46,16 @@ func TestScanInstallerCandidatesHashesSupportedFilesWithoutCopying(t *testing.T)
 		if candidate.SHA256 != hex.EncodeToString(sum[:]) || candidate.SizeBytes != uint64(len(data)) {
 			t.Errorf("bad hash/size for %s: %#v", candidate.FileName, candidate)
 		}
-		if candidate.RestoreReadiness != RestoreReadinessInventoryOnly || candidate.SignatureStatus != SignatureNotChecked || candidate.LicenseStatus != LicenseNotReviewed {
-			t.Errorf("candidate was promoted: %#v", candidate)
+		if candidate.RestoreReadiness != RestoreReadinessInventoryOnly || candidate.SignatureStatus == SignatureNotChecked || candidate.LicenseStatus != LicenseNotReviewed {
+			t.Errorf("candidate was promoted or its signature state was omitted: %#v", candidate)
+		}
+		if candidate.SignatureStatus == SignatureTrusted {
+			t.Errorf("synthetic fixture unexpectedly passed Authenticode trust: %#v", candidate)
+		}
+		switch candidate.SignatureStatus {
+		case SignatureNotSigned, SignatureVerificationFailed, SignatureIndeterminate, SignatureUnsupported:
+		default:
+			t.Errorf("unknown signature status %q", candidate.SignatureStatus)
 		}
 	}
 	entries, err := os.ReadDir(root)
