@@ -1057,6 +1057,16 @@ export interface OfflineEVTXStagedFileInfo {
   snapshot_sha256: string;
 }
 
+export interface OfflineEVTXEventSummary {
+  timestamp?: string;
+  category: string;
+  provider: string;
+  event_id: number;
+  level: string;
+  record_id?: number;
+  bugcheck_code?: string;
+}
+
 export interface OfflineEVTXProbeReport {
   schema_version: string;
   generated_at: Date | string;
@@ -1070,6 +1080,14 @@ export interface OfflineEVTXProbeReport {
   event_rendered: boolean;
   event_closed: boolean;
   query_closed: boolean;
+  query_completed: boolean;
+  no_events: boolean;
+  events_inspected: number;
+  events_matched: number;
+  parse_failures: number;
+  truncated: boolean;
+  analysis_status: "not_started" | "available" | "partial" | "no_events" | "no_matching_events";
+  events: OfflineEVTXEventSummary[];
   error_stage?: string;
   warnings: WindowsOfflineDiscoveryWarning[];
   mutations_applied: boolean;

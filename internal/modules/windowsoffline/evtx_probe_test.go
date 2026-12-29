@@ -48,6 +48,8 @@ func TestProbeOfflineEVTXUsesExplicitFixtureAndEnforcesReadOnlyContract(t *testi
 		EventRendered:  true,
 		EventClosed:    true,
 		QueryClosed:    true,
+		QueryCompleted: true,
+		EventsInspected: 1,
 		Warnings:       []Warning{},
 	}}
 	report := ProbeOfflineEVTX(context.Background(), source, path)

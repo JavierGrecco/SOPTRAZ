@@ -36,6 +36,14 @@ type EVTXProbeReport struct {
 	EventRendered     bool      `json:"event_rendered"`
 	EventClosed       bool      `json:"event_closed"`
 	QueryClosed       bool      `json:"query_closed"`
+	QueryCompleted    bool      `json:"query_completed"`
+	NoEvents          bool      `json:"no_events"`
+	EventsInspected   int       `json:"events_inspected"`
+	EventsMatched     int       `json:"events_matched"`
+	ParseFailures     int       `json:"parse_failures"`
+	Truncated         bool      `json:"truncated"`
+	AnalysisStatus    string    `json:"analysis_status"`
+	Events            []OfflineEVTXEventSummary `json:"events"`
 	ErrorStage        string    `json:"error_stage,omitempty"`
 	Warnings          []Warning `json:"warnings"`
 	MutationsApplied  bool      `json:"mutations_applied"`
@@ -116,10 +124,13 @@ func newEVTXProbeReport() EVTXProbeReport {
 		Platform:          runtime.GOOS,
 		Architecture:      runtime.GOARCH,
 		Warnings:          []Warning{},
+		Events:            []OfflineEVTXEventSummary{},
+		AnalysisStatus:    "not_started",
+		EventClosed:       true,
 		MutationsApplied:  false,
 		DiskWritesEnabled: false,
 		ToolsInvoked:      false,
-		ScopeNote:         "Comprobación limitada de EvtQueryFilePath sobre el archivo benigno soptraz-probe.evtx. Se recupera y renderiza un solo evento, pero su XML se descarta en memoria y nunca se exporta. No pasar System.evtx ni otros logs del Windows averiado. El handle del archivo se mantiene abierto en solo lectura sin compartir escrituras/borrados y se comparan identidad/metadatos antes y después; esto no equivale todavía al staging privado estable exigido para el lector de producción, porque EvtQuery reabre por ruta. Un resultado disponible solo acredita esta ejecución, arquitectura e imagen concreta; no valida otros WinPE ni implementa todavía el lector offline. La cancelación se comprueba entre llamadas nativas; EvtNext espera como máximo cinco segundos y una llamada nativa bloqueada no puede cancelarse desde el contexto Go.",
+		ScopeNote:         "Consulta una copia privada del EVTX y analiza una muestra acotada de hasta 128 eventos recientes y 8 MiB de XML renderizado. Solo conserva resúmenes de una allowlist cerrada de proveedores/IDs; el XML, mensajes localizados, usuarios, rutas, SIDs y líneas de comandos se descartan. Sin coincidencias no significa que no haya fallos: solo que la muestra no contiene eventos de la allowlist. El archivo fuente se abre read-only y no recibe escrituras; el staging temporal sí escribe en un volumen distinto del volumen Windows seleccionado. La consulta es síncrona y la cancelación se comprueba entre llamadas nativas; un evento o API bloqueados no pueden interrumpirse desde el contexto Go.",
 	}
 }
 
@@ -146,6 +157,22 @@ func normalizeEVTXProbeReport(result EVTXProbeReport) EVTXProbeReport {
 	if result.Warnings == nil {
 		result.Warnings = []Warning{}
 	}
+	if result.Events == nil {
+		result.Events = []OfflineEVTXEventSummary{}
+	}
+	result.EventsMatched = len(result.Events)
+	if result.QueryCompleted {
+		switch {
+		case result.Truncated || result.ParseFailures > 0:
+			result.AnalysisStatus = "partial"
+		case result.NoEvents:
+			result.AnalysisStatus = "no_events"
+		case len(result.Events) == 0:
+			result.AnalysisStatus = "no_matching_events"
+		default:
+			result.AnalysisStatus = "available"
+		}
+	}
 	result.MutationsApplied = false
 	result.DiskWritesEnabled = false
 	result.ToolsInvoked = false
@@ -155,8 +182,10 @@ func normalizeEVTXProbeReport(result EVTXProbeReport) EVTXProbeReport {
 		result.addProbeWarning("evtx_probe_status_invalid", "El proveedor devolvió un estado fuera del contrato; no se declara soporte.")
 	}
 	if result.Status == EVTXProbeAvailable &&
-		(!result.APIAvailable || !result.QuerySucceeded || !result.EventRetrieved ||
-			!result.EventRendered || !result.EventClosed || !result.QueryClosed) {
+		(!result.APIAvailable || !result.QuerySucceeded || !result.QueryCompleted ||
+			!result.EventClosed || !result.QueryClosed ||
+			(result.EventRetrieved && !result.EventRendered) ||
+			(!result.EventRetrieved && !result.NoEvents)) {
 		result.Status = EVTXProbePartial
 		result.addProbeWarning("evtx_probe_incomplete_success", "La API no completó todas las etapas requeridas; no se declara disponible.")
 	}

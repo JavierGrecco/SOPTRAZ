@@ -151,8 +151,8 @@ func (binding *WindowsOfflineDiscoveryBinding) ReadWindowsOfflineRegistryMetadat
 }
 
 // ProbeWindowsOfflineEVTX revalidates the selected Windows installation and
-// checks the allowlisted System/Application log only through private staging.
-// It returns hash and API-stage evidence, never raw events or XML.
+// analyzes a bounded sample from the allowlisted System/Application log through private staging.
+// It returns normalized allowlisted summaries, never raw XML or localized messages.
 func (binding *WindowsOfflineDiscoveryBinding) ProbeWindowsOfflineEVTX(
 	selectionID string,
 	channel string,

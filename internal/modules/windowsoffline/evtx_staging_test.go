@@ -79,6 +79,8 @@ func completeEVTXProbeReport() EVTXProbeReport {
 		EventRendered:  true,
 		EventClosed:    true,
 		QueryClosed:    true,
+		QueryCompleted: true,
+		EventsInspected: 1,
 	}
 }
 

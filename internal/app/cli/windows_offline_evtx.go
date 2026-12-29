@@ -85,7 +85,7 @@ func runWindowsOfflineEVTX(args []string, stdout, stderr io.Writer) int {
 
 func writeWindowsOfflineEVTXUsage(w io.Writer) {
 	fmt.Fprintln(w, "uso: soptraz windows-offline-evtx --select ID --channel System|Application [--json]")
-	fmt.Fprintln(w, "Revalida una instalación y consulta una copia privada de System.evtx o Application.evtx sin exportar eventos.")
+	fmt.Fprintln(w, "Revalida una instalación, analiza una muestra acotada de eventos recientes y devuelve resúmenes allowlisted; nunca exporta XML ni mensajes.")
 }
 
 func writeWindowsOfflineEVTXText(w io.Writer, report windowsoffline.SelectedOfflineEVTXProbeReport) {
@@ -100,10 +100,22 @@ func writeWindowsOfflineEVTXText(w io.Writer, report windowsoffline.SelectedOffl
 		fmt.Fprintf(w, "Copia privada: %s | bytes: %d | SHA-256: %s\n",
 			report.StagedFile.SourceFileName, report.StagedFile.FileSizeBytes, report.StagedFile.SnapshotSHA256)
 	}
-	fmt.Fprintf(w, "EvtQueryFilePath: %s | EvtNext: %s | EvtRender: %s\n",
+	fmt.Fprintf(w, "Consulta: %s | muestra completada: %s | eventos leídos: %d | eventos relevantes: %d | XML omitidos: %d | truncado: %t\n",
 		offlinePresenceLabel(report.Probe.QuerySucceeded),
-		offlinePresenceLabel(report.Probe.EventRetrieved),
-		offlinePresenceLabel(report.Probe.EventRendered))
+		offlinePresenceLabel(report.Probe.QueryCompleted),
+		report.Probe.EventsInspected, report.Probe.EventsMatched, report.Probe.ParseFailures, report.Probe.Truncated)
+	fmt.Fprintf(w, "Análisis: %s (sin coincidencias no equivale a ausencia de fallos)\n", report.Probe.AnalysisStatus)
+	for _, event := range report.Probe.Events {
+		timestamp := event.Timestamp
+		if timestamp == "" {
+			timestamp = "fecha no disponible"
+		}
+		fmt.Fprintf(w, "  %s | %-26s | ID %-5d | %-8s | %s", timestamp, event.Provider, event.EventID, event.Level, event.Category)
+		if event.BugcheckCode != "" {
+			fmt.Fprintf(w, " | BugCheck %s", event.BugcheckCode)
+		}
+		fmt.Fprintln(w)
+	}
 	for _, warning := range report.Warnings {
 		fmt.Fprintf(w, "Advertencia: %s\n", warning.Message)
 	}

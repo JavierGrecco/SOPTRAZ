@@ -13,12 +13,14 @@ import (
 )
 
 const (
-	evtQueryFilePath          = 0x00000002
-	evtQueryForwardDirection  = 0x00000100
-	evtRenderEventXML         = 1
-	evtxProbeMaxFileBytes     = EVTXStagedMaxFileBytes
-	evtxProbeMaxRenderedBytes = 1 << 20
-	evtxProbeNextTimeoutMs    = 5000
+	evtQueryFilePath           = 0x00000002
+	evtQueryReverseDirection   = 0x00000200
+	evtRenderEventXML          = 1
+	evtxProbeMaxFileBytes      = EVTXStagedMaxFileBytes
+	evtxProbeMaxRenderedBytes  = EVTXEventAnalysisMaxXMLBytes
+	evtxProbeMaxTotalXMLBytes  = 8 << 20
+	evtxProbeMaxEvents         = 128
+	evtxProbeNextTimeoutMs     = 250
 )
 
 var (
@@ -38,7 +40,7 @@ func (nativeEVTXProbeSource) Probe(ctx context.Context, fixturePath string) EVTX
 		report.addProbeWarning("evtx_probe_fixture_rejected", "La ruta del archivo de prueba no cumple el contrato.")
 		return report
 	}
-	return nativeEVTXProbeSource{}.probePath(ctx, fixturePath, windows.FILE_SHARE_READ)
+	return nativeEVTXProbeSource{}.probePath(ctx, fixturePath, windows.FILE_SHARE_READ, "")
 }
 
 func (nativeEVTXProbeSource) ProbeStaged(ctx context.Context, staged *EVTXStagedFile) EVTXProbeReport {
@@ -52,10 +54,11 @@ func (nativeEVTXProbeSource) ProbeStaged(ctx context.Context, staged *EVTXStaged
 	// share mode. This read-only query handle must share those existing rights.
 	return nativeEVTXProbeSource{}.probePath(
 		ctx, staged.path, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		staged.info.Channel,
 	)
 }
 
-func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMode uint32) (report EVTXProbeReport) {
+func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMode uint32, channel string) (report EVTXProbeReport) {
 	report = newEVTXProbeReport()
 	if ctx == nil {
 		ctx = context.Background()
@@ -63,7 +66,7 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	if err := ctx.Err(); err != nil {
 		report.Status = EVTXProbePartial
 		report.ErrorStage = "cancelled"
-		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de abrir el archivo.")
+		report.addProbeWarning("evtx_probe_interrupted", "La consulta se interrumpió antes de abrir el archivo.")
 		return report
 	}
 
@@ -71,10 +74,9 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	pathPtr, err := windows.UTF16PtrFromString(cleanPath)
 	if err != nil {
 		report.ErrorStage = "fixture_path"
-		report.addProbeWarning("evtx_probe_fixture_path_invalid", "No se pudo codificar la ruta del archivo EVTX de prueba.")
+		report.addProbeWarning("evtx_probe_fixture_path_invalid", "No se pudo codificar la ruta EVTX.")
 		return report
 	}
-
 	fileHandle, err := windows.CreateFile(
 		pathPtr,
 		windows.FILE_READ_DATA|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
@@ -87,7 +89,7 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	runtime.KeepAlive(pathPtr)
 	if err != nil {
 		report.ErrorStage = "fixture_open"
-		report.addProbeWarning("evtx_probe_fixture_open_failed", "No se pudo abrir el EVTX de prueba en modo de solo lectura.")
+		report.addProbeWarning("evtx_probe_fixture_open_failed", "No se pudo abrir el EVTX en modo de solo lectura.")
 		return report
 	}
 	defer windows.CloseHandle(fileHandle)
@@ -95,13 +97,13 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	before, err := windowsEVTXProbeFileInfo(fileHandle)
 	if err != nil {
 		report.ErrorStage = "fixture_validation"
-		report.addProbeWarning("evtx_probe_fixture_unsafe", "El archivo de prueba es un reparse point, directorio, dispositivo o no pudo validarse.")
+		report.addProbeWarning("evtx_probe_fixture_unsafe", "El EVTX es un reparse point, directorio, dispositivo o no pudo validarse.")
 		return report
 	}
 	size := uint64(before.FileSizeHigh)<<32 | uint64(before.FileSizeLow)
 	if size < 4096 || size > evtxProbeMaxFileBytes {
 		report.ErrorStage = "fixture_size"
-		report.addProbeWarning("evtx_probe_fixture_size_rejected", "El EVTX de prueba debe medir entre 4 KiB y 64 MiB.")
+		report.addProbeWarning("evtx_probe_fixture_size_rejected", "El EVTX debe medir entre 4 KiB y 64 MiB.")
 		return report
 	}
 	report.FileSizeBytes = int64(size)
@@ -112,7 +114,7 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 		if err := procedure.Find(); err != nil {
 			report.Status = EVTXProbeUnsupported
 			report.ErrorStage = "api_load"
-			report.addProbeWarning("evtx_probe_api_unavailable", "Wevtapi.dll o alguna función requerida no está disponible en este entorno.")
+			report.addProbeWarning("evtx_probe_api_unavailable", "Wevtapi.dll o una función requerida no está disponible.")
 			return report
 		}
 	}
@@ -121,7 +123,7 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	if err := ctx.Err(); err != nil {
 		report.Status = EVTXProbePartial
 		report.ErrorStage = "cancelled"
-		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de crear la consulta.")
+		report.addProbeWarning("evtx_probe_interrupted", "La consulta se interrumpió antes de crear el handle.")
 		return report
 	}
 
@@ -132,7 +134,7 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 		if infoErr != nil || !sameWindowsEVTXProbeFileInfo(before, after) {
 			report.Status = EVTXProbePartial
 			report.ErrorStage = "fixture_changed"
-			report.addProbeWarning("evtx_probe_fixture_changed", "La identidad o metadatos del archivo cambiaron durante la consulta; el resultado no se considera completo.")
+			report.addProbeWarning("evtx_probe_fixture_changed", "La identidad o metadatos del EVTX cambiaron durante la consulta.")
 		}
 	}()
 
@@ -140,13 +142,13 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 		0,
 		uintptr(unsafe.Pointer(pathPtr)),
 		0,
-		evtQueryFilePath|evtQueryForwardDirection,
+		evtQueryFilePath|evtQueryReverseDirection,
 	)
 	runtime.KeepAlive(pathPtr)
 	if handle == 0 {
 		report.Status = EVTXProbePartial
 		report.ErrorStage = "evt_query"
-		report.addProbeWarning("evtx_probe_query_failed", "EvtQueryFilePath no pudo abrir la consulta sobre el EVTX de prueba.")
+		report.addProbeWarning("evtx_probe_query_failed", "EvtQueryFilePath no pudo abrir el EVTX seleccionado.")
 		_ = queryErr
 		return report
 	}
@@ -161,57 +163,107 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 		}
 	}()
 
-	if err := ctx.Err(); err != nil {
-		report.Status = EVTXProbePartial
-		report.ErrorStage = "cancelled"
-		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de recuperar el evento de prueba.")
-		return report
-	}
+	totalRenderedBytes := 0
+	renderedEvents := 0
+	report.EventClosed = true
+	report.Events = []OfflineEVTXEventSummary{}
+	for report.EventsInspected < evtxProbeMaxEvents {
+		if err := ctx.Err(); err != nil {
+			report.Status = EVTXProbePartial
+			report.ErrorStage = "cancelled"
+			report.addProbeWarning("evtx_probe_interrupted", "La muestra se interrumpió entre eventos; los resultados son parciales.")
+			break
+		}
 
-	var eventHandles [1]uintptr
-	var returned uint32
-	ok, _, nextErr := evtxProbeNextProc.Call(
-		handle,
-		1,
-		uintptr(unsafe.Pointer(&eventHandles[0])),
-		evtxProbeNextTimeoutMs,
-		0,
-		uintptr(unsafe.Pointer(&returned)),
-	)
-	runtime.KeepAlive(eventHandles)
-	if ok == 0 || returned != 1 || eventHandles[0] == 0 {
-		report.Status = EVTXProbePartial
-		report.ErrorStage = "evt_next"
-		if errors.Is(nextErr, windows.ERROR_NO_MORE_ITEMS) {
-			report.addProbeWarning("evtx_probe_fixture_empty", "La consulta se abrió, pero el EVTX de prueba no contiene eventos para recuperar.")
+		var eventHandle uintptr
+		var returned uint32
+		ok, _, nextErr := evtxProbeNextProc.Call(
+			handle,
+			1,
+			uintptr(unsafe.Pointer(&eventHandle)),
+			evtxProbeNextTimeoutMs,
+			0,
+			uintptr(unsafe.Pointer(&returned)),
+		)
+		runtime.KeepAlive(eventHandle)
+		if ok == 0 {
+			if eventHandle != 0 {
+				closed, _, _ := evtxProbeCloseProc.Call(eventHandle)
+				report.EventClosed = report.EventClosed && closed != 0
+			}
+			if errors.Is(nextErr, windows.ERROR_NO_MORE_ITEMS) {
+				report.QueryCompleted = true
+				report.NoEvents = report.EventsInspected == 0
+			} else {
+				report.Status = EVTXProbePartial
+				report.ErrorStage = "evt_next"
+				report.addProbeWarning("evtx_probe_next_failed", "EvtNext no completó la lectura de la muestra; no se asume que el log esté vacío.")
+			}
+			break
+		}
+		if returned != 1 || eventHandle == 0 {
+			report.Status = EVTXProbePartial
+			report.ErrorStage = "evt_next_result"
+			report.addProbeWarning("evtx_probe_next_invalid_result", "EvtNext devolvió un handle de evento inconsistente.")
+			if eventHandle != 0 {
+				closed, _, _ := evtxProbeCloseProc.Call(eventHandle)
+				report.EventClosed = report.EventClosed && closed != 0
+			}
+			break
+		}
+
+		report.EventsInspected++
+		report.EventRetrieved = true
+		eventXML, renderErr := renderWindowsEVTXEvent(eventHandle)
+		if renderErr != nil {
+			report.ParseFailures++
+			report.Status = EVTXProbePartial
+			report.addProbeWarning("evtx_probe_event_render_failed", "Un evento no pudo representarse dentro del límite; se omitió sin exportar su contenido.")
 		} else {
-			report.addProbeWarning("evtx_probe_next_failed", "EvtNext no pudo recuperar un evento válido del EVTX de prueba.")
+			renderedEvents++
+			totalRenderedBytes += len(eventXML)
+			if totalRenderedBytes > evtxProbeMaxTotalXMLBytes {
+				report.Truncated = true
+				report.QueryCompleted = true
+				clear(eventXML)
+				closed, _, _ := evtxProbeCloseProc.Call(eventHandle)
+				report.EventClosed = report.EventClosed && closed != 0
+				break
+			}
+			summary, matched, parseErr := ParseOfflineEVTXEventXML(channel, eventXML)
+			clear(eventXML)
+			if parseErr != nil {
+				report.ParseFailures++
+				report.addProbeWarning("evtx_probe_event_parse_failed", "Un evento no cumplió el formato/allowlist seguro y se omitió.")
+			} else if matched {
+				report.Events = append(report.Events, summary)
+			}
 		}
-		if eventHandles[0] != 0 {
-			closed, _, _ := evtxProbeCloseProc.Call(eventHandles[0])
-			report.EventClosed = closed != 0
-		}
-		return report
-	}
-	report.EventRetrieved = true
-	eventHandle := eventHandles[0]
-	defer func() {
 		closed, _, _ := evtxProbeCloseProc.Call(eventHandle)
-		report.EventClosed = closed != 0
+		report.EventClosed = report.EventClosed && closed != 0
 		if !report.EventClosed {
 			report.Status = EVTXProbePartial
 			report.ErrorStage = "evt_close_event"
-			report.addProbeWarning("evtx_probe_event_close_failed", "Windows no confirmó el cierre del handle de evento.")
+			report.addProbeWarning("evtx_probe_event_close_failed", "Windows no confirmó el cierre de uno o más handles de evento.")
+			break
 		}
-	}()
-
-	if err := ctx.Err(); err != nil {
-		report.Status = EVTXProbePartial
-		report.ErrorStage = "cancelled"
-		report.addProbeWarning("evtx_probe_interrupted", "La comprobación se interrumpió antes de renderizar el evento.")
-		return report
 	}
+	if report.EventsInspected == evtxProbeMaxEvents && !report.QueryCompleted {
+		report.Truncated = true
+		report.QueryCompleted = true
+	}
+	if report.QueryCompleted {
+		report.NoEvents = report.EventsInspected == 0
+	}
+	report.EventsMatched = len(report.Events)
+	report.EventRendered = renderedEvents > 0
+	if report.Status != EVTXProbePartial {
+		report.Status = EVTXProbeAvailable
+	}
+	return report
+}
 
+func renderWindowsEVTXEvent(eventHandle uintptr) ([]byte, error) {
 	var required uint32
 	var propertyCount uint32
 	ok, _, renderErr := evtxProbeRenderProc.Call(
@@ -221,12 +273,8 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	)
 	if ok != 0 || !errors.Is(renderErr, windows.ERROR_INSUFFICIENT_BUFFER) ||
 		required == 0 || required > evtxProbeMaxRenderedBytes || required%2 != 0 {
-		report.Status = EVTXProbePartial
-		report.ErrorStage = "evt_render_size"
-		report.addProbeWarning("evtx_probe_render_size_failed", "EvtRender no devolvió un tamaño XML válido y acotado.")
-		return report
+		return nil, errors.New("EVTX event render size unavailable or over limit")
 	}
-
 	buffer := make([]uint16, int(required)/2)
 	defer clear(buffer)
 	var used uint32
@@ -241,16 +289,14 @@ func (nativeEVTXProbeSource) probePath(ctx context.Context, path string, shareMo
 	)
 	runtime.KeepAlive(buffer)
 	if ok == 0 || used == 0 || used > uint32(len(buffer)*2) {
-		report.Status = EVTXProbePartial
-		report.ErrorStage = "evt_render"
-		report.addProbeWarning("evtx_probe_render_failed", "EvtRender no pudo representar el evento dentro del límite; no se conservó XML.")
 		_ = renderErr
-		return report
+		return nil, errors.New("EVTX event render failed")
 	}
-
-	report.EventRendered = true
-	report.Status = EVTXProbeAvailable
-	return report
+	text := windows.UTF16ToString(buffer)
+	if len(text) == 0 || len(text) > evtxProbeMaxRenderedBytes {
+		return nil, errors.New("EVTX event XML length is invalid")
+	}
+	return []byte(text), nil
 }
 
 func windowsEVTXProbeFileInfo(handle windows.Handle) (windows.ByHandleFileInformation, error) {

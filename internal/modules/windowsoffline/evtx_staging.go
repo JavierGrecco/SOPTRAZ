@@ -94,8 +94,8 @@ func NewNativeEVTXStagingSource() EVTXStagingSource {
 }
 
 // ProbeSelectedOfflineEVTX revalidates the installation, stages exactly one
-// allowlisted log, and probes only the staged copy. It does not parse or export
-// event contents; the XML produced by EvtRender is discarded.
+// allowlisted log, and analyzes a bounded sample from the staged copy. Only
+// allowlisted normalized event summaries survive; raw XML is discarded.
 func ProbeSelectedOfflineEVTX(
 	ctx context.Context,
 	discovery Source,
@@ -121,7 +121,7 @@ func ProbeSelectedOfflineEVTX(
 		SourceVolumeWritesEnabled: false,
 		StagingCopyCreated:        false,
 		ToolsInvoked:              false,
-		ScopeNote:                 "Revalida la instalación y copia solo System.evtx o Application.evtx a un directorio temporal con ACL restringida, cuyo Volume GUID debe ser distinto del volumen fuente. La copia temporal implica escrituras en el entorno de rescate; el volumen fuente se abre read-only y no recibe escrituras. EvtQueryFilePath consulta exclusivamente la copia privada; no se exportan eventos ni XML. Esta operación comprueba el acceso nativo, pero todavía no interpreta eventos, reconstruye causalidad ni habilita reparaciones. Un Volume GUID distinto no demuestra por sí mismo que sea otro dispositivo físico.",
+		ScopeNote:                 "Revalida la instalación y copia solo System.evtx o Application.evtx a un directorio temporal con ACL restringida, cuyo Volume GUID debe ser distinto del volumen fuente. La copia temporal implica escrituras en el entorno de rescate; el volumen fuente se abre read-only y no recibe escrituras. EvtQueryFilePath consulta exclusivamente la copia privada y analiza hasta 128 eventos recientes o 8 MiB de XML renderizado. Solo se exportan resúmenes de proveedores/IDs allowlisted; no XML, mensajes, usuarios, rutas ni comandos. La muestra no reconstruye causalidad ni demuestra ausencia de otros fallos. Un Volume GUID distinto no demuestra por sí mismo que sea otro dispositivo físico."
 	}
 	if channelErr != nil {
 		report.addWarning("evtx_channel_rejected", "Solo se admiten los canales System y Application.")

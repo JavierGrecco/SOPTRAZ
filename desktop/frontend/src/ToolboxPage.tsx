@@ -64,7 +64,7 @@ const catalogItems: CatalogItem[] = [
     status: "partial",
     summary: "Enumera volúmenes GUID visibles y localiza instalaciones Windows probables sin asumir que el sistema está en C:.",
     current: "Esta rama integra descubrimiento y selección revalidada en CLI/Toolbox, adquisición nativa de SOFTWARE/SYSTEM por handles relativos y captura cancelable con límite de 256 MiB por hive. Rechaza reparse points, comprueba identidad/tamaño/fechas y extrae solo nueve campos permitidos. La cabeza 1e16a19 aprobó CI 7/7 y Desktop 4/4; aún no está integrada en main ni validada con hives reales de WinPE. No desbloquea BitLocker.",
-    next: "Validar hives Windows reales autorizadas, comparar resultados con Windows/Offreg y probar WinRE/WinPE x64/ARM64. Después abordar EVTX offline mediante un contrato independiente. No leer LOG/LOG1/LOG2 ni habilitar reparación, montaje, desbloqueo o escritura.",
+    next: "Validar hives y eventos Windows reales autorizados, comparar el parser con Windows Event Log y probar WinRE/WinPE x64/ARM64. Luego completar SrtTrail, CBS/DISM, SetupAPI y Panther. No leer LOG/LOG1/LOG2 ni habilitar reparación, montaje, desbloqueo o escritura.",
   },
   {
     id: "field-rescue",
@@ -2105,10 +2105,10 @@ export default function ToolboxPage({
             <section className="tb-offline-evtx" aria-label="Comprobación de registros de eventos offline">
               <div className="tb-offline-evtx-heading">
                 <div>
-                  <strong>Comprobar registros de eventos offline</strong>
-                  <p>Revalida la instalación, crea una copia temporal privada y prueba la API de Windows sobre esa copia. En esta etapa solo confirma el acceso; todavía no presenta ni interpreta eventos.</p>
+                  <strong>Analizar registros de eventos offline</strong>
+                  <p>Revalida la instalación, crea una copia temporal privada y analiza una muestra acotada de eventos recientes. Presenta cronología normalizada de arranque, apagados, BugCheck, servicios, almacenamiento, NTFS/PnP y fallos de aplicaciones.</p>
                 </div>
-                <span>R4b · experimental</span>
+                <span>R4b · análisis inicial</span>
               </div>
               <div className="tb-offline-evtx-controls">
                 <label>
@@ -2132,14 +2132,14 @@ export default function ToolboxPage({
                   onClick={probeOfflineWindowsEVTX}
                   disabled={windowsOfflineEVTXBusy || windowsOfflineMetadataBusy || windowsOfflineSelectionBusy !== null || windowsOfflineBusy}
                 >
-                  {windowsOfflineEVTXBusy ? "Copiando y comprobando…" : "Comprobar lectura offline"}
+                  {windowsOfflineEVTXBusy ? "Copiando y analizando…" : "Analizar registro offline"}
                 </button>
               </div>
-              <p className="tb-offline-evtx-privacy">No lee Security.evtx ni otros canales. No exporta eventos ni XML. La copia se crea en un volumen GUID temporal distinto del volumen fuente; eso no garantiza que sea otro dispositivo físico. El volumen Windows seleccionado permanece sin escrituras.</p>
+              <p className="tb-offline-evtx-privacy">Solo admite System.evtx y Application.evtx. No conserva XML bruto, mensajes localizados, usuarios, rutas ni líneas de comandos. La muestra se limita a 128 eventos recientes / 8 MiB; una muestra sin coincidencias no demuestra que Windows esté sano. El volumen Windows seleccionado permanece sin escrituras; el staging temporal puede escribir en otro volumen lógico, no necesariamente en otro disco físico.</p>
               {windowsOfflineEVTXError && <div className="tb-cleanup-warning" role="alert">{windowsOfflineEVTXError}</div>}
               {windowsOfflineEVTXReport && <div className="tb-offline-evtx-result" aria-live="polite">
                 <div className="tb-offline-volume-head">
-                  <strong>{windowsOfflineEVTXReport.status === "available" ? "API disponible sobre la copia privada" : windowsOfflineEVTXReport.status === "partial" ? "Resultado parcial" : windowsOfflineEVTXReport.status === "unsupported" ? "Función no compatible" : "No se pudo comprobar el registro"}</strong>
+                  <strong>{windowsOfflineEVTXReport.status === "available" ? "Muestra de eventos analizada" : windowsOfflineEVTXReport.status === "partial" ? "Resultado parcial" : windowsOfflineEVTXReport.status === "unsupported" ? "Función no compatible" : "No se pudo comprobar el registro"}</strong>
                   <span className={"tb-offline-state " + windowsOfflineEVTXReport.status}>{windowsOfflineEVTXReport.status}</span>
                 </div>
                 {windowsOfflineEVTXReport.staged_file.file_size_bytes > 0 && <div className="tb-offline-evtx-evidence">
@@ -2150,10 +2150,36 @@ export default function ToolboxPage({
                 <div className="tb-offline-evtx-stages">
                   <span>API Event Log: {windowsOfflineEVTXReport.probe.api_available ? "disponible" : "no confirmada"}</span>
                   <span>EvtQueryFilePath: {windowsOfflineEVTXReport.probe.query_succeeded ? "correcto" : "no completado"}</span>
-                  <span>EvtNext: {windowsOfflineEVTXReport.probe.event_retrieved ? "correcto" : "no completado"}</span>
-                  <span>EvtRender: {windowsOfflineEVTXReport.probe.event_rendered ? "correcto" : "no completado"}</span>
+                  <span>Muestra: {windowsOfflineEVTXReport.probe.query_completed ? "finalizada" : "incompleta"}</span>
+                  <span>Eventos revisados: {windowsOfflineEVTXReport.probe.events_inspected}</span>
+                  <span>Eventos relevantes: {windowsOfflineEVTXReport.probe.events_matched}</span>
+                  <span>Eventos omitidos por formato: {windowsOfflineEVTXReport.probe.parse_failures}</span>
+                  <span>Límite alcanzado: {windowsOfflineEVTXReport.probe.truncated ? "sí" : "no"}</span>
                   <span>Cierre de handles: {windowsOfflineEVTXReport.probe.event_closed && windowsOfflineEVTXReport.probe.query_closed ? "correcto" : "revisar"}</span>
                 </div>
+                <div className="tb-offline-evtx-analysis-state">
+                  {windowsOfflineEVTXReport.probe.analysis_status === "no_events"
+                    ? "El registro no devolvió eventos en la consulta."
+                    : windowsOfflineEVTXReport.probe.analysis_status === "no_matching_events"
+                      ? "La muestra se leyó, pero no contiene eventos de la lista de diagnóstico."
+                      : windowsOfflineEVTXReport.probe.analysis_status === "partial"
+                        ? "Análisis parcial: se alcanzó un límite o hubo eventos no interpretables."
+                        : windowsOfflineEVTXReport.probe.analysis_status === "available"
+                          ? "Se encontraron eventos de diagnóstico dentro de la muestra."
+                          : "El análisis no se completó."}
+                  <small>La ausencia de coincidencias no equivale a ausencia de fallos.</small>
+                </div>
+                {windowsOfflineEVTXReport.probe.events.length > 0 && <div className="tb-offline-evtx-events">
+                  <div className="tb-offline-evtx-events-heading"><strong>Eventos normalizados</strong><span>Más recientes primero</span></div>
+                  {windowsOfflineEVTXReport.probe.events.map((event, index) => <article className="tb-offline-evtx-event" key={event.record_id + ":" + event.event_id + ":" + index}>
+                    <div className="tb-offline-evtx-event-meta">
+                      <time>{event.timestamp ? dateLabel(event.timestamp) : "Fecha no disponible"}</time>
+                      <span>{event.level}</span>
+                    </div>
+                    <strong>{event.category.replaceAll("_", " ")}</strong>
+                    <small>{event.provider} · ID {event.event_id}{event.record_id ? " · registro " + event.record_id : ""}{event.bugcheck_code ? " · BugCheck " + event.bugcheck_code : ""}</small>
+                  </article>)}
+                </div>}
                 {windowsOfflineEVTXReport.warnings.map((warning, index) => <p className="tb-cleanup-note" key={warning.code + index}>{warning.message}</p>)}
                 <p className="tb-cleanup-privacy">{windowsOfflineEVTXReport.scope_note}</p>
                 <div className="tb-cleanup-locked">
