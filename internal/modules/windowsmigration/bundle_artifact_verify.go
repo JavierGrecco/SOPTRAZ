@@ -78,6 +78,9 @@ func VerifyMigrationBundleArtifactReader(
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if total != artifact.SizeBytes {
 		return fmt.Errorf("%w: got %d bytes, expected %d", ErrBundleArtifactContentMismatch, total, artifact.SizeBytes)
 	}
