@@ -77,6 +77,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWindowsInstallerCandidates(args, stdout, stderr)
 	case "windows-migration-inventory":
 		return runWindowsMigrationInventory(args, stdout, stderr)
+	case "windows-migration-capture":
+		return runWindowsMigrationCapture(args, stdout, stderr)
 	case "windows-offline-discovery":
 		return runWindowsOfflineDiscovery(args, stdout, stderr)
 	case "windows-driver-backup":
@@ -351,6 +353,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, "  soptraz windows-software-inventory [--json]  (Windows, inventario read-only de aplicaciones)")
 	fmt.Fprintln(w, "  soptraz windows-installer-candidates --directory <carpeta-local-absoluta> [--json]  (Windows, hash read-only)")
 	fmt.Fprintln(w, "  soptraz windows-migration-inventory [--driver-bundle <carpeta>] [--installer-directory <carpeta>] [--json]  (Windows, inventario unificado read-only)")
+	fmt.Fprintln(w, "  soptraz windows-migration-capture --driver-bundle <carpeta> --destination <carpeta> --confirm [--installer-directory <carpeta>] [--select-oem-installer <archivo>] [--select-app-installer <archivo>] [--json]  (Windows, copia verificada a otro disco físico)")
 	fmt.Fprintln(w, "  soptraz windows-offline-discovery [--json] [--select ID]  (Windows/WinPE, solo lectura)")
 	fmt.Fprintln(w, "  soptraz windows-driver-backup --select ID --destination <carpeta-absoluta> [--destination-scope other-disk|other-partition] [--json]  (Windows/WinPE, respaldo INF)")
 	fmt.Fprintln(w, "  soptraz windows-driver-restore --bundle <carpeta-absoluta> --package <ruta-INF> --confirm [--json]  (Windows instalado, PnPUtil, un paquete por vez)")

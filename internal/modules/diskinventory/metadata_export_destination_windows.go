@@ -7,8 +7,48 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 )
+
+// PhysicalDiskExportDestinationIdentity is a verified snapshot of the physical
+// media backing a destination directory. It contains one-way stable IDs only.
+type PhysicalDiskExportDestinationIdentity struct {
+	PhysicalDiskStableIDs []string
+}
+
+// InspectPhysicalDiskExportDestinationNative resolves a local directory to
+// its physical media. Callers can compare snapshots across a transaction.
+func InspectPhysicalDiskExportDestinationNative(
+	ctx context.Context,
+	sourceStableID string,
+	destinationDirectory string,
+) (PhysicalDiskExportDestinationIdentity, error) {
+	var identity PhysicalDiskExportDestinationIdentity
+	snapshot, err := inspectNativePhysicalDiskExportDestination(ctx, sourceStableID, destinationDirectory)
+	if err != nil {
+		return identity, err
+	}
+	if len(snapshot.Destination.PhysicalMedia) == 0 || len(snapshot.Destination.PhysicalMedia) > 16 {
+		return identity, ErrExportDestinationUnverified
+	}
+	ids := make([]string, 0, len(snapshot.Destination.PhysicalMedia))
+	for _, medium := range snapshot.Destination.PhysicalMedia {
+		if !ValidPhysicalDiskFingerprint(medium.StableID) ||
+			medium.IdentitySource == "" || medium.CapacityBytes == 0 {
+			return identity, ErrExportDestinationUnverified
+		}
+		ids = append(ids, medium.StableID)
+	}
+	sort.Strings(ids)
+	for index := 1; index < len(ids); index++ {
+		if ids[index] == ids[index-1] {
+			return identity, ErrExportDestinationUnverified
+		}
+	}
+	identity.PhysicalDiskStableIDs = ids
+	return identity, nil
+}
 
 // VerifyPhysicalDiskExportDestinationNative proves that a destination folder
 // resolves to local writable block storage independent from the selected
@@ -18,19 +58,12 @@ func VerifyPhysicalDiskExportDestinationNative(
 	sourceStableID string,
 	destinationDirectory string,
 ) error {
-	snapshot, err := inspectNativePhysicalDiskExportDestination(ctx, sourceStableID, destinationDirectory)
+	identity, err := InspectPhysicalDiskExportDestinationNative(ctx, sourceStableID, destinationDirectory)
 	if err != nil {
 		return err
 	}
-	if len(snapshot.Destination.PhysicalMedia) == 0 {
-		return ErrExportDestinationUnverified
-	}
-	for _, medium := range snapshot.Destination.PhysicalMedia {
-		if !ValidPhysicalDiskFingerprint(medium.StableID) ||
-			medium.IdentitySource == "" || medium.CapacityBytes == 0 {
-			return ErrExportDestinationUnverified
-		}
-		if medium.StableID == sourceStableID {
+	for _, stableID := range identity.PhysicalDiskStableIDs {
+		if stableID == sourceStableID {
 			return ErrExportDestinationSameDisk
 		}
 	}

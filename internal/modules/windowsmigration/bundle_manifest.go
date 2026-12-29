@@ -14,6 +14,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/diskinventory"
 	"github.com/JavierGrecco/SOPTRAZ/internal/strictjson"
 )
 
@@ -30,14 +31,17 @@ const (
 	// BundleStatusSealed is a lifecycle marker, not a cryptographic signature.
 	BundleStatusSealed                  = "sealed"
 	BundleRestoreReadinessInventoryOnly = "inventory_only"
+	BundleDestinationScopeOtherDisk = "other-disk"
 
 	BundleCategoryDriverFile           = "driver_package_file"
+	BundleCategoryDriverManifest = "driver_backup_manifest"
 	BundleCategoryOEMInstaller         = "oem_installer"
 	BundleCategoryApplicationInstaller = "application_installer"
 	BundleCategoryUserSelectedData     = "user_selected_data"
 	BundleCategoryInventoryReport      = "inventory_report"
 
 	BundleSourceDriverBackup      = "verified_driver_backup"
+	BundleSourceDriverBackupManifest = "verified_driver_backup_manifest"
 	BundleSourceSelectedInstaller = "technician_selected_installer"
 	BundleSourceSelectedData      = "technician_selected_data"
 	BundleSourceInventory         = "system_inventory"
@@ -65,6 +69,11 @@ type MigrationBundleManifest struct {
 	SchemaVersion           string                    `json:"schema_version"`
 	Status                  string                    `json:"status"`
 	CreatedAt               time.Time                 `json:"created_at"`
+	SourcePhysicalDiskFingerprint string `json:"source_physical_disk_fingerprint"`
+	DestinationScope string `json:"destination_scope"`
+	DestinationPhysicalDiskFingerprints []string `json:"destination_physical_disk_fingerprints"`
+	DestinationVerifiedDifferentDisk bool `json:"destination_verified_different_disk"`
+	DestinationWritesPerformed bool `json:"destination_writes_performed"`
 	Artifacts               []MigrationBundleArtifact `json:"artifacts"`
 	Warnings                []Warning                 `json:"warnings"`
 	RestoreReadiness        string                    `json:"restore_readiness"`
@@ -114,7 +123,13 @@ func ValidateMigrationBundleManifest(manifest MigrationBundleManifest) error {
 		manifest.ExecutionEnabled ||
 		manifest.AutomaticRestoreEnabled ||
 		manifest.MutationsApplied ||
-		manifest.SecretsIncluded {
+		manifest.SecretsIncluded ||
+		!diskinventory.ValidPhysicalDiskFingerprint(manifest.SourcePhysicalDiskFingerprint) ||
+		manifest.DestinationScope != BundleDestinationScopeOtherDisk ||
+		!manifest.DestinationVerifiedDifferentDisk ||
+		!manifest.DestinationWritesPerformed ||
+		len(manifest.DestinationPhysicalDiskFingerprints) == 0 ||
+		len(manifest.DestinationPhysicalDiskFingerprints) > 16 {
 		return fmt.Errorf("%w: estado, versión o límites de ejecución inválidos", ErrBundleManifestInvalid)
 	}
 	if len(manifest.Artifacts) == 0 || len(manifest.Artifacts) > MaxBundleArtifacts {
@@ -127,6 +142,15 @@ func ValidateMigrationBundleManifest(manifest MigrationBundleManifest) error {
 		if !validBundleText(warning.Code, 64) || !validBundleText(warning.Message, 240) {
 			return fmt.Errorf("%w: advertencia inválida", ErrBundleManifestInvalid)
 		}
+	}
+	lastDestinationID := ""
+	for _, stableID := range manifest.DestinationPhysicalDiskFingerprints {
+		if !diskinventory.ValidPhysicalDiskFingerprint(stableID) ||
+			stableID == manifest.SourcePhysicalDiskFingerprint ||
+			stableID <= lastDestinationID {
+			return fmt.Errorf("%w: identidad del disco destino inválida o duplicada", ErrBundleManifestInvalid)
+		}
+		lastDestinationID = stableID
 	}
 
 	paths := make(map[string]struct{}, len(manifest.Artifacts))
@@ -204,6 +228,12 @@ func validateBundleArtifact(artifact MigrationBundleArtifact) error {
 	case BundleCategoryDriverFile:
 		if artifact.SourceKind != BundleSourceDriverBackup || artifact.SignatureStatus != BundleSignatureNotChecked {
 			return fmt.Errorf("%w: procedencia o firma de paquete INF no admitida", ErrBundleManifestInvalid)
+		}
+	case BundleCategoryDriverManifest:
+		if artifact.SourceKind != BundleSourceDriverBackupManifest ||
+			artifact.SignatureStatus != BundleSignatureNotApplicable ||
+			artifact.LicenseStatus != BundleLicenseNotApplicable {
+			return fmt.Errorf("%w: manifiesto de drivers con procedencia inválida", ErrBundleManifestInvalid)
 		}
 	case BundleCategoryOEMInstaller, BundleCategoryApplicationInstaller:
 		if artifact.SourceKind != BundleSourceSelectedInstaller ||

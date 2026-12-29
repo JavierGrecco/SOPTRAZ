@@ -29,6 +29,11 @@ func validMigrationBundleManifest() MigrationBundleManifest {
 		SchemaVersion: BundleManifestSchemaVersion,
 		Status:        BundleStatusSealed,
 		CreatedAt:     time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC),
+		SourcePhysicalDiskFingerprint: "sha256:" + strings.Repeat("a", 64),
+		DestinationScope: BundleDestinationScopeOtherDisk,
+		DestinationPhysicalDiskFingerprints: []string{"sha256:" + strings.Repeat("b", 64)},
+		DestinationVerifiedDifferentDisk: true,
+		DestinationWritesPerformed: true,
 		Artifacts: []MigrationBundleArtifact{
 			bundleArtifact(
 				BundleCategoryDriverFile,
@@ -37,6 +42,14 @@ func validMigrationBundleManifest() MigrationBundleManifest {
 				BundleSignatureNotChecked,
 				BundleLicenseNotReviewed,
 				128,
+			),
+			bundleArtifact(
+				BundleCategoryDriverManifest,
+				BundleSourceDriverBackupManifest,
+				"drivers/soptraz-driver-backup.json",
+				BundleSignatureNotApplicable,
+				BundleLicenseNotApplicable,
+				80,
 			),
 			bundleArtifact(
 				BundleCategoryOEMInstaller,
@@ -206,6 +219,33 @@ func TestValidateMigrationBundleManifestRejectsTamperedIdentityAndLimits(t *test
 		manifest.SecretsIncluded = true
 		if err := ValidateMigrationBundleManifest(manifest); err == nil {
 			t.Fatal("manifest containing secrets was accepted")
+		}
+	})
+}
+
+func TestValidateMigrationBundleManifestRejectsSourceOrChangedDestinationIdentity(t *testing.T) {
+	t.Run("destination includes source disk", func(t *testing.T) {
+		manifest := validMigrationBundleManifest()
+		manifest.DestinationPhysicalDiskFingerprints = []string{manifest.SourcePhysicalDiskFingerprint}
+		if err := ValidateMigrationBundleManifest(manifest); err == nil {
+			t.Fatal("destination on the source physical disk was accepted")
+		}
+	})
+	t.Run("destination identity is duplicated", func(t *testing.T) {
+		manifest := validMigrationBundleManifest()
+		manifest.DestinationPhysicalDiskFingerprints = []string{
+			"sha256:" + strings.Repeat("b", 64),
+			"sha256:" + strings.Repeat("b", 64),
+		}
+		if err := ValidateMigrationBundleManifest(manifest); err == nil {
+			t.Fatal("duplicate destination physical-media identity was accepted")
+		}
+	})
+	t.Run("destination is not verified", func(t *testing.T) {
+		manifest := validMigrationBundleManifest()
+		manifest.DestinationVerifiedDifferentDisk = false
+		if err := ValidateMigrationBundleManifest(manifest); err == nil {
+			t.Fatal("unverified destination was accepted")
 		}
 	})
 }
