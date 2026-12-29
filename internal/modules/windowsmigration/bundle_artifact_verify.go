@@ -13,7 +13,7 @@ const bundleArtifactVerifyBufferBytes = 128 << 10
 
 var (
 	ErrBundleArtifactContentMismatch = errors.New("migration bundle artifact content does not match its manifest")
-	ErrBundleArtifactReaderStalled = errors.New("migration bundle artifact reader made no progress")
+	ErrBundleArtifactReaderStalled   = errors.New("migration bundle artifact reader made no progress")
 )
 
 // VerifyMigrationBundleArtifactReader streams one artifact and checks its
