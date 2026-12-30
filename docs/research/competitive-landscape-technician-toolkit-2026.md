@@ -1,7 +1,7 @@
 # SOPTRAZ — análisis competitivo, mercado y prioridades de producto
 
 **Fecha de revisión:** 30 de diciembre de 2026  
-**Base revisada:** `main` en `93ca478` y rama `feat/macos-nvme-controller-identify` en `97dca77`; PR #142 continúa Draft. La cabeza `97dca77` tiene CI general fallida en `gofmt` (una línea en blanco sobrante en un test); el arreglo se incluye en esta actualización. Desktop CI: Ubuntu, Windows y macOS Intel aprobados; macOS Apple Silicon seguía en cola al consultar.  
+**Base revisada:** `main` en `93ca478`; rama `feat/macos-nvme-controller-identify`, PR #142 Draft, con cambios de diagnóstico/WinPE hasta `97dca77` y el contrato inicial de autorización publicado en `c1a234a`. La CI de `c1a234a` detectó formato `gofmt` en el nuevo test; este commit lo corrige y aún requiere una matriz completa nueva.  
 **Seguimiento funcional:** Issues #144, #145, #146 y #147.
 
 ## 1. Conclusión ejecutiva
@@ -16,7 +16,7 @@ La fortaleza actual es el diseño del núcleo y sus diagnósticos read-only, no 
 
 Conviene distinguir código que ya está en `main`, cambios que están en la PR y diseño pendiente.
 
-| Área | En `main` | En PR #142 / cabeza `e920ef3` | Lo que aún no existe |
+| Área | En `main` | En PR #142 / cabeza `97dca77` | Lo que aún no existe |
 |---|---|---|---|
 | Diagnóstico del PC | `pc-check` local con sistema/recursos, procesos, servicios, batería/térmica, errores PnP y eventos según plataforma | Desktop con vista de diagnóstico y cobertura visible | Flujos guiados completos por síntoma, expediente persistente y pruebas extensivas en hardware real |
 | Sistema y procesos | Informes locales y estructurados | Capturas sincronizadas de sistema/procesos y orientación; tendencias CPU/RAM/swap/disco/red | Tendencia de E/S por proceso en la revisión, sesiones persistentes, perfiles medidos y comparación formal antes/después |
@@ -31,7 +31,7 @@ Conviene distinguir código que ya está en `main`, cambios que están en la PR 
 | Desktop | No está integrado en `main` | Prototipo Wails con Resumen, Diagnóstico, Procesos, Actividad, Orientación, Seguridad, Mantenimiento y Toolbox; CI general/Desktop pasó en las cuatro matrices | Instaladores firmados, actualizador offline probado, pruebas de usuario, pruebas de campo y acabado final de producto |
 | Casos e informes para cliente | Comandos texto/JSON y reportes por módulo | No existe todavía expediente transversal de caso | Paquete portable con timeline, evidencias, redacción, hashes, informe HTML y traspaso entre técnicos |
 
-**Estado de validación de la cabeza `e920ef3`:** CI general y Desktop aprobaron Windows, Linux, macOS ARM e Intel; el workflow general incluyó Race Detector, fuzzing y política de ramas. No reemplaza aceptación en equipos reales, laboratorios de almacenamiento, ensayos de permisos ni validación de instaladores.
+**Historial de CI:** el commit `e920ef3` había aprobado la matriz general y Desktop en Windows, Linux, macOS ARM e Intel. Eso es histórico y no debe confundirse con la cabeza más reciente. En `c1a234a` el Race Detector y la higiene de rama aprobaron, pero `gofmt` detuvo los jobs Go antes de los tests de dominio; se corrigió en el commit posterior. La aceptación de producto sigue requiriendo ensayos en equipos reales.
 
 ## 3. Comparación con herramientas profesionales
 
@@ -39,12 +39,12 @@ La comparación se realiza por trabajo principal, no por una puntuación global:
 
 | Proyecto / herramienta | Dónde tiene profundidad hoy | Diferencia respecto de SOPTRAZ | Decisión recomendada |
 |---|---|---|---|
-| Hiren's BootCD PE | Entorno Windows 11 PE de arranque con más de cien utilidades de hardware, disco, backup, recuperación, red y sistema; incluye herramientas como CrystalDiskInfo, HWiNFO, Victoria, TestDisk, Process Explorer y Autoruns | Es un entorno de rescate Windows muy amplio, con utilidades ya integradas. SOPTRAZ aspira a diagnóstico estructurado multiplataforma desde el sistema instalado, no a copiar esa ISO | Mantenerlo como referencia y evaluar compatibilidad/licencias por herramienta. El medio de rescate debe ser opcional y separado del núcleo |
+| Hiren's BootCD PE | Windows 11 PE x64 v2.0.3 (29-12-2026), ISO de 4,40 GB con un catálogo amplio de herramientas para backup, recuperación de datos, BCD/EFI, particiones, drivers, red, inventario y hardware; incluye HWiNFO, CrystalDiskInfo, DMDE, TestDisk, Recuva, AOMEI, Macrium y otras | Es una suite arrancable Windows lista para uso; SOPTRAZ aún no ha generado ni arrancado su ISO WinPE y no tiene ese catálogo de rescate integrado | Referencia de amplitud y compatibilidad. Evaluar cada herramienta y licencia por separado; no copiar la ISO ni asumir redistribución |
 | Microsoft Sysinternals | Diagnóstico profundo de procesos, archivos, Registro, inicio, servicios, memoria y red (Process Monitor, Process Explorer, Autoruns, RAMMap, TCPView, ProcDump) | Tiene instrumentación de bajo nivel que SOPTRAZ todavía no iguala. SOPTRAZ busca traducir señales de varias fuentes a un informe común y guiado | Estudiar resultados y UX. No clonar utilidades ni empaquetar binarios sin revisar términos de redistribución; preferir adaptadores nativos y contratos |
 | HWiNFO | Inventario exhaustivo de hardware, sensores en tiempo real y reportes detallados en Windows/WinPE/DOS | Tiene una profundidad de sensores y modelos muy superior a lo que SOPTRAZ declara actualmente; no es una consola común de Windows/macOS/Linux | Referencia para matriz de sensores y hardware. No inventar temperaturas/frecuencias ni asumir que todos los equipos exponen los mismos sensores |
 | CrystalDiskInfo | Lecturas SMART, temperatura, firmware, interfaz, horas de encendido y estado de salud en HDD/SSD/NVMe compatibles, principalmente Windows | SOPTRAZ conserva parsers y evidencia SMART, pero todavía no ofrece un monitor equivalente con cobertura real completa ni una interfaz de salud de discos madura | Usar como referencia funcional; desarrollar smartmontools verificado y validar controladores USB/RAID/NVMe sin convertir una lectura parcial en “saludable” |
 | smartmontools | Herramientas multiplataforma ATA/SCSI/NVMe para consulta SMART mediante smartctl y monitorización con smartd | Es un motor de bajo nivel; no es por sí mismo un asistente guiado para técnicos junior | Incorporar smartctl-only como Tool Pack verificado después de firma, licencias, SBOM, builds y supervisor. No habilitar smartd en la primera fase |
-| SystemRescue | Medio Linux arrancable con GParted, herramientas de partición, diagnóstico y GNU ddrescue | Atiende el rescate fuera del SO instalado; SOPTRAZ todavía no es un sistema operativo live ni una ISO de recuperación | Mantenerlo en Recovery Media separado. Preservación y ddrescue requieren gates independientes de identidad y materialización |
+| SystemRescue | Live Linux con GParted/Parted, GNU ddrescue, FSArchiver, TestDisk y utilidades de filesystem/red; permite trabajar fuera del SO instalado y recuperar discos con bloques defectuosos | SOPTRAZ no ofrece un live Linux, rescate por bloques dañados ni un executor de particiones equivalente | Integrar/adaptar componentes maduros como Tool Packs con licencias, hashes, identidad física, destino y preservación independientes |
 | Fleet + osquery | Gestión centralizada de flotas, consultas SQL, inventario, reportes y políticas sobre endpoints enrolados | Resuelve inventario y cumplimiento recurrente de una flota; no es un kit USB de reparación offline | Usar osquery como fuente especializada en perfiles de consultas allowlisted y, más adelante, exportar/integrar inventario; no construir un servidor Fleet dentro de Field |
 | Wazuh | Agente/manager de seguridad, logs, inventario, FIM, evaluación de configuración y vulnerabilidades | Es una plataforma de seguridad y monitoreo continuo con backend central. SOPTRAZ tiene diagnóstico local y postura/auditoría acotada, no SIEM/XDR | Complemento opcional mediante informes/exportación; no competir como SIEM ni desplegar un agente persistente dentro del kit |
 | GLPI Agent | Inventario hardware/software, descubrimiento de red, ejecución de tareas y comunicación con servidor GLPI | Atiende inventario de activos y administración central; SOPTRAZ no mantiene CMDB ni despliega software | Diseñar exportación de inventario/caso a GLPI, CSV/JSON u otras CMDB antes de intentar ser un ITAM |
@@ -68,7 +68,7 @@ Fuentes oficiales para el alcance funcional: Hiren's publica su v2.0.0 PE con he
 
 ## 3.1 Actualización del mercado de rescate y recuperación — 30 de diciembre de 2026
 
-La comparación actualizada modifica el orden de prioridades: Hiren's BootCD PE v2.0.3 se publicó el 29 de diciembre de 2026 y declara un entorno Windows 11 PE con 103 herramientas. Su lista oficial incluye backup/imagen/clonación, recuperación (DMDE, PhotoRec, TestDisk, Recuva), particionado (AOMEI Partition Assistant, DiskGenius, DiskPart), drivers, BCD, inventario, pruebas de hardware, navegador y red/Wi-Fi. No es correcto afirmar que SOPTRAZ ya cubre ese alcance.
+La comparación actualizada modifica el orden de prioridades: Hiren's BootCD PE v2.0.3 se publicó el 29 de diciembre de 2026 y declara un entorno Windows 11 PE x64; su ISO oficial ocupa 4,40 GB e incluye un catálogo amplio de utilidades. Su lista oficial incluye backup/imagen/clonación, recuperación (DMDE, PhotoRec, TestDisk, Recuva), particionado (AOMEI Partition Assistant, DiskGenius, DiskPart), drivers, BCD, inventario, pruebas de hardware, navegador y red/Wi-Fi. No es correcto afirmar que SOPTRAZ ya cubre ese alcance.
 
 | Alternativa | Capacidad demostrada por el proyecto | Dónde SOPTRAZ todavía no llega |
 |---|---|---|
@@ -136,6 +136,30 @@ Enlaces a los hilos:
 - **Como producto comercial listo para reemplazar herramientas profesionales:** todavía no. Faltan profundidad especializada, ensayos de campo, empaquetado portable completo, workflows integrados y una experiencia de caso que ahorre trabajo de verdad.
 - **Como propuesta diferenciada:** tiene sentido concentrarse en técnicos de campo, talleres, soporte SMB y equipos mixtos Windows/macOS/Linux que necesitan trabajar sin depender de una consola central o Internet, y entregar evidencia clara a otro técnico o al responsable de IT.
 
+## 5.1 Calificación de madurez actual (no de potencial)
+
+Escala: 0 = no implementado, 1 = prototipo/alcance parcial, 2 = capacidad utilizable con límites importantes, 3 = sólida para escenarios definidos, 4 = validada en campo y lista para uso profesional amplio. La calificación se refiere al estado observado en el repositorio, no a una promesa futura.
+
+| Capacidad | Estado | Calificación | Evaluación |
+|---|---|---:|---|
+| Diagnóstico local multiplataforma | CLI Go con múltiples informes read-only y adaptadores nativos | **2/4** | Hay utilidad real para diagnóstico inicial; falta cobertura profunda homogénea por OS/build/hardware y validación de campo |
+| Evidencia, contratos y trazabilidad | Esquemas estrictos, hashes, auditoría append-only, reportes, estados de incertidumbre y contrato inicial de autorización de riesgo | **2/4** | Base de ingeniería diferenciada; existe el contrato inicial de autorización por riesgo en la rama, pero aún falta persistencia, anti-replay y conexión con los ejecutores |
+| Rescate Windows arrancable | Consola WinPE y builder en rama Draft | **1/4** | Primer flujo de arranque diseñado/codificado; ISO no construida ni arrancada en laboratorio |
+| Recuperación de datos y migración | Captura selectiva de archivos y bundle de drivers verificado en rama | **1/4** | La captura está encaminada; restauración de esos archivos al nuevo Windows no existe todavía |
+| Drivers | Restauración offline de un INF seleccionado y verificado con DISM en el flujo de la rama | **1/4** | No equivale a compatibilidad confirmada ni a primer arranque; faltan pruebas con paquetes OEM y hardware reales |
+| Reparación EFI/BCD | Lectura/inspección y mapeo parcial, no reparación general ejecutable desde WinPE | **1/4** | La reparación del arranque sigue pendiente |
+| Particiones y multiboot | Inventario/planificación y diseño de operaciones | **1/4** | Sin executor real de crear/borrar/formatear/redimensionar ni pruebas de reinstalación multi-OS |
+| Rescate Linux/macOS fuera del SO | Investigación/adaptadores parciales; macOS tiene topología física parcial/bloqueada | **1/4** | No hay medio live propio Linux/macOS ni recuperación comparable a SystemRescue |
+| Herramientas especializadas integradas | Contratos/catálogo e investigación, sin suite offline completa lista | **1/4** | El catálogo conceptual no equivale a binarios descargados, autenticados, licenciados e integrados |
+| Experiencia Desktop y Toolbox | Prototipo Wails/Toolbox en la rama | **1/4** | Todavía no alcanza acabado, instalador, UX de rescate ni pruebas de uso por técnicos |
+
+### Veredicto de posicionamiento
+
+- **¿Sobresale hoy frente al mercado?** No como suite de rescate operativo. Hiren's, SystemRescue, Rescuezilla, Ventoy, Macrium y Acronis resuelven flujos concretos que SOPTRAZ todavía no completa.
+- **¿Es atractivo como propuesta?** Sí, para talleres, técnicos de campo y soporte de entornos mixtos, por la unión prevista de diagnóstico local, expediente, evidencia, intervención controlada y uso offline. Es una propuesta diferenciable, no una ventaja competitiva ya demostrada.
+- **¿Resuelve lo que promete resolver?** La capa de diagnóstico inicial sí aporta valor, dentro de sus límites. La promesa fuerte de arrancar un PC, rescatar, reparar, particionar, reinstalar y dejarlo operativo todavía no está cumplida.
+- **¿Qué tendría que cambiar para sobresalir?** Completar y probar de punta a punta cuatro flujos: (1) PC lento/mantenimiento real, (2) PC que no inicia/Field Rescue, (3) backup → reinstalación → restauración de datos/drivers/aplicaciones, (4) particiones/dual-boot con arranque verificado. La experiencia de técnico debe orquestarlos en un solo expediente, con un modo experto para asumir riesgos anulables.
+
 ## 6. Qué conviene construir nosotros y qué no
 
 ### Construir como núcleo SOPTRAZ
@@ -188,29 +212,3 @@ Antes de afirmar que SOPTRAZ está listo para uso profesional generalizado, medi
 - Prueba con técnicos junior: pueden identificar el próximo paso sin conocer cada consola y sin ocultar datos al especialista.
 
 **Regla de producto:** no competir por cantidad de botones ni herramientas empaquetadas. Competir por llegar a un diagnóstico respaldado, mostrar incertidumbres y entregar un caso que otro técnico pueda continuar sin empezar de cero.
-
-
-## 5.1 Calificación de madurez actual (no de potencial)
-
-Escala: 0 = no implementado, 1 = prototipo/alcance parcial, 2 = capacidad utilizable con límites importantes, 3 = sólida para escenarios definidos, 4 = validada en campo y lista para uso profesional amplio. La calificación se refiere al estado observado en el repositorio, no a una promesa futura.
-
-| Capacidad | Estado | Calificación | Evaluación |
-|---|---|---:|---|
-| Diagnóstico local multiplataforma | CLI Go con múltiples informes read-only y adaptadores nativos | **2/4** | Hay utilidad real para diagnóstico inicial; falta cobertura profunda homogénea por OS/build/hardware y validación de campo |
-| Evidencia, contratos y trazabilidad | Esquemas estrictos, hashes, auditoría append-only, reportes y estados de incertidumbre | **2/4** | Base de ingeniería diferenciada; faltan expediente transversal completo, autorización integrada y ensayos de operación |
-| Rescate Windows arrancable | Consola WinPE y builder en rama Draft | **1/4** | Primer flujo de arranque diseñado/codificado; ISO no construida ni arrancada en laboratorio |
-| Recuperación de datos y migración | Captura selectiva de archivos y bundle de drivers verificado en rama | **1/4** | La captura está encaminada; restauración de esos archivos al nuevo Windows no existe todavía |
-| Drivers | Restauración offline de un INF seleccionado y verificado con DISM en el flujo de la rama | **1/4** | No equivale a compatibilidad confirmada ni a primer arranque; faltan pruebas con paquetes OEM y hardware reales |
-| Reparación EFI/BCD | Lectura/inspección y mapeo parcial, no reparación general ejecutable desde WinPE | **1/4** | La reparación del arranque sigue pendiente |
-| Particiones y multiboot | Inventario/planificación y diseño de operaciones | **1/4** | Sin executor real de crear/borrar/formatear/redimensionar ni pruebas de reinstalación multi-OS |
-| Rescate Linux/macOS fuera del SO | Investigación/adaptadores parciales; macOS tiene topología física parcial/bloqueada | **1/4** | No hay medio live propio Linux/macOS ni recuperación comparable a SystemRescue |
-| Herramientas especializadas integradas | Contratos/catálogo e investigación, sin suite offline completa lista | **1/4** | El catálogo conceptual no equivale a binarios descargados, autenticados, licenciados e integrados |
-| Experiencia Desktop y Toolbox | Prototipo Wails/Toolbox en la rama | **1/4** | Todavía no alcanza acabado, instalador, UX de rescate ni pruebas de uso por técnicos |
-
-### Veredicto de posicionamiento
-
-- **¿Sobresale hoy frente al mercado?** No como suite de rescate operativo. Hiren's, SystemRescue, Rescuezilla, Ventoy, Macrium y Acronis resuelven flujos concretos que SOPTRAZ todavía no completa.
-- **¿Es atractivo como propuesta?** Sí, para talleres, técnicos de campo y soporte de entornos mixtos, por la unión prevista de diagnóstico local, expediente, evidencia, intervención controlada y uso offline. Es una propuesta diferenciable, no una ventaja competitiva ya demostrada.
-- **¿Resuelve lo que promete resolver?** La capa de diagnóstico inicial sí aporta valor, dentro de sus límites. La promesa fuerte de arrancar un PC, rescatar, reparar, particionar, reinstalar y dejarlo operativo todavía no está cumplida.
-- **¿Qué tendría que cambiar para sobresalir?** Completar y probar de punta a punta cuatro flujos: (1) PC lento/mantenimiento real, (2) PC que no inicia/Field Rescue, (3) backup → reinstalación → restauración de datos/drivers/aplicaciones, (4) particiones/dual-boot con arranque verificado. La experiencia de técnico debe orquestarlos en un solo expediente, con un modo experto para asumir riesgos anulables.
-

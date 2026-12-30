@@ -75,7 +75,7 @@ El evento de concesión approval.risk_override_granted se anexa a la cadena appe
 
 - Se adopta la autorización humana como mecanismo de continuidad, no el bloqueo permanente de riesgos que el técnico puede asumir.
 - Se elimina el concepto de bloqueo genérico: cada finding debe declarar si es advertencia, anulable o un límite técnico/de integridad.
-- La primera entrega de código agrega el contrato portable y el validador puro RiskOverrideAuthorization.ValidateFor, ligado a intervención, acción, objetivo, digest, hallazgos, confirmación y vencimiento.
+- La primera entrega de código agrega el contrato portable y el validador puro RiskOverrideAuthorization.ValidateFor, ligado a intervención, acción y versión exacta, objetivo, digest, hallazgos, confirmación y vencimiento.
 - El esquema JSON y el catálogo de eventos contemplan approval.risk_override_granted.
-- La autorización todavía no está conectada a los ejecutores de acciones, Desktop ni WinPE. Esos caminos no deben presentarse como si ya existiera un botón universal de forzado. La integración deberá ser por acción, con pruebas del ciclo completo y auditoría durable antes de habilitar cada override.
+- La autorización todavía no está conectada a los ejecutores de acciones, Desktop ni WinPE. El contrato tampoco impide por sí mismo la reutilización: la integración deberá registrar el ID de autorización y rechazar IDs ya consumidos dentro de la transacción durable. Esos caminos no deben presentarse como si ya existiera un botón universal de forzado. La integración deberá ser por acción, con pruebas del ciclo completo y auditoría durable antes de habilitar cada override.
 - El tipo de dominio no autentica al técnico ni firma el permiso. El actor autenticado, permisos/roles, persistencia append-only y checkpoints firmados siguen siendo requisitos para modo multiusuario/empresa.

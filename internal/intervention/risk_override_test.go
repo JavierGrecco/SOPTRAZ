@@ -12,6 +12,7 @@ func validRiskOverrideFixture() (RiskOverrideAuthorization, RiskOverrideContext,
 	context := RiskOverrideContext{
 		InterventionID: "case-2026-001",
 		ActionID:       "soptraz.windows.boot-repair",
+		ActionVersion:  "1.2.3",
 		TargetIdentity: "windows-install-7f3a",
 		PlanDigest:     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		OverrideableFindingIDs: []string{
@@ -25,6 +26,7 @@ func validRiskOverrideFixture() (RiskOverrideAuthorization, RiskOverrideContext,
 		AuthorizationID:    "risk-2026-12-30-001",
 		InterventionID:     context.InterventionID,
 		ActionID:           context.ActionID,
+		ActionVersion:      context.ActionVersion,
 		TargetIdentity:     context.TargetIdentity,
 		PlanDigest:         context.PlanDigest,
 		TechnicianID:       "tech-operator-17",
@@ -50,9 +52,14 @@ func TestRiskOverrideAuthorizationRejectsChangedScope(t *testing.T) {
 		change func(*RiskOverrideContext)
 	}{
 		{name: "different target", change: func(c *RiskOverrideContext) { c.TargetIdentity = "windows-install-other" }},
-		{name: "different plan", change: func(c *RiskOverrideContext) { c.PlanDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }},
+		{name: "different plan", change: func(c *RiskOverrideContext) {
+			c.PlanDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		}},
 		{name: "different action", change: func(c *RiskOverrideContext) { c.ActionID = "soptraz.windows.partition-format" }},
-		{name: "new finding", change: func(c *RiskOverrideContext) { c.OverrideableFindingIDs = append(c.OverrideableFindingIDs, "boot.efi_unknown") }},
+		{name: "different action version", change: func(c *RiskOverrideContext) { c.ActionVersion = "1.2.4" }},
+		{name: "new finding", change: func(c *RiskOverrideContext) {
+			c.OverrideableFindingIDs = append(c.OverrideableFindingIDs, "boot.efi_unknown")
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

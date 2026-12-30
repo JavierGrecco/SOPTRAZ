@@ -24,6 +24,7 @@ var (
 	riskOverrideIDPattern = regexp.MustCompile("^risk-[a-z0-9][a-z0-9-]{6,120}$")
 	riskOverrideToken     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{2,159}$")
 	riskOverrideAction    = regexp.MustCompile("^soptraz\\.[a-z0-9]+([.-][a-z0-9]+)*$")
+	riskOverrideSemver    = regexp.MustCompile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$")
 	riskOverrideFinding   = regexp.MustCompile("^[a-z][a-z0-9._-]{2,159}$")
 	riskOverrideDigest    = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 )
@@ -40,6 +41,7 @@ type RiskOverrideAuthorization struct {
 	AuthorizationID    string    `json:"authorizationId"`
 	InterventionID     string    `json:"interventionId"`
 	ActionID           string    `json:"actionId"`
+	ActionVersion      string    `json:"actionVersion"`
 	TargetIdentity     string    `json:"targetIdentity"`
 	PlanDigest         string    `json:"planDigest"`
 	TechnicianID       string    `json:"technicianId"`
@@ -55,6 +57,7 @@ type RiskOverrideAuthorization struct {
 type RiskOverrideContext struct {
 	InterventionID         string
 	ActionID               string
+	ActionVersion          string
 	TargetIdentity         string
 	PlanDigest             string
 	OverrideableFindingIDs []string
@@ -85,6 +88,9 @@ func (authorization RiskOverrideAuthorization) ValidateFor(
 	}
 	if !riskOverrideAction.MatchString(authorization.ActionID) {
 		return invalid("actionId inválido")
+	}
+	if !riskOverrideSemver.MatchString(authorization.ActionVersion) || len(authorization.ActionVersion) > 80 {
+		return invalid("actionVersion debe usar SemVer 2.0.0")
 	}
 	if !riskOverrideDigest.MatchString(authorization.PlanDigest) {
 		return invalid("planDigest debe ser sha256 seguido de 64 caracteres hexadecimales minúsculos")
@@ -126,6 +132,7 @@ func (authorization RiskOverrideAuthorization) ValidateFor(
 	}
 	if authorization.InterventionID != context.InterventionID ||
 		authorization.ActionID != context.ActionID ||
+		authorization.ActionVersion != context.ActionVersion ||
 		authorization.TargetIdentity != context.TargetIdentity ||
 		authorization.PlanDigest != context.PlanDigest {
 		return ErrRiskOverrideScopeMismatch

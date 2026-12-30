@@ -33,13 +33,13 @@ Esto evita que el técnico quede encerrado en el flujo y, al mismo tiempo, evita
 
 ## Alcance del permiso
 
-Una autorización solo vale para una intervención, una acción, un objetivo, un plan y un conjunto de hallazgos. Vence como máximo a los cinco minutos. Si cambia cualquiera de esos datos, se invalida. Es de un solo uso y debe registrarse en la auditoría append-only.
+Una autorización solo vale para una intervención, un ID y versión de acción, un objetivo, un plan y un conjunto de hallazgos. Vence como máximo a los cinco minutos. Si cambia cualquiera de esos datos, se invalida. Es de un solo uso y debe registrarse en la auditoría append-only.
 
 ## Contrato implementado
 
 El archivo internal/intervention/risk_override.go contiene el modelo RiskOverrideAuthorization y el validador ValidateFor. Rechaza:
 
-- acción, objetivo, intervención o digest distintos;
+- acción, versión de acción, objetivo, intervención o digest distintos;
 - cambios en la lista de hallazgos aceptados;
 - confirmación escrita que no coincide;
 - autorización vencida o con duración mayor a cinco minutos;
