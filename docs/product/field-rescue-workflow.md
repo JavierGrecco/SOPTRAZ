@@ -53,6 +53,20 @@ Field Rescue tendrá seis capas:
 5. **Plan de preservación y reparación:** orden de operaciones, riesgo, precondiciones, backup, aprobación y rollback.
 6. **Verificación y expediente:** repetir la prueba que falló, registrar resultado, exportar evidencia redactada y continuar con Field Diagnostics.
 
+### Suite de rescate objetivo
+
+Además del diagnóstico offline ya descrito, SOPTRAZ debe ofrecer estos flujos como una suite coherente. Su inclusión define el objetivo de producto; no afirma que ya estén implementados:
+
+- **Explorador y rescate de archivos:** navegar volúmenes accesibles, seleccionar documentos/fotos/videos y copiarlos a un disco externo; validar cada archivo con hash y read-back; permitir cancelar, reintentar y ver resultados parciales. Más adelante, restaurar al Windows reinstalado con vista previa y resolución explícita de conflictos.
+- **Inicio y sistema Windows:** inspeccionar y reparar EFI/BCD/MBR, servicing y archivos protegidos; guiar WinRE/System Restore; leer y editar Registro offline mediante cambios acotados, snapshot y rollback.
+- **Datos y particiones perdidas:** preservar primero con imagen cuando el disco presenta errores; ejecutar TestDisk/PhotoRec sobre la imagen y guardar recuperados en otro dispositivo. Recuva queda como candidato opcional para medios estables.
+- **Hardware:** SMART/temperatura con smartmontools, pruebas RAM arrancables con Memtest86+ y diagnósticos OEM por modelo. Pruebas de superficie/escritura no se ejecutan por defecto.
+- **Discos:** clonar/crear/restaurar imágenes con Clonezilla/Rescuezilla; gestionar particiones con GParted o herramientas nativas de Windows según el filesystem y el medio.
+- **Recuperación de cuentas:** guiar primero mecanismos oficiales y autorizados para cuentas locales; no prometer acceso a cuentas Microsoft/Entra, dominio, BitLocker, EFS ni credenciales protegidas. Restablecer una contraseña no descifra datos ni garantiza conservar secretos DPAPI.
+- **Modo técnico guiado:** flujo paso a paso para técnicos junior, con vista avanzada de dispositivo/partición/comandos tipados/resultados. La UI Wails Desktop no se da por compatible con WinPE: el shell arrancable requiere su propia prueba y posiblemente una UI Win32 ligera.
+
+La matriz de motores, licencias, orden de integración y criterios de aceptación está en [Field Rescue Suite — toolchain y flujos](../research/field-rescue-suite-toolchain.md).
+
 ### 3.1. Componentes del USB
 
 El medio preparado debería contener o referenciar: La capacidad y distribución de particiones del perfil USB de 128–512 GB están documentadas en [Field Rescue — particiones, sistemas operativos y arranque multi-OS](../research/field-rescue-disk-partition-and-multiboot.md#11-arquitectura-del-medio-usb-de-128512-gb).

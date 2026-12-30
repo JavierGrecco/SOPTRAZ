@@ -392,6 +392,7 @@ No se declara una herramienta estable solo porque compile. Debe contar con prueb
 - [Estrategia de pruebas](docs/quality/testing-strategy.md)
 - [Revisión de fallos de CI](docs/quality/ci-failure-review.md)
 - [Comparativa competitiva y posicionamiento de SOPTRAZ](docs/research/competitive-landscape-technician-toolkit-2026.md)
+- [Field Rescue Suite — motores maduros y flujos técnicos](docs/research/field-rescue-suite-toolchain.md)
 - [Roadmap](docs/roadmap/README.md)
 - [Trabajo activo y continuidad](docs/roadmap/active-work.md)
 - [Contribuir al proyecto](CONTRIBUTING.md)

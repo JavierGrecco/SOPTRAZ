@@ -6,9 +6,9 @@
 
 ## 1. Conclusión ejecutiva
 
-SOPTRAZ tiene una base técnica coherente y una oportunidad de diferenciación real, pero **todavía no es un reemplazo general de las suites profesionales ni un producto listo para competir en todo el mercado**.
+SOPTRAZ tiene una base técnica coherente y una oportunidad de diferenciación real, pero **todavía no es una suite de rescate operativa comparable con las alternativas maduras**. El objetivo es llegar a esa categoría mediante motores especializados integrados y flujos propios de técnico.
 
-La mejor posición no es intentar ser otro Hiren's BootCD PE, Sysinternals, HWiNFO, Fleet, GLPI, Wazuh o ManageEngine. Cada uno tiene profundidad en una especialidad. SOPTRAZ debe ocupar el espacio entre ellos: **un asistente de campo local, offline-first y multiplataforma que reúne evidencia, explica límites, guía a un técnico junior y prepara intervenciones controladas**.
+SOPTRAZ debe convertirse en una **suite de rescate y soporte local, offline-first y multiplataforma**. El técnico debe poder arrancar un entorno adecuado, explorar y copiar archivos, preservar discos, recuperar datos, reparar el inicio, gestionar particiones, diagnosticar hardware y validar el regreso del sistema desde una experiencia guiada común. No necesitamos reimplementar cada motor: los proyectos maduros aportan la profundidad especializada; SOPTRAZ aporta selección de ruta, identidad del objetivo, seguridad, evidencia, aprobación, auditoría, expediente y UX.
 
 La fortaleza actual es el diseño del núcleo y sus diagnósticos read-only, no la amplitud de herramientas externas. La actualización de mercado del 30 de diciembre confirma que varios competidores ya ofrecen medios arrancables completos; SOPTRAZ sigue construyendo ese camino. Las mayores brechas de producto son: un expediente de caso portable; flujos guiados de principio a fin; ensayos con equipos reales; paquetes externos ya adquiridos/verificados; y las tareas cotidianas aún pendientes (impresoras, drivers OEM, mantenimiento completo y baseline persistente). Identidades empresariales es una apuesta prometedora, pero todavía es investigación y arquitectura, no una capacidad operativa.
 
@@ -136,23 +136,6 @@ Enlaces a los hilos:
 - **Como producto comercial listo para reemplazar herramientas profesionales:** todavía no. Faltan profundidad especializada, ensayos de campo, empaquetado portable completo, workflows integrados y una experiencia de caso que ahorre trabajo de verdad.
 - **Como propuesta diferenciada:** tiene sentido concentrarse en técnicos de campo, talleres, soporte SMB y equipos mixtos Windows/macOS/Linux que necesitan trabajar sin depender de una consola central o Internet, y entregar evidencia clara a otro técnico o al responsable de IT.
 
-## 5.1 Calificación de madurez actual (no de potencial)
-
-Escala: 0 = no implementado, 1 = prototipo/alcance parcial, 2 = capacidad utilizable con límites importantes, 3 = sólida para escenarios definidos, 4 = validada en campo y lista para uso profesional amplio. La calificación se refiere al estado observado en el repositorio, no a una promesa futura.
-
-| Capacidad | Estado | Calificación | Evaluación |
-|---|---|---:|---|
-| Diagnóstico local multiplataforma | CLI Go con múltiples informes read-only y adaptadores nativos | **2/4** | Hay utilidad real para diagnóstico inicial; falta cobertura profunda homogénea por OS/build/hardware y validación de campo |
-| Evidencia, contratos y trazabilidad | Esquemas estrictos, hashes, auditoría append-only, reportes, estados de incertidumbre y contrato inicial de autorización de riesgo | **2/4** | Base de ingeniería diferenciada; existe el contrato inicial de autorización por riesgo en la rama, pero aún falta persistencia, anti-replay y conexión con los ejecutores |
-| Rescate Windows arrancable | Consola WinPE y builder en rama Draft | **1/4** | Primer flujo de arranque diseñado/codificado; ISO no construida ni arrancada en laboratorio |
-| Recuperación de datos y migración | Captura selectiva de archivos y bundle de drivers verificado en rama | **1/4** | La captura está encaminada; restauración de esos archivos al nuevo Windows no existe todavía |
-| Drivers | Restauración offline de un INF seleccionado y verificado con DISM en el flujo de la rama | **1/4** | No equivale a compatibilidad confirmada ni a primer arranque; faltan pruebas con paquetes OEM y hardware reales |
-| Reparación EFI/BCD | Lectura/inspección y mapeo parcial, no reparación general ejecutable desde WinPE | **1/4** | La reparación del arranque sigue pendiente |
-| Particiones y multiboot | Inventario/planificación y diseño de operaciones | **1/4** | Sin executor real de crear/borrar/formatear/redimensionar ni pruebas de reinstalación multi-OS |
-| Rescate Linux/macOS fuera del SO | Investigación/adaptadores parciales; macOS tiene topología física parcial/bloqueada | **1/4** | No hay medio live propio Linux/macOS ni recuperación comparable a SystemRescue |
-| Herramientas especializadas integradas | Contratos/catálogo e investigación, sin suite offline completa lista | **1/4** | El catálogo conceptual no equivale a binarios descargados, autenticados, licenciados e integrados |
-| Experiencia Desktop y Toolbox | Prototipo Wails/Toolbox en la rama | **1/4** | Todavía no alcanza acabado, instalador, UX de rescate ni pruebas de uso por técnicos |
-
 ### Veredicto de posicionamiento
 
 - **¿Sobresale hoy frente al mercado?** No como suite de rescate operativo. Hiren's, SystemRescue, Rescuezilla, Ventoy, Macrium y Acronis resuelven flujos concretos que SOPTRAZ todavía no completa.
@@ -190,14 +173,15 @@ Escala: 0 = no implementado, 1 = prototipo/alcance parcial, 2 = capacidad utiliz
 
 | Prioridad | Entrega | Razón |
 |---|---|---|
-| P0 | Terminar aceptación de la rama, ejecutar ensayos de hardware/ACL y pulir Desktop | Una capacidad probada vale más que cinco prototipos nuevos |
-| P1 | Expediente técnico y paquete de evidencias (Issue #147) | Une módulos existentes y produce un entregable que el cliente y el siguiente técnico pueden usar |
-| P2 | Sesiones guiadas y baseline persistente (Issue #146) | Convierte métricas aisladas en diagnóstico reproducible; completar E/S por proceso y GPU |
-| P3 | Impresoras + Windows Update + drivers OEM | Problemas cotidianos y fáciles de reconocer por técnicos/usuarios; primero diagnóstico read-only |
-| P4 | Tool Packs osquery/smartctl | Amplía profundidad sin duplicar parsers/herramientas, pero solo con supply-chain y supervisor cerrados |
-| P5 | AD DS read-only en laboratorio (Issue #145) | Gran valor empresarial tras consolidar el flujo de caso/evidencia |
-| P6 | Exportación/conectores a GLPI/Fleet/PSA | Conecta Field con operaciones existentes sin construir una nube/CMDB propia |
-| P7 | Field USB Kit y Recovery Media separados | Completa de verdad la promesa portable/offline, con boot media firmado y licencias claras |
+| P0 | Cerrar aceptación de la rama y probar el primer medio WinPE en VM/laboratorio | No llamar operativo a un entorno que aún no se ha construido y arrancado |
+| P1 | **Field Rescue Suite (Issue #148):** WinPE Windows-first, interfaz guiada, explorador y copia verificada de archivos, captura/restauración de drivers y datos | Es el flujo de emergencia que distingue una suite de rescate de una suite de diagnóstico |
+| P2 | Reparación puntual Windows: EFI/BCD/MBR, DISM/SFC, servicing, Registro offline y System Restore | Convertir evidencia offline en reparación real con backup, autorización específica y prueba de arranque |
+| P3 | Recuperación de datos/particiones: imagen con ddrescue si el medio falla, TestDisk/PhotoRec sobre imagen y GParted/SystemRescue | Reutilizar motores maduros y preservar el origen; depende de #136 y Tool Packs |
+| P4 | Imaging/clonado y migración bare-metal: Rescuezilla/Clonezilla; comerciales solo BYOL | Añadir recuperación y migración de discos sin redistribuir licencias comerciales |
+| P5 | Diagnóstico hardware desde el medio: smartctl/SMART, Memtest86+ y diagnósticos OEM | Investigar fallos físicos antes de ejecutar reparaciones de software |
+| P6 | Releases portables firmadas (GoReleaser) para Field Core | El técnico debe descargar binarios utilizables sin instalar Go ni clonar el repositorio |
+| P7 | Expediente portable (#147), baseline (#146), impresoras/Windows Update/drivers OEM | Unificar trabajo cotidiano en casos reproducibles y entregables |
+| P8 | Tool Packs restantes, AD DS (#145) y conectores GLPI/Fleet/PSA | Ampliar el alcance después de consolidar Field y Rescue |
 
 ## 8. Criterios para demostrar competitividad
 
