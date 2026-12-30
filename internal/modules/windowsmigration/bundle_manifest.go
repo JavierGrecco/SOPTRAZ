@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	BundleManifestSchemaVersion = "1.0.0"
+	BundleManifestSchemaVersion         = "1.1.0"
+	BundleManifestPreviousSchemaVersion = "1.0.0"
 	BundleManifestFileName      = "soptraz-migration.json"
 
 	MaxBundleManifestBytes uint64 = 32 << 20
@@ -83,6 +84,7 @@ type MigrationBundleManifest struct {
 	AutomaticRestoreEnabled             bool                      `json:"automatic_restore_enabled"`
 	MutationsApplied                    bool                      `json:"mutations_applied"`
 	SecretsIncluded                     bool                      `json:"secrets_included"`
+	PotentiallySensitiveUserDataIncluded bool                      `json:"potentially_sensitive_user_data_included"`
 }
 
 // MigrationBundleArtifact contains only a relative path and content identity.
@@ -114,7 +116,7 @@ func MigrationBundleArtifactID(artifact MigrationBundleArtifact) string {
 // ValidateMigrationBundleManifest validates a manifest that claims a bundle
 // has been fully copied and sealed. It does not inspect the files on disk.
 func ValidateMigrationBundleManifest(manifest MigrationBundleManifest) error {
-	if manifest.SchemaVersion != BundleManifestSchemaVersion ||
+	if (manifest.SchemaVersion != BundleManifestSchemaVersion && manifest.SchemaVersion != BundleManifestPreviousSchemaVersion) ||
 		manifest.Status != BundleStatusSealed ||
 		manifest.CreatedAt.IsZero() ||
 		manifest.RestoreReadiness != BundleRestoreReadinessInventoryOnly ||
@@ -156,7 +158,11 @@ func ValidateMigrationBundleManifest(manifest MigrationBundleManifest) error {
 	paths := make(map[string]struct{}, len(manifest.Artifacts))
 	ids := make(map[string]struct{}, len(manifest.Artifacts))
 	var total uint64
+	containsUserData := false
 	for _, artifact := range manifest.Artifacts {
+		if artifact.Category == BundleCategoryUserSelectedData {
+			containsUserData = true
+		}
 		if err := validateBundleArtifact(artifact); err != nil {
 			return err
 		}
@@ -173,6 +179,11 @@ func ValidateMigrationBundleManifest(manifest MigrationBundleManifest) error {
 			return fmt.Errorf("%w: tamaño total excedido", ErrBundleManifestInvalid)
 		}
 		total += artifact.SizeBytes
+	}
+
+	if containsUserData != manifest.PotentiallySensitiveUserDataIncluded ||
+		(manifest.SchemaVersion == BundleManifestPreviousSchemaVersion && containsUserData) {
+		return fmt.Errorf("%w: declaración de datos potencialmente sensibles incompatible con el esquema", ErrBundleManifestInvalid)
 	}
 
 	// A file cannot also be a parent directory of another artifact.
@@ -215,7 +226,7 @@ func DecodeMigrationBundleManifest(raw []byte) (MigrationBundleManifest, error) 
 func validateBundleArtifact(artifact MigrationBundleArtifact) error {
 	if !validBundleText(artifact.ArtifactID, 80) ||
 		!validBundlePath(artifact.Path) ||
-		artifact.SizeBytes == 0 ||
+		(artifact.SizeBytes == 0 && artifact.Category != BundleCategoryUserSelectedData) ||
 		artifact.SizeBytes > MaxBundleArtifactBytes ||
 		!validLowerSHA256(artifact.SHA256) ||
 		artifact.ArtifactID != MigrationBundleArtifactID(artifact) ||

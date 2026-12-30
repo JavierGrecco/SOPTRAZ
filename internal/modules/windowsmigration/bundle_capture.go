@@ -33,6 +33,8 @@ var (
 	ErrBundleCaptureUnsupported           = errors.New("native migration bundle capture is unsupported on this platform")
 	ErrBundleCaptureFileSystemUnavailable = errors.New("migration bundle file system is unavailable")
 	ErrBundleCaptureCleanupRequired       = errors.New("migration bundle staging cleanup requires technician attention")
+	ErrBundleCaptureDataSourceMismatch   = errors.New("selected migration data is not on the verified source physical disk")
+	ErrBundleCaptureDataSourceChanged    = errors.New("selected migration data physical backing changed during capture")
 )
 
 type BundleSyncWriteCloser interface {
@@ -64,6 +66,7 @@ type BundleCaptureDependencies struct {
 	InspectDestination         BundleDestinationInspector
 	ValidateInstallerDirectory func(string) error
 	ScanInstallers             func(context.Context, string) (windowssoftware.InstallerCandidateReport, error)
+	InspectSourceData          BundleDestinationInspector
 	Now                        func() time.Time
 }
 
@@ -76,6 +79,8 @@ type MigrationBundleCaptureRequest struct {
 	DriverBundleDirectory string
 	InstallerDirectory    string
 	SelectedInstallers    []SelectedMigrationInstaller
+	DataDirectory         string
+	SelectedDataFiles     []string
 	DestinationDirectory  string
 }
 
@@ -84,6 +89,7 @@ type MigrationBundleCaptureReport struct {
 	DestinationDirectory    string                  `json:"destination_directory,omitempty"`
 	DestinationScope        string                  `json:"destination_scope"`
 	FilesCopied             int                     `json:"files_copied"`
+	UserDataFiles           int                     `json:"user_data_files"`
 	BytesCopied             uint64                  `json:"bytes_copied"`
 	Manifest                MigrationBundleManifest `json:"manifest"`
 	AutomaticRestoreEnabled bool                    `json:"automatic_restore_enabled"`
@@ -105,9 +111,10 @@ func NewNativeBundleFileSystem() BundleFileSystem {
 	return newNativeBundleFileSystem()
 }
 
-// CaptureMigrationBundle copies a previously verified INF driver bundle and
-// only the installer files explicitly selected by the technician. It never
-// executes installers or promotes any artifact to restore-ready.
+// CaptureMigrationBundle copies a verified INF driver bundle, explicitly
+// selected installer files, and explicitly selected regular user files from
+// the verified source disk. It never executes software or promotes any
+// artifact to restore-ready.
 func CaptureMigrationBundle(
 	ctx context.Context,
 	request MigrationBundleCaptureRequest,
@@ -129,7 +136,9 @@ func CaptureMigrationBundle(
 		!filepath.IsAbs(request.DriverBundleDirectory) ||
 		!filepath.IsAbs(request.DestinationDirectory) ||
 		strings.TrimSpace(request.DriverBundleDirectory) == "" ||
-		strings.TrimSpace(request.DestinationDirectory) == "" {
+		strings.TrimSpace(request.DestinationDirectory) == "" ||
+		(len(request.SelectedDataFiles) > 0 && (!filepath.IsAbs(request.DataDirectory) || strings.TrimSpace(request.DataDirectory) == "")) ||
+		(len(request.SelectedDataFiles) == 0 && request.DataDirectory != "") {
 		return report, ErrBundleCaptureInvalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, BundleCaptureTimeout)
@@ -163,7 +172,23 @@ func CaptureMigrationBundle(
 		return report, err
 	}
 
-	copies := make([]migrationBundleCopy, 0, len(driverBundle.Manifest.Files)+len(request.SelectedInstallers)+1)
+	dataRoot := ""
+	var dataSourceIDs []string
+	if len(request.SelectedDataFiles) > 0 {
+		if dependencies.InspectSourceData == nil {
+			return report, fmt.Errorf("%w: selected user data requires native source-disk verification", ErrBundleCaptureInvalid)
+		}
+		dataRoot, err = canonicalBundleDirectory(request.DataDirectory, files)
+		if err != nil || bundlePathsOverlap(destinationRoot, dataRoot) || bundlePathsOverlap(driverBundle.Root, dataRoot) {
+			return report, fmt.Errorf("%w: selected data directory is invalid or overlaps another bundle source", ErrBundleCaptureInvalid)
+		}
+		dataSourceIDs, err = inspectBundleSourceData(ctx, dependencies.InspectSourceData, sourceDiskID, dataRoot, nil)
+		if err != nil {
+			return report, err
+		}
+	}
+
+	copies := make([]migrationBundleCopy, 0, len(driverBundle.Manifest.Files)+len(request.SelectedInstallers)+len(request.SelectedDataFiles)+1)
 	warnings := make([]Warning, 0, MaxBundleWarnings)
 	appendWarning := func(code, message string) {
 		appendUniqueBundleWarning(&warnings, code, message)
@@ -291,6 +316,22 @@ func CaptureMigrationBundle(
 		return report, fmt.Errorf("%w: an installer directory was supplied without explicit file selections", ErrBundleCaptureInvalid)
 	}
 
+	if len(request.SelectedDataFiles) > 0 {
+		selectedData := make(map[string]struct{}, len(request.SelectedDataFiles))
+		for _, relativePath := range request.SelectedDataFiles {
+			key := strings.ToLower(relativePath)
+			if _, duplicate := selectedData[key]; duplicate {
+				return report, fmt.Errorf("%w: a user data file was selected more than once", ErrBundleCaptureInvalid)
+			}
+			selectedData[key] = struct{}{}
+			planned, err := inspectSelectedMigrationDataFile(ctx, files, dataRoot, relativePath)
+			if err != nil {
+				return report, err
+			}
+			copies = append(copies, planned)
+		}
+	}
+
 	if len(copies) == 0 || len(copies) > MaxBundleArtifacts {
 		return report, fmt.Errorf("%w: artifact count is outside configured limits", ErrBundleCaptureInvalid)
 	}
@@ -320,6 +361,12 @@ func CaptureMigrationBundle(
 			"Los instaladores elegidos se conservaron con su hash y estado de firma; sus licencias, dependencias y publicador esperado no fueron revisados.",
 		)
 	}
+	if len(request.SelectedDataFiles) > 0 {
+		appendWarning(
+			"user_data_content_not_scanned",
+			"Solo se conservaron archivos regulares elegidos expresamente. SOPTRAZ no inspeccionó su contenido para detectar credenciales o datos sensibles ni preservó ACL, ADS, marcas de tiempo, atributos o reparse points.",
+		)
+	}
 
 	createdAt := time.Now().UTC().Round(0)
 	if dependencies.Now != nil {
@@ -343,6 +390,7 @@ func CaptureMigrationBundle(
 		AutomaticRestoreEnabled:             false,
 		MutationsApplied:                    false,
 		SecretsIncluded:                     false,
+		PotentiallySensitiveUserDataIncluded: len(request.SelectedDataFiles) > 0,
 	}
 	if err := ValidateMigrationBundleManifest(manifest); err != nil {
 		return report, err
@@ -449,6 +497,11 @@ func CaptureMigrationBundle(
 		}
 	}
 
+	if len(request.SelectedDataFiles) > 0 {
+		if _, err := inspectBundleSourceData(ctx, dependencies.InspectSourceData, sourceDiskID, dataRoot, dataSourceIDs); err != nil {
+			return report, err
+		}
+	}
 	if _, err := inspectBundleDestination(ctx, dependencies.InspectDestination, sourceDiskID, destinationRoot, destinationIDs); err != nil {
 		return report, err
 	}
@@ -506,10 +559,145 @@ func CaptureMigrationBundle(
 	report.Status = BundleStatusSealed
 	report.DestinationDirectory = finalDirectory
 	report.FilesCopied = len(copies) + 1
+	report.UserDataFiles = len(request.SelectedDataFiles)
 	report.BytesCopied = totalBytes + uint64(len(manifestBytes))
 	report.Manifest = manifest
 	report.Warnings = append([]Warning(nil), warnings...)
 	return report, nil
+}
+
+func inspectBundleSourceData(
+	ctx context.Context,
+	inspector BundleDestinationInspector,
+	sourceDiskID, dataRoot string,
+	expected []string,
+) ([]string, error) {
+	ids, err := inspector(ctx, sourceDiskID, dataRoot)
+	if err != nil || len(ids) != 1 {
+		return nil, fmt.Errorf("%w: the selected data root must resolve to one verified physical disk", ErrBundleCaptureDataSourceMismatch)
+	}
+	sort.Strings(ids)
+	if !diskinventory.ValidPhysicalDiskFingerprint(ids[0]) || ids[0] != sourceDiskID {
+		return nil, ErrBundleCaptureDataSourceMismatch
+	}
+	if expected != nil && !sameStrings(ids, expected) {
+		return nil, ErrBundleCaptureDataSourceChanged
+	}
+	return append([]string(nil), ids...), nil
+}
+
+func inspectSelectedMigrationDataFile(
+	ctx context.Context,
+	files BundleFileSystem,
+	root, relativePath string,
+) (migrationBundleCopy, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if files == nil || !validBundlePath(relativePath) || !validBundlePath("data/"+relativePath) {
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data path is not a safe portable relative path", ErrBundleCaptureInvalid)
+	}
+	if err := ctx.Err(); err != nil {
+		return migrationBundleCopy{}, err
+	}
+	if err := files.ValidatePath(root, relativePath, false); err != nil {
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data file is missing, linked, or not an ordinary local file", ErrBundleCaptureInvalid)
+	}
+	sourcePath := filepath.Join(root, filepath.FromSlash(relativePath))
+	before, err := files.Lstat(sourcePath)
+	if err != nil || !before.Mode().IsRegular() || before.Mode()&os.ModeSymlink != 0 ||
+		before.Size() < 0 || uint64(before.Size()) > MaxBundleArtifactBytes {
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data file type or size is outside the supported limits", ErrBundleCaptureInvalid)
+	}
+	source, err := files.OpenSource(sourcePath)
+	if err != nil {
+		return migrationBundleCopy{}, fmt.Errorf("%w: could not open selected data file without following links", ErrBundleCaptureInvalid)
+	}
+	statter, ok := source.(interface{ Stat() (os.FileInfo, error) })
+	if !ok {
+		_ = source.Close()
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data source does not expose a stable file handle", ErrBundleCaptureInvalid)
+	}
+	opened, statErr := statter.Stat()
+	if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) ||
+		!opened.ModTime().Equal(before.ModTime()) || opened.Size() != before.Size() {
+		_ = source.Close()
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data file identity changed before hashing", ErrBundleCaptureInvalid)
+	}
+	size, digest, hashErr := hashMigrationBundleReader(ctx, source, MaxBundleArtifactBytes)
+	after, afterErr := statter.Stat()
+	closeErr := source.Close()
+	if hashErr != nil {
+		return migrationBundleCopy{}, hashErr
+	}
+	if afterErr != nil || closeErr != nil || !os.SameFile(opened, after) ||
+		after.Size() != before.Size() || !after.ModTime().Equal(opened.ModTime()) ||
+		size != uint64(before.Size()) {
+		return migrationBundleCopy{}, fmt.Errorf("%w: selected data file changed while it was being hashed", ErrBundleArtifactContentMismatch)
+	}
+	artifact, err := newBundleArtifact(
+		BundleCategoryUserSelectedData,
+		BundleSourceSelectedData,
+		"data/"+relativePath,
+		size,
+		digest,
+		BundleSignatureNotApplicable,
+		BundleLicenseNotApplicable,
+	)
+	if err != nil {
+		return migrationBundleCopy{}, err
+	}
+	return migrationBundleCopy{
+		artifact:       artifact,
+		sourceRoot:     root,
+		sourceRelative: relativePath,
+		sourcePath:     sourcePath,
+	}, nil
+}
+
+func hashMigrationBundleReader(ctx context.Context, reader io.Reader, maximum uint64) (uint64, string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if reader == nil {
+		return 0, "", fmt.Errorf("%w: selected data reader is nil", ErrBundleCaptureInvalid)
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, "", err
+	}
+	hasher := sha256.New()
+	buffer := make([]byte, bundleArtifactVerifyBufferBytes)
+	var total uint64
+	emptyReads := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return 0, "", err
+		}
+		n, readErr := reader.Read(buffer)
+		if n < 0 || n > len(buffer) {
+			return 0, "", fmt.Errorf("%w: selected data reader returned an invalid byte count", ErrBundleArtifactContentMismatch)
+		}
+		if n > 0 {
+			emptyReads = 0
+			if uint64(n) > maximum-total {
+				return 0, "", fmt.Errorf("%w: selected data file exceeds the configured size limit", ErrBundleCaptureInvalid)
+			}
+			total += uint64(n)
+			_, _ = hasher.Write(buffer[:n])
+		} else if readErr == nil {
+			emptyReads++
+			if emptyReads >= 100 {
+				return 0, "", ErrBundleArtifactReaderStalled
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return 0, "", fmt.Errorf("read selected migration data: %w", readErr)
+		}
+	}
+	return total, hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 // VerifyMigrationBundleDirectory reopens the manifest and every artifact and

@@ -85,7 +85,8 @@ func validMigrationBundleManifest() MigrationBundleManifest {
 		ExecutionEnabled:        false,
 		AutomaticRestoreEnabled: false,
 		MutationsApplied:        false,
-		SecretsIncluded:         false,
+		SecretsIncluded:                     false,
+		PotentiallySensitiveUserDataIncluded: true,
 	}
 }
 
@@ -284,8 +285,34 @@ func TestDecodeMigrationBundleManifestUsesStrictJSONAndSchema(t *testing.T) {
 		t.Fatal("unknown manifest field was accepted")
 	}
 
-	if _, err := DecodeMigrationBundleManifest([]byte(`{"schema_version":"1.0.0","value":"\uD800"}`)); err == nil {
+	if _, err := DecodeMigrationBundleManifest([]byte(`{"schema_version":"1.1.0","value":"\uD800"}`)); err == nil {
 		t.Fatal("unpaired UTF-16 surrogate was accepted")
+	}
+}
+
+func TestDecodeMigrationBundleManifestAcceptsPreviousSchemaWithoutUserData(t *testing.T) {
+	manifest := validMigrationBundleManifest()
+	manifest.SchemaVersion = BundleManifestPreviousSchemaVersion
+	manifest.Artifacts = manifest.Artifacts[:3]
+	manifest.PotentiallySensitiveUserDataIncluded = false
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeMigrationBundleManifest(raw); err != nil {
+		t.Fatalf("previous schema with no user data should remain readable: %v", err)
+	}
+}
+
+func TestDecodeMigrationBundleManifestRejectsUserDataInPreviousSchema(t *testing.T) {
+	manifest := validMigrationBundleManifest()
+	manifest.SchemaVersion = BundleManifestPreviousSchemaVersion
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeMigrationBundleManifest(raw); err == nil {
+		t.Fatal("previous schema with user data declaration was accepted")
 	}
 }
 

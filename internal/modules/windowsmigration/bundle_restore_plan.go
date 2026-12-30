@@ -149,8 +149,10 @@ func planMigrationRestoreArtifact(artifact MigrationBundleArtifact) MigrationRes
 		item.Blockers = append(item.Blockers,
 			"No hay una selección de destino ni una política de combinación/conflictos para estos datos.",
 			"No se validó que el perfil de usuario destino exista ni que ACL, ADS, reparse points y metadatos deban preservarse.",
+			"El contenido no fue inspeccionado para detectar credenciales o información sensible; el técnico debe revisar la selección antes de transferirlo.",
+			"El bundle conserva bytes y ruta relativa, no permisos/ACL/SID, ADS, marcas de tiempo ni atributos originales.",
 		)
-		item.TechnicianNext = "Seleccionar explícitamente el directorio de destino y revisar colisiones, permisos y metadatos antes de una futura copia controlada."
+		item.TechnicianNext = "Seleccionar explícitamente el directorio de destino, revisar el contenido sensible y decidir cómo resolver colisiones y permisos antes de una futura copia controlada."
 	case BundleCategoryInventoryReport:
 		item.Disposition = MigrationRestoreDispositionReferenceOnly
 		item.TechnicianNext = "Usar como referencia para comparar el Windows nuevo; no se instala ni se copia como software."

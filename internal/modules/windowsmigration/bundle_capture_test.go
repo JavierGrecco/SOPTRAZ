@@ -131,6 +131,9 @@ func captureTestDependencies(inspector BundleDestinationInspector) BundleCapture
 	return BundleCaptureDependencies{
 		Files:              testMigrationBundleFileSystem{},
 		InspectDestination: inspector,
+		InspectSourceData: func(_ context.Context, sourceDiskID, _ string) ([]string, error) {
+			return []string{sourceDiskID}, nil
+		},
 		Now: func() time.Time {
 			return time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)
 		},
@@ -231,6 +234,109 @@ func TestCaptureMigrationBundleCopiesOnlySelectedInstallers(t *testing.T) {
 	}
 	if _, err := VerifyMigrationBundleDirectory(context.Background(), report.DestinationDirectory, testMigrationBundleFileSystem{}); err != nil {
 		t.Fatalf("captured bundle verification failed: %v", err)
+	}
+}
+
+func TestCaptureMigrationBundleCopiesOnlySelectedUserData(t *testing.T) {
+	source := validDriverBundle(t)
+	destination := t.TempDir()
+	dataDirectory := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dataDirectory, "Documents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	selectedBytes := []byte("document chosen by the technician")
+	if err := os.WriteFile(filepath.Join(dataDirectory, "Documents", "important.txt"), selectedBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDirectory, "Documents", "empty.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDirectory, "Documents", "not-selected.txt"), []byte("leave outside the bundle"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
+		DriverBundleDirectory: source,
+		DataDirectory:         dataDirectory,
+		SelectedDataFiles:     []string{"Documents/important.txt", "Documents/empty.txt"},
+		DestinationDirectory:  destination,
+	}, captureTestDependencies(testDestinationInspector()))
+	if err != nil {
+		t.Fatalf("CaptureMigrationBundle() error = %v", err)
+	}
+	if report.UserDataFiles != 2 || !report.Manifest.PotentiallySensitiveUserDataIncluded ||
+		report.Manifest.SecretsIncluded || report.Manifest.AutomaticRestoreEnabled || report.Manifest.MutationsApplied {
+		t.Fatalf("selected-data capture flags are incorrect: report=%+v", report)
+	}
+	copied, err := os.ReadFile(filepath.Join(report.DestinationDirectory, "data", "Documents", "important.txt"))
+	if err != nil || string(copied) != string(selectedBytes) {
+		t.Fatalf("selected file copy differs: bytes=%q err=%v", copied, err)
+	}
+	if info, err := os.Stat(filepath.Join(report.DestinationDirectory, "data", "Documents", "empty.txt")); err != nil || info.Size() != 0 {
+		t.Fatalf("zero-byte selected file was not preserved: info=%v err=%v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(report.DestinationDirectory, "data", "Documents", "not-selected.txt")); !os.IsNotExist(err) {
+		t.Fatalf("unselected data file was copied or stat failed: %v", err)
+	}
+	plan, err := BuildMigrationRestorePlan(context.Background(), report.DestinationDirectory, testMigrationBundleFileSystem{})
+	if err != nil {
+		t.Fatalf("BuildMigrationRestorePlan() error = %v", err)
+	}
+	if plan.UserDataFiles != 2 {
+		t.Fatalf("restore plan user data count = %d, want 2", plan.UserDataFiles)
+	}
+	foundUserData := 0
+	for _, item := range plan.Items {
+		if item.Category == BundleCategoryUserSelectedData {
+			foundUserData++
+			if item.Disposition != MigrationRestoreDispositionDataReview || len(item.Blockers) < 3 {
+				t.Fatalf("selected data was not held for technician review: %+v", item)
+			}
+		}
+	}
+	if foundUserData != 2 {
+		t.Fatalf("restore plan contained %d user data artifacts, want 2", foundUserData)
+	}
+}
+
+func TestCaptureMigrationBundleRejectsDataOutsideVerifiedSourceDisk(t *testing.T) {
+	source := validDriverBundle(t)
+	dependencies := captureTestDependencies(testDestinationInspector())
+	dependencies.InspectSourceData = func(context.Context, string, string) ([]string, error) {
+		return []string{"sha256:" + strings.Repeat("d", 64)}, nil
+	}
+	_, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
+		DriverBundleDirectory: source,
+		DataDirectory:         t.TempDir(),
+		SelectedDataFiles:     []string{"file.txt"},
+		DestinationDirectory:  t.TempDir(),
+	}, dependencies)
+	if !errors.Is(err, ErrBundleCaptureDataSourceMismatch) {
+		t.Fatalf("capture error = %v, want verified source disk mismatch", err)
+	}
+}
+
+func TestCaptureMigrationBundleRejectsUnsafeSelectedDataPaths(t *testing.T) {
+	source := validDriverBundle(t)
+	_, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
+		DriverBundleDirectory: source,
+		DataDirectory:         t.TempDir(),
+		SelectedDataFiles:     []string{"../outside.txt"},
+		DestinationDirectory:  t.TempDir(),
+	}, captureTestDependencies(testDestinationInspector()))
+	if !errors.Is(err, ErrBundleCaptureInvalid) {
+		t.Fatalf("capture error = %v, want unsafe selected data path rejection", err)
+	}
+}
+
+func TestCaptureMigrationBundleRequiresExplicitDataFileSelections(t *testing.T) {
+	source := validDriverBundle(t)
+	_, err := CaptureMigrationBundle(context.Background(), MigrationBundleCaptureRequest{
+		DriverBundleDirectory: source,
+		DataDirectory:         t.TempDir(),
+		DestinationDirectory:  t.TempDir(),
+	}, captureTestDependencies(testDestinationInspector()))
+	if !errors.Is(err, ErrBundleCaptureInvalid) {
+		t.Fatalf("capture error = %v, want data-directory-without-selection rejection", err)
 	}
 }
 

@@ -33,6 +33,9 @@ func writePlanFixtureBundle(t *testing.T, root string, categories ...string) {
 		SecretsIncluded:                    false,
 	}
 	for index, category := range categories {
+		if category == BundleCategoryUserSelectedData {
+			manifest.PotentiallySensitiveUserDataIncluded = true
+		}
 		path := "artifacts/" + strings.ReplaceAll(category, "_", "-") + "-" + string(rune('a'+index)) + ".bin"
 		payload := []byte("fixture-" + category)
 		hash := sha256.Sum256(payload)

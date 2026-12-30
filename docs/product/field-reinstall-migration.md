@@ -2,7 +2,7 @@
 
 **Propósito:** conservar lo que realmente puede reinstalarse y guiar una migración de Windows sin prometer que una lista de drivers equivale a una copia completa del equipo.
 
-**Estado a 2026-12-29:** la rama incluye captura transaccional de un bundle de migración en otro disco físico (INF verificados y solo instaladores elegidos por el técnico), un verificador estricto de manifiesto/árbol/hash y el comando `windows-migration-plan`, que vuelve a verificar todos los archivos y clasifica cada artefacto con sus bloqueos y siguiente paso. El plan es read-only: no ejecuta software ni restaura datos. La captura continúa `inventory_only`; la ruta offline de restauración solo inyecta un INF exacto mediante DISM con aprobación explícita. La consola WinPE ya ofrece ese flujo y el plan de migración, pero el generador ISO local ADK aún no se ha ejecutado ni la imagen fue probada en VM o hardware. Siguen pendientes compatibilidad por Hardware IDs/arquitectura/build, firma CAT/AuthentiCode independiente, instaladores oficiales/dependencias/licencias, captura y restauración de datos/perfiles y una restauración transaccional completa.
+**Estado a 2026-12-30:** la rama incluye captura transaccional de un bundle de migración en otro disco físico (INF verificados, instaladores elegidos y archivos de usuario seleccionados individualmente), un verificador estricto de manifiesto/árbol/hash y el comando `windows-migration-plan`, que vuelve a verificar todos los archivos y clasifica cada artefacto con sus bloqueos y siguiente paso. El plan es read-only: no ejecuta software ni restaura datos. La captura continúa `inventory_only`; la ruta offline de restauración solo inyecta un INF exacto mediante DISM con aprobación explícita. La consola WinPE ya ofrece ese flujo y el plan de migración, pero el generador ISO local ADK aún no se ha ejecutado ni la imagen fue probada en VM o hardware. Siguen pendientes compatibilidad por Hardware IDs/arquitectura/build, firma CAT/AuthentiCode independiente, instaladores oficiales/dependencias/licencias, restauración de los archivos seleccionados, perfiles, ACL/ADS/metadatos y una restauración transaccional completa.
 ## 1. Qué significa realmente respaldar drivers
 
 Windows separa los paquetes de controladores del instalador que el fabricante pudo haber usado para distribuirlos.
@@ -53,6 +53,18 @@ El plan clasifica por separado:
 - **Inventarios:** son referencia para comparar el Windows nuevo; no se instalan.
 
 El informe declara `target_compatibility=not_assessed`, `execution_enabled=false`, `automatic_restore_enabled=false` y `mutations_applied=false`. Que el manifiesto esté firmado/validado o que un hash coincida demuestra integridad según la fuente disponible, no compatibilidad ni autorización para ejecutar. La PR añade el plan al menú guiado de WinPE como opción de solo lectura.
+
+### 1.5 Captura explícita de archivos de usuario
+
+La orden `soptraz windows-migration-capture` admite `--data-directory <carpeta-absoluta>` y una o más opciones `--select-data-file <ruta-relativa>`. La raíz se resuelve contra el mismo identificador físico verificado en el bundle INF de origen; la identidad se vuelve a comprobar después de copiar. Si el directorio está en otro disco, en almacenamiento virtual/RAID no resuelto o sobre una topología incompleta, la captura se bloquea. El destino sigue siendo otro disco físico independiente.
+
+Solo se copian archivos regulares enumerados exactamente por el técnico. No se recorren carpetas, no se siguen enlaces/reparse points ni placeholders de nube, no se copian Alternate Data Streams y no se extraen hives, credenciales, claves de producto o licencias. Se admiten archivos vacíos. Cada archivo se lee en streaming, se calcula su tamaño y SHA-256, se vuelve a leer al copiar, se verifica la copia y se valida el bundle completo antes de publicarlo atómicamente.
+
+El manifiesto marca `potentially_sensitive_user_data_included=true`: SOPTRAZ no analiza el contenido para detectar contraseñas, tokens, claves o datos sensibles. El técnico debe revisar la selección y tener autorización para transferir esos archivos. Se preservan contenido y ruta relativa, no ACL/SID, permisos originales, ADS, marcas de tiempo ni atributos. El plan de restauración sigue siendo de solo lectura y bloquea cada archivo hasta que exista selección de destino, política de colisiones y preservación de metadatos. Esta función **captura archivos seleccionados; todavía no los restaura** al Windows nuevo.
+
+Ejemplo en PowerShell (las rutas relativas usan `/` para que el manifiesto sea portable):
+
+    soptraz windows-migration-capture --driver-bundle "E:\\SOPTRAZ\\Drivers" --data-directory "C:\\Users\\Tecnico" --select-data-file "Documents/trabajo.txt" --select-data-file "Desktop/presupuesto.xlsx" --destination "F:\\SOPTRAZ" --confirm --json
 
 ## 2. Flujo objetivo de reinstalación
 

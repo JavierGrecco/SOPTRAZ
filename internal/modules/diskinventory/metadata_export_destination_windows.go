@@ -141,10 +141,58 @@ func VerifyPhysicalDiskPartitionExportDestinationNative(
 	return ctx.Err()
 }
 
+func InspectPhysicalDiskPathBackingNative(
+	ctx context.Context,
+	sourceStableID string,
+	directory string,
+) (PhysicalDiskExportDestinationIdentity, error) {
+	snapshot, err := inspectNativePhysicalDiskPathBacking(ctx, sourceStableID, directory)
+	if err != nil {
+		return PhysicalDiskExportDestinationIdentity{}, err
+	}
+	identity := PhysicalDiskExportDestinationIdentity{}
+	if len(snapshot.Destination.PhysicalMedia) == 0 || len(snapshot.Destination.PhysicalMedia) > 16 {
+		return identity, ErrExportDestinationUnverified
+	}
+	ids := make([]string, 0, len(snapshot.Destination.PhysicalMedia))
+	for _, medium := range snapshot.Destination.PhysicalMedia {
+		if !ValidPhysicalDiskFingerprint(medium.StableID) ||
+			medium.IdentitySource == "" || medium.CapacityBytes == 0 {
+			return identity, ErrExportDestinationUnverified
+		}
+		ids = append(ids, medium.StableID)
+	}
+	sort.Strings(ids)
+	for index := 1; index < len(ids); index++ {
+		if ids[index] == ids[index-1] {
+			return identity, ErrExportDestinationUnverified
+		}
+	}
+	identity.PhysicalDiskStableIDs = ids
+	return identity, nil
+}
+
+func inspectNativePhysicalDiskPathBacking(
+	ctx context.Context,
+	sourceStableID string,
+	directory string,
+) (Snapshot, error) {
+	return inspectNativePhysicalDiskDirectory(ctx, sourceStableID, directory, false)
+}
+
 func inspectNativePhysicalDiskExportDestination(
 	ctx context.Context,
 	sourceStableID string,
 	destinationDirectory string,
+) (Snapshot, error) {
+	return inspectNativePhysicalDiskDirectory(ctx, sourceStableID, destinationDirectory, true)
+}
+
+func inspectNativePhysicalDiskDirectory(
+	ctx context.Context,
+	sourceStableID string,
+	destinationDirectory string,
+	requireWritable bool,
 ) (Snapshot, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -170,7 +218,7 @@ func inspectNativePhysicalDiskExportDestination(
 	)
 	if err != nil || !snapshot.TopologyComplete || !snapshot.SourceWholePhysicalDisk ||
 		!snapshot.DestinationLocalBlockFS || !snapshot.Destination.ReadOnlyKnown ||
-		snapshot.Destination.ReadOnly {
+		(requireWritable && snapshot.Destination.ReadOnly) {
 		return Snapshot{}, ErrExportDestinationUnverified
 	}
 	if len(snapshot.Source.PhysicalMedia) != 1 ||
