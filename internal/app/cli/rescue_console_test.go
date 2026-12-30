@@ -25,7 +25,7 @@ func TestRescueConsoleRunsReadOnlyInventoryAndDiscovery(t *testing.T) {
 	if len(calls) != 2 || calls[0][0] != "disk-list" || calls[1][0] != "windows-offline-discovery" {
 		t.Fatalf("unexpected command sequence: %#v", calls)
 	}
-	if !strings.Contains(stdout.String(), "SOPTRAZ FIELD RESCUE") || !strings.Contains(stdout.String(), "No se aplicaron cambios") {
+	if !strings.Contains(stdout.String(), "SOPTRAZ FIELD RESCUE") || !strings.Contains(stdout.String(), "No se ejecutaron operaciones con escritura") {
 		t.Fatalf("console output omits banner or safe exit: %q", stdout.String())
 	}
 }
@@ -148,5 +148,74 @@ func TestRescueConsoleRunsReadOnlyMigrationPlanForAbsoluteBundle(t *testing.T) {
 	want := []string{"windows-migration-plan", "--bundle", root}
 	if len(calls) != 1 || strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("migration plan command=%#v, want %#v", calls, want)
+	}
+}
+
+
+func TestRescueConsoleMigrationCaptureRequiresExactApproval(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	var calls [][]string
+	driverBundle := filepath.Join(t.TempDir(), "drivers")
+	dataRoot := filepath.Join(t.TempDir(), "Users", "Technician")
+	destination := filepath.Join(t.TempDir(), "external", "SOPTRAZ")
+	input := strings.NewReader("7\n" + driverBundle + "\n" + dataRoot + "\nDocuments/report.txt\n\n" + destination + "\nNO\n0\n")
+	run := func(args []string, out, errOut io.Writer) int {
+		calls = append(calls, append([]string(nil), args...))
+		return 0
+	}
+	runRescueConsoleWithIO([]string{"rescue-console"}, input, &stdout, &stderr, run)
+	if len(calls) != 0 || !strings.Contains(stdout.String(), "Captura cancelada") {
+		t.Fatalf("capture was not cancelled without exact approval: calls=%#v stdout=%q", calls, stdout.String())
+	}
+}
+
+func TestRescueConsoleCapturesOnlyExplicitlySelectedMigrationFiles(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	var calls [][]string
+	driverBundle := filepath.Join(t.TempDir(), "drivers")
+	dataRoot := filepath.Join(t.TempDir(), "Users", "Technician")
+	destination := filepath.Join(t.TempDir(), "external", "SOPTRAZ")
+	input := strings.NewReader(
+		"7\n" + driverBundle + "\n" + dataRoot + "\n" +
+			"Documents/report.txt\nDesktop/quote.xlsx\n\n" +
+			destination + "\nCAPTURAR DATOS\n0\n",
+	)
+	run := func(args []string, out, errOut io.Writer) int {
+		calls = append(calls, append([]string(nil), args...))
+		return 0
+	}
+	if code := runRescueConsoleWithIO([]string{"rescue-console"}, input, &stdout, &stderr, run); code != 0 {
+		t.Fatalf("console exit code=%d stderr=%q", code, stderr.String())
+	}
+	want := []string{
+		"windows-migration-capture",
+		"--driver-bundle", driverBundle,
+		"--data-directory", dataRoot,
+		"--select-data-file", "Documents/report.txt",
+		"--select-data-file", "Desktop/quote.xlsx",
+		"--destination", destination,
+		"--confirm",
+	}
+	if len(calls) != 1 || strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("capture command=%#v, want %#v", calls, want)
+	}
+	if !strings.Contains(stdout.String(), "se solicitaron operaciones con escritura") {
+		t.Fatalf("console did not disclose write operation on exit: %q", stdout.String())
+	}
+}
+
+func TestRescueConsoleRejectsTraversalInMigrationDataSelection(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	var calls [][]string
+	driverBundle := filepath.Join(t.TempDir(), "drivers")
+	dataRoot := filepath.Join(t.TempDir(), "Users", "Technician")
+	input := strings.NewReader("7\n" + driverBundle + "\n" + dataRoot + "\n../secrets.txt\n0\n")
+	run := func(args []string, out, errOut io.Writer) int {
+		calls = append(calls, append([]string(nil), args...))
+		return 0
+	}
+	runRescueConsoleWithIO([]string{"rescue-console"}, input, &stdout, &stderr, run)
+	if len(calls) != 0 || !strings.Contains(stderr.String(), "Ruta relativa inválida") {
+		t.Fatalf("unsafe path reached capture handler: calls=%#v stderr=%q", calls, stderr.String())
 	}
 }
