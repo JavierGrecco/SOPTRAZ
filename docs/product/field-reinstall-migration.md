@@ -64,7 +64,7 @@ El manifiesto marca `potentially_sensitive_user_data_included=true`: SOPTRAZ no 
 
 Ejemplo en PowerShell (las rutas relativas usan `/` para que el manifiesto sea portable):
 
-    soptraz windows-migration-capture --driver-bundle "E:\\SOPTRAZ\\Drivers" --data-directory "C:\\Users\\Tecnico" --select-data-file "Documents/trabajo.txt" --select-data-file "Desktop/presupuesto.xlsx" --destination "F:\\SOPTRAZ" --confirm --json
+    soptraz windows-migration-capture --driver-bundle "E:\SOPTRAZ\Drivers" --data-directory "C:\Users\Tecnico" --select-data-file "Documents/trabajo.txt" --select-data-file "Desktop/presupuesto.xlsx" --destination "F:\SOPTRAZ" --confirm --json
 
 ## 2. Flujo objetivo de reinstalación
 

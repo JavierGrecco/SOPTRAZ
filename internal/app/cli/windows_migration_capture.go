@@ -175,5 +175,5 @@ func writeWindowsMigrationCaptureText(w io.Writer, report windowsmigration.Migra
 	if report.UserDataFiles > 0 {
 		fmt.Fprintln(w, "Contenido de datos elegido: no inspeccionado para credenciales; revisar sensibilidad antes de transferir. ACL/ADS/fechas/atributos originales: no preservados.")
 	}
-	fmt.Fprintln(w, "El paquete fue copiado y verificado; todavía requiere revisión del técnico, compatibilidad, licencias y selección de datos/perfiles.")
+	fmt.Fprintln(w, "El paquete fue copiado y verificado; antes de una restauración futura todavía requiere revisión del técnico, compatibilidad, licencias y selección de destino para los datos y perfiles.")
 }

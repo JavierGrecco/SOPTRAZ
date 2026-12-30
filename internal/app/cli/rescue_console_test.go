@@ -133,7 +133,6 @@ func TestRescueConsoleUsesSharedDiskFingerprintValidator(t *testing.T) {
 	}
 }
 
-
 func TestRescueConsoleRunsReadOnlyMigrationPlanForAbsoluteBundle(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "migration-bundle")
 	var stdout, stderr bytes.Buffer

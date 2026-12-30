@@ -79,13 +79,13 @@ func validMigrationBundleManifest() MigrationBundleManifest {
 		Warnings: []Warning{
 			{Code: "license_review_pending", Message: "El instalador requiere revisión de licencia antes de su reinstalación."},
 		},
-		RestoreReadiness:        BundleRestoreReadinessInventoryOnly,
-		FinalBundleCreated:      true,
-		FilesCopied:             true,
-		ExecutionEnabled:        false,
-		AutomaticRestoreEnabled: false,
-		MutationsApplied:        false,
-		SecretsIncluded:                     false,
+		RestoreReadiness:                     BundleRestoreReadinessInventoryOnly,
+		FinalBundleCreated:                   true,
+		FilesCopied:                          true,
+		ExecutionEnabled:                     false,
+		AutomaticRestoreEnabled:              false,
+		MutationsApplied:                     false,
+		SecretsIncluded:                      false,
 		PotentiallySensitiveUserDataIncluded: true,
 	}
 }

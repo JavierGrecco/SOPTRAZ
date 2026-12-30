@@ -33,8 +33,8 @@ var (
 	ErrBundleCaptureUnsupported           = errors.New("native migration bundle capture is unsupported on this platform")
 	ErrBundleCaptureFileSystemUnavailable = errors.New("migration bundle file system is unavailable")
 	ErrBundleCaptureCleanupRequired       = errors.New("migration bundle staging cleanup requires technician attention")
-	ErrBundleCaptureDataSourceMismatch   = errors.New("selected migration data is not on the verified source physical disk")
-	ErrBundleCaptureDataSourceChanged    = errors.New("selected migration data physical backing changed during capture")
+	ErrBundleCaptureDataSourceMismatch    = errors.New("selected migration data is not on the verified source physical disk")
+	ErrBundleCaptureDataSourceChanged     = errors.New("selected migration data physical backing changed during capture")
 )
 
 type BundleSyncWriteCloser interface {
@@ -373,23 +373,23 @@ func CaptureMigrationBundle(
 		createdAt = dependencies.Now().UTC().Round(0)
 	}
 	manifest := MigrationBundleManifest{
-		SchemaVersion:                       BundleManifestSchemaVersion,
-		Status:                              BundleStatusSealed,
-		CreatedAt:                           createdAt,
-		SourcePhysicalDiskFingerprint:       sourceDiskID,
-		DestinationScope:                    BundleDestinationScopeOtherDisk,
-		DestinationPhysicalDiskFingerprints: destinationIDs,
-		DestinationVerifiedDifferentDisk:    true,
-		DestinationWritesPerformed:          true,
-		Artifacts:                           artifacts,
-		Warnings:                            warnings,
-		RestoreReadiness:                    BundleRestoreReadinessInventoryOnly,
-		FinalBundleCreated:                  true,
-		FilesCopied:                         true,
-		ExecutionEnabled:                    false,
-		AutomaticRestoreEnabled:             false,
-		MutationsApplied:                    false,
-		SecretsIncluded:                     false,
+		SchemaVersion:                        BundleManifestSchemaVersion,
+		Status:                               BundleStatusSealed,
+		CreatedAt:                            createdAt,
+		SourcePhysicalDiskFingerprint:        sourceDiskID,
+		DestinationScope:                     BundleDestinationScopeOtherDisk,
+		DestinationPhysicalDiskFingerprints:  destinationIDs,
+		DestinationVerifiedDifferentDisk:     true,
+		DestinationWritesPerformed:           true,
+		Artifacts:                            artifacts,
+		Warnings:                             warnings,
+		RestoreReadiness:                     BundleRestoreReadinessInventoryOnly,
+		FinalBundleCreated:                   true,
+		FilesCopied:                          true,
+		ExecutionEnabled:                     false,
+		AutomaticRestoreEnabled:              false,
+		MutationsApplied:                     false,
+		SecretsIncluded:                      false,
 		PotentiallySensitiveUserDataIncluded: len(request.SelectedDataFiles) > 0,
 	}
 	if err := ValidateMigrationBundleManifest(manifest); err != nil {

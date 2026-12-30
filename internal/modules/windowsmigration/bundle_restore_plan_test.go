@@ -27,10 +27,10 @@ func writePlanFixtureBundle(t *testing.T, root string, categories ...string) {
 		RestoreReadiness:                    BundleRestoreReadinessInventoryOnly,
 		FinalBundleCreated:                  true,
 		FilesCopied:                         true,
-		ExecutionEnabled:                   false,
-		AutomaticRestoreEnabled:            false,
-		MutationsApplied:                   false,
-		SecretsIncluded:                    false,
+		ExecutionEnabled:                    false,
+		AutomaticRestoreEnabled:             false,
+		MutationsApplied:                    false,
+		SecretsIncluded:                     false,
 	}
 	for index, category := range categories {
 		if category == BundleCategoryUserSelectedData {
