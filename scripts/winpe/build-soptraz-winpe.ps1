@@ -162,7 +162,7 @@ try {
     }
     $mounted = $true
 
-    $soptrazDirectory = Join-Path $mountDirectory "Windows\SOPTRAZ"
+    $soptrazDirectory = Join-Path $mountDirectory "SOPTRAZ"
     New-Item -ItemType Directory -Path $soptrazDirectory -Force | Out-Null
     Copy-Item -LiteralPath $SoptrazExe -Destination (Join-Path $soptrazDirectory "soptraz.exe")
 
