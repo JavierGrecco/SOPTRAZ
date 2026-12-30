@@ -43,7 +43,7 @@ func TestWinPEStartupExecutableMatchesImageLayout(t *testing.T) {
 	if strings.Contains(builderText, "join-path $mountdirectory \"windows\\soptraz\"") {
 		t.Fatal("the builder must not inject the CLI below Windows\\SOPTRAZ; that path does not match Startnet.cmd")
 	}
-	if !strings.Contains(builderText, "call \"$environmentscript\" && call \"$scriptpath\"") {
+	if !strings.Contains(builderText, "call \"' + $environmentscript + '\" && call \"' + $scriptpath + '\"") {
 		t.Fatal("ADK tools must run after DandISetEnv.bat in the same cmd.exe process")
 	}
 	if !strings.Contains(builderText, "invoke-adkcmdscript -environmentscript $adkenvironment -scriptpath $copype") ||
