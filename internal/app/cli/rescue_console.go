@@ -224,7 +224,11 @@ func runRescueConsoleWithIO(
 				fmt.Fprintln(stderr, "Destino inválido; se canceló la captura.")
 				continue
 			}
-			fmt.Fprintln(stdout, "\nATENCIÓN: se copiará el bundle de drivers y únicamente los archivos que seleccionaste.")
+			fmt.Fprintf(stdout, "\nREVISIÓN DE CAPTURA\\nOrigen de datos: %s\\nDestino: %s\\nArchivos seleccionados: %d\\n", dataRoot, destination, len(selectedFiles))
+			for _, selected := range selectedFiles {
+				fmt.Fprintf(stdout, "  - %s\\n", selected)
+			}
+			fmt.Fprintln(stdout, "ATENCIÓN: se copiará el bundle de drivers y únicamente los archivos que seleccionaste.")
 			fmt.Fprintln(stdout, "SOPTRAZ revalidará el disco de origen y exigirá un destino físico diferente. No se copian carpetas, ACL, ADS ni credenciales.")
 			confirmation, valid := readRescueConsoleLine(scanner, stdout, "Para autorizar esta copia escribí exactamente CAPTURAR DATOS: ")
 			if !valid || confirmation != "CAPTURAR DATOS" {

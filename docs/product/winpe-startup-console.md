@@ -35,14 +35,14 @@ A SHA-256 supplied by the operator detects accidental mismatch or corruption; it
 5. Verify an entire SOPTRAZ migration bundle and display its per-artifact restore plan. This reopens the manifest and verifies every file hash; it does not copy or execute anything.
 6. Restore one explicitly selected INF from a verified driver bundle using the existing offline DISM path. The menu requires the technician to type exactly RESTAURAR INF; the downstream command independently validates the bundle, selected installation, package path and scope.
 
-Before reinstalling, the separate `windows-migration-capture` CLI command can preserve a finite list of explicitly selected regular user files into the verified bundle. It checks that the files come from the original source physical disk and rechecks that backing after capture. This command is available from Windows/WinPE CLI but is not yet a guided menu action.
+Before reinstalling, WinPE rescue-console option **7 — Capturar drivers y archivos elegidos** guides the same `windows-migration-capture` command. The technician supplies the verified INF bundle, the root directory of the source files, a finite list of relative file paths (one per line), and a destination directory on another physical disk. Before execution, the console displays the selected paths and requires the exact phrase `CAPTURAR DATOS`. The capture engine independently verifies that each file is backed by the source physical disk, rechecks the source and destination identities, and seals the copied bundle. The CLI command remains available for scripted use as well.
 
 The console only orchestrates existing command handlers. It does not access raw disks itself, invent temporary disk-number selections, or bypass native identity checks.
 
 ## Deliberate limits
 
 - This is a text-mode console, not the final Desktop user experience.
-- The migration plan verifies and classifies artifacts only. Selected user files can be captured into a bundle, but cannot yet be restored to a new Windows installation. There is no guided profile restore, ACL/ADS/metadata preservation, EFI/BCD repair, partition modification, reformatting, OS installation, OEM installer execution, full migration-bundle restore, or powered-off PC startup.
+- The migration plan verifies and classifies artifacts only. WinPE menu option 7 can capture explicitly selected regular user files into a verified bundle, but those files cannot yet be restored to a new Windows installation. There is no guided profile restore, ACL/ADS/metadata preservation, EFI/BCD repair, partition modification, reformatting, OS installation, OEM installer execution, full migration-bundle restore, or powered-off PC startup.
 - It does not execute external Tool Packs or ddrescue.
 - An EVTX staging copy writes to a temporary logical volume different from the source volume; a different Volume GUID does not prove a different physical disk.
 - The selected driver INF is a single explicit mutation; a successful DISM request does not prove the device works on the next boot.

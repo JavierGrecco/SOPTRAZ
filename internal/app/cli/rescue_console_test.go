@@ -199,7 +199,9 @@ func TestRescueConsoleCapturesOnlyExplicitlySelectedMigrationFiles(t *testing.T)
 	if len(calls) != 1 || strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("capture command=%#v, want %#v", calls, want)
 	}
-	if !strings.Contains(stdout.String(), "Se solicitaron operaciones con escritura") {
+	if !strings.Contains(stdout.String(), "Se solicitaron operaciones con escritura") ||
+		!strings.Contains(stdout.String(), "Documents/report.txt") ||
+		!strings.Contains(stdout.String(), "Desktop/quote.xlsx") {
 		t.Fatalf("console did not disclose write operation on exit: %q", stdout.String())
 	}
 }
