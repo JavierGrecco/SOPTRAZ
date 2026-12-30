@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soptraz.dev/schemas/risk-override-authorization.schema.json",
+  "title": "SOPTRAZ Technician Risk Override Authorization",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "authorizationId",
+    "interventionId",
+    "actionId",
+    "actionVersion",
+    "targetIdentity",
+    "planDigest",
+    "technicianId",
+    "reason",
+    "acceptedFindingIds",
+    "typedConfirmation",
+    "authorizedAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "authorizationId": { "type": "string", "pattern": "^risk-[a-z0-9][a-z0-9-]{6,120}$", "maxLength": 128 },
+    "interventionId": { "type": "string", "minLength": 3, "maxLength": 160 },
+    "actionId": { "type": "string", "pattern": "^soptraz\\.[a-z0-9]+([.-][a-z0-9]+)*$", "maxLength": 160 },
+    "actionVersion": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$", "maxLength": 80 },
+    "targetIdentity": { "type": "string", "minLength": 3, "maxLength": 160 },
+    "planDigest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "technicianId": { "type": "string", "minLength": 3, "maxLength": 160 },
+    "reason": { "type": "string", "minLength": 20, "maxLength": 1000 },
+    "acceptedFindingIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{2,159}$" }
+    },
+    "typedConfirmation": { "type": "string", "minLength": 8, "maxLength": 160 },
+    "authorizedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -16,22 +16,24 @@ const (
 	darwinIOKitProductNameKey             = "Product Name"
 	darwinIOKitProductRevisionKey         = "Product Revision Level"
 	darwinIOKitSerialNumberKey            = "Serial Number"
+	darwinIOKitNVMeSMARTCapableKey        = "NVMe SMART Capable"
+	darwinIOKitNamespaceIDKey             = "NamespaceID"
 	darwinIOKitPhysicalInterconnectKey    = "Physical Interconnect"
 	darwinIOKitInterconnectLocationKey    = "Physical Interconnect Location"
 )
 
 // darwinIOKitStringField distinguishes a missing dictionary key from a
 // present value with an unexpected CF type or an incomplete UTF-8 conversion.
-// Value is kept in-process only; callers must never write serial/vendor/model
-// values to diagnostic logs or unredacted reports.
+// Value is kept in-process only; callers must never write device identifiers
+// or private device metadata to diagnostic logs or unredacted reports.
 type darwinIOKitStringField struct {
 	Present bool
 	Valid   bool
 	Value   string `json:"-"`
 }
 
-// String and GoString redact the raw field value by default so a future
-// fmt.Printf/fmt.Sprintf debug statement cannot accidentally emit device serials.
+// String and GoString redact the raw field value by default so future
+// fmt.Printf/fmt.Sprintf debug statements cannot emit private device data.
 func (field darwinIOKitStringField) String() string {
 	return fmt.Sprintf("darwinIOKitStringField{Present:%t, Valid:%t, Value:<redacted>}", field.Present, field.Valid)
 }
@@ -83,9 +85,11 @@ func (field darwinIOKitNumberField) GoString() string {
 }
 
 // darwinIOKitMediaProperties stores direct IOMedia values in-process only.
+// UUID is the optional UUID of this IOMedia object, not a transport or namespace ID.
 type darwinIOKitMediaProperties struct {
 	BSDName darwinIOKitStringField
 	Content darwinIOKitStringField
+	UUID    darwinIOKitStringField
 	Whole   darwinIOKitBooleanField
 	Size    darwinIOKitNumberField
 }
@@ -100,9 +104,11 @@ func (field darwinIOKitEUI64Field) GoString() string {
 }
 
 type darwinIOKitStorageCharacteristics struct {
-	Device     darwinIOKitDeviceCharacteristics
-	Protocol   darwinIOKitProtocolCharacteristics
-	DeviceGUID darwinIOKitEUI64Field
+	Device           darwinIOKitDeviceCharacteristics
+	Protocol         darwinIOKitProtocolCharacteristics
+	DeviceGUID       darwinIOKitEUI64Field
+	NVMeSMARTCapable darwinIOKitBooleanField
+	NamespaceID      darwinIOKitNumberField
 }
 
 // darwinIOKitStorageCharacteristicsSummary intentionally contains only safe
@@ -122,6 +128,11 @@ type darwinIOKitStorageCharacteristicsSummary struct {
 	DeviceGUIDPresent           bool
 	DeviceGUIDValid             bool
 	EUIFingerprintAvailable     bool
+	NVMeSMARTCapablePresent     bool
+	NVMeSMARTCapableValid       bool
+	NVMeSMARTCapableValue       bool
+	NamespaceIDPresent          bool
+	NamespaceIDValid            bool
 	ProtocolPropertyPresent     bool
 	ProtocolDictionaryValid     bool
 	PhysicalInterconnectPresent bool
@@ -149,6 +160,11 @@ func summarizeDarwinIOKitStorageCharacteristics(
 		SerialNumberValid:           device.SerialNumber.Present && device.SerialNumber.Valid,
 		DeviceGUIDPresent:           characteristics.DeviceGUID.Present,
 		DeviceGUIDValid:             characteristics.DeviceGUID.Present && characteristics.DeviceGUID.Valid,
+		NVMeSMARTCapablePresent:     characteristics.NVMeSMARTCapable.Present,
+		NVMeSMARTCapableValid:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid,
+		NVMeSMARTCapableValue:       characteristics.NVMeSMARTCapable.Present && characteristics.NVMeSMARTCapable.Valid && characteristics.NVMeSMARTCapable.Value,
+		NamespaceIDPresent:          characteristics.NamespaceID.Present,
+		NamespaceIDValid:            characteristics.NamespaceID.Present && characteristics.NamespaceID.Valid,
 		ProtocolPropertyPresent:     protocol.Present,
 		ProtocolDictionaryValid:     protocol.Present && protocol.IsDictionary,
 		PhysicalInterconnectPresent: protocol.PhysicalInterconnect.Present,
@@ -207,6 +223,14 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 	if err != nil {
 		return darwinIOKitStorageCharacteristics{}, err
 	}
+	nvmeSMARTCapable, err := api.readBooleanProperty(entry, darwinIOKitNVMeSMARTCapableKey)
+	if err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
+	namespaceID, err := api.optionalNumberProperty(entry, darwinIOKitNamespaceIDKey)
+	if err != nil {
+		return darwinIOKitStorageCharacteristics{}, err
+	}
 	protocolValues, protocolPresent, protocolDictionary, err := api.readStringDictionaryProperty(
 		entry,
 		darwinIOKitProtocolCharacteristicsKey,
@@ -234,7 +258,9 @@ func (api *darwinStorageAPI) StorageCharacteristics(entry uint32) (darwinIOKitSt
 			PhysicalInterconnect:         protocolValues[darwinIOKitPhysicalInterconnectKey],
 			PhysicalInterconnectLocation: protocolValues[darwinIOKitInterconnectLocationKey],
 		},
-		DeviceGUID: deviceGUID,
+		DeviceGUID:       deviceGUID,
+		NVMeSMARTCapable: nvmeSMARTCapable,
+		NamespaceID:      namespaceID,
 	}, nil
 }
 
@@ -274,6 +300,58 @@ func (api *darwinStorageAPI) DeviceGUID(entry uint32) (darwinIOKitEUI64Field, er
 	field.Valid = true
 	field.Value = uint64(value)
 	return field, nil
+}
+
+func (api *darwinStorageAPI) readBooleanProperty(entry uint32, propertyName string) (darwinIOKitBooleanField, error) {
+	if entry == 0 || propertyName == "" || api.registryCreateCFProp == nil ||
+		api.cfStringCreate == nil || api.cfRelease == nil || api.cfGetTypeID == nil ||
+		api.cfBooleanGetTypeID == nil || api.cfBooleanGetValue == nil ||
+		api.cfNumberGetTypeID == nil || api.cfNumberGetValue == nil ||
+		api.cfStringGetTypeID == nil || api.cfStringGetCString == nil {
+		return darwinIOKitBooleanField{}, errors.New("Core Foundation typed capability-property APIs are unavailable")
+	}
+	key, err := api.createCFString(propertyName)
+	if err != nil {
+		return darwinIOKitBooleanField{}, err
+	}
+	defer api.cfRelease(key)
+	property := api.registryCreateCFProp(entry, key, 0, 0)
+	if property == 0 {
+		return darwinIOKitBooleanField{}, nil
+	}
+	defer api.cfRelease(property)
+
+	field := darwinIOKitBooleanField{Present: true}
+	switch valueType := api.cfGetTypeID(property); valueType {
+	case api.cfBooleanGetTypeID():
+		field.Valid = true
+		field.Value = api.cfBooleanGetValue(property) != 0
+	case api.cfNumberGetTypeID():
+		var number int64
+		if api.cfNumberGetValue(property, 4, &number) != 0 { // kCFNumberSInt64Type
+			field.Valid = true
+			field.Value = number != 0
+		}
+	case api.cfStringGetTypeID():
+		value, valid := api.stringValue(property)
+		if valid {
+			field.Value, field.Valid = parseDarwinNVMeSMARTCapabilityString(value)
+		}
+	}
+	return field, nil
+}
+
+// parseDarwinNVMeSMARTCapabilityString accepts only explicit boolean tokens.
+// Unknown strings remain invalid instead of being treated as truthy.
+func parseDarwinNVMeSMARTCapabilityString(value string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "yes", "1":
+		return true, true
+	case "false", "no", "0":
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 func (api *darwinStorageAPI) readStringDictionaryProperty(

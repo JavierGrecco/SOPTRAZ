@@ -1,0 +1,155 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-21T18:00:00Z",
+  "status": "available",
+  "sources": {
+    "MFT": {
+      "status": "available",
+      "observed_records": 128,
+      "represented_records": 3,
+      "truncated": false,
+      "scope_note": "Muestra sintética de registros MFT."
+    },
+    "$I30": {
+      "status": "available",
+      "observed_records": 24,
+      "represented_records": 1,
+      "truncated": false,
+      "scope_note": "Una entrada sintética de índice."
+    },
+    "USN": {
+      "status": "available",
+      "observed_records": 2,
+      "represented_records": 2,
+      "truncated": false,
+      "scope_note": "Dos registros USN conservados."
+    },
+    "$LogFile": {
+      "status": "available",
+      "observed_records": 1,
+      "represented_records": 1,
+      "truncated": false,
+      "scope_note": "Un registro en la ventana circular."
+    }
+  },
+  "rows": [
+    {
+      "key": "usn:900:0",
+      "source": "USN",
+      "title": "report.txt",
+      "timestamp": "2026-12-21T17:59:00Z",
+      "timestamp_source": "$UsnJrnl:$J",
+      "temporal_kind": "timestamp",
+      "order_label": "USN 900",
+      "order_value": "900",
+      "identity": {
+        "record_number": 42,
+        "sequence_number": 7
+      },
+      "parent_identity": {
+        "record_number": 5,
+        "sequence_number": 2
+      },
+      "name": "report.txt",
+      "path": "/docs/report.txt",
+      "path_semantics": "current_mft_lookup_not_historical",
+      "detail": "Motivos: DATA_EXTEND · MFT actual: current_match · Padre actual: current_match.",
+      "related_sources": [
+        "$I30",
+        "$LogFile",
+        "MFT"
+      ],
+      "parent_related_sources": [
+        "MFT"
+      ]
+    },
+    {
+      "key": "log:18446744073709551614:0",
+      "source": "$LogFile",
+      "title": "UpdateResidentValue",
+      "temporal_kind": "lsn_order",
+      "order_label": "LSN 18446744073709551614 · TX 8",
+      "order_value": "18446744073709551614",
+      "identity": {
+        "record_number": 42,
+        "sequence_number": 7
+      },
+      "path": "/docs/report.txt",
+      "path_semantics": "current_mft_lookup_not_historical",
+      "detail": "Undo: UndoUpdateResidentValue · MFT: current_match · Payload redo/undo: 16/8 bytes (contenido no expuesto) · TX 8.",
+      "related_sources": [
+        "$I30",
+        "MFT"
+      ]
+    },
+    {
+      "key": "i30:ntfs_i30_active_tree:42:7:0",
+      "source": "$I30",
+      "title": "report.txt",
+      "temporal_kind": "snapshot",
+      "order_label": "ntfs_i30_active_tree",
+      "order_value": "ntfs_i30_active_tree",
+      "identity": {
+        "record_number": 42,
+        "sequence_number": 7
+      },
+      "parent_identity": {
+        "record_number": 5,
+        "sequence_number": 2
+      },
+      "name": "report.txt",
+      "path": "/docs/report.txt",
+      "path_semantics": "directory_index_observation_not_historical_timestamp",
+      "detail": "Entrada observada en índice activo · Estado MFT: active_match · Tipo: file · Padre coincidente: true · Namespace: win32.",
+      "related_sources": [
+        "MFT",
+        "USN",
+        "$LogFile"
+      ],
+      "parent_related_sources": [
+        "MFT"
+      ]
+    },
+    {
+      "key": "mft:42:7:standard:creación",
+      "source": "MFT",
+      "title": "report.txt · $STANDARD_INFORMATION · creación",
+      "timestamp": "2026-12-21T17:50:00Z",
+      "timestamp_source": "$STANDARD_INFORMATION",
+      "temporal_kind": "timestamp",
+      "identity": {
+        "record_number": 42,
+        "sequence_number": 7
+      },
+      "path": "/docs/report.txt",
+      "path_semantics": "current_mft_path",
+      "detail": "Registro activo · Tipo: file · Tamaño: 128 bytes · Metadata del registro MFT; no acredita por sí sola una acción humana.",
+      "related_sources": [
+        "$I30",
+        "$LogFile",
+        "USN"
+      ]
+    }
+  ],
+  "rows_omitted": 0,
+  "log_transactions": [
+    {
+      "id": 8,
+      "first_lsn": "18446744073709551613",
+      "last_lsn": "18446744073709551614",
+      "record_count": 1,
+      "operations": [
+        "UpdateResidentValue"
+      ],
+      "committed": true,
+      "forgotten": false,
+      "window_state": "closed_in_window"
+    }
+  ],
+  "library_read_only": true,
+  "disk_writes_enabled": false,
+  "physical_read_only_proven": false,
+  "mutations_applied": false,
+  "warnings": [],
+  "scope_note": "Ejemplo sintético; las relaciones son por identidad MFT número+secuencia. LSN no es fecha. CurrentPath es una resolución actual, no una ruta histórica."
+}

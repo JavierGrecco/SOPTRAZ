@@ -10,7 +10,7 @@
     "eventId": {"type": "string", "format": "uuid"},
     "interventionId": {"type": "string", "format": "uuid"},
     "sequence": {"type": "integer", "minimum": 1},
-    "eventType": {"enum": ["intervention.created", "intervention.triaged", "diagnostic.completed", "approval.requested", "approval.granted", "operation.started", "operation.completed", "verification.completed", "verification.failed", "intervention.resolved", "intervention.failed", "intervention.cancelled", "intervention.closed"]},
+    "eventType": {"enum": ["intervention.created", "intervention.triaged", "diagnostic.completed", "approval.requested", "approval.granted", "approval.risk_override_granted", "operation.started", "operation.completed", "verification.completed", "verification.failed", "intervention.resolved", "intervention.failed", "intervention.cancelled", "intervention.closed"]},
     "occurredAt": {"type": "string", "format": "date-time"},
     "actor": {
       "type": "object",

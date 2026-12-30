@@ -1,0 +1,137 @@
+{
+  "status": "available",
+  "disk_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "partition_scheme": "gpt",
+  "partition_number": 1,
+  "partition_first_lba": 2048,
+  "partition_last_lba": 67583,
+  "filesystem_report": {
+    "schema_version": "1.0.0",
+    "status": "available",
+    "fat_type": "fat32",
+    "bytes_per_sector": 512,
+    "sectors_per_cluster": 1,
+    "cluster_bytes": 512,
+    "cluster_count": 65525,
+    "partition_bytes": 33554432,
+    "volume_bytes": 33554432,
+    "artifacts": [
+      {
+        "path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+        "role": "windows_boot_manager_candidate",
+        "status": "present",
+        "size_bytes": 1048576,
+        "attributes": 32,
+        "cluster": 2048,
+        "directory": false
+      }
+    ],
+    "findings": [],
+    "volume_mounted": false,
+    "files_executed": false,
+    "mutations_applied": false,
+    "scope_note": "Read-only metadata and cluster-chain inspection only."
+  },
+  "read_only_handle": true,
+  "exclusive_access_proven": false,
+  "mutations_applied": false,
+  "findings": [],
+  "bcd_store_report": {
+    "schema_version": "1.0.0",
+    "generated_at": "2026-12-19T12:00:00Z",
+    "status": "available",
+    "path": "\\EFI\\Microsoft\\Boot\\BCD",
+    "file_size_bytes": 8192,
+    "snapshot_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "registry_hive_status": "clean",
+    "findings": [],
+    "mutations_applied": false,
+    "disk_writes_enabled": false,
+    "tools_invoked": false,
+    "scope_note": "Valida estructura REGF de la captura BCD y entrega una interpretación semántica allowlist separada. No demuestra que Windows pueda iniciar, no monta volúmenes y no modifica el medio.",
+    "configuration": {
+      "schema_version": "1.2.0",
+      "status": "available",
+      "boot_manager": {
+        "id": "{9dea862c-5cdd-4e70-acc1-f32b344d4795}",
+        "state": "available",
+        "object_type": 269484034,
+        "application_path": "\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+        "device": {
+          "element_id": "11000001",
+          "state": "missing"
+        },
+        "os_device": {
+          "element_id": "21000001",
+          "state": "missing"
+        }
+      },
+      "default_object_guid": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+      "display_order": [
+        "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+        "{2a3b4c5d-6e7f-489a-9bcd-2345678901bc}"
+      ],
+      "entries": [
+        {
+          "id": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+          "state": "available",
+          "object_type": 270532611,
+          "description": "Windows 11 Pro",
+          "application_path": "\\Windows\\System32\\winload.efi",
+          "device": {
+            "element_id": "11000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_scheme": "gpt",
+            "disk_guid": "{0b2394a9-095e-487d-8d48-719ecd4d78ca}",
+            "partition_guid": "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}",
+            "raw_partition_style_code": 0
+          },
+          "os_device": {
+            "element_id": "21000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_scheme": "gpt",
+            "disk_guid": "{12131415-1617-1819-1a1b-1c1d1e1f2021}",
+            "partition_guid": "{02030405-0607-0809-0a0b-0c0d0e0f1011}",
+            "raw_partition_style_code": 0
+          }
+        },
+        {
+          "id": "{2a3b4c5d-6e7f-489a-9bcd-2345678901bc}",
+          "state": "available",
+          "object_type": 270532611,
+          "description": "Windows Recovery",
+          "application_path": "\\Windows\\System32\\winload.efi",
+          "device": {
+            "element_id": "11000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_scheme": "gpt",
+            "disk_guid": "{0b2394a9-095e-487d-8d48-719ecd4d78ca}",
+            "partition_guid": "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}",
+            "raw_partition_style_code": 0
+          },
+          "os_device": {
+            "element_id": "21000001",
+            "state": "available",
+            "device_type": 6,
+            "data_size_bytes": 88,
+            "partition_scheme": "gpt",
+            "disk_guid": "{12131415-1617-1819-1a1b-1c1d1e1f2021}",
+            "partition_guid": "{02030405-0607-0809-0a0b-0c0d0e0f1011}",
+            "raw_partition_style_code": 0
+          }
+        }
+      ],
+      "warnings": [],
+      "mutations_applied": false,
+      "disk_writes_enabled": false,
+      "tools_invoked": false,
+      "scope_note": "Interpreta objetos allowlist y referencias Device/OSDevice solo cuando coinciden con el formato QualifiedPartition GPT. La correlación física se entrega mediante el informe independiente bcd-boot-partition-map; esta configuración por sí sola no demuestra que Windows pueda iniciar."
+    }
+  }
+}

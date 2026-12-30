@@ -18,6 +18,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	gopsutilprocess "github.com/shirou/gopsutil/v4/process"
 )
 
 const (
@@ -78,17 +79,12 @@ type darwinProcTaskInfo struct {
 	Priority         int32
 }
 
-type darwinMachTimebaseInfo struct {
-	Numerator   uint32
-	Denominator uint32
-}
-
 type darwinProcAPI struct {
-	listPIDs     func(uint32, uint32, unsafe.Pointer, int32) int32
-	pidInfo      func(int32, int32, uint64, unsafe.Pointer, int32) int32
-	timebase     func(*darwinMachTimebaseInfo) int32
-	nanosPerTick float64
-	handles      []uintptr
+	listPIDs       func(uint32, uint32, unsafe.Pointer, int32) int32
+	pidInfo        func(int32, int32, uint64, unsafe.Pointer, int32) int32
+	sysctlByName   func(*byte, unsafe.Pointer, *uintptr, unsafe.Pointer, uintptr) int32
+	ticksPerSecond uint64
+	handles        []uintptr
 }
 
 var (
@@ -120,23 +116,27 @@ func loadDarwinProcAPI() (*darwinProcAPI, error) {
 			darwinAPIErr = errors.New("la API libproc no expone proc_pidinfo")
 			return
 		}
-		timebaseSymbol, err := purego.Dlsym(systemHandle, "mach_timebase_info")
+		sysctlSymbol, err := purego.Dlsym(systemHandle, "sysctlbyname")
 		if err != nil {
-			darwinAPIErr = errors.New("la API del sistema no expone mach_timebase_info")
+			darwinAPIErr = errors.New("la API del sistema no expone sysctlbyname")
 			return
 		}
 		purego.RegisterFunc(&api.listPIDs, listSymbol)
 		purego.RegisterFunc(&api.pidInfo, infoSymbol)
-		purego.RegisterFunc(&api.timebase, timebaseSymbol)
+		purego.RegisterFunc(&api.sysctlByName, sysctlSymbol)
 
-		var timebase darwinMachTimebaseInfo
-		if result := api.timebase(&timebase); result != 0 || timebase.Denominator == 0 {
-			darwinAPIErr = errors.New("no se pudo obtener la base temporal monotónica de macOS")
-			return
-		}
-		api.nanosPerTick = float64(timebase.Numerator) / float64(timebase.Denominator)
-		if math.IsNaN(api.nanosPerTick) || math.IsInf(api.nanosPerTick, 0) || api.nanosPerTick <= 0 {
-			darwinAPIErr = errors.New("la base temporal monotónica de macOS devolvió una razón inválida")
+		timebaseName := []byte("hw.tbfrequency\x00")
+		frequencySize := uintptr(unsafe.Sizeof(api.ticksPerSecond))
+		result := api.sysctlByName(
+			&timebaseName[0],
+			unsafe.Pointer(&api.ticksPerSecond),
+			&frequencySize,
+			nil,
+			0,
+		)
+		runtime.KeepAlive(timebaseName)
+		if result != 0 || frequencySize != unsafe.Sizeof(api.ticksPerSecond) || api.ticksPerSecond == 0 {
+			darwinAPIErr = errors.New("no se pudo obtener una frecuencia válida para la base temporal del sistema de macOS")
 			return
 		}
 		darwinAPI = api
@@ -212,6 +212,17 @@ type darwinProcess struct {
 }
 
 func (p *darwinProcess) PID() int32 { return p.pid }
+
+func (p *darwinProcess) StartTime(ctx context.Context) (time.Time, error) {
+	info, err := p.bsd(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if info.StartSec == 0 || info.StartUsec >= 1_000_000 {
+		return time.Time{}, errProcessDetailUnavailable
+	}
+	return time.Unix(int64(info.StartSec), int64(info.StartUsec)*int64(time.Microsecond)).UTC(), nil
+}
 
 func (p *darwinProcess) bsd(ctx context.Context) (darwinProcBSDInfo, error) {
 	if err := ctx.Err(); err != nil {
@@ -314,17 +325,67 @@ func (p *darwinProcess) Threads(ctx context.Context) (int32, error) {
 	return info.ThreadCount, nil
 }
 
+func darwinTicksToSeconds(ticks, ticksPerSecond uint64) (float64, error) {
+	if ticksPerSecond == 0 {
+		return 0, errProcessDetailUnavailable
+	}
+	seconds := float64(ticks) / float64(ticksPerSecond)
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 {
+		return 0, errProcessDetailUnavailable
+	}
+	return seconds, nil
+}
+
 func (p *darwinProcess) CPUTimes(ctx context.Context) (float64, float64, error) {
 	info, err := p.task(ctx)
 	if err != nil {
 		return 0, 0, err
 	}
-	userSeconds := float64(info.TotalUserTicks) * p.api.nanosPerTick / float64(time.Second)
-	systemSeconds := float64(info.TotalSystemTicks) * p.api.nanosPerTick / float64(time.Second)
-	if !finiteNonNegative(userSeconds) || !finiteNonNegative(systemSeconds) {
-		return 0, 0, errProcessDetailUnavailable
+	userSeconds, err := darwinTicksToSeconds(info.TotalUserTicks, p.api.ticksPerSecond)
+	if err != nil {
+		return 0, 0, err
+	}
+	systemSeconds, err := darwinTicksToSeconds(info.TotalSystemTicks, p.api.ticksPerSecond)
+	if err != nil {
+		return 0, 0, err
 	}
 	return userSeconds, systemSeconds, nil
+}
+
+// IOCounters uses gopsutil's Darwin adapter for proc_pid_rusage(RUSAGE_INFO_V2).
+// Darwin exposes disk-byte counters here, not the general process-I/O byte
+// counters available on Windows and Linux.
+func (p *darwinProcess) IOCounters(ctx context.Context) (IOCounters, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return IOCounters{}, err
+	}
+	probe, err := gopsutilprocess.NewProcessWithContext(ctx, p.pid)
+	if err != nil {
+		return IOCounters{}, err
+	}
+	createdAt, err := probe.CreateTimeWithContext(ctx)
+	if err != nil || createdAt <= 0 {
+		return IOCounters{}, errProcessDetailUnavailable
+	}
+	startedAt, err := p.StartTime(ctx)
+	if err != nil || !time.UnixMilli(createdAt).Equal(startedAt.Truncate(time.Millisecond)) {
+		return IOCounters{}, errProcessDetailUnavailable
+	}
+	value, err := probe.IOCountersWithContext(ctx)
+	if err != nil {
+		return IOCounters{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return IOCounters{}, err
+	}
+	return IOCounters{
+		DiskReadBytes:   value.DiskReadBytes,
+		DiskWriteBytes:  value.DiskWriteBytes,
+		DiskIOAvailable: true,
+	}, nil
 }
 
 func darwinCString(value []byte) string {

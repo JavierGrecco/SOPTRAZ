@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:efi-filesystem-inspection",
+  "title": "SOPTRAZ read-only EFI filesystem inspection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "filesystem_report",
+    "read_only_handle",
+    "exclusive_access_proven",
+    "mutations_applied",
+    "findings"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "partial",
+        "unsupported",
+        "corrupt",
+        "unavailable"
+      ]
+    },
+    "disk_fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "partition_scheme": {
+      "type": "string",
+      "enum": [
+        "gpt",
+        "mbr"
+      ]
+    },
+    "partition_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "partition_first_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "partition_last_lba": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "filesystem_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "status",
+        "fat_type",
+        "partition_bytes",
+        "artifacts",
+        "findings",
+        "volume_mounted",
+        "files_executed",
+        "mutations_applied",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "unsupported",
+            "corrupt",
+            "unavailable"
+          ]
+        },
+        "fat_type": {
+          "type": "string",
+          "enum": [
+            "",
+            "fat16",
+            "fat32"
+          ]
+        },
+        "bytes_per_sector": {
+          "type": "integer",
+          "enum": [
+            512,
+            1024,
+            2048,
+            4096
+          ]
+        },
+        "sectors_per_cluster": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "cluster_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 524288
+        },
+        "cluster_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "partition_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "volume_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "artifacts": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "role",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "windows_boot_manager_candidate",
+                  "windows_bcd_store_candidate",
+                  "linux_grub_or_shim_candidate",
+                  "systemd_boot_candidate",
+                  "uefi_fallback_candidate",
+                  "efi_file_candidate"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "present_observed_incomplete",
+                  "not_found",
+                  "not_found_incomplete",
+                  "ambiguous",
+                  "unresolvable",
+                  "corrupt",
+                  "unsupported"
+                ]
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "attributes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "cluster": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "directory": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "volume_mounted": {
+          "type": "boolean",
+          "const": false
+        },
+        "files_executed": {
+          "type": "boolean",
+          "const": false
+        },
+        "mutations_applied": {
+          "type": "boolean",
+          "const": false
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "read_only_handle": {
+      "type": "boolean"
+    },
+    "exclusive_access_proven": {
+      "type": "boolean",
+      "const": false
+    },
+    "mutations_applied": {
+      "type": "boolean",
+      "const": false
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "blocker",
+              "critical"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "bcd_store_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "status",
+        "path",
+        "registry_hive_status",
+        "findings",
+        "mutations_applied",
+        "disk_writes_enabled",
+        "tools_invoked",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "partial",
+            "corrupt",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "const": "\\EFI\\Microsoft\\Boot\\BCD"
+        },
+        "file_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "registry_hive_status": {
+          "type": "string",
+          "enum": [
+            "clean",
+            "dirty_unreplayed",
+            "partial",
+            "corrupt",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "mutations_applied": {
+          "type": "boolean",
+          "const": false
+        },
+        "disk_writes_enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "tools_invoked": {
+          "type": "boolean",
+          "const": false
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "status",
+            "boot_manager",
+            "display_order",
+            "entries",
+            "warnings",
+            "mutations_applied",
+            "disk_writes_enabled",
+            "tools_invoked",
+            "scope_note"
+          ],
+          "properties": {
+            "schema_version": {
+              "type": "string",
+              "const": "1.2.0"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "available",
+                "partial",
+                "unsupported",
+                "unavailable"
+              ]
+            },
+            "boot_manager": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "state"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "missing",
+                    "partial"
+                  ]
+                },
+                "object_type": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "application_path": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "device": {
+                  "$ref": "#/$defs/bcd_device_reference"
+                },
+                "os_device": {
+                  "$ref": "#/$defs/bcd_os_device_reference"
+                }
+              }
+            },
+            "default_object_guid": {
+              "type": "string",
+              "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+            },
+            "display_order": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "string",
+                "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+              }
+            },
+            "entries": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "missing",
+                      "partial"
+                    ]
+                  },
+                  "object_type": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4294967295
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "application_path": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "device": {
+                    "$ref": "#/$defs/bcd_device_reference"
+                  },
+                  "os_device": {
+                    "$ref": "#/$defs/bcd_os_device_reference"
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            },
+            "mutations_applied": {
+              "type": "boolean",
+              "const": false
+            },
+            "disk_writes_enabled": {
+              "type": "boolean",
+              "const": false
+            },
+            "tools_invoked": {
+              "type": "boolean",
+              "const": false
+            },
+            "scope_note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "bcd_device_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element_id",
+        "state"
+      ],
+      "properties": {
+        "element_id": {
+          "type": "string",
+          "const": "11000001"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "missing",
+            "partial",
+            "unsupported"
+          ]
+        },
+        "device_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "data_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "additional_options_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_scheme": {
+          "type": "string",
+          "const": "gpt"
+        },
+        "disk_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "raw_partition_style_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "bcd_os_device_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element_id",
+        "state"
+      ],
+      "properties": {
+        "element_id": {
+          "type": "string",
+          "const": "21000001"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "missing",
+            "partial",
+            "unsupported"
+          ]
+        },
+        "device_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "data_size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "additional_options_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_scheme": {
+          "type": "string",
+          "const": "gpt"
+        },
+        "disk_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "partition_guid": {
+          "type": "string",
+          "pattern": "^\\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}$"
+        },
+        "raw_partition_style_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    }
+  }
+}

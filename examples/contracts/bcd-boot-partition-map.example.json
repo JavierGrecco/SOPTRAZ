@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-21T12:00:00Z",
+  "status": "available",
+  "bcd_configuration_status": "available",
+  "disk_enumeration_status": "ok",
+  "disks_inspected": 2,
+  "references": [
+    {
+      "object_guid": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+      "object_description": "Windows 11 Pro",
+      "application_path": "\\\\Windows\\\\System32\\\\winload.efi",
+      "element_id": "11000001",
+      "role": "boot_application_partition",
+      "bcd_state": "available",
+      "disk_guid": "{11111111-2222-3333-4444-555555555555}",
+      "partition_guid": "{8e0f2c38-e4ea-47ba-b7fc-9d8c74dccf0b}",
+      "status": "matched_unique",
+      "matches": [
+        {
+          "disk_number": 0,
+          "disk_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "disk_model": "NVMe SSD 1 TB",
+          "partition_scheme": "gpt",
+          "partition_number": 1,
+          "partition_first_lba": 2048,
+          "partition_last_lba": 67583,
+          "partition_name": "EFI System",
+          "partition_type_label": "EFI System Partition",
+          "partition_role_hint": "efi_system_partition_candidate"
+        }
+      ]
+    },
+    {
+      "object_guid": "{1f3a2b4c-5d6e-4789-8abc-1234567890ab}",
+      "object_description": "Windows 11 Pro",
+      "application_path": "\\\\Windows\\\\System32\\\\winload.efi",
+      "element_id": "21000001",
+      "role": "windows_root_partition",
+      "bcd_state": "available",
+      "disk_guid": "{22222222-3333-4444-5555-666666666666}",
+      "partition_guid": "{02030405-0607-0809-0a0b-0c0d0e0f1011}",
+      "status": "matched_unique",
+      "matches": [
+        {
+          "disk_number": 1,
+          "disk_fingerprint": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "disk_model": "NVMe SSD 2 TB",
+          "partition_scheme": "gpt",
+          "partition_number": 3,
+          "partition_first_lba": 131072,
+          "partition_last_lba": 4194303,
+          "partition_name": "Windows",
+          "partition_type_label": "Microsoft basic data",
+          "partition_role_hint": "windows_data_partition_candidate"
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "mutations_applied": false,
+  "scope_note": "Ejemplo sintético. Device y OSDevice apuntan a discos GPT distintos; cada coincidencia usa el par exacto GUID de disco + GUID de partición. No demuestra que Windows pueda iniciar y no modifica medios."
+}

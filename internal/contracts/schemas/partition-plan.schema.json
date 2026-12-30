@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:soptraz:schema:partition-plan",
+  "title": "SOPTRAZ Partition Plan",
+  "description": "Vista previa de un plan tipado de particionado. Nunca autoriza ni ejecuta escrituras.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "status",
+    "operation",
+    "disk_size_bytes",
+    "logical_sector_size_bytes",
+    "alignment_bytes",
+    "before",
+    "after",
+    "identity_verified",
+    "inventory_fresh",
+    "exclusive_access_proven",
+    "execution_enabled",
+    "disk_writes_enabled",
+    "mutations_applied",
+    "findings",
+    "scope_note"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "status": { "enum": ["blocked", "review_required"] },
+    "operation": { "enum": ["create", "delete", "format"] },
+    "target_stable_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "disk_guid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "disk_size_bytes": { "type": "integer", "minimum": 0 },
+    "logical_sector_size_bytes": { "enum": [0, 512, 4096] },
+    "alignment_bytes": { "const": 1048576 },
+    "free_gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_lba", "last_lba", "size_bytes"],
+      "properties": {
+        "first_lba": { "type": "integer", "minimum": 1 },
+        "last_lba": { "type": "integer", "minimum": 1 },
+        "size_bytes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "planned_partition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_lba",
+        "last_lba",
+        "size_bytes",
+        "type_guid",
+        "partition_type",
+        "role_hint",
+        "entry_slot_assigned",
+        "filesystem_state"
+      ],
+      "properties": {
+        "first_lba": { "type": "integer", "minimum": 1 },
+        "last_lba": { "type": "integer", "minimum": 1 },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "type_guid": {
+          "enum": [
+            "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+            "0fc63daf-8483-4772-8e79-3d69d8477de4"
+          ]
+        },
+        "partition_type": { "enum": ["windows-data", "linux-filesystem"] },
+        "role_hint": { "enum": ["microsoft_basic_data_candidate", "linux_filesystem_candidate"] },
+        "entry_slot_assigned": { "const": false },
+        "filesystem_state": { "const": "not_created" }
+      }
+    },
+    "before": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/partitionRange" }
+    },
+    "after": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/partitionRange" }
+    },
+    "identity_verified": { "type": "boolean" },
+    "inventory_fresh": { "type": "boolean" },
+    "exclusive_access_proven": { "type": "boolean" },
+    "execution_enabled": { "const": false },
+    "disk_writes_enabled": { "const": false },
+    "mutations_applied": { "const": false },
+    "findings": {
+      "type": "array",
+      "maxItems": 24,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "scope_note": { "type": "string", "minLength": 1, "maxLength": 4096 }
+  },
+  "$defs": {
+    "partitionRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_lba", "last_lba", "size_bytes", "is_new"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "first_lba": { "type": "integer", "minimum": 1 },
+        "last_lba": { "type": "integer", "minimum": 1 },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "type_guid": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "role_hint": { "type": "string", "maxLength": 128 },
+        "is_new": { "type": "boolean" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z0-9_]{1,96}$" },
+        "severity": { "enum": ["blocker", "review"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      }
+    }
+  }
+}

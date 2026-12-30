@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0.0",
+  "policyId": "soptraz.offline-runtime",
+  "createdAt": "2026-12-28T00:00:00Z",
+  "runtime": {
+    "networkRequired": false,
+    "outboundNetworkDefault": "disabled",
+    "telemetryEnabled": false,
+    "automaticUpdatesEnabled": false,
+    "runtimeDownloadsEnabled": false,
+    "remoteApiRequired": false,
+    "remoteLicenseValidationRequired": false,
+    "backgroundServicesRequired": false,
+    "cloudAIRequired": false,
+    "localAIOptional": true,
+    "localReportsEnabled": true,
+    "browserAndNetworkToolsRequireExplicitTechnicianAction": true
+  },
+  "technicianMachine": {
+    "mayAcquireUpstreamAssets": false,
+    "mayUseRuntimePackageManager": false,
+    "mayUseGitSubmodules": false,
+    "mayFollowFloatingTags": false,
+    "mayFetchUpstreamMetadataAtRuntime": false,
+    "mayExecuteUnverifiedExternalTools": false,
+    "allRequiredAssetsPreloadedOnMediaOrInstalledLocally": true
+  },
+  "buildStation": {
+    "upstreamAcquisitionAllowed": true,
+    "requireExactVersionAndCommit": true,
+    "requireSha256": true,
+    "requireUpstreamSignatureWherePublished": true,
+    "requireLicenseAndNoticeReview": true,
+    "requireSbom": true,
+    "requireCorrespondingSourceForCopyleft": true,
+    "publishOwnSignedMediaManifest": true,
+    "updatePolicy": "explicit-review-and-regression-before-pin-change"
+  },
+  "integration": {
+    "useSubmodules": false,
+    "useFloatingRefs": false,
+    "runtimeUpstreamApis": false,
+    "runtimePackageManagers": false,
+    "wrappersUseTypedAllowlistedArguments": true,
+    "deviceIdentityMustBeRevalidatedBeforeMutation": true,
+    "preflightApprovalAndPostVerificationRequired": true,
+    "importedToolPacksRequireTUFLastKnownGood": true,
+    "externalToolExecutionDefault": "blocked-until-trust-and-approval"
+  },
+  "media": {
+    "windows": {
+      "base": "Microsoft WinPE generated from Windows ADK",
+      "adkInstallersBundled": false,
+      "adkRequiredOnBuildStation": true,
+      "technicianUsbContainsGeneratedWinPEImage": true,
+      "purpose": "Windows deployment and recovery only",
+      "hardwareStressValidationAllowed": false,
+      "networkDefault": "disabled",
+      "storageAndNetworkDriversPreloadedWhenLicensedAndVerified": true,
+      "publicRedistributionStatus": "licensing-review-required"
+    },
+    "linux": {
+      "base": "SystemRescue",
+      "pinnedCandidateVersion": "13.04",
+      "releaseDate": "2026-12-19",
+      "architecture": "amd64",
+      "upstreamISOSizeMiB": 1384,
+      "upstreamISOSHA256": "0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938",
+      "status": "candidate-pinned-not-yet-integrated",
+      "runtimeNetworkDefault": "disabled",
+      "customizedSOPTRAZMenuRequired": true,
+      "localSOPTRAZRuntimeRequired": true,
+      "fullUpstreamSourceAndPackageInventoryRequired": true,
+      "upstreamGPGFingerprintVerificationRequired": true
+    },
+    "macos": {
+      "base": "native installed macOS runtime",
+      "separateBootableRescueImageIncluded": false,
+      "nativeStorageAndSystemAdaptersRequired": true
+    },
+    "dataPartition": {
+      "localToolPacksPreloaded": true,
+      "localDriversAndOEMCatalogPreloadedWhenLicensed": true,
+      "reportsStoredLocally": true,
+      "noRuntimeDownloads": true
+    }
+  },
+  "gates": {
+    "offlineMediaExecutionAllowed": false,
+    "externalToolPacksExecutionAllowed": false,
+    "systemRescueMediaPromotionRequires": "official-signature-verification-license-review-sbom-source-and-hardware-lab",
+    "winPEPromotionRequires": "ADK-build-recipe-architecture-tests-license-review-and-real-USB-lab",
+    "closeIssue121BeforeImportedToolPackExecution": true
+  }
+}

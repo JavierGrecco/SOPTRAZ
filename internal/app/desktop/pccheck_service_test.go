@@ -2,12 +2,16 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/JavierGrecco/SOPTRAZ/internal/limits"
 	"github.com/JavierGrecco/SOPTRAZ/internal/modules/pccheck"
+	"github.com/JavierGrecco/SOPTRAZ/internal/modules/smartreport"
 )
 
 type pcCheckRunnerFunc func(context.Context) pccheck.Report
@@ -189,4 +193,49 @@ func waitForPCCheckStatus(t *testing.T, service *PCCheckService, id string, stat
 	}
 	t.Fatalf("job status = %q, want %q", job.Status, status)
 	return PCCheckJob{}
+}
+
+func TestPCCheckServiceAttachesNormalizedSMARTCaptureWithoutRetainingRawIdentity(t *testing.T) {
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(context.Context) pccheck.Report {
+		return pccheck.Report{Status: pccheck.StatusNoMajorFindings, Findings: []pccheck.Finding{}}
+	}))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+	defer service.Close()
+
+	capture := `{"json_format_version":[1,0],"smartctl":{"version":[7,5],"exit_status":0},"device":{"name":"/dev/nvme0","protocol":"NVMe"},"model_name":"Example Drive","serial_number":"PRIVATE-SERIAL","smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"nvme_smart_health_information_log":{"critical_warning":0,"temperature":38,"available_spare":100,"available_spare_threshold":10,"percentage_used":7,"media_errors":0,"num_err_log_entries":0}}`
+	started, err := service.StartPCCheckWithStorageCapture(capture)
+	if err != nil {
+		t.Fatalf("StartPCCheckWithStorageCapture: %v", err)
+	}
+	completed := waitForPCCheckStatus(t, service, started.ID, PCCheckJobCompleted)
+	if completed.Report == nil || completed.Report.Storage == nil {
+		t.Fatal("normalized SMART report was not attached")
+	}
+	if completed.Report.Storage.Status != smartreport.StatusHealthy || completed.Report.Collections.Storage != smartreport.StatusHealthy {
+		t.Fatalf("unexpected storage state: %#v", completed.Report.Storage)
+	}
+	encoded, err := json.Marshal(completed.Report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "PRIVATE-SERIAL") || strings.Contains(string(encoded), "/dev/nvme0") {
+		t.Fatalf("raw device identity leaked into desktop job history: %s", encoded)
+	}
+}
+
+func TestPCCheckServiceRejectsInvalidAndOversizedSMARTCaptures(t *testing.T) {
+	service, err := NewPCCheckService(pcCheckRunnerFunc(func(context.Context) pccheck.Report { return pccheck.Report{} }))
+	if err != nil {
+		t.Fatalf("NewPCCheckService: %v", err)
+	}
+	defer service.Close()
+	if _, err := service.StartPCCheckWithStorageCapture("{"); err == nil || !strings.Contains(err.Error(), "captura SMART") {
+		t.Fatalf("invalid SMART capture error = %v", err)
+	}
+	oversized := strings.Repeat(" ", limits.MaxDocumentBytes+1)
+	if _, err := service.StartPCCheckWithStorageCapture(oversized); !errors.Is(err, ErrPCCheckStorageCaptureTooLarge) {
+		t.Fatalf("oversized SMART capture error = %v, want ErrPCCheckStorageCaptureTooLarge", err)
+	}
 }

@@ -1,6 +1,6 @@
 # ADR-0016: Optimización y mantenimiento modular de Windows
 
-- Estado: Aceptada como dirección de producto y arquitectura; implementación pendiente.
+- Estado: Aceptada como dirección de producto y arquitectura; inventario/recomendaciones read-only en desarrollo en PR #142; cambios mutantes pendientes de M1.4 y M1.5.
 - Fecha: 2026-11-27
 - Relacionada: ADR-0006, ADR-0007, ADR-0010, ADR-0015, Issue #9 (M1.6), Issue #5 (M1.4), Issue #4 (M1.5).
 

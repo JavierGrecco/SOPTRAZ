@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0.0",
+  "lockId": "soptraz.rescue-media.systemrescue.amd64",
+  "status": "candidate-pinned-not-yet-integrated",
+  "upstream": {
+    "project": "SystemRescue",
+    "repository": "https://gitlab.com/systemrescue/systemrescue-sources",
+    "releaseUrl": "https://www.system-rescue.org/releases/13.04/",
+    "version": "13.04",
+    "releaseDate": "2026-12-19",
+    "architecture": "amd64",
+    "iso": {
+      "fileName": "systemrescue-13.04-amd64.iso",
+      "url": "https://www.system-rescue.org/releases/13.04/systemrescue-13.04-amd64.iso",
+      "sizeMiB": 1384,
+      "sha256": "0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938",
+      "checksumUrl": "https://www.system-rescue.org/releases/13.04/system-rescue-13.04-amd64.iso.sha256",
+      "signatureUrl": "https://www.system-rescue.org/releases/13.04/system-rescue-13.04-amd64.iso.asc",
+      "publicKeyUrl": "https://www.system-rescue.org/security/signing-keys/gnupg-pubkey-fdupoux-20210704-v001.pem",
+      "signatureVerification": "pending-primary-fingerprint-confirmation"
+    },
+    "source": {
+      "license": "GPL-3.0 project core; included packages have individual licenses",
+      "buildSource": "https://gitlab.com/systemrescue/systemrescue-sources",
+      "sourceTag": "release1304",
+      "sourceCommit": "8bce20c6",
+      "packageSourcePolicy": "pin PKGBUILDs, patches and source archives matching release date"
+    }
+  },
+  "integration": {
+    "role": "Linux rescue OS base",
+    "soptrazRuntimeBundled": false,
+    "soptrazMenuBundled": false,
+    "autoUpdatesEnabled": false,
+    "packageManagerAtTechnicianRuntime": false,
+    "networkDefault": "disabled",
+    "toolExecutionRequiresSoptrazWrapper": true,
+    "sourceAndLicenseAudit": "pending",
+    "sbom": "pending",
+    "hardwareLab": "pending",
+    "secureBootMatrix": "pending"
+  },
+  "notes": [
+    "The ISO SHA-256 is published by the official SystemRescue download page and still requires byte verification.",
+    "selectedPackagePins lists only capabilities SOPTRAZ intends to wrap first; it is not the complete ISO inventory. Do not execute or promote the media until full package inventory, GPG signature and primary fingerprint, licenses, SBOM, source bundle and lab results are verified.",
+    "SystemRescue includes Clonezilla and Partclone; no separate Rescuezilla ISO is selected in the first media release."
+  ],
+  "selectedPackagePins": {
+    "partitioning": [
+      "gparted 1.8.1-2",
+      "parted 3.8-1",
+      "gptfdisk 1.0.10-2"
+    ],
+    "imaging": [
+      "clonezilla 5.21.14-1",
+      "partclone 0.3.56-1",
+      "partimage 0.6.9-17",
+      "fsarchiver 0.8.9-1"
+    ],
+    "recovery": [
+      "ddrescue 1.30-2",
+      "testdisk 7.2-6",
+      "sleuthkit 4.15.0-1"
+    ],
+    "storage": [
+      "smartmontools 7.5-2",
+      "nvme-cli 3.3-1",
+      "lsscsi 0.32-2",
+      "sg3_utils 1.49-1"
+    ],
+    "memory": [
+      "memtest86+ 9.10-1",
+      "memtester 4.7.1-1"
+    ],
+    "performance": [
+      "stress-ng 0.22.03-1",
+      "stressapptest 1.0.11-1"
+    ],
+    "networking": [
+      "NetworkManager 1.58.1-3",
+      "Firefox ESR 153.9.0-0"
+    ]
+  },
+  "sourceInventoryStatus": "full-upstream-package-list-and-source-recipe-snapshot-pending",
+  "licenseAuditStatus": "per-package-license-notice-and-source-bundle-audit-pending"
+}

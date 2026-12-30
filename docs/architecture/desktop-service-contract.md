@@ -49,3 +49,13 @@ Referencias upstream:
 El adaptador `desktop/internal/bindings.PCCheckBinding` implementa los hooks de ciclo de vida de Wails. Recibe el contexto de `ServiceStartup`, construye el servicio de aplicación con ese contexto y lo cierra en `ServiceShutdown`. Wails excluye explícitamente los métodos de ciclo de vida y nombre del conjunto de bindings del frontend. Los únicos métodos de la fachada que se ofrecen a la UI son `StartPCCheck`, `GetPCCheckJob` y `CancelPCCheck`.
 
 La fachada aún no se registra porque el host nativo y la interfaz visual no están implementados. No se expone `Close`, no se abre un listener de localhost para esta comunicación y no se habilitan acciones mutantes. El módulo queda validado independientemente con la matriz nativa.
+
+
+## Cronología USN en Field Desktop
+
+`USNJournalBinding` expone el mismo lector `internal/modules/ntfsread` utilizado por la CLI. Desktop abre el archivo/dispositivo indicado con acceso de solo lectura, limita la lectura al desplazamiento y tamaño elegidos y devuelve un resultado acotado (16 MiB/1.000 eventos por defecto; máximo 32 MiB/5.000 eventos). La llamada Wails es cancelable desde la interfaz y dispone de un timeout de 90 segundos. La interfaz no monta el volumen ni cambia el diario; el proveedor no demuestra exclusividad ni protección física. La ruta indicada debe ser accesible al usuario de la aplicación; el soporte físico estable continúa separado por plataforma.
+
+
+## Inspección transaccional NTFS en Field Desktop
+
+El servicio LogFileBinding expone el mismo escáner ScanLogFile usado por CLI. Abre una imagen o rango de partición en modo lectura, limita el tamaño de $LogFile a 64 MiB en Desktop y conserva hasta 2.500 registros por defecto (máximo 10.000). La llamada Wails se puede cancelar y tiene un timeout de 90 segundos. El panel muestra LSN, operaciones redo/undo, agrupación transaccional y correlación de identidad MFT actual; no transforma LSN en hora, no expone payloads ni aplica replay.

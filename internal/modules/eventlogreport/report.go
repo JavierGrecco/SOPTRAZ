@@ -17,7 +17,7 @@ const (
 	ChannelJournal           = "Journal"
 	ChannelDiagnosticReports = "DiagnosticReports"
 
-	SchemaVersion              = "1.4.0"
+	SchemaVersion              = "1.5.0"
 	DefaultWindowHours         = 24
 	MinWindowHours             = 1
 	MaxWindowHours             = 168
@@ -77,21 +77,22 @@ type Warning struct {
 }
 
 type Report struct {
-	SchemaVersion    string          `json:"schema_version"`
-	GeneratedAt      time.Time       `json:"generated_at"`
-	WindowHours      int             `json:"window_hours"`
-	CollectionStatus string          `json:"collection_status"`
-	Source           string          `json:"source,omitempty"`
-	InspectedCount   int             `json:"inspected_count"`
-	ReturnedCount    int             `json:"returned_count"`
-	Limit            int             `json:"limit"`
-	Truncated        bool            `json:"truncated"`
-	Channels         []ChannelStatus `json:"channels"`
-	Events           []Event         `json:"events"`
-	Warnings         []Warning       `json:"warnings"`
-	MutationsApplied bool            `json:"mutations_applied"`
-	PrivacyNotice    string          `json:"privacy_notice"`
-	ScopeNote        string          `json:"scope_note"`
+	SchemaVersion    string                      `json:"schema_version"`
+	GeneratedAt      time.Time                   `json:"generated_at"`
+	WindowHours      int                         `json:"window_hours"`
+	CollectionStatus string                      `json:"collection_status"`
+	Source           string                      `json:"source,omitempty"`
+	InspectedCount   int                         `json:"inspected_count"`
+	ReturnedCount    int                         `json:"returned_count"`
+	Limit            int                         `json:"limit"`
+	Truncated        bool                        `json:"truncated"`
+	Channels         []ChannelStatus             `json:"channels"`
+	Events           []Event                     `json:"events"`
+	Warnings         []Warning                   `json:"warnings"`
+	BootSequence     *WindowsBootSequenceSummary `json:"boot_sequence,omitempty"`
+	MutationsApplied bool                        `json:"mutations_applied"`
+	PrivacyNotice    string                      `json:"privacy_notice"`
+	ScopeNote        string                      `json:"scope_note"`
 }
 
 // RawEvent contains only fields extracted from the native event envelope.
@@ -234,6 +235,7 @@ func Collect(ctx context.Context, source Source, windowHours, limit int) Report 
 	if len(report.Warnings) > 0 && report.CollectionStatus == CollectionOK {
 		report.CollectionStatus = CollectionPartial
 	}
+	report.BootSequence = AnalyzeWindowsBootSequence(report.Source, report.CollectionStatus, report.WindowHours, report.Truncated, report.Events)
 	return report
 }
 

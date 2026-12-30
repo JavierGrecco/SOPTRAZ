@@ -1,0 +1,20 @@
+{
+  "status": "available",
+  "disk_fingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "partition_scheme": "gpt",
+  "partition_number": 3,
+  "partition_first_lba": 2048,
+  "partition_last_lba": 4095,
+  "identity": {
+    "record_number": 42,
+    "sequence_number": 7
+  },
+  "stream_name": "",
+  "bytes_copied": 15,
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "read_only_handle": true,
+  "exclusive_access_proven": false,
+  "mutations_applied": false,
+  "physical_read_only_proven": false,
+  "findings": []
+}

@@ -87,6 +87,7 @@ func writeEventLogReportText(w io.Writer, report eventlogreport.Report) {
 	if len(report.Events) == 0 {
 		fmt.Fprintln(w, "\nNo se encontraron eventos dentro de los filtros y el período consultado.")
 	}
+	writeWindowsBootSequenceText(w, report.BootSequence)
 	for _, item := range report.Events {
 		timestamp := "hora no disponible"
 		if item.TimeCreated != nil {
@@ -111,6 +112,30 @@ func writeEventLogReportText(w io.Writer, report eventlogreport.Report) {
 	fmt.Fprintln(w, "\n"+report.ScopeNote)
 	fmt.Fprintln(w, report.PrivacyNotice)
 	fmt.Fprintln(w, "Cambios aplicados: no")
+}
+
+func writeWindowsBootSequenceText(w io.Writer, sequence *eventlogreport.WindowsBootSequenceSummary) {
+	if sequence == nil {
+		return
+	}
+	fmt.Fprintln(w, "\nSECUENCIA DE INICIO WINDOWS")
+	fmt.Fprintf(w, "  Estado: %s\n", sequence.Status)
+	fmt.Fprintf(w, "  Marcadores: inicios=%d | apagados normales=%d | solicitudes planificadas=%d | reinicios inesperados=%d | BugCheck=%d\n",
+		sequence.BootStartMarkers, sequence.NormalShutdownMarkers, sequence.PlannedShutdownRequests,
+		sequence.UnexpectedShutdownMarkers, sequence.BugcheckMarkers)
+	fmt.Fprintf(w, "  %s\n", sequence.Summary)
+	for _, marker := range sequence.RestartMarkers {
+		fmt.Fprintf(w, "  %s | %s / ID %d | señales cercanas: %d\n",
+			marker.TimeCreated.Format(time.RFC3339), marker.Provider, marker.EventID, marker.RelatedSignalCount)
+		for _, signal := range marker.RelatedSignals {
+			fmt.Fprintf(w, "    ±30 min: %s / ID %d (%s) — %s\n",
+				signal.Provider, signal.EventID, signal.Category, signal.TimeCreated.Format(time.RFC3339))
+		}
+		if marker.RelatedSignalsTruncated {
+			fmt.Fprintln(w, "    Lista de señales cercanas limitada.")
+		}
+	}
+	fmt.Fprintf(w, "  Alcance: %s\n", sequence.InterpretationNote)
 }
 
 func eventLogStatusLabel(status string) string {

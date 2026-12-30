@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "id": "branch-workstation-confidential",
+  "name": "Estaciones de oficina con datos confidenciales",
+  "version": "1.0.0",
+  "base_profile": "workstation-standard",
+  "context": {
+    "data_sensitivity": "confidential",
+    "removable_media_policy": "restricted",
+    "shared_resource_role": "client",
+    "central_log_strategy": "centralized",
+    "target_central_retention_days": 90
+  },
+  "controls": [
+    {
+      "control_id": "process-creation",
+      "intent": "required",
+      "rationale": "La empresa quiere mayor trazabilidad de la ejecución de procesos en estos equipos."
+    },
+    {
+      "control_id": "file-system",
+      "intent": "required",
+      "rationale": "La empresa necesita revisar accesos a carpetas de datos críticos mediante SACL selectivas.",
+      "scope_reference": "critical-business-folders"
+    },
+    {
+      "control_id": "removable-storage",
+      "intent": "required",
+      "rationale": "La empresa restringe medios extraíbles y quiere revisar intentos de acceso a esos medios.",
+      "scope_reference": "managed-removable-media"
+    }
+  ]
+}
