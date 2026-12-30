@@ -224,9 +224,9 @@ func runRescueConsoleWithIO(
 				fmt.Fprintln(stderr, "Destino inválido; se canceló la captura.")
 				continue
 			}
-			fmt.Fprintf(stdout, "\nREVISIÓN DE CAPTURA\\nOrigen de datos: %s\\nDestino: %s\\nArchivos seleccionados: %d\\n", dataRoot, destination, len(selectedFiles))
+			fmt.Fprintf(stdout, "\nREVISIÓN DE CAPTURA\nOrigen de datos: %s\nDestino: %s\nArchivos seleccionados: %d\n", dataRoot, destination, len(selectedFiles))
 			for _, selected := range selectedFiles {
-				fmt.Fprintf(stdout, "  - %s\\n", selected)
+				fmt.Fprintf(stdout, "  - %s\n", selected)
 			}
 			fmt.Fprintln(stdout, "ATENCIÓN: se copiará el bundle de drivers y únicamente los archivos que seleccionaste.")
 			fmt.Fprintln(stdout, "SOPTRAZ revalidará el disco de origen y exigirá un destino físico diferente. No se copian carpetas, ACL, ADS ni credenciales.")
@@ -262,7 +262,7 @@ func readRescueConsoleLine(scanner *bufio.Scanner, stdout io.Writer, prompt stri
 
 func validRescueConsoleDataPath(value string) bool {
 	if value == "" || len(value) > 1024 || strings.TrimSpace(value) != value ||
-		strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\\\\:") ||
+		strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\\:") ||
 		strings.Contains(value, "//") || strings.ContainsAny(value, "<>|?*") || strings.Contains(value, string('"')) {
 		return false
 	}
