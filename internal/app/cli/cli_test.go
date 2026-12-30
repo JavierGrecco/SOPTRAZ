@@ -783,7 +783,6 @@ func TestNTFSPhysicalCopyHelpIsAvailableWithoutCreatingDestination(t *testing.T)
 	}
 }
 
-
 func TestValidateAcceptsRiskOverrideAuthorizationExample(t *testing.T) {
 	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "risk-override-authorization.example.json")
 	raw, err := os.ReadFile(examplePath)

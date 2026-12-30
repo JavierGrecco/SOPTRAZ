@@ -53,7 +53,6 @@ func TestExampleContractsValidate(t *testing.T) {
 	}
 }
 
-
 func TestRiskOverrideAuthorizationRejectsInvalidActionVersion(t *testing.T) {
 	raw := string(readExample(t, "risk-override-authorization.example.json"))
 	invalidVersion := strings.Replace(raw, "\x22actionVersion\x22: \x221.0.0\x22", "\x22actionVersion\x22: \x2201.0.0\x22", 1)

@@ -41,7 +41,7 @@ var schemaFiles = map[string]string{
 	"ntfs-stream-copy":              "schemas/ntfs-stream-copy.schema.json",
 	"ntfs-evidence-report":          "schemas/ntfs-evidence-report.schema.json",
 	"organization-security-profile": "schemas/organization-security-profile.schema.json",
-	"risk-override-authorization": "schemas/risk-override-authorization.schema.json",
+	"risk-override-authorization":   "schemas/risk-override-authorization.schema.json",
 }
 
 var (
