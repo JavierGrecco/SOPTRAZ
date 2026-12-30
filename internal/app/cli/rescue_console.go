@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	rescueConsoleMaxInputBytes = 4096
+	rescueConsoleMaxInputBytes        = 4096
 	rescueConsoleMaxSelectedDataFiles = 128
 )
 
@@ -79,7 +79,11 @@ func runRescueConsoleWithIO(
 				fmt.Fprintf(stderr, "entrada de consola inválida o demasiado larga: %v\n", err)
 				return 1
 			}
-			fmt.Fprintln(stdout, "\nFin de entrada; sesión cerrada sin cambios.")
+			if writesRequested {
+				fmt.Fprintln(stdout, "\nFin de entrada. Se solicitaron operaciones con escritura; revisá sus informes antes de retirar el medio.")
+			} else {
+				fmt.Fprintln(stdout, "\nFin de entrada; sesión cerrada sin operaciones con escritura.")
+			}
 			return 0
 		}
 
@@ -254,8 +258,8 @@ func readRescueConsoleLine(scanner *bufio.Scanner, stdout io.Writer, prompt stri
 
 func validRescueConsoleDataPath(value string) bool {
 	if value == "" || len(value) > 1024 || strings.TrimSpace(value) != value ||
-		strings.HasPrefix(value, "/") || strings.ContainsAny(value, \`\\:\`) ||
-		strings.Contains(value, "//") || strings.ContainsAny(value, \`<>"|?*\`) {
+		strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\\\\:") ||
+		strings.Contains(value, "//") || strings.ContainsAny(value, "<>|?*") || strings.Contains(value, string('"')) {
 		return false
 	}
 	for _, part := range strings.Split(value, "/") {
