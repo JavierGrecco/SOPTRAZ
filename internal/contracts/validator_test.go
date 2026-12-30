@@ -42,6 +42,7 @@ func TestExampleContractsValidate(t *testing.T) {
 		{"ntfs-evidence-report", "ntfs-evidence-report.example.json"},
 		{"partition-plan", "partition-plan.example.json"},
 		{"organization-security-profile", "organization-security-profile.example.json"},
+		{"risk-override-authorization", "risk-override-authorization.example.json"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -49,6 +50,18 @@ func TestExampleContractsValidate(t *testing.T) {
 				t.Fatalf("example should validate: %v", err)
 			}
 		})
+	}
+}
+
+
+func TestRiskOverrideAuthorizationRejectsInvalidActionVersion(t *testing.T) {
+	raw := string(readExample(t, "risk-override-authorization.example.json"))
+	invalidVersion := strings.Replace(raw, "\x22actionVersion\x22: \x221.0.0\x22", "\x22actionVersion\x22: \x2201.0.0\x22", 1)
+	if invalidVersion == raw {
+		t.Fatal("fixture did not contain actionVersion")
+	}
+	if err := ValidateDocument("risk-override-authorization", []byte(invalidVersion)); err == nil {
+		t.Fatal("risk override must reject a malformed SemVer actionVersion")
 	}
 }
 

@@ -169,7 +169,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|partition-plan|ntfs-evidence-report|organization-security-profile> <archivo.json>")
+			fmt.Fprintln(stderr, "uso: soptraz validate <manifest|action|intervention|event|checkpoint|artifact|process-profile|tool-pack|disk-inventory-report|disk-partitions-inventory|disk-enumeration|partition-plan|ntfs-evidence-report|organization-security-profile|risk-override-authorization> <archivo.json>")
 			return 2
 		}
 		raw, err := readContractFile(args[2])

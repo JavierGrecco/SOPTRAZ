@@ -782,3 +782,20 @@ func TestNTFSPhysicalCopyHelpIsAvailableWithoutCreatingDestination(t *testing.T)
 		}
 	}
 }
+
+
+func TestValidateAcceptsRiskOverrideAuthorizationExample(t *testing.T) {
+	examplePath := filepath.Join("..", "..", "..", "examples", "contracts", "risk-override-authorization.example.json")
+	raw, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatalf("read risk override example: %v", err)
+	}
+	path := writeTempJSON(t, string(raw))
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"validate", "risk-override-authorization", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("validate risk override code = %d; stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Contrato risk-override-authorization válido") {
+		t.Fatalf("unexpected output: %q", stdout.String())
+	}
+}

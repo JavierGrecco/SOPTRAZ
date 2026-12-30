@@ -41,6 +41,7 @@ var schemaFiles = map[string]string{
 	"ntfs-stream-copy":              "schemas/ntfs-stream-copy.schema.json",
 	"ntfs-evidence-report":          "schemas/ntfs-evidence-report.schema.json",
 	"organization-security-profile": "schemas/organization-security-profile.schema.json",
+	"risk-override-authorization": "schemas/risk-override-authorization.schema.json",
 }
 
 var (
@@ -109,7 +110,7 @@ func ValidateDocument(kind string, raw []byte) error {
 	}
 	schema, ok := compiledSchemas[kind]
 	if !ok {
-		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, disk-partitions-inventory, disk-enumeration, partition-plan, ntfs-partition-inspection, ntfs-stream-copy, organization-security-profile)", kind)
+		return fmt.Errorf("tipo de contrato desconocido %q (válidos: manifest, action, intervention, event, checkpoint, artifact, process-profile, tool-pack, rescue-media, rescue-media-target-binding, disk-inventory-report, disk-partitions-inventory, disk-enumeration, partition-plan, ntfs-partition-inspection, ntfs-stream-copy, organization-security-profile, risk-override-authorization)", kind)
 	}
 
 	document, err := strictjson.Decode(raw)
