@@ -26,11 +26,13 @@ func TestWinPEStartupExecutableMatchesImageLayout(t *testing.T) {
 
 	startnetText := strings.ToLower(string(startnet))
 	builderText := strings.ToLower(string(builder))
-	if !strings.Contains(startnetText, `%systemdrive%\soptraz\soptraz.exe`) {
-		t.Fatal("Startnet.cmd must launch the CLI from %SystemDrive%\\SOPTRAZ\\soptraz.exe")
+	if !strings.Contains(startnetText, `set "soptraz_home=%systemdrive%\soptraz"`) ||
+		!strings.Contains(startnetText, `set "soptraz_exe=%soptraz_home%\soptraz.exe"`) ||
+		!strings.Contains(startnetText, `"%soptraz_exe%" rescue-console`) {
+		t.Fatal("Startnet.cmd must resolve and launch the CLI from %SystemDrive%\\SOPTRAZ\\soptraz.exe")
 	}
-	if !strings.Contains(startnetText, `wpeinit`) || !strings.Contains(startnetText, `rescue-console`) {
-		t.Fatal("Startnet.cmd must initialize WinPE and launch rescue-console")
+	if !strings.Contains(startnetText, `wpeinit`) {
+		t.Fatal("Startnet.cmd must initialize WinPE before launching the rescue console")
 	}
 	if !strings.Contains(builderText, `join-path $mountdirectory "soptraz"`) {
 		t.Fatal("the builder must inject SOPTRAZ at the WinPE image root")
@@ -40,6 +42,13 @@ func TestWinPEStartupExecutableMatchesImageLayout(t *testing.T) {
 	}
 	if strings.Contains(builderText, `join-path $mountdirectory "windows\soptraz"`) {
 		t.Fatal("the builder must not inject the CLI below Windows\\SOPTRAZ; that path does not match Startnet.cmd")
+	}
+	if !strings.Contains(builderText, `call "$environmentscript" && call "$scriptpath"`) {
+		t.Fatal("ADK tools must run after DandISetEnv.bat in the same cmd.exe process")
+	}
+	if !strings.Contains(builderText, `invoke-adkcmdscript -environmentscript $adkenvironment -scriptpath $copype`) ||
+		!strings.Contains(builderText, `invoke-adkcmdscript -environmentscript $adkenvironment -scriptpath $makemedia`) {
+		t.Fatal("both copype and MakeWinPEMedia must use the initialized ADK environment")
 	}
 }
 

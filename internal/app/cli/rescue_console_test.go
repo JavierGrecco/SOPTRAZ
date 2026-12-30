@@ -121,7 +121,7 @@ func TestRescueConsoleHelpDoesNotReadInput(t *testing.T) {
 	if code := runRescueConsoleWithIO([]string{"rescue-console", "--help"}, nil, &stdout, &stderr, func([]string, io.Writer, io.Writer) int {
 		called = true
 		return 0
-	}); code != 0 || called || !strings.Contains(stdout.String(), "windows-driver-restore-offline") {
+	}); code != 0 || called || !strings.Contains(stdout.String(), "uso: soptraz rescue-console [--help]") {
 		t.Fatalf("help result code=%d called=%t stdout=%q", code, called, stdout.String())
 	}
 }

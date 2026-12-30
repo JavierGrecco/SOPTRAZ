@@ -22,7 +22,7 @@ Run PowerShell as Administrator and supply the architecture-matched SOPTRAZ exec
 
     .\scripts\winpe\build-soptraz-winpe.ps1 -Architecture amd64 -SoptrazExe C:\SOPTRAZ\dist\soptraz.exe -ExpectedSha256 <64-hex-SHA256> -WorkDirectory C:\SOPTRAZ-WinPE-amd64 -OutputIso C:\SOPTRAZ\soptraz-winpe-amd64.iso
 
-The script checks the installed ADK/WinPE paths, executable hash and PE machine architecture, builds a fresh working directory with copype, mounts boot.wim, injects the CLI at the WinPE image root as `SOPTRAZ\\soptraz.exe` (matching `%SystemDrive%\\SOPTRAZ\\soptraz.exe` in Startnet.cmd), verifies the copied hash, commits the WIM and asks MakeWinPEMedia to produce an ISO. It never deletes an existing working directory, overwrites an existing ISO or invokes MakeWinPEMedia /UFD. It does not format or write a USB device.
+The script checks the installed ADK/WinPE paths, executable hash and PE machine architecture, initializes the ADK environment with `DandISetEnv.bat` in the same command process used by `copype` and `MakeWinPEMedia`, builds a fresh working directory, mounts `boot.wim`, injects the CLI at the WinPE image root as `SOPTRAZ\soptraz.exe` (matching `%SystemDrive%\SOPTRAZ\soptraz.exe` in `Startnet.cmd`), verifies the copied hash, commits the WIM and asks `MakeWinPEMedia /ISO` to produce an ISO.
 
 A SHA-256 supplied by the operator detects accidental mismatch or corruption; it is not a substitute for a release signature or verified release provenance. The generated ISO hash is printed for independent recording.
 

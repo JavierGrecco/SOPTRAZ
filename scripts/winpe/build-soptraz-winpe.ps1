@@ -51,11 +51,13 @@ function Get-PeMachine([string]$Path) {
     }
 }
 
-function Invoke-CmdScript([string]$ScriptPath, [string]$Arguments) {
-    $commandLine = '"' + $ScriptPath + '" ' + $Arguments
+function Invoke-AdkCmdScript([string]$EnvironmentScript, [string]$ScriptPath, [string]$Arguments) {
+    # DandISetEnv.bat configures ADK tool paths for this cmd.exe process.
+    # Run the requested command in the same process to retain that environment.
+    $commandLine = 'call "' + $EnvironmentScript + '" && call "' + $ScriptPath + '" ' + $Arguments
     & $env:ComSpec /d /s /c ('"' + $commandLine + '"')
     if ($LASTEXITCODE -ne 0) {
-        throw "Command failed with exit code $LASTEXITCODE: $ScriptPath"
+        throw "ADK command failed with exit code $LASTEXITCODE: $ScriptPath"
     }
 }
 
@@ -120,7 +122,8 @@ try {
     $hostDismPath = Join-Path (Join-Path $deploymentTools ($hostToolsArch + "\DISM")) "dism.exe"
     $targetOCs = Join-Path (Join-Path $winPERoot $Architecture) "WinPE_OCs"
 
-    Assert-File -Path (Join-Path $deploymentTools "DandISetEnv.bat") -Description "ADK Deployment Tools environment script"
+    $adkEnvironment = Join-Path $deploymentTools "DandISetEnv.bat"
+    Assert-File -Path $adkEnvironment -Description "ADK Deployment Tools environment script"
     Assert-File -Path $copype -Description "WinPE copype.cmd"
     Assert-File -Path $makeMedia -Description "WinPE MakeWinPEMedia.cmd"
     Assert-File -Path $ocPath -Description "ADK oscdimg.exe"
@@ -139,7 +142,7 @@ try {
     Write-Host "SOPTRAZ SHA-256: $actualHash"
     Write-Host "This build creates a local ISO only. It does not write to USB or modify physical disks."
 
-    Invoke-CmdScript -ScriptPath $copype -Arguments ($Architecture + ' "' + $WorkDirectory + '"')
+    Invoke-AdkCmdScript -EnvironmentScript $adkEnvironment -ScriptPath $copype -Arguments ($Architecture + ' "' + $WorkDirectory + '"')
 
     $bootWim = Join-Path (Join-Path $WorkDirectory "media") "sources\boot.wim"
     Assert-File -Path $bootWim -Description "WinPE boot.wim"
@@ -182,7 +185,7 @@ try {
     }
     $mounted = $false
 
-    Invoke-CmdScript -ScriptPath $makeMedia -Arguments ('/ISO "' + $WorkDirectory + '" "' + $OutputIso + '"')
+    Invoke-AdkCmdScript -EnvironmentScript $adkEnvironment -ScriptPath $makeMedia -Arguments ('/ISO "' + $WorkDirectory + '" "' + $OutputIso + '"')
     Assert-File -Path $OutputIso -Description "Generated SOPTRAZ WinPE ISO"
     $isoHash = (Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
 
