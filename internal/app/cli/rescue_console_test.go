@@ -151,7 +151,6 @@ func TestRescueConsoleRunsReadOnlyMigrationPlanForAbsoluteBundle(t *testing.T) {
 	}
 }
 
-
 func TestRescueConsoleMigrationCaptureRequiresExactApproval(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	var calls [][]string

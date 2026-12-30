@@ -34,3 +34,5 @@ Las decisiones aceptadas se mantienen aquí. Una ADR registra contexto, alternat
 | ADR-0029 | Targets TUF no ejecutables para medios de rescate | Propuesta técnica; implementación bloqueada hasta aceptar M1.4 (#5) |\n| ADR-0030 | Lectura segura de metadatos del Registro Windows offline | Propuesta; spike Offreg/parser Go, sin lectura de valores implementada |
 
 Pendiente: licencia de distribución, cifrado local, firmas de releases, packaging Python, sincronización e identidad antes de implementar esas funciones.
+
+- [ADR-0033 — Autorización explícita del técnico para continuar bajo riesgo](ADR-0033-technician-risk-override.md)

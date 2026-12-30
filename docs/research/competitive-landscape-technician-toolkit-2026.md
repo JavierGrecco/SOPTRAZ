@@ -1,7 +1,7 @@
 # SOPTRAZ — análisis competitivo, mercado y prioridades de producto
 
-**Fecha de revisión:** 16 de diciembre de 2026  
-**Base revisada:** `main` en `93ca478` y rama `feat/macos-nvme-controller-identify` en `e920ef3`; PR #142 continúa Draft.  
+**Fecha de revisión:** 30 de diciembre de 2026  
+**Base revisada:** `main` en `93ca478` y rama `feat/macos-nvme-controller-identify` en `97dca77`; PR #142 continúa Draft. La cabeza `97dca77` tiene CI general fallida en `gofmt` (una línea en blanco sobrante en un test); el arreglo se incluye en esta actualización. Desktop CI: Ubuntu, Windows y macOS Intel aprobados; macOS Apple Silicon seguía en cola al consultar.  
 **Seguimiento funcional:** Issues #144, #145, #146 y #147.
 
 ## 1. Conclusión ejecutiva
@@ -10,7 +10,7 @@ SOPTRAZ tiene una base técnica coherente y una oportunidad de diferenciación r
 
 La mejor posición no es intentar ser otro Hiren's BootCD PE, Sysinternals, HWiNFO, Fleet, GLPI, Wazuh o ManageEngine. Cada uno tiene profundidad en una especialidad. SOPTRAZ debe ocupar el espacio entre ellos: **un asistente de campo local, offline-first y multiplataforma que reúne evidencia, explica límites, guía a un técnico junior y prepara intervenciones controladas**.
 
-La fortaleza actual es el diseño del núcleo y sus diagnósticos read-only, no la amplitud de herramientas externas. Las mayores brechas de producto son: un expediente de caso portable; flujos guiados de principio a fin; ensayos con equipos reales; paquetes externos ya adquiridos/verificados; y las tareas cotidianas aún pendientes (impresoras, drivers OEM, mantenimiento completo y baseline persistente). Identidades empresariales es una apuesta prometedora, pero todavía es investigación y arquitectura, no una capacidad operativa.
+La fortaleza actual es el diseño del núcleo y sus diagnósticos read-only, no la amplitud de herramientas externas. La actualización de mercado del 30 de diciembre confirma que varios competidores ya ofrecen medios arrancables completos; SOPTRAZ sigue construyendo ese camino. Las mayores brechas de producto son: un expediente de caso portable; flujos guiados de principio a fin; ensayos con equipos reales; paquetes externos ya adquiridos/verificados; y las tareas cotidianas aún pendientes (impresoras, drivers OEM, mantenimiento completo y baseline persistente). Identidades empresariales es una apuesta prometedora, pero todavía es investigación y arquitectura, no una capacidad operativa.
 
 ## 2. Qué existe realmente en SOPTRAZ
 
@@ -65,6 +65,31 @@ Fuentes oficiales para el alcance funcional: Hiren's publica su v2.0.0 PE con he
 - https://www.manageengine.com/products/ad-manager/active-directory-user-management.html
 - https://www.manageengine.com/products/ad-manager/delegate-active-directory-user-management.html
 - https://github.com/SpecterOps/BloodHound
+
+## 3.1 Actualización del mercado de rescate y recuperación — 30 de diciembre de 2026
+
+La comparación actualizada modifica el orden de prioridades: Hiren's BootCD PE v2.0.3 se publicó el 29 de diciembre de 2026 y declara un entorno Windows 11 PE con 103 herramientas. Su lista oficial incluye backup/imagen/clonación, recuperación (DMDE, PhotoRec, TestDisk, Recuva), particionado (AOMEI Partition Assistant, DiskGenius, DiskPart), drivers, BCD, inventario, pruebas de hardware, navegador y red/Wi-Fi. No es correcto afirmar que SOPTRAZ ya cubre ese alcance.
+
+| Alternativa | Capacidad demostrada por el proyecto | Dónde SOPTRAZ todavía no llega |
+|---|---|---|
+| **Hiren's BootCD PE 2.0.3** | Windows 11 PE, drivers de storage/Wi-Fi/Bluetooth, recuperación de datos, particiones, backup y clonación, BCD/EFI, drivers e inventario; v2.0.3 añade soporte para más adaptadores Wi-Fi 6/7, Intel VMD y controladores recientes | SOPTRAZ WinPE es todavía una consola de texto; la ISO no fue generada ni arrancada en laboratorio. No hay entorno de escritorio ni catálogo de herramientas de rescate listo |
+| **SystemRescue** | Live Linux con GParted/Parted, GNU ddrescue, fsarchiver, herramientas de filesystem, red y soporte de ext4, XFS, Btrfs, VFAT y NTFS | SOPTRAZ no tiene aún un live Linux y no ejecuta ddrescue ni un motor de recuperación de bloques de madurez equivalente |
+| **Rescuezilla** | GUI basada en Ubuntu, imágenes y clonación interoperables con Clonezilla, acceso a archivos de equipos que no arrancan, recuperación de archivos, red/internet y edición gráfica de particiones | SOPTRAZ aún no crea/restaura imágenes completas, no tiene GUI de rescate arrancable ni copia/restaura directorios de forma completa desde WinPE |
+| **Ventoy 1.1.19** | Arranca ISO/WIM/IMG/VHD(x)/EFI; BIOS legado y UEFI x86/ARM64; Secure Boot, persistencia y amplio catálogo de imágenes probadas | No es un motor de diagnóstico o reparación, pero su capa de arranque multi-ISO es más madura que el builder actual de SOPTRAZ. Conviene evaluar compatibilidad/adaptación sin delegar en Ventoy la lógica de rescate |
+| **Macrium Reflect X** | Medio PE/RE para restaurar discos, particiones e imágenes, incluso cuando Windows no arranca; licencia de técnico para recuperación en hardware original o de reemplazo | SOPTRAZ no implementa aún imaging bare-metal ni restauración completa de imágenes |
+| **Acronis True Image / Cyber Protect** | Medio arrancable Linux o WinPE/WinRE; recuperación de SO, backup offline, despliegue bare-metal y creación de volúmenes; la documentación 2026 contempla medios Linux, WinPE y WinRE | SOPTRAZ no tiene todavía backup de imagen de disco ni bare-metal restore. Su foco es más amplio que imaging, pero ese camino sigue pendiente |
+
+La principal lección no es copiar el catálogo de Hiren's. Es cerrar los flujos esenciales que el técnico necesita en el peor escenario: iniciar un equipo sin SO, identificar sin ambigüedad los discos, preservar datos, inspeccionar instalaciones, reparar el arranque, restaurar drivers/datos, administrar particiones e instalar un SO validando el primer arranque.
+
+**Diferencia entre arquitectura y producto operativo:** el código puede tener el modelo correcto, pero la capacidad solo cuenta como terminada cuando se construye la ISO, arranca en VM y hardware, reconoce adaptadores representativos, completa las operaciones y valida el resultado. Una prueba unitaria no sustituye esa aceptación.
+
+Fuentes oficiales revisadas el 30-12-2026:
+- Hiren's BootCD PE v2.0.3 (29-12-2026): https://www.hirensbootcd.org/changelog/ y https://www.hirensbootcd.org/download/
+- SystemRescue, herramientas y particionado: https://www.system-rescue.org/System-tools/ y https://www.system-rescue.org/disk-partitioning/Standard-partitioning-tools/
+- Rescuezilla, funciones: https://rescuezilla.com/features
+- Ventoy 1.1.19 y arquitecturas/formatos: https://www.ventoy.net/en/
+- Macrium Reflect X, restauración desde Rescue Media: https://kbx.macrium.com/macrium-reflect-x/restoring-images-using-the-rescue-media
+- Acronis True Image 2026, medios recuperables: https://www.acronis.com/en/support/documentation/ATI2026/14041.html
 
 ## 4. Qué están pidiendo y sufriendo técnicos en comunidades
 
@@ -163,3 +188,29 @@ Antes de afirmar que SOPTRAZ está listo para uso profesional generalizado, medi
 - Prueba con técnicos junior: pueden identificar el próximo paso sin conocer cada consola y sin ocultar datos al especialista.
 
 **Regla de producto:** no competir por cantidad de botones ni herramientas empaquetadas. Competir por llegar a un diagnóstico respaldado, mostrar incertidumbres y entregar un caso que otro técnico pueda continuar sin empezar de cero.
+
+
+## 5.1 Calificación de madurez actual (no de potencial)
+
+Escala: 0 = no implementado, 1 = prototipo/alcance parcial, 2 = capacidad utilizable con límites importantes, 3 = sólida para escenarios definidos, 4 = validada en campo y lista para uso profesional amplio. La calificación se refiere al estado observado en el repositorio, no a una promesa futura.
+
+| Capacidad | Estado | Calificación | Evaluación |
+|---|---|---:|---|
+| Diagnóstico local multiplataforma | CLI Go con múltiples informes read-only y adaptadores nativos | **2/4** | Hay utilidad real para diagnóstico inicial; falta cobertura profunda homogénea por OS/build/hardware y validación de campo |
+| Evidencia, contratos y trazabilidad | Esquemas estrictos, hashes, auditoría append-only, reportes y estados de incertidumbre | **2/4** | Base de ingeniería diferenciada; faltan expediente transversal completo, autorización integrada y ensayos de operación |
+| Rescate Windows arrancable | Consola WinPE y builder en rama Draft | **1/4** | Primer flujo de arranque diseñado/codificado; ISO no construida ni arrancada en laboratorio |
+| Recuperación de datos y migración | Captura selectiva de archivos y bundle de drivers verificado en rama | **1/4** | La captura está encaminada; restauración de esos archivos al nuevo Windows no existe todavía |
+| Drivers | Restauración offline de un INF seleccionado y verificado con DISM en el flujo de la rama | **1/4** | No equivale a compatibilidad confirmada ni a primer arranque; faltan pruebas con paquetes OEM y hardware reales |
+| Reparación EFI/BCD | Lectura/inspección y mapeo parcial, no reparación general ejecutable desde WinPE | **1/4** | La reparación del arranque sigue pendiente |
+| Particiones y multiboot | Inventario/planificación y diseño de operaciones | **1/4** | Sin executor real de crear/borrar/formatear/redimensionar ni pruebas de reinstalación multi-OS |
+| Rescate Linux/macOS fuera del SO | Investigación/adaptadores parciales; macOS tiene topología física parcial/bloqueada | **1/4** | No hay medio live propio Linux/macOS ni recuperación comparable a SystemRescue |
+| Herramientas especializadas integradas | Contratos/catálogo e investigación, sin suite offline completa lista | **1/4** | El catálogo conceptual no equivale a binarios descargados, autenticados, licenciados e integrados |
+| Experiencia Desktop y Toolbox | Prototipo Wails/Toolbox en la rama | **1/4** | Todavía no alcanza acabado, instalador, UX de rescate ni pruebas de uso por técnicos |
+
+### Veredicto de posicionamiento
+
+- **¿Sobresale hoy frente al mercado?** No como suite de rescate operativo. Hiren's, SystemRescue, Rescuezilla, Ventoy, Macrium y Acronis resuelven flujos concretos que SOPTRAZ todavía no completa.
+- **¿Es atractivo como propuesta?** Sí, para talleres, técnicos de campo y soporte de entornos mixtos, por la unión prevista de diagnóstico local, expediente, evidencia, intervención controlada y uso offline. Es una propuesta diferenciable, no una ventaja competitiva ya demostrada.
+- **¿Resuelve lo que promete resolver?** La capa de diagnóstico inicial sí aporta valor, dentro de sus límites. La promesa fuerte de arrancar un PC, rescatar, reparar, particionar, reinstalar y dejarlo operativo todavía no está cumplida.
+- **¿Qué tendría que cambiar para sobresalir?** Completar y probar de punta a punta cuatro flujos: (1) PC lento/mantenimiento real, (2) PC que no inicia/Field Rescue, (3) backup → reinstalación → restauración de datos/drivers/aplicaciones, (4) particiones/dual-boot con arranque verificado. La experiencia de técnico debe orquestarlos en un solo expediente, con un modo experto para asumir riesgos anulables.
+

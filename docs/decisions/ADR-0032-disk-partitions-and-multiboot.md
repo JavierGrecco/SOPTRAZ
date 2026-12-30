@@ -127,6 +127,14 @@ Bloquear cambios y ofrecer solo diagnóstico/orientación cuando:
 - Secure Boot/TPM o la cadena de confianza no puede preservarse;
 - se desconoce la licencia, hash, firma, versión o integridad de una herramienta auxiliar.
 
+### 8.1 Autorización del técnico y bloqueos anulables
+
+La matriz anterior clasifica precondiciones conservadoras; no convierte cada una en una prohibición permanente. Desde ADR-0033, cada hallazgo debe declararse como advertencia, bloqueo anulable por el técnico o límite de capacidad/integridad.
+
+Un técnico podrá continuar sin backup independiente, con evidencia parcial o sin rollback automático cuando el ejecutor exista, el objetivo esté identificado y el plan exacto sea revisable. Debe aceptar los hallazgos concretos, declarar el motivo, escribir la confirmación del objeto y quedar auditado.
+
+No se puede usar esta facultad para transformar una identidad desconocida en conocida, reutilizar un plan tras cambiar el disco, ignorar discrepancias de hash ni ejecutar una operación para la cual SOPTRAZ no tiene adaptador. En esos casos se ofrece una selección/reidentificación nueva, otra ruta o intervención manual registrada. La política completa está en ADR-0033-technician-risk-override.md.
+
 ### 9. Tecnología elegida y límites
 
 **Windows-first:** WinPE + ADK como entorno de ejecución principal. DiskPart/Storage nativo para leer y aplicar particiones con un wrapper de acciones fijas; BCDBoot para boot files; DISM para operaciones de servicing específicas. No se ejecutan scripts DiskPart libres ni se habilita clean como herramienta cotidiana.
